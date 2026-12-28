@@ -1,0 +1,311 @@
+using SpaceJunkyard.World.Ships;
+using Unity.Collections;
+using Unity.Mathematics;
+
+namespace SpaceJunkyard.Presentation
+{
+    // The work behind Seat, for its jobs.
+    internal struct SeatSearch
+    {
+        // The hull, the deck and the fin come after the pieces of the field. They always hold.
+        private const int Fixed = 3;
+        // A place this much short of the depth is as good.
+        private const float Close = 0.001f;
+        // More than two depths can be off against each other.
+        private const float Noise = 0.0005f;
+        // Where a piece only grazes another, its deepest place is found to within this much.
+        private const float Fine = 0.002f;
+
+        private ClayField _ship;
+        private PartSet _attached;
+        private ContactWork _work;
+
+        internal SeatSearch(in ClayField ship, in PartSet attached)
+        {
+            _ship = ship;
+            _attached = attached;
+            _work = default;
+        }
+
+        internal SeatPlace From(PartSet along, int piece, float3 start, float3 direction, float share)
+        {
+            along.Add(piece);
+            var before = _ship.Pieces[piece].Center;
+            var held = Solid(piece);
+            held.Piece.Center = start;
+            var way = Reach(held, along, direction, share);
+            way = way < float.MaxValue ? way : Deepest(held, along, direction);
+            if (way == float.MaxValue)
+            {
+                return new SeatPlace { Check = new SeatCheck { Undecided = _work.Undecided, Steps = _work.Steps } };
+            }
+            var place = new SeatPlace { Found = true, Center = start + way * direction };
+            for (var i = along.Next(-1); i < _ship.Pieces.Length; i = along.Next(i))
+            {
+                _ship.Pieces.ElementAt(i).Center += place.Center - before;
+            }
+            // Not a sum, so that the piece is checked just where it is put.
+            _ship.Pieces.ElementAt(piece).Center = place.Center;
+            var bodies = new FixedList512Bytes<PartSet>();
+            bodies.Add(along);
+            place.Check = Check(bodies);
+            return place;
+        }
+
+        internal SeatCheck Check(in FixedList512Bytes<PartSet> bodies)
+        {
+            var check = new SeatCheck();
+            var moved = new PartSet();
+            foreach (var body in bodies)
+            {
+                moved |= body;
+            }
+            foreach (var body in bodies)
+            {
+                for (var i = body.Next(-1); i < _ship.Pieces.Length; i = body.Next(i))
+                {
+                    if (math.any(math.abs(_ship.Pieces[i].Center) > ShipBlueprint.Reach))
+                    {
+                        check.Outside.Add(i);
+                    }
+                    if (IsTooDeep(i, body))
+                    {
+                        check.TooDeep.Add(i);
+                    }
+                }
+            }
+            check.Apart = moved & ~Hold(bodies, _attached & ~moved);
+            check.Undecided = _work.Undecided;
+            check.Steps = _work.Steps;
+            return check;
+        }
+
+        // The shortest way to where the piece sits as deep in another one as wanted.
+        private float Reach(in ShipSolid held, PartSet along, float3 direction, float share)
+        {
+            var nearest = float.MaxValue;
+            for (var i = 0; i < _ship.Pieces.Length + Fixed; i++)
+            {
+                if (along.Contains(i) || !Crosses(held, Solid(i), direction, out var span) || span.x >= nearest)
+                {
+                    continue;
+                }
+                var line = new Line { Held = held, Other = Solid(i), Direction = direction };
+                var thickness = math.min(held.Thickness(), line.Other.Thickness());
+                // A little more than the least, as the way ends a little short.
+                var wanted = math.min(math.max(share * thickness, Seat.Least + 2 * Close), Seat.Most * thickness);
+                while (line.Next(out span))
+                {
+                    nearest = span.x < nearest ? math.min(nearest, Reach(line, span, wanted)) : nearest;
+                }
+            }
+            return nearest;
+        }
+
+        // Along a straight way the depth grows ever more slowly, so going on as it grew over the last step never leads past
+        // the depth that is wanted.
+        private float Reach(in Line line, float2 span, float wanted)
+        {
+            var (at, slope) = (span.x, 1f);
+            var depth = line.Depth(at, ref _work);
+            for (var i = 0; i < 48 && depth < wanted - Close; i++)
+            {
+                var step = (wanted - depth) / slope;
+                var next = at + step < span.y ? line.Depth(at + step, ref _work) : float.MinValue;
+                slope = math.min((next - depth + Noise) / step, 1);
+                if (slope <= 0)
+                {
+                    return float.MaxValue;
+                }
+                (at, depth) = (at + step, next);
+            }
+            return depth < wanted - Close ? float.MaxValue : at;
+        }
+
+        // The way to the deepest place, if the piece holds there.
+        private float Deepest(in ShipSolid held, PartSet along, float3 direction)
+        {
+            var best = new float2(float.MaxValue, Seat.Least);
+            for (var i = 0; i < _ship.Pieces.Length + Fixed; i++)
+            {
+                if (along.Contains(i) || !Crosses(held, Solid(i), direction, out var span))
+                {
+                    continue;
+                }
+                var line = new Line { Held = held, Other = Solid(i), Direction = direction };
+                while (line.Next(out span))
+                {
+                    best = Deepest(line, span, best);
+                }
+            }
+            return best.x;
+        }
+
+        // Closes in on the deepest place by the golden ratio, as long as it may still be deeper than the best so far.
+        private float2 Deepest(in Line line, float2 span, float2 best)
+        {
+            const float golden = 0.618034f;
+            var width = span.y - span.x;
+            var (left, right) = (span.y - golden * width, span.x + golden * width);
+            var depths = new float2(line.Depth(left, ref _work), line.Depth(right, ref _work));
+            // No depth changes by more than the way.
+            while (width > Fine && math.cmax(depths) + width > best.y)
+            {
+                width *= golden;
+                if (depths.x > depths.y)
+                {
+                    span.y = right;
+                    (right, left) = (left, span.y - golden * width);
+                    depths = new float2(line.Depth(left, ref _work), depths.x);
+                }
+                else
+                {
+                    span.x = left;
+                    (left, right) = (right, span.x + golden * width);
+                    depths = new float2(depths.y, line.Depth(right, ref _work));
+                }
+            }
+            var deepest = depths.x > depths.y ? new float2(left, depths.x) : new float2(right, depths.y);
+            return deepest.y > best.y ? deepest : best;
+        }
+
+        private bool IsTooDeep(int piece, PartSet body)
+        {
+            var solid = Solid(piece);
+            var extents = solid.Extents();
+            for (var i = 0; i < _ship.Pieces.Length + Fixed; i++)
+            {
+                var other = Solid(i);
+                if (!body.Contains(i) && Near(solid, extents, other) &&
+                    Shares(solid, other, (Seat.Most + Seat.Tolerance) * math.min(solid.Thickness(), other.Thickness()), true))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Adds the bodies that hold on to these pieces or to the hull, directly or through each other.
+        private PartSet Hold(in FixedList512Bytes<PartSet> bodies, PartSet on)
+        {
+            PartSet before;
+            do
+            {
+                before = on;
+                foreach (var body in bodies)
+                {
+                    on |= (body & ~on).IsEmpty || !Holds(body, on) ? default : body;
+                }
+            }
+            while (on != before);
+            return on;
+        }
+
+        private bool Holds(PartSet body, PartSet on)
+        {
+            for (var i = body.Next(-1); i < _ship.Pieces.Length; i = body.Next(i))
+            {
+                var solid = Solid(i);
+                var extents = solid.Extents();
+                for (var j = 0; j < _ship.Pieces.Length + Fixed; j++)
+                {
+                    var other = Solid(j);
+                    if ((j >= _ship.Pieces.Length || on.Contains(j)) && Near(solid, extents, other) &&
+                        Shares(solid, other, Seat.Least, false))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private bool Shares(in ShipSolid a, in ShipSolid b, float depth, bool filled)
+        {
+            var (countA, countB) = filled ? (a.FilledParts(), b.FilledParts()) : (a.Parts(), b.Parts());
+            for (var i = 0; i < countA; i++)
+            {
+                var part = filled ? a.FilledPart(i) : a.Part(i);
+                for (var j = 0; j < countB && !part.Hollow; j++)
+                {
+                    var next = filled ? b.FilledPart(j) : b.Part(j);
+                    if (!next.Hollow && SolidPart.Share(part, a.Piece, next, b.Piece, depth, ref _work))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private ShipSolid Solid(int index)
+        {
+            return (index - _ship.Pieces.Length) switch
+            {
+                0 => ShipSolid.Hull,
+                1 => ShipSolid.Deck,
+                2 => ShipSolid.Fin,
+                _ => new ShipSolid { Piece = _ship.Pieces[index] }
+            };
+        }
+
+        private static bool Near(in ShipSolid a, float3 extents, in ShipSolid b)
+        {
+            return math.all(math.abs(a.Piece.Center - b.Piece.Center) < extents + b.Extents());
+        }
+
+        private static bool Crosses(in ShipSolid held, in ShipSolid other, float3 direction, out float2 span)
+        {
+            return Crosses(other.Piece.Center - held.Piece.Center, held.Extents() + other.Extents(), direction, out span);
+        }
+
+        // From where to where on its way the middle of one box is in another.
+        private static bool Crosses(float3 middle, float3 half, float3 direction, out float2 span)
+        {
+            var still = direction == 0;
+            var speed = math.select(direction, 1, still);
+            var (one, other) = ((middle - half) / speed, (middle + half) / speed);
+            var enters = math.select(math.min(one, other), float.MinValue, still);
+            var leaves = math.select(math.max(one, other), float.MaxValue, still);
+            span = new float2(math.max(math.cmax(enters), 0), math.cmin(leaves));
+            return span.x < span.y && !math.any(still & math.abs(middle) >= half);
+        }
+
+        // The way of a piece past another one, by pairs of their parts.
+        private struct Line
+        {
+            internal ShipSolid Held;
+            internal ShipSolid Other;
+            internal float3 Direction;
+            private SolidPart _a;
+            private SolidPart _b;
+            private int _next;
+
+            // The next two parts whose boxes meet on the way, and from where to where they do.
+            internal bool Next(out float2 span)
+            {
+                span = default;
+                var count = Other.FilledParts();
+                while (_next < Held.FilledParts() * count)
+                {
+                    (_a, _b) = (Held.FilledPart(_next / count), Other.FilledPart(_next % count));
+                    _next++;
+                    var middle = Other.Piece.Center + math.rotate(Other.Piece.Rotation, _b.Center) -
+                        Held.Piece.Center - math.rotate(Held.Piece.Rotation, _a.Center);
+                    if (Crosses(middle, _a.Extents(Held.Piece.Rotation) + _b.Extents(Other.Piece.Rotation), Direction, out span))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            internal readonly float Depth(float at, ref ContactWork work)
+            {
+                var place = Held.Piece;
+                place.Center += at * Direction;
+                return SolidPart.Depth(_a, place, _b, Other.Piece, ref work);
+            }
+        }
+    }
+}

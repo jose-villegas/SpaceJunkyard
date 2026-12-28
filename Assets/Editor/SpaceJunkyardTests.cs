@@ -278,7 +278,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Sunlight", details.Q<Label>("sun-key").text);
             Assert.AreEqual("Shadow", details.Q<Label>("shadow-key").text);
             Assert.AreEqual(CollectionPhase.Idle, manager.GetComponentData<Collector>(ship).Phase);
-            CheckPanels(manager, ship, true);
+            var judged = CheckPanels(manager, ship, true);
             Submit(toggle);
             yield return AwaitChange(() => !details.ClassListContains("open") && tracks.contentRect.height == 0);
             Submit(button);
@@ -304,7 +304,8 @@ namespace SpaceJunkyard.Tests
             var mapClock = details.Q("map-clock");
             yield return AwaitChange(() => details.ClassListContains("open") && mapClock.layout.width > 0);
             Assert.AreEqual(DisplayStyle.Flex, details.Q("target-key").resolvedStyle.display);
-            Assert.AreEqual(FloatingLabel.Timer, mapClock.Q<Label>(className: "bead").text);
+            Assert.AreEqual(LabelSign.Magnet, mapClock.Q<OrbitBead>(className: "prefix").Sign);
+            Assert.AreEqual(LabelSign.Timer, mapClock.Query<OrbitBead>().Last().Sign);
             Assert.That(mapClock.Q<Label>(className: "whole").text, Does.Match(@"^\d+$"));
             Assert.AreEqual(":", mapClock.Q<Label>(className: "separator").text);
             Assert.That(mapClock.Q<Label>(className: "fraction").text, Does.Match(@"^\d{2}$"));
@@ -323,7 +324,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(44, MaximumRadius(current), 0.01);
             CheckOrbitExposure(manager, ship, current);
             yield return CheckCameraLock(manager, ship, camera);
-            CheckPanels(manager, ship, true);
+            judged |= CheckPanels(manager, ship, true);
+            Assert.IsTrue(judged, "The Sun was in line with the wings both times, so this says nothing");
             Submit(simulation.Q<Button>("speed-20"));
             yield return TestClock.Trip(15, () => manager.GetComponentData<OrbitTransfer>(ship).Circularizing);
             CheckPanels(manager, ship, false);
@@ -387,7 +389,8 @@ namespace SpaceJunkyard.Tests
             return track;
         }
 
-        private static void CheckPanels(EntityManager manager, Entity ship, bool open)
+        // Says whether the Sun stood where open panels can be checked against it.
+        private static bool CheckPanels(EntityManager manager, Entity ship, bool open)
         {
             Assert.AreEqual(open ? 1f : 0f, manager.GetComponentData<ShipEnergy>(ship).Deployment);
             using var query = manager.CreateEntityQuery(typeof(SolarLeaf), typeof(LocalTransform), typeof(ClaySunlight));
@@ -396,6 +399,7 @@ namespace SpaceJunkyard.Tests
             using var lights = manager.CreateEntityQuery(typeof(Sunlight));
             var light = manager.GetComponentData<LocalToWorld>(lights.GetSingletonEntity()).Position;
             var direction = math.normalize(light - manager.GetComponentData<LocalToWorld>(ship).Position);
+            var judged = false;
             foreach (var entity in leaves)
             {
                 var leaf = manager.GetComponentData<SolarLeaf>(entity);
@@ -403,8 +407,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(ship, leaf.Ship);
                 if (open)
                 {
-                    var world = manager.GetComponentData<LocalToWorld>(entity);
-                    Assert.Greater(math.dot(math.normalize(world.Up), direction), 0.9999f);
+                    judged |= ShipyardTests.AssertRolledToSun(manager.GetComponentData<LocalToWorld>(entity), direction, 0.9999f);
                     Assert.AreEqual((leaf.Index + 0.5f) * leaf.Pitch, math.length(pose.Position), 0.001);
                 }
                 else
@@ -414,6 +417,7 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(sign * pose.Forward().y * leaf.Pitch / 2, pose.Position.y, 0.001);
                 }
             }
+            return judged;
         }
 
         private static IEnumerator CheckCameraLock(EntityManager manager, Entity ship, Camera camera)
@@ -628,12 +632,14 @@ namespace SpaceJunkyard.Tests
             var properties = new MaterialPropertyBlock();
             current.GetPropertyBlock(properties);
             Assert.AreEqual(1f, properties.GetFloat("_Dashed"));
-            var cyan = properties.GetColor("_Tint");
-            Assert.Greater(cyan.b, cyan.r);
+            var orbit = properties.GetColor("_Tint");
+            orbit.a = 1;
+            Assert.AreEqual(PaletteTests.Named("orbit"), (Color32)orbit);
             target.GetPropertyBlock(properties);
             Assert.AreEqual(0f, properties.GetFloat("_Dashed"));
-            var amber = properties.GetColor("_Tint");
-            Assert.Greater(amber.r, amber.b);
+            var destination = properties.GetColor("_Tint");
+            destination.a = 1;
+            Assert.AreEqual(PaletteTests.Named("target"), (Color32)destination);
         }
 
         internal static void Submit(Button button)
@@ -681,6 +687,11 @@ namespace SpaceJunkyard.Tests
             Submit(button);
             yield return AwaitChange(() => target.enabled && manager.GetComponentData<Collector>(second).Target != Entity.Null);
             Assert.AreEqual(Entity.Null, manager.GetComponentData<Collector>(original).Target);
+            // Only the test disables a ship mid-flight. Its pocket must stop for the same two frames.
+            var bridge = manager.World.GetExistingSystemManaged<SalvageHudSystem>();
+            var anchor = manager.GetComponentData<Collector>(second).Target;
+            var pocketTime = manager.GetComponentData<Orbiter>(anchor).Time;
+            bridge.RequestPause(true);
             manager.SetEnabled(second, false);
             yield return null;
             yield return null;
@@ -689,8 +700,12 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(DisplayStyle.None, map.style.display.value, "No ship, no orbit");
             Assert.AreEqual(earnings, cash.text);
             Assert.AreEqual(Entity.Null, tracker.TrackedEntity);
+            Assert.AreEqual(pocketTime, manager.GetComponentData<Orbiter>(anchor).Time);
             manager.SetEnabled(second, true);
-            yield return AwaitChange(() => target.enabled && tracker.TrackedEntity == second);
+            bridge.RequestPause(false);
+            yield return AwaitChange(() => current.enabled && tracker.TrackedEntity == second);
+            Assert.AreEqual(anchor, manager.GetComponentData<Collector>(second).Target);
+            Assert.IsTrue(target.enabled, $"Expected the same rendezvous after reactivation, got {bridge.Trip.Phase}");
             manager.SetComponentData(selection, default(ShipSelection));
             yield return AwaitChange(() => !current.enabled && !target.enabled && tracker.TrackedEntity == Entity.Null);
             manager.SetComponentData(selection, new ShipSelection { Ship = original });

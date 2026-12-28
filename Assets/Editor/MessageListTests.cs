@@ -422,7 +422,7 @@ namespace SpaceJunkyard.Tests
 
         // Its words run for longer than it takes to read them, and until they are through it is news.
         [UnityTest]
-        public IEnumerator ALongReceiptComesBackWhileItStillRuns()
+        public IEnumerator AnUnreadReceiptComesBackBeforeItsTimeEnds()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
@@ -444,10 +444,8 @@ namespace SpaceJunkyard.Tests
                 SetSale(ship);
                 yield return Within(5, () => Lines().Count == 1);
                 var said = Said();
-                yield return Seconds((float)MessageTime.Seconds(MessageLevel.Info, said + "+$70", false) + 0.3f);
-                Assert.AreEqual(said, Said(), "Its words still run");
                 yield return Visit(other, ship);
-                Assert.AreEqual(said, Said(), "Not read to its end");
+                Assert.AreEqual(said, Said(), "Its time has not ended");
                 yield return LayoutSettles();
                 PassLines(20);
                 Assert.AreEqual("", Said());
@@ -772,53 +770,47 @@ namespace SpaceJunkyard.Tests
             line.RemoveFromHierarchy();
         }
 
-        // The receipt of a full hold on the smallest phone, in every language. Its last letter stands clear of the soft edge for
-        // a moment before it leaves. Three of the longest take the time they take in the game, and the others are stepped.
         [UnityTest]
-        public IEnumerator AFullHoldIsReadToItsEndOnTheSmallestPhone()
+        public IEnumerator AFullHoldReceiptKeepsWordsWholeOnBothPhonesInEveryLanguage()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
             _root = _flight;
             var ship = Ship(World);
             HoldBattery(ship);
-            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             var text = (Localizer)LocalizerHost.Current;
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var reduced = UiMotion.Reduced;
             try
             {
-                UiSize.Choose(130);
-                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                _flight.Query<PopUp>().ForEach(message => message.Closable = false);
-                var sales = 0;
-                foreach (var language in text.Set.All)
+                UiMotion.Reduced = true;
+                var order = World.GetComponentData<Collector>(ship);
+                order.LastSale = new CargoSale { Number = 1, Cells = 24, Paid = 240 };
+                World.SetComponentData(ship, order);
+                yield return Within(5, () => Lines().Count == 1);
+                var receipt = Lines()[0];
+                receipt.Closable = false;
+                yield return Arrive();
+                var screens = FlightScreens().Where(screen => screen.Name == "iPhone SE" && screen.Size == 130 ||
+                    screen.Name == "Pixel 9 Pro" && screen.Size == 100);
+                foreach (var screen in screens)
                 {
-                    text.Use(language);
-                    yield return LayoutSettles();
-                    yield return LinesAreGone();
-                    var order = World.GetComponentData<Collector>(ship);
-                    order.LastSale = new CargoSale { Number = ++sales, Cells = 24, Paid = 240 };
-                    World.SetComponentData(ship, order);
-                    yield return Within(5, () => Lines().Count == 1);
-                    var line = Lines()[0];
-                    Assert.AreEqual("+$240", line.Q<RoleText>(className: "value").Words, language.Code);
-                    if (language.Code is "de" or "pl" or "ru")
+                    yield return UseFlightScreen(screen, resources);
+                    foreach (var language in text.Set.All)
                     {
-                        yield return CheckReadToItsEnd(line, language.Code);
-                        continue;
+                        text.Use(language);
+                        yield return LayoutSettles();
+                        CheckReceiptLayout(receipt, text.Format("tip.paid", "n", 24), $"{screen.Name} {screen.Size}% {language.Code}");
                     }
-                    yield return null;
-                    yield return null;
-                    StepToItsEnd(line, language.Code);
                 }
-                Assert.AreEqual(text.Set.All.Count, sales);
             }
             finally
             {
                 text.Use(text.Source);
-                commands.panelSettings.targetTexture = null;
-                Camera.main.targetTexture = null;
-                LeavePhone(saved);
+                UiMotion.Reduced = reduced;
+                LeaveFlightScreen(settings, saved);
             }
         }
 
@@ -953,62 +945,25 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(photo, picture.style.backgroundImage);
         }
 
-        private static void StepToItsEnd(PopUp line, string where)
+        private static void CheckReceiptLayout(PopUp receipt, string expected, string where)
         {
-            const float step = 0.02f;
-            var words = line.Q(className: "words");
-            var window = line.Q(className: "window");
-            var runs = words.layout.width > window.layout.width + 0.5f;
-            // Words that fit are in sight all the time.
-            var right = runs ? line.Q("fade-right").layout.xMin : window.layout.width + 0.5f;
-            var clear = 0f;
-            for (var passed = 0f; line.Shown; passed += step)
+            var words = receipt.Q<RoleText>(className: "words");
+            var amount = receipt.Q<RoleText>(className: "value");
+            var mark = receipt.Q(className: "mark");
+            Assert.AreEqual((expected, "+$240"), (words.Words, amount.Words), where);
+            var word = RoleText.WidestWord(words, words.Words);
+            Assert.GreaterOrEqual(words.layout.width + 0.5f, word, $"{where}: a word breaks");
+            var inline = receipt.contentRect.width - mark.layout.width - mark.resolvedStyle.marginRight -
+                amount.layout.width - amount.resolvedStyle.marginLeft;
+            var line = RoleText.SizeOf(words, words.Words).y;
+            var below = inline < word + 0.5f || RoleText.SizeOf(words, words.Words, inline).y > 2 * line + 0.5f;
+            Assert.AreEqual(below, amount.worldBound.yMin >= words.worldBound.yMax - 0.5f, where);
+            if (!below)
             {
-                Assert.Less(passed, 30, $"{where}: it never leaves");
-                clear += words.layout.width + words.style.translate.value.x.value < right ? step : 0;
-                line.Pass(step);
+                Assert.AreEqual(inline, words.layout.width, 1, $"{where}: use the space beside the amount");
             }
-            Assert.Greater(clear, 1, $"{where}: {words.layout.width} points of words in {window.layout.width}, read to their end");
-            if (runs)
-            {
-                CheckNumberIsClear(line, where);
-            }
-        }
-
-        // Where the words rest at their end, which is also where they are when the line leaves.
-        private static void CheckNumberIsClear(PopUp line, string where)
-        {
-            var words = line.Q<RoleText>(className: "words");
-            var number = words.MeasureTextSize("24", 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
-            var right = words.layout.width + words.style.translate.value.x.value;
-            var (from, to) = (line.Q("fade-left").layout.xMax, line.Q("fade-right").layout.xMin);
-            Assert.Greater(number, 8, where);
-            Assert.IsTrue(right - number >= from && right <= to,
-                $"{where}: the number from {right - number} to {right} is not clear of the soft edges at {from} and {to}");
-        }
-
-        private static IEnumerator CheckReadToItsEnd(PopUp line, string where)
-        {
-            StringAssert.EndsWith("24", line.Q<RoleText>(className: "words").Words, where);
-            var words = line.Q(className: "words");
-            var window = line.Q(className: "window");
-            var (before, after) = (line.Q("fade-left"), line.Q("fade-right"));
-            yield return null;
-            yield return null;
-            Assert.Greater(words.layout.width, window.layout.width + 1, $"{where}: it fits, so it shows nothing");
-            Assert.AreEqual(window.worldBound.xMin, words.worldBound.xMin, 0.6f, $"{where}: it begins with its first letter");
-            Assert.IsFalse(before.ClassListContains("shown"), $"{where}: no soft edge on the first letter");
-            var end = Time.realtimeSinceStartup + 30;
-            var clear = 0f;
-            while (line.Shown)
-            {
-                Assert.Less(Time.realtimeSinceStartup, end, $"{where}: it never leaves");
-                Assert.IsFalse(line.Kept || line.Held, where);
-                clear += words.worldBound.xMax < after.worldBound.xMin ? Time.unscaledDeltaTime : 0;
-                yield return null;
-            }
-            Assert.Greater(clear, 1, $"{where}: the last letter stands clear of the soft edge");
-            CheckNumberIsClear(line, where);
+            Assert.IsTrue(Inside(receipt.worldBound, words.worldBound) && Inside(receipt.worldBound, amount.worldBound),
+                $"{where}: receipt at {receipt.worldBound} clips words at {words.worldBound} or amount at {amount.worldBound}");
         }
 
         // As a line it does not show its state, so every trouble comes as a message.
@@ -1082,7 +1037,9 @@ namespace SpaceJunkyard.Tests
         {
             var list = _flight.Q<ScrollView>("messages").contentViewport.worldBound;
             var words = line.Q<RoleText>(className: "words");
-            var window = line.Q(className: "window").worldBound;
+            var scroll = line.Q(className: "window");
+            Assert.AreEqual(line.parent.ClassListContains("receipt"), scroll == null, $"{where}: only a receipt wraps without a window");
+            var window = scroll?.worldBound ?? words.worldBound;
             Assert.Greater(list.height, 40, $"{where}: the list is closed");
             Assert.IsTrue(Inside(list, line.worldBound), $"{where}: the list at {list} cuts off '{words.Words}' at {line.worldBound}");
             Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, list), $"{where}: the list at {list} leaves the screen");
@@ -1091,10 +1048,19 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(words.worldBound.width, 10, $"{where}: no words");
             var value = line.Q(className: "value");
             Assert.LessOrEqual(value.layout.height, value.resolvedStyle.fontSize * 1.8f, $"{where}: an amount is on one line");
-            Assert.AreEqual(window.xMin, words.worldBound.xMin, 0.6f, $"{where}: it begins with its first word");
-            Assert.AreEqual(window.center.y, words.worldBound.center.y, 1, $"{where}: '{words.Words}' is off its line");
-            Assert.AreEqual(words.worldBound.xMax > window.xMax + 1, line.Q("fade-right").ClassListContains("shown"),
-                $"{where}: '{words.Words}' ends at a soft edge if it goes on");
+            if (scroll != null)
+            {
+                Assert.AreEqual(window.xMin, words.worldBound.xMin, 0.6f, $"{where}: it begins with its first word");
+                Assert.AreEqual(window.center.y, words.worldBound.center.y, 1, $"{where}: '{words.Words}' is off its line");
+                Assert.AreEqual(words.worldBound.xMax > window.xMax + 1, line.Q("fade-right").ClassListContains("shown"),
+                    $"{where}: '{words.Words}' ends at a soft edge if it goes on");
+            }
+            else
+            {
+                Assert.GreaterOrEqual(words.layout.height + 1, RoleText.SizeOf(words, words.Words, words.layout.width + 0.5f).y,
+                    $"{where}: '{words.Words}' needs more height");
+                Assert.IsTrue(Inside(line.worldBound, value.worldBound), $"{where}: the amount leaves its receipt");
+            }
             for (VisualElement part = words; part != null; part = part.parent)
             {
                 Assert.IsTrue(Shown(part) && part.resolvedStyle.opacity > 0.9f, $"{where}: {part.name} hides '{words.Words}'");
@@ -1115,9 +1081,9 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(at.Overlaps(panel.worldBound), $"{where}: the message at {at} covers {panel.name} at {panel.worldBound}");
                 Assert.IsFalse(MessageIcon.worldBound.Overlaps(panel.worldBound), $"{where}: the icon of the messages covers {panel.name}");
             }
-            var (words, window) = (line.Q<Label>(className: "words"), line.Q(className: "window"));
-            // Beside an amount on the smallest phone they run.
-            Assert.Greater(window.layout.width, 50, $"{where}: hardly any room for '{words.text}'");
+            var words = line.Q<Label>(className: "words");
+            var visibleWords = line.Q(className: "window") ?? words;
+            Assert.Greater(visibleWords.layout.width, 50, $"{where}: hardly any room for '{words.text}'");
             Assert.LessOrEqual(words.layout.height, line.contentRect.height, $"{where}: '{words.text}' is cut");
         }
     }
