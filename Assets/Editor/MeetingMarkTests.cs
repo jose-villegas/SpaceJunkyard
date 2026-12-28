@@ -225,10 +225,14 @@ namespace SpaceJunkyard.Tests
             var face = space.Query<FloatingLabel>(className: "shown").First();
             yield return Within(5, () => face.resolvedStyle.scale.value.y == 1);
             Assert.AreEqual(left, trip.UntilMeeting);
+            var note = _root.Q<PopUp>("orbit-note");
+            Tap(_root.Q("map-clock").worldBound.center);
+            yield return Within(3, () => note.Shown && note.resolvedStyle.opacity == 1);
             World.SetEnabled(station, false);
             try
             {
                 yield return TestClock.Trip(5, () => trip.Phase == TripPhase.Lost && !Shown(_root.Q("map-clock")));
+                Assert.IsFalse(note.Running);
                 Assert.IsTrue(current.enabled);
                 Assert.IsFalse(ring.enabled || shipPath.enabled || targetPath.enabled || Shown(_root.Q("map-burn")));
                 current.GetPropertyBlock(properties);

@@ -61,7 +61,7 @@ namespace SpaceJunkyard.Presentation
                     Forced = _strong;
                     First = !_strong;
                     RisingAnswer = age < Swing / 2;
-                    return SwingAt(age);
+                    return Once(age);
                 }
 
                 // Leave a little air before joining the other bars on their next beat.
@@ -81,10 +81,10 @@ namespace SpaceJunkyard.Presentation
                 Beating = Low;
                 _round = round;
             }
-            return Beating ? SwingAt(now - round * Round) : 0;
+            return Beating ? Once(now - round * Round) : 0;
         }
 
-        private static float SwingAt(double time)
+        internal static float Once(double time)
         {
             return time is > 0 and < Swing ? (float)((1 - Math.Cos(2 * Math.PI * time / Swing)) / 2) : 0;
         }

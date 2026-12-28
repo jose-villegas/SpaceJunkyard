@@ -604,6 +604,8 @@ namespace SpaceJunkyard.Tests
                 {
                     StringAssert.Contains(text.Format("map.pe", "p", ends.Low.Value / 10.0), rows[2].label);
                     StringAssert.Contains(text.Format("map.ap", "a", ends.High.Value / 10.0), rows[2].label);
+                    var hint = ends.Round ? text.Get("label.round") : text.Get("label.lowest") + "\n" + text.Get("label.highest");
+                    Assert.AreEqual(hint, rows[2].hint);
                 }
                 Assert.AreEqual(expected, Figures(_root.Q(open ? "map-clock" : "folded-clock")));
                 // Unity exposes the events but only the device can send them.
