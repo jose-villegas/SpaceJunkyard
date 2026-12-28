@@ -48,7 +48,7 @@ namespace SpaceJunkyard.World.Garbage
                 {
                     Depart(ref state, ship, ref order, ref flight.ValueRW, clock.ElapsedTime);
                 }
-                if (order.Phase is not (CollectionPhase.Idle or CollectionPhase.Searching))
+                if (order.Target != Entity.Null && order.Phase != CollectionPhase.Searching)
                 {
                     ServiceTarget(ref state, ref order, ref cargo, ref fuel.ValueRW, flight.ValueRO, orbit.ValueRO,
                         power, energy.ValueRO, reach);
