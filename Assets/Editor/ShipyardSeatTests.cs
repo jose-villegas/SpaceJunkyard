@@ -29,7 +29,7 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             Assert.IsFalse(Hidden<HandClay>("_handClay").Shown);
             AssertStray(1);
-            yield return AssertRejected("Not attached: Fuel tank");
+            yield return AssertRejected("Not attached: Fuel tank\nMissing: Booster, Solar wing, Collector, Hold");
             // Taken from there onto the ship it holds.
             Touch(0, At(Part(1).Position), TouchPhase.Began);
             var on = CarryUntil(() => true);
@@ -58,12 +58,12 @@ namespace SpaceJunkyard.Tests
             Select(tank);
             Press("offset");
             _root.Q("space").Focus();
-            // Away from the eye is into the hull.
-            var (away, closer) = YardView.IsShallow(Eye.forward) ? (KeyCode.PageUp, KeyCode.PageDown) : (KeyCode.UpArrow, KeyCode.DownArrow);
+            // It hangs below the hull, so up is into it.
+            var (up, down) = YardView.IsShallow(Eye.forward) ? (KeyCode.UpArrow, KeyCode.DownArrow) : (KeyCode.PageUp, KeyCode.PageDown);
             var steps = 0;
             for (; steps < 40 && Hidden<YardPlaces>("_places").Now.TooDeep.IsEmpty; steps++)
             {
-                Key(away);
+                Key(up);
             }
             yield return Settle();
             Assert.AreEqual(tank, Hidden<YardPlaces>("_places").Now.TooDeep.Next(-1));
@@ -71,7 +71,7 @@ namespace SpaceJunkyard.Tests
             yield return AssertRejected("Too deep: Fuel tank");
             for (; steps > 0; steps--)
             {
-                Key(closer);
+                Key(down);
             }
             yield return Settle();
             AssertStray();
@@ -93,8 +93,9 @@ namespace SpaceJunkyard.Tests
             yield return RoomMade();
             AssertStray();
             var arm = Part(2).Position - Part(1).Position;
-            var spot = At(Part(1).Position);
-            Touch(0, spot, TouchPhase.Began);
+            // The other one is in front of it.
+            Hold(1);
+            Touch(0, At(Part(1).Position), TouchPhase.Began);
             Touch(0, CarryOff(), TouchPhase.Ended);
             yield return Settle();
             AssertStray(1, 2);
