@@ -1,3 +1,4 @@
+using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -24,6 +25,9 @@ namespace SpaceJunkyard.Presentation
         private float _reach;
         private Vector3 _fromPlace;
         private Quaternion _fromTurn;
+        // Where the selected part touches the clay, seen from the part, and what that was found for.
+        private Vector3 _foot;
+        private (ShipDraft Draft, int Revision, int Part) _footed;
 
         // A part on its way across the bench needs no handles. Asked again wherever it matters, since a key, an undo
         // or a tap can change it within one frame.
@@ -40,7 +44,40 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var part = _draft.Blueprint.Parts[_selected];
-            _gizmo.Show(_eye, part.Position, SpotOf(part), PerPoint(), _tool == Tool.Turn, _hud.Bench, DpPerPoint());
+            var foot = part.Position + part.Rotation * Foot();
+            _gizmo.Show(_eye, foot, SpotOf(foot), PerPoint(), _tool == Tool.Turn, _hud.Bench, DpPerPoint());
+        }
+
+        // The handles stand here, and the part turns about it, so a turn never tears it off. It stays the same point of the
+        // part for as long as that is in hand.
+        private Vector3 Foot()
+        {
+            var now = (_draft, _draft.Revision, _selected);
+            if (_holding || now == _footed)
+            {
+                return _foot;
+            }
+            _footed = now;
+            var part = _draft.Blueprint.Parts[_selected];
+            var pose = new Pose(part.Position, part.Rotation);
+            var load = new ShipLoad(_draft.Blueprint, _selected, new CarryCheck(_draft.Blueprint, _selected).Finish(_draft.Blueprint));
+            var ground = Ground(load.Parts);
+            PartLibrary.TryFindStand(part.Id, out var stand);
+            if (ground.TryTouch(pose, stand, out var foot))
+            {
+                return _foot = foot;
+            }
+            // Neither its pivot nor an end is in the clay. A part that holds nowhere turns about its middle.
+            var shared = Seat.Shared(ground.Clay, ShipClay.Alone(part).Value.Pieces[0]) ?? part.Position;
+            return _foot = Quaternion.Inverse(part.Rotation) * ((Vector3)shared - part.Position);
+        }
+
+        // Turns the selected part about its foot. Its middle moves along, and a turn that would lead that or anything it
+        // carries past the edge does not happen: pushed back in, the part could come loose.
+        private bool TurnTo(Vector3 place, Quaternion from, Quaternion to)
+        {
+            place += from * _foot - to * _foot;
+            return Load().TryKeep(place, to, out var kept) && ShipLoad.IsSame(kept, place) && _draft.Place(Load(), place, to);
         }
 
         // World units for each point of the panel.
@@ -71,7 +108,7 @@ namespace SpaceJunkyard.Presentation
             _fromTurn = part.Rotation;
             _gizmo.Hold(_handle, position);
             _draft.Begin();
-            PickUp();
+            PickUp(false);
             _holding = true;
             _hud.Show(_draft, _inspection, _selected, _holding);
             return true;
@@ -119,6 +156,11 @@ namespace SpaceJunkyard.Presentation
                 var angle = 2 * Mathf.Atan2(turn[_handle], turn.w) * Mathf.Rad2Deg;
                 var goal = LightSnap.Settle(LightSnap.Release(angle, TurnStep, 3) + pull, TurnStep, 3);
                 turn = Quaternion.AngleAxis(goal - angle, YardGizmo.Axes[_handle]) * turn;
+                if (TurnTo(_fromPlace, _fromTurn, turn))
+                {
+                    Reshape();
+                }
+                return;
             }
             if (_draft.Place(Load(), place, turn))
             {
@@ -187,12 +229,19 @@ namespace SpaceJunkyard.Presentation
                 return false;
             }
             LetGo();
+            Foot();
             var part = _draft.Blueprint.Parts[_selected];
             var along = YardGizmo.Axes[axis] * step;
             _draft.Begin();
-            PickUp();
-            _draft.Place(Load(), turning ? part.Position : part.Position + along * KeyStep,
-                turning ? Quaternion.AngleAxis(TurnStep, along) * part.Rotation : part.Rotation);
+            PickUp(false);
+            if (turning)
+            {
+                TurnTo(part.Position, part.Rotation, Quaternion.AngleAxis(TurnStep, along) * part.Rotation);
+            }
+            else
+            {
+                _draft.Place(Load(), part.Position + along * KeyStep, part.Rotation);
+            }
             if (_draft.End())
             {
                 GameSound.Act(GameSound.Book.Place);

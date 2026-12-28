@@ -8,5 +8,9 @@
   "Stamps": [
     {"Mark": "band", "Size": [0.12], "Color": "paprika", "Repeat": 2, "Step": [0.4, 0, 0]},
     {"Mark": "cap", "Along": "x", "Mirror": "x", "Place": [0.6, 0, 0], "Color": "navy"}
-  ]
+  ],
+  "Out": [0, 1, 0],
+  "Front": [-1, 0, 0],
+  "Pivot": [0, -0.3, 0],
+  "Ends": [-0.52, 0.52]
 }

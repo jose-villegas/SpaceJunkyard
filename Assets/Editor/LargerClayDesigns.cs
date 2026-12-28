@@ -90,7 +90,7 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // Beams out to each side carry the arms of the wings, which reach two units either way from their mount.
+        // A wing at the far end of a beam to each side.
         private static ShipBlueprint WingsOnBeams()
         {
             var ship = Bare("Wings on beams");
@@ -98,7 +98,7 @@ namespace SpaceJunkyard.Tests
             {
                 ship.Parts.Add(ShipLaunchTests.Part("frame.beam", new Vector3(-0.14f, -0.15f, z), Quaternion.Euler(0, 90, 0)));
             }
-            ship.Parts.Add(ShipLaunchTests.Part("solar.wings", new Vector3(-0.14f, 0.2f, 0)));
+            ship.Parts.AddRange(ShipLaunchTests.Wings(new Vector3(-0.14f, -0.15f, 0), reach: 3.6f));
             return ship;
         }
 

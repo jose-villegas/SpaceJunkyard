@@ -54,7 +54,7 @@ half3 BoosterPaint(float3 p)
     paint = lerp(paint, Navy, PaintMask(radius - .34));
     paint = lerp(paint, Lagoon, PaintMask(abs(radius - .21) - .025));
     paint = lerp(paint, Vanilla, PaintMask(radius - .105));
-    float2 badge = p.xz + float2(.1, 0);
+    float2 badge = p.xy + float2(.1, 0);
     paint = lerp(paint, Vanilla, PaintMask(length(badge) - .32));
     float2 q = abs(badge);
     float star = min(q.x, q.y) * 1.65 + max(q.x, q.y);

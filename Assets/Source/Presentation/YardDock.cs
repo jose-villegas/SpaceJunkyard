@@ -197,19 +197,11 @@ namespace SpaceJunkyard.Presentation
         // the dock.
         internal static float Below(in ClayField field, ShipBlueprint design, float pitch)
         {
-            using var wings = new NativeList<ClayPiece>(Allocator.TempJob);
-            foreach (var part in design.Parts)
-            {
-                if (part.Id == ShipClay.Wings)
-                {
-                    wings.Add(ShipClay.Mount(part));
-                }
-            }
             using var below = new NativeReference<float>(Allocator.TempJob);
             new Lowest
             {
-                Field = field, Wings = wings.AsArray(), Middle = Shipyard.Middle, Tilt = math.radians(pitch - Pitch), Swell = Swell(field),
-                Below = below
+                Field = field, Wings = ShipClay.Masts(design), Middle = Shipyard.Middle, Tilt = math.radians(pitch - Pitch),
+                Swell = Swell(field), Below = below
             }.Run();
             return below.Value;
         }
@@ -347,7 +339,7 @@ namespace SpaceJunkyard.Presentation
         private struct Lowest : IJob
         {
             [ReadOnly] internal ClayField Field;
-            [ReadOnly] internal NativeArray<ClayPiece> Wings;
+            internal FixedList4096Bytes<SolarMast> Wings;
             internal float3 Middle;
             internal float Tilt;
             internal float Swell;
@@ -368,9 +360,9 @@ namespace SpaceJunkyard.Presentation
                         ref var piece = ref Field.Pieces.ElementAt(i);
                         reach = math.max(reach, math.dot(piece.Center, down) + piece.Extent(down) + (piece.Hard ? 0 : Swell));
                     }
-                    foreach (var wing in Wings)
+                    for (var i = 0; i < Wings.Length; i++)
                     {
-                        reach = math.max(reach, ShipClay.WingSpan(wing, down).y);
+                        reach = math.max(reach, ShipClay.WingSpan(Wings[i], down).y);
                     }
                     below = math.max(below, reach - math.dot(Middle, down));
                 }

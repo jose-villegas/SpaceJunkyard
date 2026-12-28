@@ -77,6 +77,14 @@ namespace SpaceJunkyard.Presentation
             return math.max(size, rounded);
         }
 
+        // The middle of the clay that two parts share, as thick as Depth found it.
+        internal static float3 Middle(in SolidPart a, in ClayPiece placeA, in SolidPart b, in ClayPiece placeB, float depth,
+            ref ContactWork work)
+        {
+            Meet(a.Shrunk(depth / 2), placeA, b.Shrunk(depth / 2), placeB, 0, ref work, out var pointA, out var pointB);
+            return (pointA + pointB) / 2;
+        }
+
         // Whether two parts share clay at least this thick. Takes cuts as they are.
         internal static bool Share(in SolidPart a, in ClayPiece placeA, in SolidPart b, in ClayPiece placeB, float depth,
             ref ContactWork work)

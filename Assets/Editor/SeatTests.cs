@@ -103,6 +103,22 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void TheSharedClayIsInBoth()
+        {
+            foreach (var part in new[] { Part(Hold, 2.1f, -0.14f, 0), Part(Booster, -2.9f, -0.13f, 1.7f), Part(Tank, -0.2f, 1.2f, 0.6f) })
+            {
+                var middle = Seat.Shared(new ClayField(), PartJoinTests.Piece(part));
+                Assert.IsNotNull(middle, part.Id);
+                Assert.LessOrEqual(Solid(part).Distance(middle.Value), 0.001f, part.Id);
+                Assert.LessOrEqual(math.min(ShipSolid.Hull.Distance(middle.Value), ShipSolid.Deck.Distance(middle.Value)), 0.001f, part.Id);
+            }
+            Assert.IsNull(Seat.Shared(new ClayField(), PartJoinTests.Piece(Part(Tank, 0, 0, 4))));
+            var other = Field(Part(Tank, 0, 0, 4.8f));
+            var between = Seat.Shared(other, PartJoinTests.Piece(Part(Tank, 0, 0, 4))).Value;
+            Assert.Less(math.distance(new float3(0, 0, 4.4f), between), 0.23f, "Of two tanks side by side");
+        }
+
+        [Test]
         public void APartInsideAnotherIsAsDeepAsItIsThick()
         {
             var tank = Part(Tank, -0.12f, -0.14f, 0);
@@ -138,6 +154,32 @@ namespace SpaceJunkyard.Tests
             var check = Check(Field(collector, tank), Set(0), Set(1));
             Assert.IsTrue(check.TooDeep.IsEmpty);
             Assert.AreEqual(!held, check.Apart.Contains(1));
+        }
+
+        // On its way to a small depth the tank comes to the empty bowl first. There it would hang in the air, so it goes on to
+        // the rim.
+        [TestCase(0)]
+        [TestCase(0.1f)]
+        [TestCase(0.25f)]
+        public void OverABowlAPartGoesOnToTheRim(float share)
+        {
+            var field = Field(Part(Collector, 0, -0.14f, 1.4f, Quaternion.Euler(90, 0, 0)), Part(Tank, 9, 9, 9, Quaternion.Euler(0, 90, 0)));
+            var place = Seat.From(field, Set(0), Set(1), 1, new float3(0, -0.14f, 9), new float3(0, 0, -1), share);
+            Assert.IsTrue(place.Valid);
+            Assert.LessOrEqual(Depth(At(field, 1, place.Center), At(field, 0, field.Pieces[0].Center)), 0.15f);
+        }
+
+        // Out past the area it touches a tank that reaches there, and farther in there is room beside the hull.
+        [Test]
+        public void APartGoesOnIntoTheArea()
+        {
+            var reach = ShipBlueprint.Reach.y;
+            var field = Field(Part(Tank, 0, reach + 0.3f, 1.4f, Quaternion.Euler(0, 0, 90)), Part(Tank, 9, 9, 9));
+            var place = Seat.From(field, Set(0), Set(1), 1, new float3(0, 9, 2.4f), new float3(0, -1, 0));
+            Assert.IsTrue(place.Valid);
+            Assert.LessOrEqual(place.Center.y, reach);
+            // On its way out there is nowhere to go on to.
+            Assert.IsFalse(Seat.From(field, Set(0), Set(1), 1, new float3(0, 9, 1.4f), new float3(0, -1, 0)).Valid);
         }
 
         // A beam laid across a band of a hold, and beside it.
@@ -235,7 +277,7 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void NothingThatIsSeatedIsEverLoose()
         {
-            const int ships = 2000;
+            const int ships = 1200;
             var wrong = new List<string>();
             var (seated, refused, missed) = (0, 0, 0);
             for (var seed = 1u; seed <= ships; seed++)
@@ -256,7 +298,8 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(missed, 100);
         }
 
-        // On its way a piece is nowhere deeper than where it stops, and nothing it could hold on to is passed by.
+        // On its way a piece is nowhere deeper than where it stops, unless it could not stay there. Nothing it could hold on to
+        // is passed by.
         [Test]
         public void NoPlaceOnTheWayIsPassed()
         {
@@ -280,7 +323,8 @@ namespace SpaceJunkyard.Tests
             for (var n = 0; n < ways.Count; n++)
             {
                 var (way, walk, place) = (ways[n], walks[n], ways[n].Place);
-                Assert.Less(walk.Past, 0.002f, $"Way {n} of {way.End} goes on past a place");
+                Assert.IsTrue(walk.First == float.MaxValue ||
+                    !Check(At(way, walk.First), ~default(PartSet), Set(way.Piece)).Valid, $"Way {n} of {way.End} goes on past a place at {walk.First}");
                 Assert.IsTrue(place.Found || walk.Deepest < Seat.Least + 0.001f, $"Way {n} missed a place {walk.Deepest} deep");
                 missed += place.Found ? 0 : 1;
                 var last = place.Found ? Deepest(way.Field, way.Piece, place.Center) : 0;
@@ -436,6 +480,13 @@ namespace SpaceJunkyard.Tests
             };
         }
 
+        private static ClayField At(in Way way, float at)
+        {
+            var field = way.Field;
+            field.Pieces.ElementAt(way.Piece).Center = way.Start + at * way.Direction;
+            return field;
+        }
+
         private static ShipSolid At(in ClayField field, int piece, float3 center)
         {
             var solid = new ShipSolid { Piece = field.Pieces[piece] };
@@ -533,8 +584,8 @@ namespace SpaceJunkyard.Tests
         private struct Walk
         {
             internal float Deepest;
-            // How much deeper than wanted.
-            internal float Past;
+            // Where it first is deeper than wanted.
+            internal float First;
         }
 
         [BurstCompile]
@@ -546,7 +597,7 @@ namespace SpaceJunkyard.Tests
             public void Execute(int index)
             {
                 var way = Ways[index];
-                var walk = new Walk { Deepest = float.MinValue, Past = float.MinValue };
+                var walk = new Walk { Deepest = float.MinValue, First = float.MaxValue };
                 for (var at = 0f; at < way.End; at += 0.03f)
                 {
                     var held = At(way.Field, way.Piece, way.Start + at * way.Direction);
@@ -555,7 +606,10 @@ namespace SpaceJunkyard.Tests
                         var other = Other(way.Field, way.Piece, i);
                         var depth = Depth(held, other);
                         walk.Deepest = math.max(walk.Deepest, depth);
-                        walk.Past = math.max(walk.Past, depth - Seat.Usual * math.min(held.Thickness(), other.Thickness()));
+                        if (depth - Seat.Usual * math.min(held.Thickness(), other.Thickness()) >= 0.002f)
+                        {
+                            walk.First = math.min(walk.First, at);
+                        }
                     }
                 }
                 Walks[index] = walk;

@@ -1,5 +1,6 @@
 using System;
 using SpaceJunkyard.World.Ships;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -8,17 +9,14 @@ namespace SpaceJunkyard.Presentation
     internal static class ShipClay
     {
         internal const string Hull = "hull.command";
-        internal const string Wings = "solar.wings";
+        internal const string Wing = "solar.wing";
         internal const string Booster = "drive.booster";
         internal const string Tank = "tank.standard";
         // In orbit every design is drawn at about a quarter of its size in the yard, by the frame of ClayShipAuthoring.
         internal const float FlightScale = 0.245f;
-        // Where each stack of pleats hinges, and the inner half size and corner radius of the arm that carries it.
-        internal const float HingeDistance = 3;
-        internal static readonly float4 Spar = new(0.08f, 0.05f, 1, 0.1f);
-        // The folded stack, in the same way, and where it sits on one side.
+        // The folded stack of pleats seen from its hinge: the inner half size and corner radius of a block, and its middle.
         private static readonly float4 Pleats = new(0.7f, 0.35f, 0.3f, 0.1f);
-        private static readonly float3 PleatsCenter = new(0, 0.41f, 3.38f);
+        private static readonly float3 PleatsCenter = new(0, 0.41f, 0.38f);
 
         // Expects a blueprint that passed TryDerive, so every part has a known ID and a usable pose.
         internal static ClayField Build(ShipBlueprint blueprint)
@@ -39,13 +37,20 @@ namespace SpaceJunkyard.Presentation
             return field;
         }
 
-        // How far the clay reaches from the ship's centre in orbit. Wings fold and unfold, so like flames they do not count.
+        // Whether a part has a piece in the field. Pieces come in the order of their parts.
+        internal static bool IsPiece(ShipPart part)
+        {
+            return IsClay(part.Id, out _);
+        }
+
+        // How far the clay reaches from the ship's centre in orbit, the feet of wings included. Like flames, the masts and panels on
+        // them do not count.
         internal static float FlightReach(in ClayField field)
         {
             return field.Reach() * FlightScale;
         }
 
-        // The clay of one part without the hull, as the tray pictures it. Null for parts that are not clay.
+        // The clay of one part without the hull, as the tray pictures it.
         internal static ClayField? Alone(ShipPart part)
         {
             return IsClay(part.Id, out var clay) ? ClayField.Lone(Piece(part, clay)) : null;
@@ -54,16 +59,12 @@ namespace SpaceJunkyard.Presentation
         // Depth along the ray to a movable part, or the limit if the ray misses it.
         internal static float Hit(Ray ray, ShipPart part, float limit)
         {
-            if (IsClay(part.Id, out var clay))
-            {
-                return March(ray, Piece(part, clay).Distance, limit);
-            }
-            if (part.Id != Wings)
+            if (!IsClay(part.Id, out var clay))
             {
                 return limit;
             }
-            var mount = Mount(part);
-            return March(ray, point => WingDistance(mount.Local(point)), limit);
+            var depth = March(ray, Piece(part, clay).Distance, limit);
+            return TryMount(part, out var mast) ? March(ray, point => math.min(mast.Distance(point), PleatsDistance(mast, point)), depth) : depth;
         }
 
         // From where to where a part reaches along a direction, measured from the ship's origin.
@@ -73,46 +74,54 @@ namespace SpaceJunkyard.Presentation
             {
                 return new float2(-PartTable.Extent(PartTable.Hull, -direction), PartTable.Extent(PartTable.Hull, direction));
             }
-            if (IsClay(part.Id, out var clay))
+            IsClay(part.Id, out var clay);
+            var piece = Piece(part, clay);
+            var middle = math.dot(piece.Center, direction);
+            var span = new float2(middle - piece.Extent(-direction), middle + piece.Extent(direction));
+            if (!TryMount(part, out var mast))
             {
-                var piece = Piece(part, clay);
-                var middle = math.dot(piece.Center, direction);
-                return new float2(middle - piece.Extent(-direction), middle + piece.Extent(direction));
+                return span;
             }
-            return WingSpan(Mount(part), direction);
+            var wing = WingSpan(mast, direction);
+            return new float2(math.min(span.x, wing.x), math.max(span.y, wing.y));
         }
 
-        // The same for wings on this mount.
-        internal static float2 WingSpan(in ClayPiece mount, float3 direction)
+        // The same for the hinge and the folded panels on this mast. The rest of it lies between them and its foot.
+        internal static float2 WingSpan(in SolarMast mast, float3 direction)
         {
-            var middle = math.dot(mount.Center, direction);
-            var local = math.rotate(math.conjugate(mount.Rotation), direction);
-            var spar = 2 * math.abs(local.z) + math.dot(math.abs(local), Spar.xyz) + Spar.w;
-            var pleats = PleatsCenter.z * math.abs(local.z) + math.dot(math.abs(local), Pleats.xyz) + Pleats.w;
-            var raised = PleatsCenter.y * local.y;
-            return new float2(middle + math.min(-spar, raised - pleats), middle + math.max(spar, raised + pleats));
+            var tip = math.dot(mast.Hinge.pos, direction);
+            var local = math.rotate(math.conjugate(mast.Hinge.rot), direction);
+            var pleats = math.dot(math.abs(local), Pleats.xyz) + Pleats.w;
+            var folded = tip + math.dot(local, PleatsCenter);
+            return new float2(math.min(tip - SolarMast.Radius, folded - pleats), math.max(tip + SolarMast.Radius, folded + pleats));
         }
 
-        // Saves may be slightly off unit length. That would stretch distances and tear the mesh.
-        internal static ClayPiece Mount(ShipPart part)
+        // The mast of a wing where it stands on the ship. False for all other parts.
+        internal static bool TryMount(ShipPart part, out SolarMast mast)
         {
-            return new ClayPiece { Center = part.Position, Rotation = math.normalize(part.Rotation) };
+            var wing = PartLibrary.TryFindMast(part.Id, out mast);
+            mast.Hinge = wing ? math.mul(new RigidTransform(math.normalize(part.Rotation), part.Position), mast.Hinge) : default;
+            return wing;
         }
 
-        // The wings prefab is modelled around the hull. This is where the module attaches.
-        internal static Vector3 WingRoot(GameObject wings)
+        // Of all wings, in the order of their parts.
+        internal static FixedList4096Bytes<SolarMast> Masts(ShipBlueprint blueprint)
         {
-            var hinge = wings.transform.GetChild(0).localPosition;
-            return new Vector3(hinge.x, hinge.y, 0);
+            var masts = new FixedList4096Bytes<SolarMast>();
+            foreach (var part in blueprint.Parts)
+            {
+                if (TryMount(part, out var mast))
+                {
+                    masts.Add(mast);
+                }
+            }
+            return masts;
         }
 
-        // Hangs a copy of the wings prefab from the point where the module attaches. Place the mount like the part.
-        internal static Transform HangWings(GameObject prefab, Transform parent)
+        // Hangs a copy of the wing prefab, which begins at its hinge, from the mast.
+        internal static void Hang(Transform wing, in SolarMast mast)
         {
-            var mount = new GameObject("Wing mount").transform;
-            mount.SetParent(parent, false);
-            UnityEngine.Object.Instantiate(prefab, mount).transform.localPosition = -WingRoot(prefab);
-            return mount;
+            wing.SetLocalPositionAndRotation(mast.Hinge.pos, mast.Hinge.rot);
         }
 
         internal static float March(Ray ray, Func<float3, float> distance, float limit)
@@ -130,32 +139,28 @@ namespace SpaceJunkyard.Presentation
             return limit;
         }
 
-        // A spar and a folded stack of pleats on each side, matching the Solar wings prefab.
-        private static float WingDistance(float3 p)
+        private static float PleatsDistance(in SolarMast mast, float3 point)
         {
-            p.z = math.abs(p.z);
-            var spar = ClayPiece.RoundedBlock(p - new float3(0, 0, 2), Spar.xyz, Spar.w);
-            var pleats = ClayPiece.RoundedBlock(p - PleatsCenter, Pleats.xyz, Pleats.w);
-            return math.min(spar, pleats);
+            return ClayPiece.RoundedBlock(math.transform(math.inverse(mast.Hinge), point) - PleatsCenter, Pleats.xyz, Pleats.w);
         }
 
+        // Saves may be slightly off unit length. That would stretch distances and tear the mesh.
         private static ClayPiece Piece(ShipPart part, ushort clay)
         {
-            var piece = Mount(part);
-            piece.Part = clay;
-            piece.Hard = part.Join == ClayJoin.Hard;
-            return piece;
+            return new ClayPiece
+            {
+                Center = part.Position, Rotation = math.normalize(part.Rotation), Part = clay, Hard = part.Join == ClayJoin.Hard
+            };
         }
 
-        // The field always contains the hull. Solar wings unfold, so they stay separate from the clay.
+        // The field always contains the hull.
         private static bool IsClay(string id, out ushort part)
         {
-            var baked = PartLibrary.TryFind(id, out part);
-            if (!baked && id != Wings)
+            if (!PartLibrary.TryFind(id, out part))
             {
                 throw new ArgumentOutOfRangeException(nameof(id), id, "No clay for this module.");
             }
-            return baked && part != PartTable.Hull;
+            return part != PartTable.Hull;
         }
     }
 }

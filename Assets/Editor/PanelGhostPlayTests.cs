@@ -55,13 +55,13 @@ namespace SpaceJunkyard.Tests
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
             LoadMochi();
-            OpenDesign(WithTank(new Vector3(-2.2f, -0.2f, -3.2f), ClayJoin.Soft));
+            OpenDesign(WithTank(new Vector3(-3.36f, -0.65f, -3.2f), ClayJoin.Soft));
             yield return Settle();
             _yard.enabled = false;
             var play = new GhostPlay(_yard, _root.Q("tag"));
             play.WithAWorkerHeldUp(() =>
             {
-                play.MoveTo(new Vector3(-1.2f, -0.2f, -3.2f));
+                play.MoveTo(Blocking);
                 Assert.IsTrue(ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
                 for (var frame = 0; frame < 5; frame++)
                 {
@@ -69,7 +69,7 @@ namespace SpaceJunkyard.Tests
                 }
                 for (var frame = 0; frame < 60; frame++)
                 {
-                    play.MoveTo(new Vector3(-2.2f + 0.01f * (frame % 9), -0.2f, -3.2f));
+                    play.MoveTo(new Vector3(-3.36f + 0.01f * (frame % 9), -0.65f, -3.2f));
                     Assert.IsTrue(frame >= 9 || !ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
                     play.Advance(frame % 5 == 0);
                     Assert.IsFalse(Shows("Blocked clay"), $"Frame {frame}");
@@ -78,33 +78,7 @@ namespace SpaceJunkyard.Tests
             });
         }
 
-        // One side narrowly clears a tank, which takes more than a job to tell. The other one is in the hull.
-        [UnityTest]
-        public IEnumerator PanelGhostFindsTheBlockedSideOfWingsThatNeverRest()
-        {
-            yield return new EnterPlayMode();
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
-                new LoadSceneParameters(LoadSceneMode.Single));
-            yield return EnterYard();
-            yield return Settle();
-            _yard.enabled = false;
-            var play = new GhostPlay(_yard, _root.Q("tag"));
-            foreach (var frames in new[] { 1, 3, 5 })
-            {
-                play.WithAWorkerHeldUp(() =>
-                {
-                    play.Begin(1, true);
-                    for (var frame = 0; frame < 60 * frames; frame++)
-                    {
-                        play.MoveTo(new Vector3(0.01f * (Mathf.Abs(frame % 24 - 12) - 6), 0, 2.75f));
-                        play.Advance(frame % frames == frames - 1);
-                        Assert.IsTrue(frame < 6 * frames || Shows("Blocked clay"), $"{frames} frames for each job, frame {frame}");
-                    }
-                });
-            }
-        }
-
-        // Plays with a tank next to sets of wings on a bare hull, or with one of these sets, and keeps its own account of what
+        // Plays with a tank next to sets of wings on a bare hull, or with one more wing, and keeps its own account of what
         // may show and what must.
         private sealed class GhostPlay
         {
@@ -116,8 +90,9 @@ namespace SpaceJunkyard.Tests
             // Three where the panels are blocked, then three in the clear.
             private static readonly Vector3[] TankPlaces = Enumerable.Range(0, 6)
                 .Select(i => new Vector3(0, 0.4f + 0.01f * (i % 3), i < 3 ? -3.38f : 0)).ToArray();
+            // Upright, from below through the side of the hull or up beside it.
             private static readonly Vector3[] WingPlaces = Enumerable.Range(0, 6)
-                .Select(i => new Vector3(i < 3 ? 0 : 3, 0.5f * (i / 3) + 0.01f * (i % 3), i < 3 ? 2.75f : 0)).ToArray();
+                .Select(i => new Vector3(i < 3 ? 0 : 3, (i < 3 ? -2 : 0.5f) + 0.01f * (i % 3), i < 3 ? 1.2f : 0)).ToArray();
 
             private readonly Shipyard _yard;
             private readonly PanelGhost _ghost;
@@ -127,7 +102,7 @@ namespace SpaceJunkyard.Tests
             private readonly SortedDictionary<string, (int Times, string First)> _faults = new();
             private Unity.Mathematics.Random _random = new(20261223);
             private int _sets;
-            // A set of wings is what moves, not the tank.
+            // A wing is what moves, not the tank.
             private bool _wings;
             private int _undos;
             private int _frame;
@@ -210,9 +185,9 @@ namespace SpaceJunkyard.Tests
                 _tangled = clear.Contains(true);
                 foreach (var place in Places)
                 {
-                    // In the clear the tank makes no difference on any side, and the wings in hand have both sides free.
+                    // In the clear the tank makes no difference to any wing, and the one in hand is free.
                     var with = Blocked(Design(place));
-                    var fits = wings ? with.Take(2).Contains(true) == Touches(place) : Touches(place) ? with.Contains(true) : with.SequenceEqual(clear);
+                    var fits = wings ? with[0] == Touches(place) : Touches(place) ? with.Contains(true) : with.SequenceEqual(clear);
                     Assert.IsTrue(fits, $"{sets} sets of wings, {(wings ? "one" : "tank")} at {place}");
                 }
                 Set(_yard, "_selected", -1);
@@ -271,7 +246,7 @@ namespace SpaceJunkyard.Tests
                         break;
                     default:
                         LetGo();
-                        // Nothing, a set of wings or the tank. The hull is never selected.
+                        // Nothing, a wing or the tank. The hull is never selected.
                         var selected = _random.NextInt(Tank + 1);
                         Set(_yard, "_selected", selected == 0 ? -1 : selected);
                         Wait(_random.NextInt(1, 10));
@@ -421,7 +396,7 @@ namespace SpaceJunkyard.Tests
                     return;
                 }
                 _blind = shows ? 0 : _blind + (done ? 1 : 0);
-                if (_blind > 2 * (_wings ? 1 : _sets) + 4)
+                if (_blind > (_wings ? 1 : 2 * _sets) + 4)
                 {
                     Fault("contact in a steady drag does not show");
                     _blind = 0;
@@ -558,7 +533,7 @@ namespace SpaceJunkyard.Tests
             private void Fault(string what)
             {
                 var first = _faults.TryGetValue(what, out var known) ? known.First
-                    : $"with {_sets} sets of wings, one of them in hand {_wings}, in frame {_frame}, in hand {InHand}, touching {Touches(Place)}, refused {_launched == Revision}";
+                    : $"with {_sets} sets of wings, one in hand {_wings}, in frame {_frame}, in hand {InHand}, touching {Touches(Place)}, refused {_launched == Revision}";
                 _faults[what] = (known.Times + 1, first);
             }
 
@@ -569,29 +544,25 @@ namespace SpaceJunkyard.Tests
 
             private ShipBlueprint Design(Vector3 place)
             {
-                // Hull, sets of wings, tank. The first set is the one in hand.
+                // Hull, wings, tank. The first wing is the one in hand.
                 var design = WithTank(_wings ? new Vector3(0, 0, 5) : place, ClayJoin.Soft);
                 design.Parts.RemoveRange(1, design.Parts.Count - 2);
                 for (var i = _wings ? 1 : 0; i < _sets; i++)
                 {
-                    design.Parts.Insert(1, ShipLaunchTests.Part(ShipClay.Wings, Vector3.zero, Quaternion.Euler(0, 0, 1 + 6f * i / 13)));
+                    design.Parts.InsertRange(1, ShipLaunchTests.Wings(Vector3.zero, Quaternion.Euler(0, 0, 1 + 6f * i / 13)));
                 }
                 if (_wings)
                 {
-                    design.Parts.Insert(1, ShipLaunchTests.Part(ShipClay.Wings, place, Quaternion.identity));
+                    design.Parts.Insert(1, ShipLaunchTests.Part(ShipClay.Wing, place));
                 }
                 return design;
             }
 
-            // What the launch check says about the panels on every side.
+            // What the launch check says about every wing.
             private static bool[] Blocked(ShipBlueprint design)
             {
-                var clearance = new WingClearance { Field = ShipClay.Build(design) };
-                foreach (var part in design.Parts.Where(part => part.Id == ShipClay.Wings))
-                {
-                    clearance.Wings.Add(ShipClay.Mount(part));
-                }
-                return Enumerable.Range(0, 2 * clearance.Wings.Length).Select(clearance.Hits).ToArray();
+                var clearance = new WingClearance { Field = ShipClay.Build(design), Wings = ShipClay.Masts(design) };
+                return Enumerable.Range(0, clearance.Wings.Length).Select(clearance.Hits).ToArray();
             }
 
             private void Call(string method, params object[] arguments)
