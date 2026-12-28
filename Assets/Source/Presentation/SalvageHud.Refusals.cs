@@ -167,7 +167,7 @@ namespace SpaceJunkyard.Presentation
         private void ExplainPlace(Button button, PlaceRow row)
         {
             var (ship, purpose) = (_bridge.Selected, _frame.List.Purpose);
-            var about = OrderReason(purpose);
+            var about = Reason(row.Order);
             var reason = about ?? row.Block switch
             {
                 PlaceBlock.None => null,

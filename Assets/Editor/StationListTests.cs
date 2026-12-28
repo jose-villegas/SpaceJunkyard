@@ -101,6 +101,20 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void TheShipItselfCanBeInTheWay()
+        {
+            _flight.Here = 2;
+            _list.Open(OrderAction.Collect);
+            Assert.AreEqual(new[] { false, true }, Rows().Select(row => row.Send.enabledSelf), "Not to where it is already");
+            Assert.IsTrue(Row(1).ClassListContains("chosen"), "The first that it can go to");
+            _flight.Order = OrderBlock.NoEnergy;
+            _list.Refresh();
+            Assert.IsFalse(Rows().Any(row => row.Send.enabledSelf), "The battery ran out while the list was open");
+            Press("station-send", 1);
+            Assert.IsEmpty(_flight.Orders);
+        }
+
+        [Test]
         public void ALookingListHasNoArrowsAndNoStripes()
         {
             _list.Open(OrderAction.None);
@@ -185,6 +199,8 @@ namespace SpaceJunkyard.Tests
             internal readonly List<(OrderAction, int)> Orders = new();
             internal long Income = 240;
             internal PlaceBlock Block;
+            internal OrderBlock Order;
+            internal int Here;
 
             public long Cash { get; set; } = 200;
             public ShipFuel Fuel { get; set; } = new(2);
@@ -203,7 +219,8 @@ namespace SpaceJunkyard.Tests
                     offers.Add(new PlaceOffer
                     {
                         Station = new Entity { Index = station, Version = 1 }, Seconds = 300 - 100 * station, Needed = 0.2,
-                        Fuel = 0.1, Price = 50, Income = Income, Block = Block
+                        Fuel = 0.1, Price = 50, Income = Income, Block = Block,
+                        Order = station == Here ? OrderBlock.Busy : Order
                     });
                 }
                 return offers;

@@ -92,7 +92,7 @@ All figures are **radii from Earth's centre**, in world units. The code calls th
 - **The yard has a copy of the ring.** `FirstTrip` lists the stations with radius, angle and roles, and counts on no number or order of them. `ShipyardTests` compares the list with the scene, so both change together.
 - **Every ring starts with the first station prefab.** Three rings with one station each would be three solar relays. Free roles need another way to deal them out.
 - **Stations are saved by body, ring and slot** (`StationId`). Add rings at the end. A saved flight also stores the radius it is bound for, so moving a ring needs a check of older saves.
-- **`CollectionTests` holds the automatic behaviour** that goes: detours, sale at a full hold, return to the pocket. Energy, debris and fast-forward tests in the same file stay.
+- **A ship does only what it is told.** `OrderTests` holds it: nothing starts without an order, an order goes to the place it names or ends, Collect stays until the hold is full, and a ship at its pocket leaves for any other order. `CollectionTests` holds energy, debris and fast-forward.
 
 **Room to grow:** 20 stations, other planets and stations of the player's own. The planner knows only trips around one body.
 

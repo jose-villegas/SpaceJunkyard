@@ -36,6 +36,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(new[] { 1, 2 }, Order(rows));
             Assert.AreEqual(PlaceBlock.Closed, rows.Rows[0].Block);
             Assert.IsFalse(rows.Agrees(seen));
+            rows.SortBy(PlaceSort.Time);
+            Assert.AreEqual(new[] { 2, 1 }, Order(rows), "Nothing leads there any more");
         }
 
         [Test]
@@ -75,10 +77,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(Station(2), rows.Chosen, "The first that can be ordered is shown first");
         }
 
-        [Test]
-        public void APlaceWithoutARouteStandsLast()
+        [TestCase(PlaceBlock.NoRoute)]
+        [TestCase(PlaceBlock.Closed)]
+        public void APlaceWithoutAWayStandsLastAndHasNoFigures(object block)
         {
-            var rows = Open(OrderAction.Sell, Offer(1, 0, 0, block: PlaceBlock.NoRoute), Offer(2, 100, 0.2));
+            var rows = Open(OrderAction.Sell, Offer(1, 0, 0, block: (PlaceBlock)block), Offer(2, 100, 0.2));
+            Assert.IsFalse(rows.Rows[1].Routed);
+            Assert.IsNull(rows.Rows[1].Money);
             Assert.AreEqual(new[] { 2, 1 }, Order(rows));
             rows.SortBy(PlaceSort.Fuel);
             Assert.AreEqual(new[] { 2, 1 }, Order(rows));

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using SpaceJunkyard.World.Garbage;
 using Unity.Entities;
 using UnityEngine.UIElements;
@@ -8,11 +10,15 @@ namespace SpaceJunkyard.Presentation
     // One station: its sign opens the quote, its name shows the way there, and the arrow sends the ship.
     internal sealed class StationListRow : VisualElement
     {
+        private static readonly Dictionary<OrderAction, string> Signs = Enum.GetValues(typeof(OrderAction)).Cast<OrderAction>()
+            .ToDictionary(action => action, action => $"for-{action.ToString().ToLowerInvariant()}");
+
         private readonly VisualElement _sign = new() { pickingMode = PickingMode.Ignore };
         private readonly Label _name = new() { pickingMode = PickingMode.Ignore };
         private readonly StationFigure _money = new("kind-money");
         private readonly StationFigure _time = new("kind-time");
         private readonly StationFigure _fuel = new("kind-fuel");
+        private OrderAction? _purpose;
 
         internal Button Details { get; } = new();
         internal Button Preview { get; } = new();
@@ -61,11 +67,14 @@ namespace SpaceJunkyard.Presentation
             _fuel.Show(row.Routed ? $"{row.Fuel}%" : "–");
             ShowMoney(_money, row, purpose, room, cash);
             EnableInClassList("chosen", chosen);
-            EnableInClassList("off", row.Block != PlaceBlock.None);
-            var orders = purpose != OrderAction.None;
-            Send.style.display = orders ? DisplayStyle.Flex : DisplayStyle.None;
-            ButtonLock.Set(Send, row.Block == PlaceBlock.None);
-            Mark(_sign, purpose);
+            EnableInClassList("off", !row.Ready);
+            ButtonLock.Set(Send, row.Ready);
+            if (_purpose != purpose)
+            {
+                _purpose = purpose;
+                Send.style.display = purpose != OrderAction.None ? DisplayStyle.Flex : DisplayStyle.None;
+                Mark(_sign, purpose);
+            }
         }
 
         // What the order costs or brings: money, or as many cells as the hold still takes. A price that leads into debt looks like it.
@@ -74,7 +83,7 @@ namespace SpaceJunkyard.Presentation
             figure.EnableInClassList("into-debt", purpose == OrderAction.Refuel && row.Money > Math.Max(0, cash));
             if (purpose == OrderAction.Collect)
             {
-                figure.Show("kind-cargo", $"+{room}");
+                figure.Show("kind-cargo", row.Routed ? $"+{room}" : "");
                 return;
             }
             figure.Show("kind-money", row.Money is { } money ? $"${money}" : "");
@@ -82,9 +91,9 @@ namespace SpaceJunkyard.Presentation
 
         internal static void Mark(VisualElement sign, OrderAction purpose)
         {
-            foreach (OrderAction each in Enum.GetValues(typeof(OrderAction)))
+            foreach (var (action, name) in Signs)
             {
-                sign.EnableInClassList($"for-{each.ToString().ToLowerInvariant()}", each == purpose);
+                sign.EnableInClassList(name, action == purpose);
             }
         }
     }

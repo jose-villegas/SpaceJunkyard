@@ -34,9 +34,18 @@ namespace SpaceJunkyard.Presentation
 
         NativeList<PlaceOffer> IStationListSource.Offers(OrderAction purpose)
         {
-            return EntityManager.HasComponent<Collector>(Selected)
-                ? _places.List(EntityManager, Selected, purpose, SystemAPI.GetSingleton<GameDynamics>().ElapsedTime)
-                : new NativeList<PlaceOffer>(Allocator.Temp);
+            if (!EntityManager.HasComponent<Collector>(Selected))
+            {
+                return new NativeList<PlaceOffer>(Allocator.Temp);
+            }
+            var offers = _places.List(EntityManager, Selected, purpose, SystemAPI.GetSingleton<GameDynamics>().ElapsedTime);
+            for (var i = 0; i < offers.Length && purpose != OrderAction.None; i++)
+            {
+                var offer = offers[i];
+                offer.Order = TryOrderBlock(purpose, out var block, offer.Station) ? block : OrderBlock.Busy;
+                offers[i] = offer;
+            }
+            return offers;
         }
 
         bool IStationListSource.Send(OrderAction action, Entity station)
@@ -73,8 +82,9 @@ namespace SpaceJunkyard.Presentation
             } == OrderBlock.None;
         }
 
-        // False without a ship, and for a refit anywhere but in the berth of a habitat after a sale.
-        internal bool TryOrderBlock(OrderAction action, out OrderBlock block, Entity place = default)
+        // False without a ship, and for a refit anywhere but in the berth of a habitat after a sale. Without a place it tells
+        // whether the ship would go anywhere for it, as its command does.
+        internal bool TryOrderBlock(OrderAction action, out OrderBlock block, Entity? place = null)
         {
             block = OrderBlock.None;
             if (!SystemAPI.TryGetSingleton<ShipSelection>(out var selection) ||
@@ -91,7 +101,8 @@ namespace SpaceJunkyard.Presentation
             var battery = SystemAPI.GetComponent<ShipEnergy>(Selected);
             var request = SystemAPI.GetComponent<CollectRequest>(Selected);
             SystemAPI.TryGetComponent<OrbitTransfer>(Selected, out var flight);
-            block = CollectRequest.Check(action, ship.Takes(action, place), battery.Powered, cargo, SystemAPI.GetComponent<ShipFuel>(Selected),
+            var free = place is { } there ? ship.Takes(action, there) : ship.Free;
+            block = CollectRequest.Check(action, free, battery.Powered, cargo, SystemAPI.GetComponent<ShipFuel>(Selected),
                 request.Pending, FleetShip.Empty(battery.Powered, flight));
             return true;
         }
@@ -170,7 +181,7 @@ namespace SpaceJunkyard.Presentation
 
             OrderBlock Check(OrderAction action)
             {
-                return CollectRequest.Check(action, ship.Takes(action, Entity.Null), powered, cargo, fuel, pending, empty);
+                return CollectRequest.Check(action, ship.Free, powered, cargo, fuel, pending, empty);
             }
         }
     }
