@@ -163,13 +163,14 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(draft.Blueprint.TryDerive(ShipBlueprintTests.Catalog(), out _, out var error), error);
         }
 
-        // The answer is asked for once as a part is picked up and at each step of a key, the moves once a frame. The limits are
-        // three times the slowest median and more, so that a busy machine does not matter.
+        // The answer is asked for once as a part is picked up and at each step of a key, the moves once a frame. For the
+        // answer no pair of parts is compared twice, and a move takes along what it carries and nothing else.
         [Test]
         public void ALargeShipAnswersQuickly()
         {
             foreach (var ship in new[] { BigShipTests.Loaded(), BigShipTests.Frame() })
             {
+                AssertEachPairOnce(ship);
                 Carried(ship, 1);
                 var asked = Times(40, i => Carried(ship, 1 + 3 * i));
                 var draft = new ShipDraft(ShipBlueprintTests.Catalog(), Copy(ship));
@@ -178,9 +179,31 @@ namespace SpaceJunkyard.Tests
                 var from = load.From;
                 var moved = Times(200, i => draft.Place(load, from.position * (1 - 0.001f * i), from.rotation));
                 TestContext.WriteLine($"{ship.Name}, {ship.Parts.Count} parts, median and longest in ms: asked {asked}, moved with 60 {moved}");
-                Assert.Less(asked.x, 4);
-                Assert.Less(moved.x, 0.5f);
+                float3 way = draft.Blueprint.Parts[1].Position - ship.Parts[1].Position;
+                Assert.Greater(math.length(way), 0.01f, "It moved");
+                for (var i = 0; i < ship.Parts.Count; i++)
+                {
+                    AssertNear((float3)ship.Parts[i].Position + (i is >= 1 and < 62 ? way : 0), draft.Blueprint.Parts[i].Position);
+                }
+                MachineTime.Under(4, asked.x, $"{ship.Name}, asked");
+                MachineTime.Under(0.5, moved.x, $"{ship.Name}, moved with 60");
             }
+        }
+
+        // The two answers that CarryCheck compares, with a piece and without it. Only the hull and the arms are asked again.
+        private static void AssertEachPairOnce(ShipBlueprint ship)
+        {
+            var field = ShipClay.Build(ship);
+            var wings = AttachedParts.WingsOf(ship);
+            var without = new PartSet();
+            without.Add(0);
+            var attachment = new ShipAttachment(field);
+            attachment.Attach(wings);
+            attachment.Attach(wings, without);
+            var most = ShipCheckNeighbourTests.Neighbours(field) + 2 * (field.Pieces.Length + 2 * wings.Length * (field.Pieces.Length + 1));
+            TestContext.WriteLine($"{ship.Name}: {attachment.Pairs} pairs of at most {most}, {attachment.Contacts.Steps} steps, {attachment.Boxes} boxes");
+            Assert.Greater(attachment.Pairs, 0);
+            Assert.LessOrEqual(attachment.Pairs, most, $"{ship.Name}: pairs compared");
         }
 
         private static float2 Times(int count, System.Action<int> act)
