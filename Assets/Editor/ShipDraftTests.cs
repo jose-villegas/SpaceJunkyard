@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
@@ -165,6 +166,38 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(draft.End(), "It is over");
             draft.Undo();
             Assert.AreEqual(1, draft.Blueprint.Parts.Count, "The step before the drag");
+        }
+
+        // Only a step that is kept takes the place of the oldest one.
+        [Test]
+        public void ADragThatComesToNothingCostsNoUndoStep()
+        {
+            var draft = Draft();
+            var steps = new List<string>();
+            for (var i = 0; i < ShipDraft.MaxSteps; i++)
+            {
+                steps.Add(Json(draft));
+                draft.Rename($"Ship {i}");
+            }
+            foreach (var cancelled in new[] { true, false })
+            {
+                draft.Begin();
+                Assert.IsTrue(draft.TryAdd("hold.large", Vector3.one));
+                if (cancelled)
+                {
+                    draft.Cancel();
+                    continue;
+                }
+                draft.Remove(1);
+                Assert.IsFalse(draft.End());
+            }
+            for (var i = steps.Count - 1; i >= 0; i--)
+            {
+                Assert.IsTrue(draft.CanUndo, $"{i}");
+                draft.Undo();
+                Assert.AreEqual(steps[i], Json(draft), $"{i}");
+            }
+            Assert.IsFalse(draft.CanUndo);
         }
 
         [Test]

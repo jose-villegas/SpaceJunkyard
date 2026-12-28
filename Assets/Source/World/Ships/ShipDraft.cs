@@ -90,6 +90,7 @@ namespace SpaceJunkyard.World.Ships
                 // For example, a part dragged out of the tray and put straight back.
                 _history.RemoveAt(_history.Count - 1);
             }
+            Trim();
             _editing = _recorded = false;
             return changed;
         }
@@ -246,12 +247,21 @@ namespace SpaceJunkyard.World.Ships
             {
                 return;
             }
-            if (_history.Count == MaxSteps)
+            _history.Add((JsonUtility.ToJson(Blueprint), false, Trial));
+            _recorded = _editing;
+            if (!_editing)
+            {
+                Trim();
+            }
+        }
+
+        // Only once a step is sure to stay, as a drag may still come to nothing.
+        private void Trim()
+        {
+            if (_history.Count > MaxSteps)
             {
                 _history.RemoveAt(0);
             }
-            _history.Add((JsonUtility.ToJson(Blueprint), false, Trial));
-            _recorded = _editing;
         }
 
         private void Derive()

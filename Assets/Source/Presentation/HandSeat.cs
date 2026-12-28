@@ -105,15 +105,34 @@ namespace SpaceJunkyard.Presentation
             return hand;
         }
 
-        // A part on the ship, just as it stands there, seen this way.
+        // A part on the ship, just as it stands there, seen this way. One that holds on to nothing is not on the clay, however
+        // near that is.
         internal readonly Held Take(float3 sight)
         {
             var part = new Pose(_load.Pieces[0].Center, _load.Pieces[0].Rotation);
             var held = new Held { Pose = part, Stance = _ground.Hold(part, _stand), OnClay = true };
             held.Behind = math.dot(held.Stance.Normal, sight) > 0;
+            if (IsLoose())
+            {
+                (held.Stance, held.OnClay) = (Footing.Free(part, _stand), false);
+            }
             var way = held.Behind ? -sight : sight;
             held.Covered = _ground.Look(held.Stance.Place - Far * way, way, 0, Far - Room, out _, out _);
             return held;
+        }
+
+        private readonly bool IsLoose()
+        {
+            var ship = _ground.Clay;
+            var bodies = new FixedList512Bytes<PartSet>();
+            var body = new PartSet();
+            foreach (var piece in _load.Pieces)
+            {
+                body.Add(ship.Pieces.Length);
+                ship.Pieces.Add(piece);
+            }
+            bodies.Add(body);
+            return !Seat.Check(ship, _attached, bodies).Apart.IsEmpty;
         }
 
         // A part from the list, which has stood nowhere yet.

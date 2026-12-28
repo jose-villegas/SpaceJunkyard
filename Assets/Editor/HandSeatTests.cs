@@ -213,6 +213,35 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // However far away that was, it stands as deep in the clay as a new one, and turned the same way.
+        [Test]
+        public void WhatLostItsHoldCanBeSeatedAgain([ValueSource(nameof(Ids))] string id)
+        {
+            var ((seat, _), eye) = (Left(id), new Eye(new float2(5, 0)));
+            for (var across = -0.9f; across < 1; across += 0.3f)
+            {
+                var from = eye.At(across, -0.4f);
+                var held = seat.Follow(seat.Take(eye.Sight), from, eye.Sight, Caught);
+                var fresh = seat.Follow(seat.New(eye.Middle), from, eye.Sight, Caught);
+                Assert.IsTrue(held.Fits, $"{across}: {held.Fault}");
+                Assert.Less(Vector3.Distance(fresh.Pose.position, held.Pose.position), 0.01f, $"{across}");
+                Assert.Less(Quaternion.Angle(fresh.Pose.rotation, held.Pose.rotation), 1, $"{across}");
+            }
+        }
+
+        [Test]
+        public void WhatHoldsNowhereStaysUnderTheFinger([ValueSource(nameof(Ids))] string id)
+        {
+            var ((seat, home), eye) = (Left(id), new Eye(new float2(5, 0)));
+            var held = seat.Take(eye.Sight);
+            Assert.AreEqual(home, held.Pose);
+            var by = 4 * eye.Right;
+            var next = seat.Follow(held, held.Stance.Place - 20 * eye.Sight + by, eye.Sight, Caught);
+            Assert.IsFalse(next.OnClay);
+            Assert.Less(Vector3.Distance(home.position + (Vector3)by, next.Pose.position), 0.001f);
+            Assert.AreEqual(home.rotation, next.Pose.rotation);
+        }
+
         // The hull alone, and a tank that sits on it with a beam on its far end.
         [Test]
         public void WhatHangsOnAPartIsSeatedWithIt()
@@ -247,6 +276,22 @@ namespace SpaceJunkyard.Tests
         private static HandSeat Take(ShipBlueprint ship, int part)
         {
             return HandSeat.Of(ship, new List<int> { part }, ~default(PartSet));
+        }
+
+        // On the far side of a tank that is gone since, so nothing holds it.
+        private static (HandSeat Seat, Pose Pose) Left(string id)
+        {
+            var ship = Bare();
+            var (at, turn) = (new float3(0, -0.14f, -3), Quaternion.identity);
+            foreach (var stands in new[] { ShipClay.Tank, id })
+            {
+                PartLibrary.TryFindStand(stands, out var stand);
+                var pose = new Footing { Clay = ShipClay.Build(ship) }.At(at, turn, stand);
+                ship.Parts.Add(ShipLaunchTests.Part(stands, pose.position, pose.rotation));
+                at.z = -5;
+            }
+            ship.Parts.RemoveAt(1);
+            return (Take(ship, 1), new Pose(ship.Parts[1].Position, ship.Parts[1].Rotation));
         }
 
         // A view of the ship, and the places where a finger looks from.

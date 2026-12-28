@@ -106,17 +106,29 @@ namespace SpaceJunkyard.Presentation
         {
             var stance = Stance.New(stand);
             var length = math.rotate(part.rotation, stand.Front);
-            stance.Rolls = stand.Long && (stand.Engine || math.abs(length.x) > Half);
+            stance.Rolls = Rolls(length, stand);
             (stance.Front, stance.Out) = stance.Rolls ? (length, math.rotate(part.rotation, stand.Out)) : (stance.Front, stance.Out);
             TryTouch(part, stand, out var foot);
             var place = (float3)part.position + math.rotate(part.rotation, foot);
             stance.Normal = Surface(ref place, math.rotate(part.rotation, stand.Out), stand);
             stance.Place = place;
             var frame = Frame(ref stance, stand);
-            stance.Hand = math.normalize(math.mul(math.mul(math.conjugate(frame), part.rotation), stand.Frame));
+            stance.Hand = Hand(part, frame, stand);
             var beside = (float3)part.position - place;
             stance.Depth = math.dot(beside, stance.Normal) + Lowest(part.rotation, stance.Normal, stand);
             stance.Beside = math.rotate(math.conjugate(frame), beside - math.dot(beside, stance.Normal) * stance.Normal);
+            return stance;
+        }
+
+        // How a part is held that holds on to nothing. Whatever clay is the nearest says nothing about it, so it is as if there
+        // were some level with its pivot. Any that it comes to then takes it like a new one, turned about its foot as it was.
+        internal static Stance Free(Pose part, in PartStand stand)
+        {
+            var stance = Stance.New(stand);
+            (stance.Front, stance.Out) = (math.rotate(part.rotation, stand.Front), math.rotate(part.rotation, stand.Out));
+            stance.Rolls = Rolls(stance.Front, stand);
+            (stance.Place, stance.Normal) = (Ship(part, stand.Pivot), stance.Out);
+            stance.Hand = Hand(part, Frame(ref stance, stand), stand);
             return stance;
         }
 
@@ -154,6 +166,17 @@ namespace SpaceJunkyard.Presentation
             var place = new SeatSearch(ship, ~(moved | Loose)).Settle(moved, last, stance.Normal, default);
             part.position = place.Center;
             return place.Valid;
+        }
+
+        // A long part that lies along the ship, and an engine always.
+        private static bool Rolls(float3 front, in PartStand stand)
+        {
+            return stand.Long && (stand.Engine || math.abs(front.x) > Half);
+        }
+
+        private static quaternion Hand(Pose part, quaternion frame, in PartStand stand)
+        {
+            return math.normalize(math.mul(math.mul(math.conjugate(frame), part.rotation), stand.Frame));
         }
 
         private static float3 Ship(Pose part, float3 point)

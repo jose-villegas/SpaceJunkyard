@@ -29,7 +29,8 @@ namespace SpaceJunkyard.Presentation
         private bool _ends;
 
         internal bool Any => _parts.Count > 0;
-        internal IReadOnlyList<ShipPart> Parts => _parts;
+        // As a list, since these are gone through many times a frame.
+        internal List<ShipPart> Parts => _parts;
         internal Pose From => _from[0];
         internal Pose Seen => _seen;
         // How far they are off the ship, from 0 to 1.
