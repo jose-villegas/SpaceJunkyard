@@ -6,7 +6,7 @@
     "com.sharedkit.haptics": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.haptics#haptics/v0.2.0",
     "com.sharedkit.introvideo": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.introvideo#introvideo/v0.2.0",
     "com.sharedkit.localization": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.localization#localization/v0.2.0",
-    "com.sharedkit.odometer": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.odometer#odometer/v0.1.0",
+    "com.sharedkit.odometer": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.odometer#odometer/v0.1.1",
     "com.sharedkit.persistence": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.persistence#persistence/v0.1.0",
     "com.sharedkit.press": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.press#a19dd2f2507788230c34131c5c6d4fab0644c63b",
     "com.sharedkit.sound": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.sound#sound/v0.2.0",

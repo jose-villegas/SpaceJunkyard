@@ -55,14 +55,14 @@
       "hash": "7b37ee0c6c5a5c8984a170c6d83345d82962c257"
     },
     "com.sharedkit.odometer": {
-      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.odometer#odometer/v0.1.0",
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.odometer#odometer/v0.1.1",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.unity.modules.uielements": "1.0.0",
         "com.unity.ugui": "2.0.0"
       },
-      "hash": "5caeb40fc05c1c82cc30e22087412f4254206ba4"
+      "hash": "ece65f3a1437c637fe8a3f53d810e6798143e005"
     },
     "com.sharedkit.persistence": {
       "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.persistence#persistence/v0.1.0",
