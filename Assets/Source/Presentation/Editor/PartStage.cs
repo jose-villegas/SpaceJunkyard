@@ -225,8 +225,8 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             var place = spot switch
             {
-                // On the side that the yard shows.
-                Spot.Side => new float3(0.3f, -0.14f, -3), Spot.Top => new float3(0.6f, 3, -0.5f), _ => new float3(4, -0.14f, 0)
+                // On the side that the yard shows, and on the open roof: in the crease before the fin a long part only leans.
+                Spot.Side => new float3(0.3f, -0.14f, -3), Spot.Top => new float3(-0.8f, 3, -0.3f), _ => new float3(4, -0.14f, 0)
             };
             var footing = new Footing { Clay = new ClayField { Blend = ShipBlueprint.SoftBlend } };
             var stance = Stance.New(stand);
