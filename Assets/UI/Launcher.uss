@@ -120,9 +120,6 @@
 #volumes .plain {
     -unity-background-image-tint-color: var(--sign);
 }
-#volumes .plain.locked {
-    -unity-background-image-tint-color: var(--locked-ink);
-}
 .volume-bar {
     flex-grow: 1;
     height: 16px;
