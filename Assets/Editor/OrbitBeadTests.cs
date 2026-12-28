@@ -25,7 +25,7 @@ namespace SpaceJunkyard.Tests
                 math.sincos(math.radians(i * 0.1f), out var x, out var y);
                 var axis = new float2(x, y);
                 pe.Place(axis * (extent * 0.6f), height / 2f, extent, half);
-                ap.Place(-axis * extent, height / 2f, extent, half);
+                ap.Place(-axis * extent, height / 2f, extent, half, pe.Side);
                 Assert.GreaterOrEqual(Gap(pe.Seat, half), extent + 7.999f, "Ship or target");
                 Assert.GreaterOrEqual(Gap(pe.Seat - ap.Seat, 2 * half), 20, "Other bead");
                 Assert.Less(math.abs(pe.Seat.x) + half.x + 5 + digits, width / 2f);
