@@ -13,59 +13,51 @@ MonoBehaviour:
   m_Name: StationNames
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Spacing.StationNames
   _names:
-  - Name: Cove
+  - Name: Nuvilo
     Place: Earth/0/0
-  - Name: Reef
+  - Name: Tevoni
     Place: Earth/0/8
-  - Name: Kite
+  - Name: Peluno
     Place: Earth/0/16
-  - Name: Fern
+  - Name: Koveli
     Place: Earth/0/24
-  - Name: Nova
+  - Name: Zimaro
     Place: Earth/0/32
-  - Name: Mica
+  - Name: Rovinu
     Place: Earth/0/40
-  - Name: Echo
+  - Name: Falemi
     Place: Earth/0/48
-  - Name: Iris
+  - Name: Dovaru
     Place: Earth/0/56
-  - Name: Moss
+  - Name: Bemuvi
     Place: Earth/0/64
-  - Name: Dawn
+  - Name: Gesavo
     Place: 
-  - Name: Opal
+  - Name: Himelu
     Place: 
-  - Name: Wren
+  - Name: Jasomu
     Place: 
-  - Name: Ash
+  - Name: Lenufi
     Place: 
-  - Name: Vale
+  - Name: Madovi
     Place: 
-  - Name: Dune
+  - Name: Orivu
     Place: 
-  - Name: Skye
+  - Name: Riseku
     Place: 
-  - Name: Gale
+  - Name: Sorevu
     Place: 
-  - Name: Snow
+  - Name: Tuvemi
     Place: 
-  - Name: Cedar
+  - Name: Unelo
     Place: 
-  - Name: Lark
+  - Name: Velupi
     Place: 
-  - Name: Birch
+  - Name: Yomeri
     Place: 
-  - Name: Coral
+  - Name: Zanulo
     Place: 
-  - Name: Maple
+  - Name: Edivu
     Place: 
-  - Name: Robin
-    Place: 
-  - Name: Tide
-    Place: 
-  - Name: Cliff
-    Place: 
-  - Name: Brook
-    Place: 
-  - Name: Flint
+  - Name: Kirumo
     Place: 

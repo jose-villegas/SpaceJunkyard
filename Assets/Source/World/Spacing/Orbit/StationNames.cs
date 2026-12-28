@@ -21,7 +21,8 @@ namespace SpaceJunkyard.World.Spacing
         internal IReadOnlyList<Entry> Names => _names;
 
         // By place, for all stations of one system. Those that the list does not know take the free names in the order of
-        // their places. Such a name can still move on when more stations come, one with its place in the list cannot.
+        // their places. Such a name can still move on when more stations come, one with its place in the list cannot. No name
+        // comes twice: with too few in the list, the last stations show their place instead.
         internal Dictionary<string, string> Give(IEnumerable<StationId> stations)
         {
             var given = new Dictionary<string, string>();
@@ -31,20 +32,9 @@ namespace SpaceJunkyard.World.Spacing
             foreach (var station in stations.OrderBy(id => id.Body.ToString(), StringComparer.Ordinal).ThenBy(id => id.Ring).ThenBy(id => id.Slot))
             {
                 var place = station.ToString();
-                given.Add(place, known.TryGetValue(place, out var name) ? name : Free(free, next++));
+                given.Add(place, known.TryGetValue(place, out var name) ? name : next < free.Count ? free[next++] : place);
             }
             return given;
-        }
-
-        // Once all are taken they start again, with a number: Cove 2.
-        private string Free(List<string> free, int index)
-        {
-            if (index < free.Count)
-            {
-                return free[index];
-            }
-            index -= free.Count;
-            return $"{_names[index % _names.Length].Name} {2 + index / _names.Length}";
         }
     }
 }

@@ -36,7 +36,7 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(names.Skip(ring.Count).Take(added.Count), added.Select(id => later[id.ToString()]), "The next free ones");
 
             var many = list.Give(ring.Concat(Enumerable.Range(0, 100).Select(i => At("Mars", 0, i))));
-            Assert.AreEqual(ring.Count + 100, many.Values.Distinct().Count(), "Never twice, even with more stations than names");
+            Assert.AreEqual(ring.Count + 100, many.Values.Distinct().Count(), "Never twice, even with too few names");
         }
 
         private static StationId At(string body, int ring, int slot)
