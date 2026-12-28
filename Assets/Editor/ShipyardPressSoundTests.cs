@@ -490,6 +490,8 @@ namespace SpaceJunkyard.Tests
             yield return EnterYard();
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();
+            Look(FromHigher);
+            yield return null;
             _heard.Clear();
             var spot = At(Part(1).Position);
             var height = Part(1).Position.y;

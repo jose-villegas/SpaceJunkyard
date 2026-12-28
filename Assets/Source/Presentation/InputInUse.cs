@@ -36,7 +36,10 @@ namespace SpaceJunkyard.Presentation
 
         private void UseKeys(EventBase evt)
         {
-            _root.AddToClassList(Keys);
+            if (!ClayTouch.FromPointer(evt))
+            {
+                _root.AddToClassList(Keys);
+            }
         }
 
         private void Press(PointerDownEvent evt)

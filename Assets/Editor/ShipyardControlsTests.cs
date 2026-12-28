@@ -282,6 +282,8 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 Assert.Greater(Vector3.Distance(handles, Handle(1).position), 0.5f, "Another part, the same handles");
                 // The hull holds the design together and never gets any.
+                Look(FromHigher + Vector2.up * 20);
+                yield return null;
                 Tap(At(new Vector3(-1.9f, -0.1f, 0)));
                 yield return null;
                 yield return null;

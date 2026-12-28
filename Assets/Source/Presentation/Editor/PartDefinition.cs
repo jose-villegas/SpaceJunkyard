@@ -1,7 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
@@ -41,59 +38,12 @@ namespace SpaceJunkyard.Presentation.Editor
         // Throws a FormatException that says what is wrong.
         internal static PartDefinition Read(string text)
         {
-            if (Encoding.UTF8.GetByteCount(text) > MostBytes)
-            {
-                throw new FormatException($"The part definition is longer than {MostBytes / 1024} KB.");
-            }
-            var fields = DefinitionText.Read(text) as Dictionary<string, object> ?? throw new FormatException("A part definition starts with a brace.");
-            // First, because a newer definition may have fields that this game does not know.
-            var version = fields.TryGetValue(nameof(Version), out var given) ? given : 0;
-            if (version is not int)
-            {
-                throw new FormatException("The Version is a whole number.");
-            }
-            if (version is not CurrentVersion)
-            {
-                throw new FormatException($"This game reads part definitions of version {CurrentVersion}, not {version}.");
-            }
-            return (PartDefinition)Fill(typeof(PartDefinition), fields, "");
+            return DefinitionFields.Read<PartDefinition>(text, "part", CurrentVersion, MostBytes, Most);
         }
 
-        private static object Fill(Type type, Dictionary<string, object> fields, string where)
+        private static int Most(Type entry)
         {
-            var target = Activator.CreateInstance(type);
-            foreach (var (name, value) in fields)
-            {
-                var field = type.GetField(name) ?? throw new FormatException($"This game does not know the field {where}{name}.");
-                field.SetValue(target, Fit(field.FieldType, value, where + name));
-            }
-            return target;
-        }
-
-        private static object Fit(Type type, object value, string where)
-        {
-            switch (value)
-            {
-                case List<object> items when type.IsArray:
-                    var entry = type.GetElementType()!;
-                    var most = entry == typeof(DefinitionShape) ? PartBake.MostShapes : entry == typeof(DefinitionStamp) ? PartBake.MostStamps : 3;
-                    if (items.Count > most)
-                    {
-                        throw new FormatException($"{where} has {items.Count} entries. {most} is the most.");
-                    }
-                    var array = Array.CreateInstance(entry, items.Count);
-                    for (var i = 0; i < items.Count; i++)
-                    {
-                        array.SetValue(Fit(entry, items[i], $"{where}[{i}]"), i);
-                    }
-                    return array;
-                case Dictionary<string, object> fields when type.IsClass && type.Namespace == typeof(PartDefinition).Namespace:
-                    return Fill(type, fields, where + ".");
-                case int number when type == typeof(double):
-                    return (double)number;
-                default:
-                    return value.GetType() == type ? value : throw new FormatException($"{where} is not what belongs there.");
-            }
+            return entry == typeof(DefinitionShape) ? PartBake.MostShapes : entry == typeof(DefinitionStamp) ? PartBake.MostStamps : 3;
         }
     }
 

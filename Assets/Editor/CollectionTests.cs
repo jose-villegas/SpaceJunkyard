@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using SpaceJunkyard.Assets.Spawning;
+using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
@@ -20,6 +21,64 @@ namespace SpaceJunkyard.Tests
         // So heavy that fuel and cargo make no difference to it: a unit of fuel is a unit of speed, within a millionth.
         // For tests about routes rather than weight.
         internal static readonly ShipWeight Immense = new() { Dry = 1e6, PerFuel = 1, Exhaust = 1e6, Rated = 1e6 };
+
+        [TestCase(OrderAction.Collect, true, false, false, 0, OrderBlock.None)]
+        [TestCase(OrderAction.Sell, true, false, false, 0, OrderBlock.Empty)]
+        [TestCase(OrderAction.Collect, false, false, false, 0, OrderBlock.NoEnergy)]
+        [TestCase(OrderAction.Sell, false, false, false, 0, OrderBlock.NoEnergy)]
+        [TestCase(OrderAction.Refit, false, false, false, 0, OrderBlock.NoEnergy)]
+        [TestCase(OrderAction.Collect, true, true, false, 0, OrderBlock.Busy)]
+        [TestCase(OrderAction.Collect, true, false, false, 3, OrderBlock.Busy)]
+        [TestCase(OrderAction.Sell, true, false, false, 3, OrderBlock.None)]
+        [TestCase(OrderAction.Collect, true, false, true, 3, OrderBlock.Busy)]
+        [TestCase(OrderAction.Sell, true, false, true, 3, OrderBlock.Busy)]
+        [TestCase(OrderAction.Sell, false, false, true, 3, OrderBlock.NoEnergy)]
+        [TestCase(OrderAction.Sell, true, false, true, 2, OrderBlock.None)]
+        public void IdleOrderAdmission(object action, bool powered, bool pending, bool committed, int cells, object block)
+        {
+            Assert.AreEqual((OrderBlock)block, CollectRequest.Check((OrderAction)action, CollectionPhase.Idle,
+                powered, new ShipCargo { Count = cells, Capacity = 3 }, pending, committed, empty: !powered));
+        }
+
+        [Test]
+        public void AShipWithAnOrderIsBusyInEveryNonIdlePhase([Values] CollectionPhase phase)
+        {
+            var cargo = new ShipCargo { Capacity = 3 };
+            Assert.AreEqual(phase == CollectionPhase.Idle ? OrderBlock.None : OrderBlock.Busy,
+                CollectRequest.Check(OrderAction.Collect, phase, true, cargo, false, false, empty: false));
+        }
+
+        [TestCase(CollectionPhase.PausedPickup, OrderBlock.NoEnergy)]
+        [TestCase(CollectionPhase.PausedRefill, OrderBlock.NoEnergy)]
+        [TestCase(CollectionPhase.WaitingForDebris, OrderBlock.NoEnergy)]
+        [TestCase(CollectionPhase.Searching, OrderBlock.NoEnergy)]
+        [TestCase(CollectionPhase.NoBuyer, OrderBlock.Busy)]
+        [TestCase(CollectionPhase.NoFuelRoute, OrderBlock.Busy)]
+        public void AWorkOrderWithoutPowerSaysWhyItHasStopped(CollectionPhase phase, object expected)
+        {
+            var cargo = new ShipCargo { Count = 1, Capacity = 3 };
+            Assert.AreEqual(expected, CollectRequest.Check(OrderAction.Collect, phase, false, cargo, false, false, empty: true));
+            Assert.AreEqual(expected, CollectRequest.Check(OrderAction.Sell, phase, false, cargo, false, false, empty: true));
+        }
+
+        [Test]
+        public void ABuyerOrderDistinguishesTheBurnFromTheWaitForPower()
+        {
+            var cargo = new ShipCargo { Count = 1, Capacity = 3 };
+            var burning = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(26, 0.6), 59721);
+            Assert.IsTrue(burning.Burning && burning.Remaining > 0);
+            var coasting = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(44, 0.6), 59721, 8, 3);
+            Assert.IsTrue(coasting.Coasting && coasting.Remaining > 0);
+            Assert.AreEqual(OrderBlock.Busy, Block(burning));
+            Assert.AreEqual(OrderBlock.NoEnergy, Block(coasting));
+            Assert.AreEqual(OrderBlock.NoEnergy, Block(default));
+
+            OrderBlock Block(OrbitTransfer flight)
+            {
+                return CollectRequest.Check(OrderAction.Sell, CollectionPhase.FlyingToBuyer, false, cargo, false, flight.Committed,
+                    FleetShip.Empty(false, flight));
+            }
+        }
 
         [TestCase(2, false)]
         [TestCase(4, false)]
