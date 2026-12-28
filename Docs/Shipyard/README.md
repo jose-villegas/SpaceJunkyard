@@ -122,7 +122,7 @@ A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for n
 
 **Saving** writes one design to `Ships/draft.json` in the game's data folder. It may be unfinished or too expensive.
 
-1. The design goes to a second file, which reaches the disk before it takes the place of the first. If a crash leaves only the second file, the next save or look at the list puts it in place. Beside a first file it is ignored, as that save never counted.
+1. The design goes to a second file, which reaches the disk before it takes the place of the first. If a crash leaves only the second file, the next save or look at the list puts it in place if it can be read, and otherwise keeps it as a copy like those in step 2. Beside a first file it is ignored, as that save never counted.
 2. **A file that cannot be read is never written over.** It stays as `draft.unreadable-1.json` and so on, because a newer build may still open it.
 3. The list shows Mochi first, then the player's design, then such copies, each with its reason: newer version, unknown part, damaged, or in use (`ShipFault`).
 4. Every copy can be deleted, also one that opens again, and so can a design that does not open. Protected are only the player's design while it opens, and any file in use.
