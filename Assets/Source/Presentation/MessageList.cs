@@ -250,8 +250,8 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _rows.ScrollTo(_latest.Place);
-            // Every place in sight has opened all the way. Rounded to pixels, its height alone cannot tell.
-            if (!_lines.Exists(line => line.Shown && line.Moves) && _latest.Place.layout.height >= _latest.OpenHeight - 0.5f)
+            // One that still opens above it pushes it down.
+            if (_lines.TrueForAll(line => !line.Shown || line.Opened))
             {
                 _latest = null;
             }
@@ -267,6 +267,8 @@ namespace SpaceJunkyard.Presentation
             private int _reason;
             private bool _news;
             private bool _keepForReview;
+            // Its place is still opening or closing.
+            private bool _moves;
             // It never came, because something else said it.
             private bool _owed;
             private string _words;
@@ -282,8 +284,8 @@ namespace SpaceJunkyard.Presentation
             internal bool Held => _popUp.Held;
             internal PopUp View => _popUp;
             internal double SecondsLeft => _popUp.SecondsLeft;
-            // Its place is still opening or closing.
-            internal bool Moves { get; private set; }
+            // Rounded to pixels, its height alone cannot tell.
+            internal bool Opened => !_moves && Place.layout.height >= OpenHeight - 0.5f;
             internal bool Missing => Counts && !Shown;
             internal float OpenHeight => _receipt ? _receiptHeight + Gap :
                 UiMotion.Reduced ? (_popUp.layout.height > Row ? _popUp.layout.height : Row) : Row + Gap;
@@ -321,7 +323,7 @@ namespace SpaceJunkyard.Presentation
             {
                 if (evt.target == Place)
                 {
-                    Moves = moves;
+                    _moves = moves;
                     _list._scroll.ExecuteLater(0);
                 }
             }
@@ -452,6 +454,8 @@ namespace SpaceJunkyard.Presentation
                 {
                     _receiptHeight = evt.newRect.height;
                     Place.style.height = OpenHeight;
+                    // As it grows it must not push the most important one out of sight.
+                    _list._latest ??= _list._lines.Find(line => line.Shown);
                     _list.Arrange();
                 }
             }
