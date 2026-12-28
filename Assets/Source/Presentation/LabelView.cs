@@ -126,7 +126,7 @@ namespace SpaceJunkyard.Presentation
             return Vector2.DistanceSquared(at, mark) <= reach * reach;
         }
 
-        // What a planet hides still has its label. Only its mark turns pale.
+        // What a planet hides still has its label. Only its mark turns darker.
         internal bool Visible(Vector3 point, out Vector2 mark)
         {
             mark = Project(point);

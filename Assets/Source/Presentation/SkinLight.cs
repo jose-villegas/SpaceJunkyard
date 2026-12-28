@@ -79,7 +79,7 @@ namespace SpaceJunkyard.Presentation
                 var drop = layer.Part == LightPart.Outside;
                 if (drop && ghost)
                 {
-                    // A thin contour keeps the pale clay visible over clouds without casting a shadow.
+                    // A thin contour keeps the darker clay visible over any ground without casting a shadow.
                     layer = new LightLayer { Part = LightPart.OutsideRing, Own = layer.Own, Spread = 1.15f, Strength = 1 };
                     continue;
                 }

@@ -11,17 +11,17 @@ namespace SpaceJunkyard.Presentation
     internal sealed class SpaceMark : IDisposable
     {
         private static readonly int Full = Shader.PropertyToID("_Full");
-        private static readonly int Pale = Shader.PropertyToID("_Pale");
+        private static readonly int Covered = Shader.PropertyToID("_Covered");
         private static readonly int FullPlace = Shader.PropertyToID("_FullPlace");
-        private static readonly int PalePlace = Shader.PropertyToID("_PalePlace");
-        private static readonly int PaleTint = Shader.PropertyToID("_PaleTint");
+        private static readonly int CoveredPlace = Shader.PropertyToID("_CoveredPlace");
+        private static readonly int CoveredTint = Shader.PropertyToID("_CoveredTint");
         private readonly VisualElement _owner;
         private readonly MeshRenderer _square;
         private readonly IVisualElementScheduledItem _again;
         private readonly string _kind;
         private readonly string _ghost;
         private FacePictures.Picture _full;
-        private FacePictures.Picture _pale;
+        private FacePictures.Picture _covered;
         private Color _face;
         private float _size;
         private float _point;
@@ -113,7 +113,7 @@ namespace SpaceJunkyard.Presentation
             {
                 // Ask for both at once.
                 var full = OrbitMarks.Find(_owner, ref _full, _kind, _face);
-                if (!OrbitMarks.Find(_owner, ref _pale, _ghost, _face) || !full)
+                if (!OrbitMarks.Find(_owner, ref _covered, _ghost, _face) || !full)
                 {
                     _square.enabled = false;
                     _again.Resume();
@@ -132,10 +132,10 @@ namespace SpaceJunkyard.Presentation
             _size = (_full.Layout.Wide + 2 * Mathf.Max(Mathf.Max(room.Left, room.Right), Mathf.Max(room.Top, room.Bottom))) / _full.Scale;
             var properties = new MaterialPropertyBlock();
             properties.SetTexture(Full, _full.Single);
-            properties.SetTexture(Pale, _pale.Single);
+            properties.SetTexture(Covered, _covered.Single);
             properties.SetVector(FullPlace, Place(_full));
-            properties.SetVector(PalePlace, Place(_pale));
-            properties.SetColor(PaleTint, OrbitColors.Tint(MarkReveal.Pale, OrbitMarks.GhostLight));
+            properties.SetVector(CoveredPlace, Place(_covered));
+            properties.SetColor(CoveredTint, OrbitMarks.CoveredTint);
             _square.SetPropertyBlock(properties);
             _dressed = true;
             Grow(_growth);

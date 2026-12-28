@@ -1,14 +1,14 @@
 // A round mark that stands in the world and faces the camera: the ring of the meeting point, the dots of Pe and Ap. What is solid
-// hides it pixel by pixel, and the hidden part shows pale. The two passes never draw the same pixel.
+// hides it pixel by pixel, and the hidden part is a dark fill. The two passes never draw the same pixel.
 Shader "SpaceJunkyard/Space Mark"
 {
     Properties
     {
         [NoScaleOffset] _Full ("In the open", 2D) = "black" {}
-        [NoScaleOffset] _Pale ("Behind something", 2D) = "black" {}
+        [NoScaleOffset] _Covered ("Behind something", 2D) = "black" {}
         _FullPlace ("Its place on the square", Vector) = (1,1,0,0)
-        _PalePlace ("Its place on the square", Vector) = (1,1,0,0)
-        _PaleTint ("How pale", Color) = (1,1,1,1)
+        _CoveredPlace ("Its place on the square", Vector) = (1,1,0,0)
+        _CoveredTint ("How much darker", Color) = (1,1,1,1)
     }
 
     SubShader
@@ -24,12 +24,12 @@ Shader "SpaceJunkyard/Space Mark"
 
         TEXTURE2D(_Full);
         SAMPLER(sampler_Full);
-        TEXTURE2D(_Pale);
-        SAMPLER(sampler_Pale);
+        TEXTURE2D(_Covered);
+        SAMPLER(sampler_Covered);
         CBUFFER_START(UnityPerMaterial)
             float4 _FullPlace;
-            float4 _PalePlace;
-            half4 _PaleTint;
+            float4 _CoveredPlace;
+            half4 _CoveredTint;
         CBUFFER_END
 
         struct Varyings
@@ -80,7 +80,7 @@ Shader "SpaceJunkyard/Space Mark"
 
             half4 Fragment(Varyings i) : SV_Target
             {
-                return Finished(SAMPLE_TEXTURE2D(_Pale, sampler_Pale, i.uv * _PalePlace.xy + _PalePlace.zw) * _PaleTint);
+                return Finished(SAMPLE_TEXTURE2D(_Covered, sampler_Covered, i.uv * _CoveredPlace.xy + _CoveredPlace.zw) * _CoveredTint);
             }
             ENDHLSL
         }

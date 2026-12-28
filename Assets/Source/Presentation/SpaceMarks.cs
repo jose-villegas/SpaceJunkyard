@@ -62,8 +62,8 @@ namespace SpaceJunkyard.Presentation
         private Vector2 _there;
         private Vector2 _shipWay;
         private Vector2 _targetWay;
-        private float _hereOpacity;
-        private float _thereOpacity;
+        private bool _hereCovered;
+        private bool _thereCovered;
         private LabelBeat _beat;
         private float _ringRadius;
 
@@ -312,8 +312,8 @@ namespace SpaceJunkyard.Presentation
             }
             Apsides(view, trip);
             _pair = trip.Approaching && (trip.Bars || trip.Phase != TripPhase.Waiting) &&
-                Direction(view, trip.ShipMark, trip.ShipHeading, out _here, out _shipWay, out _hereOpacity) &&
-                Direction(view, trip.TargetMark, trip.TargetHeading, out _there, out _targetWay, out _thereOpacity) &&
+                Direction(view, trip.ShipMark, trip.ShipHeading, out _here, out _shipWay, out _hereCovered) &&
+                Direction(view, trip.TargetMark, trip.TargetHeading, out _there, out _targetWay, out _thereCovered) &&
                 Vector2.Distance(_here, _there) > 16;
         }
 
@@ -348,10 +348,10 @@ namespace SpaceJunkyard.Presentation
         }
 
         private bool Direction(LabelView view, TripPoint marker, double heading, out Vector2 at, out Vector2 forward,
-            out float opacity)
+            out bool covered)
         {
             var place = Local(marker.Local);
-            opacity = view.BehindBody(place) ? MarkReveal.Pale : 1;
+            covered = view.BehindBody(place);
             var visible = view.Visible(place, out var pixel);
             at = Point(pixel);
             math.sincos(heading, out var sin, out var cos);
@@ -497,8 +497,8 @@ namespace SpaceJunkyard.Presentation
             if (_pair)
             {
                 var size = (trip.Bars ? 6 : 4) * _beat.Scale(LabelSign.Flame);
-                OrbitMarks.Direction(pen, colors, _here, _shipWay, trip.Bars, size, _hereOpacity);
-                OrbitMarks.Direction(pen, colors, _there, _targetWay, trip.Bars, size, _thereOpacity);
+                OrbitMarks.Direction(pen, colors, _here, _shipWay, trip.Bars, size, _hereCovered);
+                OrbitMarks.Direction(pen, colors, _there, _targetWay, trip.Bars, size, _thereCovered);
             }
         }
 

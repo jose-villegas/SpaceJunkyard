@@ -27,7 +27,12 @@ namespace SpaceJunkyard.Presentation
     // Marks are centred on the physical points even where the labels have had to move aside.
     internal static class OrbitMarks
     {
-        internal const float GhostLight = 178f / 255;
+        // Whatever something solid covers is a dark fill of its own colour that lets a little through. In linear light this looks like
+        // 0.72 in the sRGB of a drawing. The lines have theirs in OrbitGuide.mat.
+        private const float CoveredLight = 0.3f;
+        private const float CoveredStrength = 0.88f;
+
+        internal static Color CoveredTint => OrbitColors.Tint(CoveredStrength, CoveredLight);
 
         internal sealed class TargetMark : IDisposable
         {
@@ -66,7 +71,7 @@ namespace SpaceJunkyard.Presentation
                 var room = Vector2.Distance(center, ship);
                 if (full < 1)
                 {
-                    Layer(ref _ghost, "corner-ghost", GhostLight, MarkReveal.Pale * (1 - full));
+                    Layer(ref _ghost, "corner-ghost", CoveredLight, CoveredStrength * (1 - full * full * full));
                 }
                 if (full > 0)
                 {
@@ -75,7 +80,7 @@ namespace SpaceJunkyard.Presentation
                 if (berth && !joined && room > clearance + 3)
                 {
                     var dot = colors.Target;
-                    dot.a *= MarkReveal.Pale + (1 - MarkReveal.Pale) * full;
+                    dot *= Color.Lerp(CoveredTint, OrbitColors.Tint(1), full);
                     Dot(context.painter2D, center, _map ? 1.4f : 2.2f, dot);
                 }
 
@@ -210,7 +215,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         internal static void Direction(Painter2D pen, OrbitColors colors, Vector2 at, Vector2 forward, bool bar, float size,
-            float opacity = 1)
+            bool covered = false)
         {
             var across = new Vector2(-forward.y, forward.x) * size;
             var back = bar ? at : at - forward * size;
@@ -218,7 +223,7 @@ namespace SpaceJunkyard.Presentation
             pen.lineJoin = LineJoin.Round;
             for (var pass = 0; pass < 2; pass++)
             {
-                pen.strokeColor = (pass == 0 ? colors.Rim : colors.Target) * OrbitColors.Tint(opacity);
+                pen.strokeColor = (pass == 0 ? colors.Rim : colors.Target) * (covered ? CoveredTint : OrbitColors.Tint(1));
                 pen.lineWidth = size * 0.42f + (pass == 0 ? 2 : 0);
                 pen.BeginPath();
                 pen.MoveTo(back + across);

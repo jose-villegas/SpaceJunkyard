@@ -37,7 +37,7 @@ These signs are the same in space and on the small map:
 | **Flame** | The time until the engines start |
 | **Pe** and **Ap** | Periapsis and apoapsis, the lowest and the highest point of the orbit. The map also gives their distance from the middle of the planet |
 
-Where a planet, a ship or a station hides the ring or a dot, that part turns pale. The corners turn pale behind a planet. Labels stay.
+Where a planet, a ship or a station hides the ring or a dot, that part is darker. The corners are darker behind a planet, and so is the part of a path that the planet covers. Labels stay.
 
 **Tap the corners or a sign** for a short explanation, also in the rows of the map. Tap elsewhere to dismiss the note, or let it fade. You can still drag from a sign to turn the view.
 
