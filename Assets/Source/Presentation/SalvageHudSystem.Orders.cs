@@ -101,10 +101,16 @@ namespace SpaceJunkyard.Presentation
             var battery = SystemAPI.GetComponent<ShipEnergy>(Selected);
             var request = SystemAPI.GetComponent<CollectRequest>(Selected);
             SystemAPI.TryGetComponent<OrbitTransfer>(Selected, out var flight);
-            var free = place is { } there ? ship.Takes(action, there) : ship.Free;
-            block = CollectRequest.Check(action, free, battery.Powered, cargo, SystemAPI.GetComponent<ShipFuel>(Selected),
+            block = CollectRequest.Check(action, Free(Selected, ship, action, place), battery.Powered, cargo, SystemAPI.GetComponent<ShipFuel>(Selected),
                 request.Pending, FleetShip.Empty(battery.Powered, flight));
             return true;
+        }
+
+        // A grounded ship takes no orders. It goes to a habitat by itself, and only a refit there helps it.
+        private bool Free(Entity entity, in Collector ship, OrderAction action, Entity? place = null)
+        {
+            return (action == OrderAction.Refit || !SystemAPI.HasComponent<Grounded>(entity)) &&
+                (place is { } there ? ship.Takes(action, there) : ship.Free);
         }
 
         // Shows the way there until another is chosen, or none.
@@ -181,7 +187,7 @@ namespace SpaceJunkyard.Presentation
 
             OrderBlock Check(OrderAction action)
             {
-                return CollectRequest.Check(action, ship.Free, powered, cargo, fuel, pending, empty);
+                return CollectRequest.Check(action, Free(entity, ship, action), powered, cargo, fuel, pending, empty);
             }
         }
     }
