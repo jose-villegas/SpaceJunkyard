@@ -158,6 +158,8 @@ namespace SpaceJunkyard.Tests
             var ship = JsonUtility.FromJson<World.Ships.ShipBlueprint>(before);
             var place = Part(index).Position;
             var to = At(place + by);
+            // The last one may still be chosen, and would go the way of the finger instead.
+            Hold(-1);
             HoldAndMove(place, place + by);
             Assert.Greater(Vector3.Distance(place, Part(index).Position), 0.05f, $"{Part(index).Id} at {place} did not follow");
             AssertUnder(to, index, $"From {place}");
