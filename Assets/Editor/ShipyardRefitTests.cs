@@ -184,7 +184,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$150", "-$125", "80", "4");
             yield return Settle();
             Press("launch");
-            Assert.AreEqual("No balanced push\n$125 over budget", Status());
+            Assert.AreEqual("$125 over budget", Status());
             Press("cancel");
             yield return LeaveBay();
             Assert.AreEqual(25, Cash(World));
@@ -212,9 +212,10 @@ namespace SpaceJunkyard.Tests
             yield return OpenBay();
             yield return Settle();
             CheckSavedBurnTime(ship);
-            var place = _yard.Draft.Blueprint.Parts.Find(part => part.Id == "hold.standard").Position;
-            var hold = At(place);
-            Drag(hold, hold + Vector2.left * 12);
+            // The tank that was tapped stands in front.
+            var place = _yard.Draft.Blueprint.Parts.FindLast(part => part.Id == "tank.standard").Position;
+            var tank = At(place);
+            Drag(tank, tank + Vector2.left * 12);
             Assert.IsTrue(_yard.Draft.Changed);
             AssertSpecs("$0", "$250", "24", "6");
             yield return Settle();
@@ -225,7 +226,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("", Said(), "On the first resumed frame");
             yield return LeaveBay();
             Assert.AreEqual(250, Cash(World));
-            Assert.AreNotEqual(place, ShipDesign.Read(World, ship, "Mochi").Parts.Find(part => part.Id == "hold.standard").Position,
+            Assert.AreNotEqual(place, ShipDesign.Read(World, ship, "Mochi").Parts.FindLast(part => part.Id == "tank.standard").Position,
                 "The free change was fitted");
             // Long after the receipt would have gone.
             yield return Wait(7);
