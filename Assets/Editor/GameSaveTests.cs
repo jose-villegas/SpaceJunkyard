@@ -584,6 +584,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(flight.Arrival.Radius, end.Radius);
             // It sets off for the habitat within the same step, so its orbit changes from the next one on.
             Assert.Greater(copy.Manager.GetComponentData<OrbitTransfer>(ship).Remaining, 0);
+            var hud = copy.World.GetOrCreateSystemManaged<SalvageHudSystem>();
+            hud.ShowShip(ship);
+            hud.Update();
+            Assert.IsTrue(hud.TryOrderBlock(OrderAction.Refuel, out var underway) && underway == OrderBlock.Busy, "On its way");
             var ships = new[] { ship, copy.ShipAt(2) };
             var (sales, cash, cells) = (copy.Work(ship).LastSale.Number, copy.Cash, copy.Load(ship) + copy.Load(ships[1]));
             Assert.AreEqual(0, copy.Load(ship), "On its way to its first pocket");
@@ -596,14 +600,12 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((sales, 0), (copy.Work(ship).LastSale.Number, copy.Work(ship).LastSale.Cells), "An empty hold is no sale");
             Assert.AreEqual(cash + 13 * cells, copy.Cash);
             Assert.AreEqual(Refusal.Unfit, Refused(copy, ship), "No second one like it");
-            var hud = copy.World.GetOrCreateSystemManaged<SalvageHudSystem>();
-            hud.ShowShip(ship);
             hud.Update();
             foreach (var action in new[] { OrderAction.Collect, OrderAction.Sell, OrderAction.Refuel })
             {
                 Assert.IsTrue(hud.TryOrderBlock(action, out var everywhere));
                 Assert.IsTrue(hud.TryOrderBlock(action, out var here, copy.Work(ship).Target));
-                Assert.AreEqual((OrderBlock.Busy, OrderBlock.Busy, false), (everywhere, here, hud.Can(action)), action.ToString());
+                Assert.AreEqual((OrderBlock.Unfit, OrderBlock.Unfit, false), (everywhere, here, hud.Can(action)), action.ToString());
             }
             Assert.IsTrue(hud.TryOrderBlock(OrderAction.Refit, out var refit) && refit == OrderBlock.None, "Rebuild stays");
 

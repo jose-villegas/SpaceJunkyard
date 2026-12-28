@@ -149,6 +149,7 @@ hud.tankFull = 油箱已滿
 hud.sellFirst = 先在太空站出售
 hud.noDepot = 附近沒有可到達的補給站
 hud.closed = 太空站已關閉
+hud.unfit = 無法飛行。請先改造
 hud.again = 再來一艘
 tip.refused = <fault>無法建造</fault>這艘太空船
 tip.refusedMoney = <over>資金</over>不足

@@ -149,6 +149,7 @@ hud.tankFull = Tangki penuh
 hud.sellFirst = Jual di stasiun dahulu
 hud.noDepot = Tak ada depot dalam jangkauan
 hud.closed = Stasiun tutup
+hud.unfit = Tak bisa terbang. Ubah dulu
 hud.again = Satu lagi
 tip.refused = Habitat <fault>tidak dapat membangun</fault> kapal
 tip.refusedMoney = <over>Uang</over> tidak cukup untuk kapal ini

@@ -242,7 +242,7 @@ namespace SpaceJunkyard.Presentation
             SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight);
             UpdateMeters(entity, range > 0, ship.Phase, battery, flight);
             var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
-            var orders = ReadOrders(entity, ship, cargo, battery.Powered, flight);
+            var orders = ReadOrders(entity);
             Destination = ship.Target;
             SystemAPI.TryGetComponent<ShipName>(entity, out var name);
             if (entity != Selected || ship.Phase != Phase || cargo.Count != Cargo.Count ||

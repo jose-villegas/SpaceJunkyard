@@ -672,6 +672,7 @@ namespace SpaceJunkyard.Tests
                 (MessageLevel.Info, text.Get("hud.sellFirst")),
                 (MessageLevel.Error, text.Get("hud.noDepot")),
                 (MessageLevel.Error, text.Get("hud.closed")),
+                (MessageLevel.Error, text.Get("hud.unfit")),
                 (MessageLevel.Error, $"{text.Get("hud.fuel")} · {text.Get("hud.onward")}: 100%")
             };
         }

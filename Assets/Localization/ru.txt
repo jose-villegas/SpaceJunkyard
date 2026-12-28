@@ -149,6 +149,7 @@ hud.tankFull = Бак полон
 hud.sellFirst = Сначала продайте груз на станции
 hud.noDepot = Нет доступной заправки
 hud.closed = Станция закрыта
+hud.unfit = Не может лететь. Перестройте его
 hud.again = Ещё один такой
 tip.refused = <fault>Не удалось построить</fault> корабль
 tip.refusedMoney = Не хватает <over>денег</over> на корабль

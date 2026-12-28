@@ -21,7 +21,7 @@ namespace SpaceJunkyard.Presentation
         bool Send(OrderAction action, Entity station);
     }
 
-    // The stations for one order, or only for looking at them. The arrow sends the ship on exactly what its row showed as the
+    // The stations for one order. The arrow sends the ship on exactly what its row showed as the
     // finger came down. If that has changed since, the row shows the new offer and waits for another tap.
     internal sealed class StationList : IDisposable
     {
@@ -219,7 +219,7 @@ namespace SpaceJunkyard.Presentation
             var fuel = _source.Fuel;
             var aboard = fuel.Capacity > 0 ? (int)(100 * fuel.Remaining / fuel.Capacity + 1e-8) : 0;
             _aboard.text = $"{aboard}%";
-            _bar.Show(aboard, _places.Orders && chosen >= 0 ? _places.Rows[chosen].Fuel : 0);
+            _bar.Show(aboard, chosen >= 0 ? _places.Rows[chosen].Fuel : 0);
             _cargo.Show($"{_source.Cargo.Count}/{_source.Cargo.Capacity}");
             _panel.EnableInClassList("quotes", Quotes);
             for (var i = 0; i < _sorts.Length; i++)
@@ -249,7 +249,6 @@ namespace SpaceJunkyard.Presentation
                 _quoteBasis.Show("kind-cargo", Purpose == OrderAction.Sell
                     ? $"{_source.Cargo.Count}" : $"{_source.Cargo.Count}/{_source.Cargo.Capacity}");
             }
-            _commit.style.visibility = _places.Orders ? Visibility.Visible : Visibility.Hidden;
             ButtonLock.Set(_commit, row.Ready);
         }
 
@@ -260,8 +259,7 @@ namespace SpaceJunkyard.Presentation
                 OrderAction.Collect => "hud.collect",
                 OrderAction.Sell => "hud.sell",
                 OrderAction.Refuel => "hud.refuel",
-                OrderAction.Refit => "hud.refit",
-                _ => "hud.details"
+                _ => "hud.refit"
             }) ?? "";
         }
 

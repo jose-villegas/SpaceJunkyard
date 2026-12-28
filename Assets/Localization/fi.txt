@@ -149,6 +149,7 @@ hud.tankFull = Tankki täynnä
 hud.sellFirst = Myy ensin asemalla
 hud.noDepot = Ei tankkausasemaa ulottuvilla
 hud.closed = Asema suljettu
+hud.unfit = Ei lentokelpoinen. Muokkaa ensin
 hud.again = Toinen samanlainen
 tip.refused = Asema <fault>ei voinut rakentaa</fault> alusta
 tip.refusedMoney = <over>Rahat</over> eivät riitä alukseen

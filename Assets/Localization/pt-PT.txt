@@ -149,6 +149,7 @@ hud.tankFull = Depósito cheio
 hud.sellFirst = Venda primeiro na estação
 hud.noDepot = Nenhum posto ao alcance
 hud.closed = Estação fechada
+hud.unfit = Não pode voar. Modifique-a
 hud.again = Outra igual
 tip.refused = O habitat <fault>não conseguiu construir</fault> a nave
 tip.refusedMoney = <over>Dinheiro</over> insuficiente para a nave

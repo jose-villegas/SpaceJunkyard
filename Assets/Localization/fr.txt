@@ -149,6 +149,7 @@ hud.tankFull = Réservoir plein
 hud.sellFirst = Vendez d’abord à une station
 hud.noDepot = Aucun dépôt à portée
 hud.closed = Station fermée
+hud.unfit = Incapable de voler. Modifiez-le
 hud.again = Encore un pareil
 tip.refused = L'habitat <fault>n'a pas pu construire</fault> le vaisseau
 tip.refusedMoney = Pas assez d'<over>argent</over> pour ce vaisseau

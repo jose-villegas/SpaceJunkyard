@@ -149,6 +149,7 @@ hud.tankFull = 연료 가득 참
 hud.sellFirst = 먼저 정거장에서 판매하세요
 hud.noDepot = 갈 수 있는 보급소가 없습니다
 hud.closed = 정거장 폐쇄됨
+hud.unfit = 비행할 수 없습니다. 먼저 개조하세요
 hud.again = 같은 우주선 하나 더
 tip.refused = 우주선을 <fault>만들 수 없었습니다</fault>
 tip.refusedMoney = <over>자금</over>이 부족합니다

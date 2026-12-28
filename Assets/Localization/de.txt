@@ -149,6 +149,7 @@ hud.tankFull = Tank voll
 hud.sellFirst = Erst an Station verkaufen
 hud.noDepot = Kein Depot in Reichweite
 hud.closed = Station geschlossen
+hud.unfit = Flugunfähig. Erst umbauen
 hud.again = Noch so eins
 tip.refused = Das Habitat konnte das Schiff <fault>nicht bauen</fault>
 tip.refusedMoney = Nicht genug <over>Geld</over> für das Schiff

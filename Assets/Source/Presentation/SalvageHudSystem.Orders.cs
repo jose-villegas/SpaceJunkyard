@@ -92,25 +92,28 @@ namespace SpaceJunkyard.Presentation
             {
                 return false;
             }
-            var ship = SystemAPI.GetComponent<Collector>(Selected);
-            var cargo = SystemAPI.GetComponent<ShipCargo>(Selected);
-            if (action == OrderAction.Refit && (cargo.Count != 0 || !ship.Berthed || !SystemAPI.HasComponent<ShipDesign>(Selected)))
+            if (action == OrderAction.Refit && (Read<ShipCargo>().Count != 0 || !Read<Collector>().Berthed || !SystemAPI.HasComponent<ShipDesign>(Selected)))
             {
                 return false;
             }
-            var battery = SystemAPI.GetComponent<ShipEnergy>(Selected);
-            var request = SystemAPI.GetComponent<CollectRequest>(Selected);
-            SystemAPI.TryGetComponent<OrbitTransfer>(Selected, out var flight);
-            block = CollectRequest.Check(action, Free(Selected, ship, action, place), battery.Powered, cargo, SystemAPI.GetComponent<ShipFuel>(Selected),
-                request.Pending, FleetShip.Empty(battery.Powered, flight));
+            block = Check(Selected, action, place);
             return true;
         }
 
         // A grounded ship takes no orders. It goes to a habitat by itself, and only a refit there helps it.
-        private bool Free(Entity entity, in Collector ship, OrderAction action, Entity? place = null)
+        private OrderBlock Check(Entity entity, OrderAction action, Entity? place = null)
         {
-            return (action == OrderAction.Refit || !SystemAPI.HasComponent<Grounded>(entity)) &&
-                (place is { } there ? ship.Takes(action, there) : ship.Free);
+            var ship = SystemAPI.GetComponent<Collector>(entity);
+            if (action != OrderAction.Refit && SystemAPI.HasComponent<Grounded>(entity))
+            {
+                return ship.Phase == CollectionPhase.Idle ? OrderBlock.Unfit : OrderBlock.Busy;
+            }
+            var powered = SystemAPI.GetComponent<ShipEnergy>(entity).Powered;
+            SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight);
+            SystemAPI.TryGetComponent<CollectRequest>(entity, out var request);
+            return CollectRequest.Check(action, place is { } there ? ship.Takes(action, there) : ship.Free, powered,
+                SystemAPI.GetComponent<ShipCargo>(entity), SystemAPI.GetComponent<ShipFuel>(entity), request.Pending,
+                FleetShip.Empty(powered, flight));
         }
 
         // Shows the way there until another is chosen, or none.
@@ -177,18 +180,10 @@ namespace SpaceJunkyard.Presentation
             return EntityManager.HasComponent<T>(Selected) ? EntityManager.GetComponentData<T>(Selected) : default;
         }
 
-        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit, OrderBlock Refuel) ReadOrders(Entity entity, Collector ship,
-            ShipCargo cargo, bool powered, in OrbitTransfer flight)
+        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit, OrderBlock Refuel) ReadOrders(Entity entity)
         {
-            var pending = SystemAPI.TryGetComponent<CollectRequest>(entity, out var request) && request.Pending;
-            var empty = FleetShip.Empty(powered, flight);
-            var fuel = SystemAPI.GetComponent<ShipFuel>(entity);
-            return (Check(OrderAction.Collect), Check(OrderAction.Sell), Check(OrderAction.Refit), Check(OrderAction.Refuel));
-
-            OrderBlock Check(OrderAction action)
-            {
-                return CollectRequest.Check(action, Free(entity, ship, action), powered, cargo, fuel, pending, empty);
-            }
+            return (Check(entity, OrderAction.Collect), Check(entity, OrderAction.Sell), Check(entity, OrderAction.Refit),
+                Check(entity, OrderAction.Refuel));
         }
     }
 }
