@@ -140,7 +140,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Do()
         {
-            if (!_box.TakesAnswers)
+            if (!_box.Takes(_do))
             {
                 return;
             }

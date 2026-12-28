@@ -33,6 +33,8 @@ namespace SpaceJunkyard.Presentation
         // A list that scrolls ends this far inside the panel, whose outermost pixels are half clear and would let bright words through.
         private const float Inset = 1;
         private const float Slack = 0.5f;
+        // The same place comes out this much different after another layout.
+        private const float Rounding = 0.05f;
         // A list that moved this long ago was still running when the finger stopped it.
         private const float RunningSeconds = 0.1f;
 
@@ -113,7 +115,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Bring()
         {
-            if (_shown.panel == null || !_panel.ClassListContains("open"))
+            if (_shown?.panel == null || !_panel.ClassListContains("open"))
             {
                 return;
             }
@@ -137,8 +139,8 @@ namespace SpaceJunkyard.Presentation
         private void Measure(GeometryChangedEvent evt)
         {
             var area = _area.worldBound;
-            var now = (area.max - _panel.worldBound.max, area.size);
-            if (_panel.layout.width > 0 && now != _measured)
+            var now = (Corner: area.max - _panel.worldBound.max, Area: area.size);
+            if (_panel.layout.width > 0 && Vector2.Distance(now.Corner, _measured.Corner) + Vector2.Distance(now.Area, _measured.Area) > Rounding)
             {
                 _measured = now;
                 Fit(true);

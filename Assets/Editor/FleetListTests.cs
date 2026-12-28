@@ -135,20 +135,32 @@ namespace SpaceJunkyard.Tests
             }
             else
             {
-                var design = World.GetComponentData<ShipDesign>(ship);
-                design.Price += 100;
-                World.SetComponentData(ship, design);
-                yield return Within(5, () => buy.text == "Buy $900");
+                yield return AskMore(ship, buy, "Buy $900");
             }
             Touch(0, at, TouchPhase.Ended);
             Assert.AreEqual((0, 2500L, !closed), (Launches(), Cash(World), Asked.ClassListContains("seen")), "It was paid for");
             if (!closed)
             {
+                yield return Seconds(Question.SettleSeconds + 0.05f);
+                Touch(0, at, TouchPhase.Began);
+                yield return AskMore(ship, buy, "Buy $1000");
+                // Another finger could answer by now.
+                yield return Seconds(Question.SettleSeconds + 0.05f);
+                Touch(0, at, TouchPhase.Ended);
+                Assert.AreEqual((0, 2500L, true), (Launches(), Cash(World), Asked.ClassListContains("seen")), "It was paid for later");
                 // The flight goes with the question still there.
                 yield return SceneManager.LoadSceneAsync(0);
                 yield return Within(25, () => GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement.Q("play").enabledInHierarchy);
                 Assert.AreEqual(0, Launches());
             }
+        }
+
+        private static IEnumerator AskMore(Unity.Entities.Entity ship, Button buy, string words)
+        {
+            var design = World.GetComponentData<ShipDesign>(ship);
+            design.Price += 100;
+            World.SetComponentData(ship, design);
+            yield return Within(5, () => buy.text == words);
         }
 
         // Rows from the left, as many as the ships need, until the panel comes close to the ship in view. Then it scrolls, and

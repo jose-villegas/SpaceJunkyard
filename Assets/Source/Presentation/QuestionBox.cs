@@ -17,14 +17,12 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _keys;
         private Focusable _asked;
         private double _answersFrom;
-        // The last press came before that.
-        private bool _early;
+        // Where the last press went down. None if that was too early, or if the question has changed since.
+        private VisualElement _pressed;
 
         internal event Action Closed;
 
         internal bool IsOpen { get; private set; }
-        // Neither before it has settled nor on its way out. Also for a finger that was already down.
-        internal bool TakesAnswers => IsOpen && Time.realtimeSinceStartupAsDouble >= _answersFrom;
 
         internal QuestionBox(VisualElement dim, Button cancel, float settles = 0, float fades = 0)
         {
@@ -71,9 +69,16 @@ namespace SpaceJunkyard.Presentation
             _cancel.Focus();
         }
 
-        // Takes no answer for a moment, in real time.
+        // Whether the press on this answer was meant for the question as it is, however late the finger lifts.
+        internal bool Takes(Button answer)
+        {
+            return IsOpen && (_pressed == answer || answer.Contains(_pressed));
+        }
+
+        // Takes no answer for a moment, in real time, and none from a finger that is already down.
         internal void Settle()
         {
+            _pressed = null;
             _answersFrom = Time.realtimeSinceStartupAsDouble + _settles;
         }
 
@@ -108,8 +113,8 @@ namespace SpaceJunkyard.Presentation
 
         private void Wait(EventBase evt)
         {
-            _early = !TakesAnswers;
-            if (_early)
+            _pressed = IsOpen && Time.realtimeSinceStartupAsDouble >= _answersFrom ? evt.target as VisualElement : null;
+            if (_pressed == null)
             {
                 evt.StopImmediatePropagation();
             }
@@ -144,7 +149,7 @@ namespace SpaceJunkyard.Presentation
 
         private void CloseOnDim(ClickEvent evt)
         {
-            if (evt.target == _dim && !_early)
+            if (evt.target == _dim && _pressed == _dim)
             {
                 Close();
             }

@@ -52,7 +52,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             (_ship, _price) = (_bridge.Selected, _bridge.AgainPrice);
-            _question.Ask(Say, () => GameSound.Press(_bridge.BuyAgain));
+            _question.Ask(Say, () => GameSound.Press(() => _bridge.BuyAgain(_price)));
         }
 
         private QuestionText Say()
@@ -64,7 +64,7 @@ namespace SpaceJunkyard.Presentation
                 // The new ship gets a number of its own.
                 Name = _bridge.ModelNameOf(_ship),
                 Reason = _text.Format("fleet.buyLeaves", "n", _bridge.Cash - _price),
-                Cancel = _text.Get("yard.dismiss"),
+                Cancel = _text.Get("menu.cancel"),
                 Do = _text.Format("fleet.buy", "n", _price)
             };
         }

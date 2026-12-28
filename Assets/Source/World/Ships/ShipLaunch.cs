@@ -49,6 +49,8 @@ namespace SpaceJunkyard.World.Ships
         // The first ship of a game brings the money to start with. Later ones are paid from what is there.
         public bool NewGame;
         public long Funds;
+        // What the player said yes to for a later one, with the fee of the berth. It is built for that or not at all.
+        public int Agreed;
         // Set once the ship is in orbit.
         public Entity Ship;
 
@@ -68,11 +70,11 @@ namespace SpaceJunkyard.World.Ships
         }
 
         // Asks a station for one more ship like this one. It gets a number of its own once it is built.
-        internal static Entity RequestTwin(EntityManager manager, Entity model, StationId station)
+        internal static Entity RequestTwin(EntityManager manager, Entity model, StationId station, int agreed)
         {
             var request = Add(manager, new ShipLaunch
             {
-                Name = ShipName.From(ModelName(manager, model)), Station = station,
+                Name = ShipName.From(ModelName(manager, model)), Station = station, Agreed = agreed,
                 // A design that no longer flies is refused.
                 Specs = manager.HasComponent<Grounded>(model) ? default : ShipSpecs.Of(manager, model)
             });

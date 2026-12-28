@@ -487,7 +487,8 @@ namespace SpaceJunkyard.Presentation
             return EntityManager.HasComponent<ShipName>(ship) ? ShipLaunch.ModelName(EntityManager, ship) : "";
         }
 
-        internal void BuyAgain()
+        // For the price that the player said yes to.
+        internal void BuyAgain(int agreed)
         {
             if (!CanBuyAgain || Buying || !ClayShipSystem.TryGetClay(EntityManager, Selected, out _))
             {
@@ -499,7 +500,7 @@ namespace SpaceJunkyard.Presentation
                 Bought?.Invoke(Refusal.NoYard);
                 return;
             }
-            _purchase = ClayShipSystem.SendTwin(EntityManager, Selected, berth.Station);
+            _purchase = ClayShipSystem.SendTwin(EntityManager, Selected, berth.Station, agreed);
             FleetChanged?.Invoke();
         }
 

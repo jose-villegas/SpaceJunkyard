@@ -221,6 +221,27 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AShipIsOnlyPaidAtThePriceThePlayerSaidYesTo([Values(0, 500)] int later)
+        {
+            var first = Launch();
+            Cash = 5000;
+            void Charge(int fee)
+            {
+                foreach (var slot in new[] { 16, 40 })
+                {
+                    _manager.SetComponentData(Station(Anchor(slot)), new ShipBuilder { Fee = fee });
+                }
+            }
+            Charge(100);
+            var request = Ask(first);
+            Charge(later);
+            Settle();
+            var deal = _manager.GetComponentData<ShipLaunch>(request).Deal;
+            Assert.AreEqual((DealState.Refused, Refusal.Price), (deal.State, deal.Reason));
+            Assert.AreEqual((5000L, 1), (Cash, Ships()));
+        }
+
+        [Test]
         public void NewGameCountsFromOne()
         {
             var first = Launch();
@@ -440,7 +461,7 @@ namespace SpaceJunkyard.Tests
         internal Entity Ask(Entity model, bool settle = false)
         {
             new BerthSearch(_manager).TryNearest(_manager, model, out var berth);
-            var request = ShipLaunch.RequestTwin(_manager, model, berth.Station);
+            var request = ShipLaunch.RequestTwin(_manager, model, berth.Station, Design(model).Price + berth.Fee);
             if (settle)
             {
                 Settle();
