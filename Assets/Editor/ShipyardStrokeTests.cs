@@ -111,8 +111,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreNotEqual(look, Hidden<Vector3>("_pivot"), "They move the view");
         }
 
+        // One that was long and came back near its start, and a short one that took its time.
         [UnityTest]
-        public IEnumerator ALongStrokeThatComesBackIsKeptWhenASecondFingerLands()
+        public IEnumerator AStrokeIsKeptWhenASecondFingerLandsLate([Values] bool far)
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
@@ -121,8 +122,9 @@ namespace SpaceJunkyard.Tests
             var before = Design();
             var from = Empty();
             Touch(0, from, TouchPhase.Began);
-            Touch(0, from + Vector2.left * 40, TouchPhase.Moved);
+            Touch(0, from + Vector2.left * (far ? 40 : 10), TouchPhase.Moved);
             Touch(0, from + Vector2.left * 20, TouchPhase.Moved);
+            yield return Wait(far ? 0 : 0.4f);
             var there = Design();
             Assert.AreNotEqual(before, there);
             Touch(1, from + Vector2.right * 60, TouchPhase.Began);
@@ -131,6 +133,46 @@ namespace SpaceJunkyard.Tests
             Touch(1, from + Vector2.right * 60, TouchPhase.Ended);
             Press("undo");
             Assert.AreEqual(before, Design(), "One step");
+        }
+
+        [UnityTest]
+        public IEnumerator ATapThatRollsOntoTheListThrowsNothingAway()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenRichYard(3000);
+            var screen = new RenderTexture(1600, 900, 24);
+            try
+            {
+                yield return UsePhone(screen);
+                OpenDesign(ShipBlueprintTests.Mochi());
+                yield return RoomMade();
+                var part = _yard.Draft.Blueprint.Parts.FindIndex(each => each.Id == "collector.scoop");
+                var from = At(Part(part).Position);
+                var edge = from;
+                while (!Hidden<ShipyardHud>("_hud").OverTray(edge))
+                {
+                    Assert.Greater(edge.x, 0, "No list there");
+                    edge.x -= 0.5f;
+                }
+                MouseDrag(1, from, edge);
+                AssertClose(edge, At(Part(part).Position), "Across the edge");
+                Hold(part);
+                var before = Design();
+                Touch(0, edge + Vector2.right * 2, TouchPhase.Began);
+                Assert.IsTrue(Hidden<bool>("_holding") && !Hidden<bool>("_afar"), "On the part itself");
+                Touch(0, edge + Vector2.left, TouchPhase.Moved);
+                Touch(0, edge + Vector2.left, TouchPhase.Ended);
+                for (var i = 0; i < 3; i++)
+                {
+                    yield return null;
+                }
+                Assert.AreEqual(before, Design());
+                Assert.AreEqual(-1, Hidden<int>("_selected"), "It was a tap");
+            }
+            finally
+            {
+                PutPhoneAway(screen);
+            }
         }
 
         private static Vector2 DockAngle()
