@@ -1,39 +1,63 @@
 # Places and fuel
 
-![Drawing: the Refuel list in the ship panel with time, fuel and price of each depot, and the route to the chosen one around Earth](places.webp)
+![Drawing of the ship panel three times: the four orders, the readings with bars, and the Refuel list with time, fuel and price of each depot](places.webp)
 
-*A drawing, not the game. Names, times and prices are examples.*
+*A drawing, not the game: orders, details, and the list after a tap on Refuel. Names, times and prices are examples.*
 
 | | |
 |---|---|
 | **Built** | Nine stations on one ring at height 44. The game picks the place. A ship refuels by itself and for free, and a full ship sells by itself |
-| **Decided** | You choose the place from a list. You order every trip, also to refuel and to sell. Fuel costs $600 per unit. Stations stand at different heights |
-| **Open** | The heights themselves |
+| **Decided** | You choose the place from a list. You order every trip, also to refuel and to sell. Fuel costs $600 per unit. Stations stand at different heights. The ship panel looks as drawn |
+| **Open** | The heights themselves, and the way to a rebuild |
+
+## The ship panel
+
+| Part | What it holds | Reason |
+|---|---|---|
+| **Head** | Picture, name and what the ship does now. A tap on the picture centers the ship | You always see which ship you command |
+| **Orders** | Refuel, Rebuild, Collect, Sell | Large buttons in fixed places, for a thumb |
+| **Details** | Fuel, energy and cargo, each with a bar | Bars live only here. Twice on the screen they took room and told nothing new |
+| **Rocket** | Makes the panel large, small or just an icon | A phone needs the room to see the flight |
+
+Because the bars are out of sight during orders, a warning sign stands on **Refuel** when fuel is low, and on the rocket when energy is low. A grey order says why at the first tap.
+
+The small map gets a panel of its own later. It is not drawn here.
 
 ## Choosing a place
 
-**Order, then place.** Tap Collect, Sell or Refuel, and the ship panel lists every station that can do it. Tap a name to see the route in space and on the small map. The green arrow sends the ship.
+**Order, then place.** A tap on Refuel, Collect or Sell lists every place that can do it. Tap a name to see the route. The green arrow sends the ship. The sign of a place opens its details.
 
 | In the list | Reason |
 |---|---|
 | Time, fuel and price in every row | These three decide, so you can compare without opening anything |
-| Sort by quickest or least fuel | They are different stations in about 6 of 10 orders (**model**) |
-| The fuel bar shows the trip in stripes | You see what is left on arrival |
+| Sort by time or by fuel | The quickest and the cheapest are different places in about 6 of 10 orders (**model**) |
+| Collect and Sell show the fuel for the trip **and on to a depot** | One figure tells whether you can go. The ship burns only the trip now |
+| The fuel bar shows that need in stripes | You see what is left |
 | A place you cannot reach stays, in grey, with its reason | A missing row would explain nothing |
 | Rows never change order by themselves | Nothing jumps away under a finger |
-| No orbital distance | The map shows the orbit. Time and fuel say what it means |
+| No orbital distance | Time and fuel say what it means |
 
-**Stations** opens the same list without an order and shows what each place offers. The list has to carry on with 20 stations, other planets and your own stations later.
+**Names** are short English words such as Cove, Reef or Kite, the same in every language. A place keeps its name, and the sign beside it tells the role.
+
+The list has to carry on with 20 stations, other planets and your own stations later.
 
 ## Only you give orders
 
-One order is one trip to one place, and the ship waits there. A full ship stays where it is. An order that the fuel does not cover is refused, with the reason. Collect and Sell also need enough fuel left to reach a depot.
+One order is one trip to one place, and the place never changes on the way.
 
-The automatic detour to a depot goes. It took a decision away from the player.
+| Order | How it ends |
+|---|---|
+| **Collect** | The ship stays at its pocket until the hold is full. With room left and nothing to pick up, it waits there for more |
+| **Sell**, **Refuel** | With the sale or the filled tank. Then the ship waits in the berth |
+
+- **At its pocket a ship takes other orders**, while collecting or waiting. So you can sell half a load or refuel, and never wait for the last cells. Under way it is busy.
+- **A full ship stays where it is** until you sell.
+- **Collect and Sell need enough fuel to reach a depot afterwards**, Refuel only for its own trip. Otherwise the order is refused, with the reason. Both rules keep you from getting stranded by accident.
+- The automatic detour to a depot goes. It took a decision away from the player.
 
 ## The price of fuel
 
-**$600 per unit.** You pay on arrival, for the amount filled, and never more than the button showed. The aim was about 10 % of what Mochi earns with a usual load of 20 cells, $200.
+**$600 per unit.** You pay on arrival, for the amount filled, and never more than the list showed. The aim was about 10 % of what Mochi earns with a usual load of 20 cells, $200.
 
 | **Model** | Mochi | Second tank | Large hold |
 |---|---|---|---|
@@ -43,6 +67,8 @@ The automatic detour to a depot goes. It took a decision away from the player.
 | Sales per tank with these heights | 3.6 | 6.6 | 2.0 |
 
 Going to the quickest place costs Mochi $24 of fuel per sale and 73 minutes, the cheapest $5 and 79 minutes. That gap is why the choice belongs to the player.
+
+**Thrusters burn the same fuel.** These small engines will move a ship among the debris while it collects. One tank and one price are enough to look after.
 
 A ship without fuel and money is stranded. There is no free round at a depot; [Rescue](Rescue.md) is the way out.
 
@@ -57,7 +83,8 @@ A ship without fuel and money is stranded. There is no free round at a depot; [R
 ## Open
 
 - Which heights, and how many stations share one.
-- How a ship gets to the yard for a rebuild. It is being worked out together with maintenance. Until then Refit stays as it is: after a sale, in the same berth.
+- How a ship gets to the yard for a rebuild. It is being worked out together with maintenance. Until then **Rebuild** does what Refit does today: after a sale, in the same berth.
+- The small map: how it shows routes and all stations.
 
 Tasks: sj-464, sj-dre, sj-m3m
 
