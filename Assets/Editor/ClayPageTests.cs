@@ -130,15 +130,12 @@ namespace SpaceJunkyard.Tests
             {
                 // Without any time left, so that only its turn can bring it.
                 FacePictures.Budget = 0;
-                Gate.Reset();
                 var cold = Cold();
                 _flight.Add(cold);
                 ClayFaces.Dress(cold);
                 FacePictures.Picture picture = null;
                 var album = ClayFaces.AlbumOf(_flight);
-                yield return Within(5, () => (picture = album.Waiting.Find(each => each.Face == ClayFaces.Colour(cold))) != null);
-                picture.Work = new GateJob().Schedule(picture.Work);
-                JobHandle.ScheduleBatchedJobs();
+                yield return Within(5, () => (picture = Keep(album, each => each.Face == ClayFaces.Colour(cold))) != null);
                 var until = Time.frameCount + 30;
                 while (Time.frameCount < until)
                 {
@@ -175,11 +172,7 @@ namespace SpaceJunkyard.Tests
             FacePictures.Dropped += count;
             try
             {
-                FacePictures.Budget = 1000;
-                Fill(0);
-                yield return Within(5, () => drops == 1);
-                yield return Seconds(1);
-                Fill(0.5f);
+                yield return FillTwice(() => drops);
                 // One with nothing like it, one that another stands in for, and the soft edge of a list.
                 var (cold, other) = (Cold(), new Button { name = "other" });
                 other.AddToClassList(ButtonRole.Plain);
@@ -208,6 +201,8 @@ namespace SpaceJunkyard.Tests
                 yield return Within(5, () => Time.frameCount >= until);
                 Assert.AreEqual(1, drops, "Still full");
                 Assert.IsEmpty(drawn.Where(each => each.Value > 0).Select(each => $"{each.Key.name} was drawn {each.Value} times"));
+                yield return CheckAFadeThatMoves();
+                Assert.AreEqual(1, drops, "Still full after that");
                 yield return Within(15, () => drops == 2);
                 yield return TwoFrames();
                 Assert.IsFalse(ClayFaces.IsFlat(cold), "There is room again");
@@ -220,6 +215,113 @@ namespace SpaceJunkyard.Tests
                 FacePictures.Dropped -= count;
                 FacePictures.Budget = budget;
             }
+        }
+
+        // From one face without room to another: only the one it lies on now wakes it.
+        private IEnumerator CheckAFadeThatMoves()
+        {
+            var (first, second) = (Cold(), Cold());
+            foreach (var each in new[] { first, second })
+            {
+                _flight.Add(each);
+                ClayFaces.Dress(each);
+            }
+            var (fade, drawn) = (EdgeFades.Add(first, "fade-bottom", EdgeFades.Edge.Bottom), 0);
+            fade.AddToClassList("shown");
+            fade.generateVisualContent += _ => drawn++;
+            yield return Seconds(0.2f);
+            Assert.Greater(drawn, 0, "On the first");
+            drawn = 0;
+            second.hierarchy.Add(fade);
+            yield return Seconds(0.2f);
+            Assert.Greater(drawn, 0, "On the second");
+            Assert.IsTrue(ClayFaces.IsFlat(first) && ClayFaces.IsFlat(second), "Both without room");
+            drawn = 0;
+            first.RemoveFromClassList(ButtonRole.Take);
+            yield return Seconds(0.2f);
+            Assert.AreEqual(0, drawn, "The first is nothing to it any more");
+            second.RemoveFromClassList(ButtonRole.Take);
+            yield return Seconds(0.2f);
+            Assert.Greater(drawn, 0, "The second wakes it");
+            first.RemoveFromHierarchy();
+            second.RemoveFromHierarchy();
+        }
+
+        // Refused, with nothing to stand in but one that is still being painted: that one comes a frame after it is done.
+        [UnityTest]
+        public IEnumerator Flight_AFaceWithoutRoomTakesOneThatIsStillPainted()
+        {
+            yield return new EnterPlayMode();
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return EnterFlight();
+            yield return Seconds(1);
+            var (budget, drops) = (FacePictures.Budget, 0);
+            Action count = () => drops++;
+            FacePictures.Dropped += count;
+            try
+            {
+                FacePictures.Picture picture = null;
+                yield return FillTwice(() => drops, () =>
+                {
+                    var album = ClayFaces.AlbumOf(_flight);
+                    // Not on the screen: only its picture is on the way.
+                    FacePictures.Prepare(album, ClayFace.Skin.Find("button"), ClayFace.Skin.Tone("take"), PaletteTests.Named("take"),
+                        Color.clear, new Vector2(120, 40), 20 * Vector4.one, _flight.scaledPixelsPerPoint);
+                    picture = Keep(album, each => each.Tone == "take");
+                });
+                var cold = Cold();
+                var edge = EdgeFades.Add(cold, "fade-bottom", EdgeFades.Edge.Bottom);
+                edge.AddToClassList("shown");
+                _flight.Add(cold);
+                ClayFaces.Dress(cold);
+                yield return Seconds(0.3f);
+                Assert.IsTrue(ClayFaces.IsFlat(cold), "Nothing is there yet");
+                Assert.IsFalse(picture.Work.IsCompleted, "Somebody waited until the gate gave up");
+                Gate.Set();
+                Assert.IsTrue(SpinWait.SpinUntil(() => picture.Work.IsCompleted, 5000));
+                yield return TwoFrames();
+                Assert.IsFalse(ClayFaces.IsFlat(cold), "The other stands in");
+                Assert.AreEqual(1, drops, "Without room of its own");
+                // Both are at rest again.
+                yield return TwoFrames();
+                var drawn = 0;
+                cold.generateVisualContent += _ => drawn++;
+                edge.generateVisualContent += _ => drawn++;
+                yield return TwoFrames();
+                drawn = 0;
+                yield return Seconds(0.3f);
+                Assert.AreEqual(0, drawn, "Drawn again and again");
+            }
+            finally
+            {
+                Gate.Set();
+                FacePictures.Dropped -= count;
+                FacePictures.Budget = budget;
+            }
+        }
+
+        // A picture that is not done before the gate opens. Null as long as there is none like it.
+        private static FacePictures.Picture Keep(FacePictures.Album album, Predicate<FacePictures.Picture> like)
+        {
+            var picture = album.Waiting.Find(like);
+            if (picture != null)
+            {
+                Gate.Reset();
+                picture.Work = new GateJob().Schedule(picture.Work);
+                JobHandle.ScheduleBatchedJobs();
+            }
+            return picture;
+        }
+
+        // The second time it is too soon to clear the pages, so they stay full for some seconds.
+        private IEnumerator FillTwice(Func<int> drops, Action before = null)
+        {
+            FacePictures.Budget = 1000;
+            Fill(0);
+            yield return Within(5, () => drops() == 1);
+            yield return Seconds(1);
+            before?.Invoke();
+            Fill(0.5f);
         }
 
         // A look that nothing in the flight has asked for before.

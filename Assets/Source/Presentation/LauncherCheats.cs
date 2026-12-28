@@ -18,8 +18,8 @@ namespace SpaceJunkyard.Presentation
 
         private System.Action RememberVolumes()
         {
-            var (effects, ambience) = (_effects.value, _ambience.value);
-            return () => (_effects.value, _ambience.value) = (effects, ambience);
+            var (effects, ambience) = (_effects.Value, _ambience.Value);
+            return () => (_effects.Value, _ambience.Value) = (effects, ambience);
         }
 
         partial void LeaveCheats()

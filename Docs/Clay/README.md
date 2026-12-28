@@ -128,6 +128,12 @@ While a part is held, the yard shows every Surface Nets cell. Once it is let go,
 
 Cost follows detail, not size: a ball twice as wide needs about twice the vertices, not four times. The same design always gives the same mesh in the yard and in orbit. Run `ClayMeshTests` in edit mode to check the budgets.
 
+## Controls of clay
+
+Panels, buttons and bars are clay too. A raised button can be pressed, one pushed in is on, and a flat grey one cannot be used now.
+
+A volume in **Settings** has a minus, a bar and a plus, in five steps of 20 %. The bar only shows the volume. A press goes to the first step on its side, also from a volume that an older version saved between two steps. It is heard at once, and the bar glides after it. At either end the button turns grey.
+
 ## The hand-pressed look
 
 <img src="modules.webp" width="49%" alt="Mochi separated into six rounded modules">

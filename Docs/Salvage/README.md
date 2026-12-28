@@ -10,7 +10,9 @@ Tap a panel's icon to change its size. The game remembers it, separately for pho
 - **Ship** (bottom left) shows the name, activity, fuel, energy, cargo and orders. It shrinks to its orders, then to its icon, whose sign tells what the ship is doing or what is wrong. Deselecting a ship leaves its cargo and current order intact.
 - **Time** (top right) is a clock with the current speed. It opens **pause** and the three speeds, which count for every ship and station, even with no selection.
 - **Orbit** (below the clock) opens the graph, the arrival time and, where there is room, a legend. Closed, it counts down to the arrival.
-- **Fleet** (bottom right) comes with the first sale. It opens a row with a picture of each ship, each with the sign of its state. Tap one to look at that ship. The last, smaller picture with a **price** builds one more like the ship in view. A plus means you can have it now, struck-through coins that you cannot pay it yet. You can own **two ships**, and a new one needs a free berth at a habitat. The icon shows how many ships you have, and its sign the worst state among those out of view.
+- **Fleet** (bottom right) comes with the first sale. It opens rows of pictures. The first, smaller one with a **price** builds one more like the ship in view, and asks before it buys. A plus on it means you can have it now, struck-through coins that you cannot pay it yet. While it is grey, a tap on it says why: no money, no free berth at a habitat, or a full fleet. You can own **two ships**. Then comes each ship in the order you bought them, with the sign of its state. Tap one to look at that ship. The icon shows how many ships you have, and its sign the worst state among those out of view.
+
+A new ship is built for the price the player said yes to, or not at all: `ShipLaunch.Agreed` carries it, and the ledger answers `Refusal.Price` if the berth's fee has changed since.
 
 Ships keep apart: one does not head for a pocket or berth that another has chosen, as long as there is a different one.
 
@@ -60,7 +62,7 @@ Mochi holds **24 cells**. Collecting fills the hold. Tap **Sell** while idle to 
 
 At capacity, Mochi makes the sale automatically. If cells from the original pickup remain, Mochi returns for them. Later arrivals wait for another **Collect** order. When that pickup is done, Mochi stops and keeps any partial load aboard.
 
-Messages about the ship stand on its panel: what a sale paid, an empty battery, or why an order is stuck. What the open panel already says under the ship's name brings no message. Each leaves by itself, or swipe it aside. The **speech bubble** counts what still lasts, and a tap shows it. While the ship waits at the habitat with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat).
+Messages about the ship stand on its panel: what a sale paid, an empty battery, or why an order is stuck. What the open panel already says under the ship's name brings no message. Each leaves by itself, or swipe it aside. The **speech bubble** counts what still lasts, and a tap shows it. **Can't save** stands there too, for as long as the game cannot save itself. While the messages are folded, it also comes up once in words. While the ship waits at the habitat with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat).
 
 Fuel depots refill the ship. Habitats buy cargo. If a buyer goes offline, Mochi keeps the load and looks for another buyer.
 
@@ -95,7 +97,7 @@ Each ship starts full. Both acceleration and braking use fuel, more for a heavie
 
 ## Your game is kept
 
-The game saves itself after a deal or an order, but at the earliest five seconds after its last attempt. Without either it saves 30 seconds after the last attempt, if time has passed in the game. It also saves when you leave the app. **Continue** in the launcher goes on from there. **No time passes while the game is closed.**
+The game saves itself after a deal or an order, but at the earliest five seconds after its last attempt. Without either it saves 30 seconds after the last attempt, if time has passed in the game. It also saves when you leave the app. When saving fails twice in a row, **Can't save** stands among the messages until a save works again. One failure alone is not shown, as another program may hold the file for a moment. **Continue** in the launcher goes on from there. **No time passes while the game is closed.**
 
 - There is one automatic save. **New game** asks before it replaces a game you have not saved yourself.
 - **Save** in that question keeps the old game in one of ten places. There is no screen to open those yet.

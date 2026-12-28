@@ -39,9 +39,12 @@ namespace SpaceJunkyard.Tests
                     var where = $"{screen.Name} at {screen.Size}%";
                     UiSize.Choose(screen.Size);
                     yield return UsePanelScreen(settings, null, menu, screen.Width, screen.Height, screen.Dpi);
+                    // The language button is a little larger until its last tap is over.
+                    yield return LayoutSettles();
                     CheckFingers(menu.Q("sheet"), $"{where}, Settings");
                     var choice = menu.Q<Button>("language-choice");
                     Assert.IsTrue(Inside(menu.Q("sheet").worldBound, choice.worldBound), $"{where}: the language button leaves Settings");
+                    AssertOneColumn(menu, where);
 
                     yield return OpenLanguages(menu);
                     var popup = menu.Q("language-popup");
@@ -90,6 +93,7 @@ namespace SpaceJunkyard.Tests
                             Assert.AreEqual(probe.style.unityFontDefinition, entry.style.unityFontDefinition, $"{at}: its own script");
                         }
                     }
+                    Assert.AreEqual(entries.Max(entry => entry.worldBound.xMax), close.worldBound.xMax, 1, $"{where}: the way back ends with the right column");
                     AssertAcrossTheMiddle(list, entries.Single(entry => entry.ClassListContains("selected")), where);
                     yield return CloseLanguages(menu);
                     yield return null;
@@ -298,6 +302,55 @@ namespace SpaceJunkyard.Tests
                 yield return Within(5, () => Seen(menu.Q("sheet")));
                 yield return OpenLanguages(menu);
                 AssertAcrossTheMiddle(menu.Q<ScrollView>("choices"), menu.Q<Button>("en"), "Opened again");
+            }
+        }
+
+        // Volume, size and language begin and end alike. Without the height for four rows both volumes share one.
+        private static void AssertOneColumn(VisualElement menu, string where)
+        {
+            var (sheet, choice, sizes) = (menu.Q("sheet"), menu.Q("language-choice").worldBound, menu.Q("sizes").worldBound);
+            Assert.IsTrue(Inside(menu.Q("menu").worldBound, sheet.worldBound), $"{where}: Settings at {sheet.worldBound} leaves the screen");
+            Assert.AreEqual(choice.xMin, sizes.xMin, 0.6f, $"{where}: the sizes begin with the language");
+            Assert.AreEqual(choice.xMax, sizes.xMax, 0.6f, $"{where}: the sizes end with the language");
+            var shared = menu.Q("menu").ClassListContains("slim");
+            Assert.AreEqual(shared, Mathf.Abs(menu.Q("effects").worldBound.y - menu.Q("ambience").worldBound.y) < 1, $"{where}: volumes in one row");
+            foreach (var volume in new[] { menu.Q("effects"), menu.Q("ambience") })
+            {
+                var (word, bar) = (volume.Q<Label>().worldBound, volume.Q(className: "volume-bar").worldBound);
+                var (less, more) = (volume.Q(className: "less").worldBound, volume.Q(className: "more").worldBound);
+                Assert.GreaterOrEqual(bar.width, 75, $"{where}: the bar of {volume.name}");
+                Assert.IsTrue(less.xMax < bar.xMin && bar.xMax < more.xMin, $"{where}: less, bar and more of {volume.name}");
+                Assert.IsFalse(new[] { less, bar, more }.Any(word.Overlaps), $"{where}: the word of {volume.name} is clear of its control");
+                Assert.IsTrue(Inside(volume.worldBound, less) && Inside(volume.worldBound, more), $"{where}: {volume.name} keeps its buttons");
+                if (!shared)
+                {
+                    Assert.AreEqual(choice.xMin, less.xMin, 0.6f, $"{where}: {volume.name} begins with the language");
+                    Assert.AreEqual(choice.xMax, more.xMax, 0.6f, $"{where}: {volume.name} ends with the language");
+                }
+            }
+        }
+
+        // Two of them stand between the buttons of a volume there, and the shortest room is the smallest phone's.
+        [UnityTest]
+        public IEnumerator TheWordsOfSettingsFitOnTheSmallestPhone()
+        {
+            yield return new EnterPlayMode();
+            yield return InLauncher(Steps);
+
+            IEnumerator Steps(VisualElement menu, PanelSettings settings)
+            {
+                var text = (Localizer)LocalizerHost.Current;
+                UiSize.Choose(130);
+                yield return UsePanelScreen(settings, null, menu, 1280, 720, 320);
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    yield return null;
+                    yield return null;
+                    CheckFit(menu.Q("sheet"), language.Code);
+                    AssertOneColumn(menu, language.Code);
+                }
+                text.Use(text.Source);
             }
         }
 

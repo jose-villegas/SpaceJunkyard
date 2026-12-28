@@ -44,6 +44,11 @@ namespace SpaceJunkyard.Presentation
             remove => _presses.Locked -= value;
         }
 
+        static ClayTouch()
+        {
+            GameSound.Refused += Refuse;
+        }
+
         internal ClayTouch(VisualElement root, Scene scene)
         {
             _root = root;

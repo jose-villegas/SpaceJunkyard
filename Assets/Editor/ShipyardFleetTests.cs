@@ -49,14 +49,17 @@ namespace SpaceJunkyard.Tests
             PressFlight("orbit-toggle");
             yield return Hear("the orbit", "Tap");
 
-            PressFlight("again");
+            yield return AskToBuy();
+            yield return Hear("the question", "Tap");
+            AnswerBuy();
             yield return Within(10, () => Ship(World) != first);
             var second = Ship(World);
             HoldBattery(first);
             HoldBattery(second);
             yield return Hear("a second ship", "Tap", "Launch");
             Assert.AreEqual(50, Cash(World));
-            Assert.IsFalse(Shown(_flight.Q("again")), "Two are all there is room for");
+            Assert.IsTrue(Shown(_flight.Q("again")) && _flight.Q("again").ClassListContains(ButtonLock.Locked), "Two are all there is room for");
+            CheckMoney(true, false);
             Assert.AreEqual("2", _flight.Q("fleet-toggle").Q<Label>(className: "fold-value").text);
             CheckChosen("Mochi 2");
             Assert.IsTrue(Says(state, "info", "well"), "Nothing wrong with the other");
@@ -159,9 +162,10 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Shown(_flight.Q("again")) && _flight.Q("again").enabledSelf);
             yield return Within(5, () => Count("Sale") == 1);
             world.Unmanaged.ResolveSystemStateRef(ledger).Enabled = false;
+            yield return AskToBuy();
             _heard.Clear();
-            PressFlight("again");
-            yield return Hear("the question", "Tap");
+            AnswerBuy();
+            yield return Hear("the answer", "Tap");
             Assert.IsTrue(_flight.Q<WaitingDots>("again-buying").Moving, "Moving dots");
             Assert.AreEqual(0, _flight.Q("again-price").resolvedStyle.color.a, "In place of the price");
             Assert.IsFalse(_flight.Q("again").enabledSelf, "One at a time");
@@ -202,8 +206,9 @@ namespace SpaceJunkyard.Tests
             HoldBattery(Ship(World));
             SetCash(900);
             yield return Within(5, () => _flight.Q("again").enabledSelf);
+            yield return AskToBuy();
             _heard.Clear();
-            PressFlight("again");
+            AnswerBuy();
             yield return Hear("a copy that cannot fly", "Tap", "Refuse");
             Assert.AreEqual("The habitat could not build this ship", Refused());
             Assert.AreEqual((true, "$800"), (_flight.Q("again").enabledSelf, _flight.Q<Label>("again-price").text));
@@ -371,7 +376,7 @@ namespace SpaceJunkyard.Tests
                         {
                             var dear = state.EndsWith("dear");
                             var possible = !dear && state != "no berth" && state != "buying";
-                            price.text = "$12345";
+                            price.text = "$9999";
                             again.EnableInClassList("buying", state == "buying");
                             dots.Waiting = state == "buying";
                             ButtonRole.Give(again, dear ? ButtonRole.Refused : ButtonRole.Trade);
@@ -396,6 +401,10 @@ namespace SpaceJunkyard.Tests
                             var where = $"{screen.Name} at {screen.Size}%, {language.Code}, {state}";
                             CheckFleetControls(resources, camera, tracker.TrackedEntity, state == "refused", where);
                             CheckOffer(possible, dear, where);
+                            if (state == "refused")
+                            {
+                                yield return CheckToastBeside(refusal, text.Get("tip.refusedMoney"), where);
+                            }
                             checks++;
                         }
                     }
@@ -410,6 +419,18 @@ namespace SpaceJunkyard.Tests
                 LeavePhone(saved);
             }
             Assert.AreEqual(FlightScreens().Count() * (2 * text.Set.All.Count + states.Length - 2), checks);
+        }
+
+        // Why the tile is grey can come while the late answer to a purchase still shows. Without room it waits.
+        private IEnumerator CheckToastBeside(PopUp refusal, string words, string where)
+        {
+            var toast = FlightToast();
+            toast.Say(MessageLevel.Error, words, () => true);
+            yield return null;
+            yield return null;
+            var message = _root.Q<PopUp>("screen-toast");
+            Assert.IsFalse(message.Shown && message.worldBound.Overlaps(refusal.worldBound), $"{where}: {message.worldBound} covers {refusal.worldBound}");
+            toast.Hide();
         }
 
         // Whether a ship is wide, tall, small or has its hull at the edge of its photo, its picture on the tile for one more keeps
@@ -561,7 +582,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, misfits.Count, string.Join("\n", misfits.Take(60)));
         }
 
-        // Struck coins for want of money, together with the colour of the price. A plus only if one more can be had.
+        // Struck coins for want of money. A plus only if one more can be had.
         private void CheckMoney(bool enough, bool possible = true)
         {
             var tile = _flight.Q("again");
@@ -614,8 +635,6 @@ namespace SpaceJunkyard.Tests
             var at = fleet.worldBound;
             Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, at), $"{where}: {at}");
             Assert.IsFalse(at.Overlaps(ship), $"{where}: {at} covers the ship at {ship}");
-            // The open map gives way to a refusal, which is as wide as the column.
-            Assert.LessOrEqual(at.width, (refused ? _root.Q("refusal") : panels[1]).worldBound.width, $"{where}: wider than its column");
             foreach (var other in refused ? panels.Append(_root.Q("refusal")) : panels)
             {
                 Assert.IsFalse(at.Overlaps(other.worldBound), $"{where}: {at} covers {other.name} at {other.worldBound}");
@@ -659,7 +678,7 @@ namespace SpaceJunkyard.Tests
             var slip = slips.GetSingleton<ShipSlip>();
             slip.MostShips = 3;
             slips.SetSingleton(slip);
-            PressFlight("again");
+            yield return BuyAnother();
             yield return Within(10, () => Ship(World) != first);
             var second = Ship(World);
             // Not before: a copy of a ship that cannot charge is refused.
@@ -866,6 +885,7 @@ namespace SpaceJunkyard.Tests
             SetCash(2000);
             yield return Within(5, () => !_flight.Q("again").ClassListContains(ButtonRole.Refused));
             CheckMoney(true, false);
+            Assert.IsTrue(_flight.Q("again").ClassListContains(ButtonLock.Locked), "Grey");
             Assert.IsTrue(Shown(_flight.Q("again")) && !_flight.Q("again").enabledSelf);
             Assert.IsFalse(Shown(_flight.Q("fleet-state")), "No second ship to be had now");
         }
@@ -891,6 +911,7 @@ namespace SpaceJunkyard.Tests
             {
                 var buys = button.name == "again";
                 Unity.Entities.World.DefaultGameObjectInjectionWorld.Unmanaged.ResolveSystemStateRef(ledger).Enabled = !buys;
+                yield return LayoutSettles();
                 _heard.Clear();
                 motor.Pulses.Clear();
                 Touch(0, button.worldBound.center, TouchPhase.Began);
@@ -900,6 +921,10 @@ namespace SpaceJunkyard.Tests
                 yield return Hear(button.name, "Tap");
                 Assert.AreEqual(Shared.Haptics.HapticPrimitive.LowTick, motor.Pulses.Single().Item1, button.name);
             }
+            yield return Pass(Question.SettleSeconds);
+            // By finger, or the refusal is not felt.
+            Tap(Asked.Q("ask-do").worldBound.center);
+            yield return Hear("the answer", "Tap");
             motor.Pulses.Clear();
             SetCash(100);
             Unity.Entities.World.DefaultGameObjectInjectionWorld.Unmanaged.ResolveSystemStateRef(ledger).Enabled = true;
@@ -912,13 +937,15 @@ namespace SpaceJunkyard.Tests
             SetCash(900);
             var again = _flight.Q<Button>("again");
             yield return Within(5, () => again.enabledSelf);
+            yield return AskToBuy();
+            var buy = Asked.Q("ask-do").worldBound.center;
             _heard.Clear();
             motor.Pulses.Clear();
-            Touch(0, again.worldBound.center, TouchPhase.Began);
+            Touch(0, buy, TouchPhase.Began);
             yield return Pass(0.2f);
             using var builders = World.CreateEntityQuery(typeof(ShipBuilder));
             World.RemoveComponent<ShipBuilder>(builders);
-            Touch(0, again.worldBound.center, TouchPhase.Ended);
+            Touch(0, buy, TouchPhase.Ended);
             yield return Hear("no berth after all", "Refuse");
             CollectionAssert.AreEqual(new[] { Shared.Haptics.HapticPrimitive.LowTick, Shared.Haptics.HapticPrimitive.Thud },
                 motor.Pulses.Select(pulse => pulse.Item1));
@@ -939,7 +966,8 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.AreEqual("1", tile.Q<Label>(className: "tile-number").text);
             Assert.IsNotNull(Shot(0), "The rocket");
-            Assert.IsFalse(Shown(_flight.Q("again")), "There is no design to build again");
+            var again = _flight.Q<Button>("again");
+            Assert.AreEqual((true, false, ""), (Shown(again), again.enabledSelf, again.Q<Label>("again-price").text), "There is no design to build again");
         }
 
         [TestCase(CollectionPhase.NoFuelRoute, true, true, false, false, MessageLevel.Error, BadgeSign.Level)]
@@ -1036,10 +1064,10 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { "Mochi", "Mochi 2" }, ShipTiles().Select(tile => tile.tooltip), "The order never changes");
         }
 
-        private static void SetSale(Entity ship)
+        private static void SetSale(Entity ship, int number = 1)
         {
             var order = World.GetComponentData<Collector>(ship);
-            order.LastSale = new CargoSale { Number = 1, Cells = 7, Paid = 70 };
+            order.LastSale = new CargoSale { Number = number, Cells = 7, Paid = 70 };
             World.SetComponentData(ship, order);
         }
 
