@@ -262,6 +262,17 @@ namespace SpaceJunkyard.Tests
                 yield return Arrive();
                 Assert.AreEqual(4, Lines().Count, where);
                 Assert.IsTrue(Inside(rows.worldBound, Lines()[3].worldBound), "A receipt covers what still lasts");
+
+                // One whose place has to open first.
+                var above = Lines()[0].parent;
+                Lines()[0].Leave(MessageEnd.SentAway);
+                yield return Within(5, () => Lines().Count == 3 && above.layout.height < 0.5f);
+                order = World.GetComponentData<Collector>(entity);
+                order.LastSale = new CargoSale { Number = 3, Cells = 7, Paid = 90 };
+                World.SetComponentData(entity, order);
+                yield return Within(5, () => Lines().Count == 4 && above.layout.height > 51);
+                yield return Arrive();
+                Assert.IsTrue(Inside(rows.worldBound, Lines()[3].worldBound), "A receipt that opens pushes away what still lasts");
             }
             finally
             {
