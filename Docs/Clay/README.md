@@ -31,7 +31,7 @@ flowchart TB
 
 ## Build a first ship
 
-**Play** in the launcher opens the [Shipyard](../../Assets/Scenes/Shipyard.unity). Start with a command hull, its battery and radio, and $1,000. Drag parts from the tray, or tap one to fit it where Mochi carries it, or else at the next place on the hull [where it may stay](#how-a-part-stands). **Open** lists Mochi, the $800 reference, before your own design.
+**Play** in the launcher opens the [Shipyard](../../Assets/Scenes/Shipyard.unity). A design starts with a command hull, its battery and radio, and $1,000. A part dragged from the tray stands where the finger points. A tapped one gets the first place that the [search](#how-a-part-stands) finds. **Open** lists Mochi, the $800 reference, before your own design.
 
 **Parts and figures**
 
@@ -43,7 +43,7 @@ flowchart TB
 
 | Tool | What it does |
 |---|---|
-| **Place** | Drags the part over the ship, where it [stands on the clay](#how-a-part-stands) under the finger |
+| **Place** | Moves the part over the clay by the rules for [how a part stands](#how-a-part-stands) |
 | **Offset** | Three arrows slide it along the ship, across it, or up and down |
 | **Turn** | Three rings turn it around the same axes. Only the near half of a ring can be taken |
 | **Soft joins** | Melts it into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold |
@@ -59,7 +59,7 @@ flowchart TB
 - Drag empty space to turn the ship, also to its underside. Pinch or scroll to zoom. Move two fingers together, or drag with the right or middle mouse button, to pan. Two fingers do only one of the two until you lift one.
 - Double-tap empty space or press **Home** to get the first view back.
 - On a small phone the tray and the design panel fold away, one at a time when both do not fit.
-- Desktop also has **Delete**, **Ctrl+Z**, the wheel to pull what you hold out of the clay or push it deeper, and the arrow keys with **Page Up** and **Page Down** for every arrow and ring.
+- Desktop also has **Delete**, **Ctrl+Z**, the wheel to change how deep the held part sits, and the arrow keys with **Page Up** and **Page Down** for every arrow and ring.
 
 The remaining $200 covers one $150 upgrade: a second tank for six flights with a full hold instead of three, or the large hold for 40 cells instead of 24, which leaves two.
 
@@ -141,9 +141,14 @@ The `.part` file says how its part meets the clay. The import refuses numbers th
 
 - **Attached means one thing.** Launch, picking up and tapping all ask [ShipAttachment](../../Assets/Source/Presentation/ShipAttachment.cs) which pieces reach the hull, directly or through others. Soft clay holds across a small gap, hard clay has to touch.
 - **A new place needs more.** The part has to sit at least 0.03 deep, and at most 65 % of the thinner of the two pieces, so that neither swallows the other ([Seat](../../Assets/Source/Presentation/Seat.cs)). An engine must not burn into the clay.
-- **In hand,** [HandSeat](../../Assets/Source/Presentation/HandSeat.cs) keeps the depth and turn that a part had and moves it by less than 0.3 to a place that will do. The same finger always leads to the same place, so nothing flickers.
+- **In hand,** a part follows the finger at the depth and turn it had ([HandSeat](../../Assets/Source/Presentation/HandSeat.cs)). One that was loose keeps only its turn and goes in as deep as a new one. The same finger on the same way always leads to the same place, so nothing flickers.
+- **A place that breaks the rules** is corrected if one that keeps them is less than 0.3 away ([SeatSearch](../../Assets/Source/Presentation/SeatSearch.cs)). The drag itself has no such limit.
 - **Where there is none,** the part comes off the ship, and [PlaceSign](../../Assets/Source/Presentation/PlaceSign.cs) tells which rule it breaks. Let go there, it goes back and leaves no undo step.
-- **A tap** takes the first place that will do and leaves the wings their room: Mochi's own, then a short list, then a grid over the hull ([SpotSearch](../../Assets/Source/Presentation/SpotSearch.cs)). The list begins behind the cabin, where the part is in sight and makes up for the weight of the tank under Mochi.
+- **A tap** takes the first place that keeps the rules, at least 0.5 from the middle of every other part ([SpotSearch](../../Assets/Source/Presentation/SpotSearch.cs)). The order of the search:
+  1. Where Mochi carries the same part, or another of its kind.
+  2. A short list of spots. It begins behind the cabin, where a part is in sight and makes up for the weight of the tank under Mochi. A long part prefers a spot that needs a correction of less than 0.1, and otherwise takes the first one it fits near.
+  3. A grid over the hull.
+- **Room for the wings** counts in that search only while every wing on the ship has it. If one is blocked already, a tap does not look at it.
 - **A wing** stands straight out with its folded panels on top. [WingClearance](../../Assets/Source/Presentation/WingClearance.cs) checks its mast, the bar across that and the drum of its panels. [PanelSpace](../../Assets/Source/Presentation/PanelSpace.cs) asks the same check while a part is dragged.
 
 **Not covered yet:** arrows and rings do not keep to the depths, and launch does not check them. **Remove** leaves loose whatever hung on the part. A wing that hangs on the part in hand is not fully checked before launch. Launch refuses loose parts and blocked wings in every case.

@@ -74,7 +74,13 @@ Tap the **clock** to show the speeds. Use **1×** to watch the burns. **20×** a
 
 ![Solar panels folded, partway open and rolled to face the light](../Rendering/wings.webp)
 
-Watch at **1×**. Mochi unfolds its wings while coasting and charges only when they are fully open in sunlight. The panels open out along their masts and roll about them, so that the blue faces look to the Sun as well as they can. When the Sun crosses the line of the wings, they roll over: half a turn in ten simulation seconds. This is only for the eye, the charge is always the same. Each movement from folded to ready takes **eight simulation seconds**. The wings retract before either burn, pickup, sale or refueling. They stay folded from braking through service.
+The wings are open whenever the ship coasts, and only then can it charge:
+
+- **Charge** needs sunlight and fully open wings. The angle to the Sun makes no difference.
+- **Folding** takes **eight simulation seconds**, and so does opening. The wings are folded before each burn. After braking they stay folded until pickup, sale or refueling is done, unless the battery runs empty.
+- **The roll is only for the eye.** The panels open out along their masts and roll about them, so that the blue faces look to the Sun as well as they can. When the Sun crosses the line of the wings, they roll over, half a turn in ten simulation seconds.
+
+[ShipEnergy](../../Assets/Source/World/Dynamics/Orbiting/Components/ShipEnergy.cs) decides how far the wings are open, and `SolarLeafSystem` only draws it.
 
 <img src="eclipse.webp" width="49%" alt="Mochi in Earth's shadow with an empty battery and Collect disabled">
 <img src="sunrise.webp" width="49%" alt="Mochi back in sunlight, charging with Collect available again">
