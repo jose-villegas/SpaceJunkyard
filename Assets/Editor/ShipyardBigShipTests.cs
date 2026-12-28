@@ -323,6 +323,8 @@ namespace SpaceJunkyard.Tests
                 // Looking around and zooming keep working, and a tall part still goes back on the tray.
                 var empty = new Vector2((left + right) / 2, bottom - 4);
                 var turn = Eye.rotation;
+                // With a part chosen the finger would move that.
+                Tap(empty);
                 Drag(empty, empty + Vector2.right * 40);
                 Assert.Greater(Quaternion.Angle(turn, Eye.rotation), 5);
                 var size = _camera.orthographicSize;
@@ -415,7 +417,7 @@ namespace SpaceJunkyard.Tests
                     AssertSameCheck(slow);
                 }
                 var loose = ShipBlueprintTests.Mochi();
-                loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+                loose.Parts[3].Position = new Vector3(-3.2f, 0.4f, 2.2f);
                 OpenDesign(loose);
                 AssertSameCheck(slow);
                 Press("launch");

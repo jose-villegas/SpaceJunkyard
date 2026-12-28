@@ -77,7 +77,15 @@ namespace SpaceJunkyard.Presentation
         private bool TurnTo(Vector3 place, Quaternion from, Quaternion to)
         {
             place += from * _foot - to * _foot;
-            return Load().TryKeep(place, to, out var kept) && ShipLoad.IsSame(kept, place) && _draft.Place(Load(), place, to);
+            var known = _footed == (_draft, _draft.Revision, _selected);
+            if (!Load().TryKeep(place, to, out var kept) || !ShipLoad.IsSame(kept, place) || !_draft.Place(Load(), place, to))
+            {
+                return false;
+            }
+            // That stays where it is, so the next turn is about it too. Looked for anew it can be another one, and then the
+            // way back leads elsewhere.
+            _footed = known ? (_draft, _draft.Revision, _selected) : _footed;
+            return true;
         }
 
         // World units for each point of the panel.

@@ -16,6 +16,9 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenYard();
             yield return OpenTwo();
+            // Put there by numbers, it settles onto the clay with the first move.
+            Drag(At(Part(1).Position), At(Part(1).Position) + new Vector2(0, 10));
+            Hold(-1);
             var (home, other) = (Part(1).Position, Part(2).Position);
             var before = Design();
             var way = new Vector2(-40, 0);
@@ -60,7 +63,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenYard();
             yield return OpenTwo();
-            var before = Design();
+            var (before, revision) = (Design(), _yard.Draft.Revision);
             Hold(1);
             Tap(At(Part(2).Position));
             Assert.AreEqual(2, Hidden<int>("_selected"), "A tap chooses another part");
@@ -76,7 +79,7 @@ namespace SpaceJunkyard.Tests
                 yield return RoomMade();
             }
             Assert.AreEqual(before, Design());
-            Assert.IsFalse(_root.Q("undo").enabledSelf, "Nothing to undo");
+            Assert.AreEqual(revision, _yard.Draft.Revision, "Nothing to undo");
         }
 
         // The first one has moved a little when the second lands, as on a real screen.
