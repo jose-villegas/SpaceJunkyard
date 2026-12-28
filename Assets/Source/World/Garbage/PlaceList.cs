@@ -89,7 +89,10 @@ namespace SpaceJunkyard.World.Garbage
         public bool Taken;
         public OrbitTransfer Trip;
         public double Seconds;
+        // What the trip burns.
         public double Fuel;
+        // What the tank must hold for it: the trip and the way on to a depot. For Refuel the trip alone. Nothing if the ship is there.
+        public double Needed;
         // For a tank that is full again after this trip.
         public long Price;
         // For the cells aboard now.
@@ -187,7 +190,7 @@ namespace SpaceJunkyard.World.Garbage
             }
             // A pocket may fill the hold. Anywhere else the ship may have to leave as it came.
             var cells = action == OrderAction.Collect ? craft.Cargo.Capacity : craft.Cargo.Count;
-            offer.Block = place.Open ? FuelBlock(ship, offer.Trip, goal, cells, places) : PlaceBlock.Closed;
+            offer.Block = place.Open ? FuelBlock(ship, offer.Trip, goal, cells, places, out offer.Needed) : PlaceBlock.Closed;
             if (offer.Block == PlaceBlock.None && action == OrderAction.Refuel && offer.Price > 0 && ship.Cash <= 0)
             {
                 offer.Block = PlaceBlock.NoMoney;
@@ -196,8 +199,9 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private static PlaceBlock FuelBlock(in Visitor ship, in OrbitTransfer trip, Orbiter goal, int cells,
-            in NativeArray<Place> places)
+            in NativeArray<Place> places, out double needed)
         {
+            needed = 0;
             if (trip.Remaining <= 0)
             {
                 return PlaceBlock.None;
@@ -206,10 +210,12 @@ namespace SpaceJunkyard.World.Garbage
             var onward = WayOn(ship, goal, places);
             if (double.IsPositiveInfinity(onward))
             {
+                needed = craft.Needed(trip.TotalDeltaV);
                 return PlaceBlock.NoDepot;
             }
             var reserve = craft.Weight.Needed(onward, cells);
-            if (craft.Fuel.CanSpend(craft.Needed(trip.TotalDeltaV, reserve)))
+            needed = craft.Needed(trip.TotalDeltaV, reserve);
+            if (craft.Fuel.CanSpend(needed))
             {
                 return PlaceBlock.None;
             }

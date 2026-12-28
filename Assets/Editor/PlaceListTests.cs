@@ -56,7 +56,9 @@ namespace SpaceJunkyard.Tests
             ship.Craft.Fuel.Remaining = needed * 1.001;
             Assert.AreEqual(PlaceBlock.None, List(ship, OrderAction.Sell, buyer, refill).Single().Block);
             ship.Craft.Fuel.Remaining = needed * 0.999;
-            Assert.AreEqual(PlaceBlock.LowFuel, List(ship, OrderAction.Sell, buyer, refill).Single().Block);
+            var offer = List(ship, OrderAction.Sell, buyer, refill).Single();
+            Assert.AreEqual(PlaceBlock.LowFuel, offer.Block);
+            Assert.AreEqual(needed, offer.Needed, 1e-6, "One figure for the trip and the way on");
             Assert.AreEqual(PlaceBlock.None, List(ship, OrderAction.Sell, Station(1, to, 2, StationRoles.Buys | StationRoles.Refuels),
                 refill).Single().Block, "A station that also refuels is its own way on");
         }
@@ -70,7 +72,9 @@ namespace SpaceJunkyard.Tests
             ship.Craft.Fuel.Remaining = needed * 1.001;
             Assert.AreEqual(PlaceBlock.None, List(ship, OrderAction.Refuel, depot).Single().Block);
             ship.Craft.Fuel.Remaining = needed * 0.999;
-            Assert.AreNotEqual(PlaceBlock.None, List(ship, OrderAction.Refuel, depot).Single().Block);
+            var offer = List(ship, OrderAction.Refuel, depot).Single();
+            Assert.AreNotEqual(PlaceBlock.None, offer.Block);
+            Assert.AreEqual(needed, offer.Needed, 1e-6);
         }
 
         [Test]
@@ -109,7 +113,7 @@ namespace SpaceJunkyard.Tests
             var ship = Ship(tank: 100, fuel: 0);
             ship.Orbit = buyer.Berth;
             var offer = List(ship, OrderAction.Sell, buyer).Single();
-            Assert.AreEqual((PlaceBlock.None, 0d, 0d), (offer.Block, offer.Fuel, offer.Seconds));
+            Assert.AreEqual((PlaceBlock.None, 0d, 0d, 0d), (offer.Block, offer.Fuel, offer.Needed, offer.Seconds));
         }
 
         [Test]
@@ -127,7 +131,9 @@ namespace SpaceJunkyard.Tests
             var loaded = weight.Needed(trip, 0, weight.Needed(onward, 24));
             Assert.Greater(loaded, asItCame);
             ship.Craft.Fuel = new ShipFuel(1) { Remaining = (asItCame + loaded) / 2 };
-            Assert.AreEqual(PlaceBlock.LowFuel, List(ship, OrderAction.Collect, pocket, depot)[0].Block);
+            var offer = List(ship, OrderAction.Collect, pocket, depot)[0];
+            Assert.AreEqual(PlaceBlock.LowFuel, offer.Block);
+            Assert.AreEqual(loaded, offer.Needed, 1e-9);
             ship.Craft.Fuel.Remaining = loaded * 1.001;
             Assert.AreEqual(PlaceBlock.None, List(ship, OrderAction.Collect, pocket, depot)[0].Block);
         }
@@ -219,6 +225,7 @@ namespace SpaceJunkyard.Tests
                 {
                     Assert.AreEqual(before[i].Block, after[i].Block, $"Place {i} after {seconds} s");
                     Assert.AreEqual(before[i].Fuel, after[i].Fuel, 1e-9, $"Place {i} after {seconds} s");
+                    Assert.AreEqual(before[i].Needed, after[i].Needed, 1e-9, $"Place {i} after {seconds} s");
                     Assert.AreEqual(before[i].Price, after[i].Price, $"Place {i} after {seconds} s");
                 }
             }
