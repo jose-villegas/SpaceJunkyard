@@ -19,13 +19,21 @@
                 <ui:Button name="back" class="plain" />
             </ui:VisualElement>
             <ui:VisualElement name="volumes">
-                <ui:VisualElement class="volume">
+                <ui:VisualElement name="effects" class="volume">
                     <ui:Label name="effects-label" />
-                    <ui:SliderInt name="effects" low-value="0" high-value="10" />
+                    <ui:VisualElement class="volume-steps">
+                        <ui:Button name="effects-less" class="less plain" />
+                        <ui:VisualElement class="volume-bar" />
+                        <ui:Button name="effects-more" class="more plain" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
-                <ui:VisualElement class="volume">
+                <ui:VisualElement name="ambience" class="volume">
                     <ui:Label name="ambience-label" />
-                    <ui:SliderInt name="ambience" low-value="0" high-value="10" />
+                    <ui:VisualElement class="volume-steps">
+                        <ui:Button name="ambience-less" class="less plain" />
+                        <ui:VisualElement class="volume-bar" />
+                        <ui:Button name="ambience-more" class="more plain" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="size">

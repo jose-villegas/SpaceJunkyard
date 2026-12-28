@@ -7,11 +7,17 @@ using UnityEngine;
 namespace SpaceJunkyard.Presentation
 {
     // What there is to say about the ship in view: why its order is stuck, that its battery is empty, and what a habitat
-    // paid. The list decides how it is shown. What the state line on the ship's panel already says only counts on the icon.
+    // paid. Also that the game cannot save itself. The list decides how it is shown. What the state line on the ship's panel
+    // already says only counts on the icon.
     internal sealed class ShipMessages : IDisposable
     {
+        // Each try measures the words, so not in every frame.
+        private const double TrySeconds = 0.25;
+
         private readonly SalvageHudSystem _bridge;
+        private readonly AutoSaveSystem _saving;
         private readonly MessageList.Line _stuck;
+        private readonly MessageList.Line _unsaved;
         private readonly MessageList.Line _empty;
         private readonly MessageList.Line _paid;
         private readonly Func<string> _stateLine;
@@ -26,32 +32,52 @@ namespace SpaceJunkyard.Presentation
         private bool _stopped;
         // The last sale of a ship in view, and until when it is news.
         private (Entity Ship, int Number, double Until) _receipt;
+        private bool _covered;
+        // It cannot save, and nobody has read so yet.
+        private bool _unheard;
+        private double _nextTry;
 
         internal MessageList List { get; }
+        // For what must be read though the list is folded.
+        internal ScreenToast Toast { private get; set; }
         internal bool HasReceipt => _paid.Counts;
         internal PopUp Receipt => _paid.View;
         internal bool ReceiptLeaving => !Receipt.Shown && (Receipt.Running || _paid.Place.layout.height > 0.5f);
 
-        internal ShipMessages(MessageList list, SalvageHudSystem bridge, Func<string> stateLine)
+        // Nobody sees the flight. What is over before it comes back is never said.
+        internal bool Covered
+        {
+            set
+            {
+                _covered = value;
+                TellSaving();
+            }
+        }
+
+        internal ShipMessages(MessageList list, SalvageHudSystem bridge, Func<string> stateLine, AutoSaveSystem saving)
         {
             List = list;
             _bridge = bridge;
             _stateLine = stateLine;
+            _saving = saving;
             _stuck = list.Add();
+            _unsaved = list.Add(stays: true);
             _empty = list.Add();
             _paid = list.Add(receipt: true);
             _stuck.Elsewhere = () => _stateLine() == StuckKey(_bridge.Phase);
             _empty.Elsewhere = () => _stateLine() == "hud.noEnergy";
+            _saving.FailingChanged += TellSaving;
         }
 
         public void Dispose()
         {
+            _saving.FailingChanged -= TellSaving;
             List.Dispose();
         }
 
         internal bool YieldReceipt()
         {
-            if (_stuck.Shown || _empty.Shown || !ReasonLink.Visible(Receipt) || !_paid.YieldReceipt())
+            if (_stuck.Shown || _unsaved.Shown || _empty.Shown || !ReasonLink.Visible(Receipt) || !_paid.YieldReceipt())
             {
                 return false;
             }
@@ -88,6 +114,32 @@ namespace SpaceJunkyard.Presentation
                 _stopped = stopped;
                 Show();
             }
+            SayAloud();
+        }
+
+        // Lost progress is worth more than a badge. It tries until there was room for it and nothing took its place.
+        private void SayAloud()
+        {
+            _unheard &= !_unsaved.Shown;
+            if (!_unheard)
+            {
+                Toast.Withdraw();
+                return;
+            }
+            var now = Time.realtimeSinceStartupAsDouble;
+            if (!_covered && now >= _nextTry)
+            {
+                _nextTry = now + TrySeconds;
+                Toast.Tell(MessageLevel.Error, _text.Get("hud.cannotSave"), Hear);
+            }
+        }
+
+        private void Hear(MessageEnd why)
+        {
+            if (why is MessageEnd.Over or MessageEnd.SentAway)
+            {
+                _unheard = false;
+            }
         }
 
         // With the state line out of sight, what it said before is no news.
@@ -121,6 +173,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Show()
         {
+            TellSaving();
             var sale = _bridge.Sale;
             if (_ship != _bridge.Selected)
             {
@@ -177,6 +230,20 @@ namespace SpaceJunkyard.Presentation
             if (phase != CollectionPhase.Idle)
             {
                 _ordered = Entity.Null;
+            }
+        }
+
+        private void TellSaving()
+        {
+            if (!_saving.Failing)
+            {
+                _unsaved.End();
+                _unheard = false;
+            }
+            else if (!_covered)
+            {
+                _unheard |= !_unsaved.Counts;
+                _unsaved.Tell(1, MessageLevel.Error, _text.Get("hud.cannotSave"));
             }
         }
     }

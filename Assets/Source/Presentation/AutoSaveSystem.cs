@@ -11,12 +11,26 @@ namespace SpaceJunkyard.Presentation
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     internal partial class AutoSaveSystem : SystemBase
     {
+        // A file that somebody else has for a moment fails once.
+        private const int Outage = 2;
+
         private GameSnapshot _snapshot;
         private SaveRhythm _rhythm;
         private bool _preparing;
+        // Since the last save that worked.
+        private int _failures;
+        private double _counted;
+        // Goes up when a flight ends. An answer that comes later says nothing about the next one.
+        private int _flight;
 
         // Why the last try came to nothing, or null.
         internal string Problem { get; private set; }
+        // The player loses what comes from now on. Not said of a game that is not saved on purpose.
+        internal bool Failing { get; private set; }
+        internal event Action FailingChanged;
+
+        // In real time. A test need not wait for it.
+        internal Func<double> Clock { private get; set; } = () => UnityEngine.Time.realtimeSinceStartupAsDouble;
 
         private double Elapsed => SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
         // A flight opened without a yard has no design to save, and a cheat must not write over the last honest state. A game
@@ -33,9 +47,19 @@ namespace SpaceJunkyard.Presentation
             RequireForUpdate<ShipSelection>();
         }
 
+        // The next flight starts without the trouble of this one.
+        protected override void OnStopRunning()
+        {
+            _flight++;
+            _failures = 0;
+            Problem = null;
+            Judge(false);
+        }
+
         protected override void OnUpdate()
         {
-            var now = UnityEngine.Time.realtimeSinceStartupAsDouble;
+            Judge(_failures >= Outage && !SystemAPI.GetSingleton<Ledger>().Cheated);
+            var now = Clock();
             if (_preparing || !_rhythm.Looks(now) || !CanSave || !_rhythm.IsDue(now, _snapshot.Mark(), Elapsed))
             {
                 return;
@@ -55,27 +79,49 @@ namespace SpaceJunkyard.Presentation
         internal void SaveNow()
         {
             if (SystemAPI.HasSingleton<Ledger>() && SystemAPI.HasSingleton<ShipSelection>() && CanSave && !_preparing &&
-                GameStore.Auto.IsFree && _rhythm.HasNews(_snapshot.Mark(), Elapsed))
+                _rhythm.HasNews(_snapshot.Mark(), Elapsed))
             {
-                Save();
+                // There may be room again since the last try. The store on this device has its answer when this returns.
+                if (!GameStore.Auto.IsFree)
+                {
+                    Prepare();
+                }
+                if (GameStore.Auto.IsFree)
+                {
+                    Save();
+                }
             }
             GameStore.Flush();
         }
 
         private async void Prepare()
         {
+            var flight = _flight;
             _preparing = true;
             try
             {
-                Report(await GameStore.Auto.PrepareAsync(GameStore.Catalog));
+                // A free slot is no save yet. On a full disk it is free again and again.
+                if (await GameStore.Auto.PrepareAsync(GameStore.Catalog) is { } problem)
+                {
+                    Report(problem, flight);
+                }
             }
             catch (Exception problem)
             {
-                Report(problem.Message);
+                Report(problem.Message, flight);
             }
             finally
             {
                 _preparing = false;
+            }
+        }
+
+        private void Judge(bool failing)
+        {
+            if (Failing != failing)
+            {
+                Failing = failing;
+                FailingChanged?.Invoke();
             }
         }
 
@@ -85,26 +131,42 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            _rhythm.Saved(UnityEngine.Time.realtimeSinceStartupAsDouble, _snapshot.Mark(), save.Elapsed);
+            _rhythm.Saved(Clock(), _snapshot.Mark(), save.Elapsed);
+            var flight = _flight;
             try
             {
-                Report(await GameStore.Auto.SaveAsync(save));
+                Report(await GameStore.Auto.SaveAsync(save), flight);
             }
             catch (Exception problem)
             {
-                Report(problem.Message);
+                Report(problem.Message, flight);
             }
         }
 
-        private void Report(string problem)
+        private void Report(string problem, int flight)
         {
+            if (problem != null && Problem == null)
+            {
+                Debug.LogWarning($"The game could not save itself: {problem}");
+            }
+            if (flight != _flight)
+            {
+                return;
+            }
             if (problem != null)
             {
-                _rhythm.Failed(UnityEngine.Time.realtimeSinceStartupAsDouble);
-                if (Problem == null)
+                var now = Clock();
+                // Two saves may be under way when the disk refuses. That is one failure.
+                if (_failures == 0 || now - _counted >= SaveRhythm.Soon)
                 {
-                    Debug.LogWarning($"The game could not save itself: {problem}");
+                    _failures++;
+                    _counted = now;
                 }
+                _rhythm.Failed(now);
+            }
+            else
+            {
+                _failures = 0;
             }
             Problem = problem;
         }

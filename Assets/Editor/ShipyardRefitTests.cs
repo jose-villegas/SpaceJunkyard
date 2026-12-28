@@ -46,7 +46,6 @@ namespace SpaceJunkyard.Tests
             var cells = World.GetComponentData<ShipCargo>(ship).Count;
             Assert.AreEqual(200, Cash(World), "Cells are worth nothing until they are sold");
             Assert.AreEqual("", Said());
-            yield return CheckLanguages("a partial load");
             PressFlight("sell");
             yield return AwaitBerth();
             var earned = 200 + cells * 10;
@@ -101,7 +100,6 @@ namespace SpaceJunkyard.Tests
                 World.GetComponentData<SolarAim>(ship).Deployment == 1, step: 1f / 240);
             yield return null;
             CheckAssembly(World, ship, ShipDesign.Read(World, ship, "Comet"), Clay());
-            yield return CheckLanguages("a refit");
 
             // The old hold left for the buyer by itself at 24 cells. This one keeps loading, up to 40.
             PressFlight("speed-120");

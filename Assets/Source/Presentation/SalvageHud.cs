@@ -73,7 +73,8 @@ namespace SpaceJunkyard.Presentation
             _name = _selection.Q<Label>("ship-name");
             _state = _selection.Q<PanelBadge>("ship-state");
             _ship = new IconToggle(_selection, "Ship", PanelSize.Open, true);
-            _messages = new ShipMessages(new MessageList(_selection.Q("message-panel")), _bridge, StateLine);
+            _messages = new ShipMessages(new MessageList(_selection.Q("message-panel")), _bridge, StateLine,
+                Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<AutoSaveSystem>());
             _room = new ShipRoom(_selection, _ship, _messages.List);
             _money = new IconToggle(resources.Q("resources-panel"), "Money", PanelSize.Open);
             _orbitPanel = commands.Q("orbit-panel");
@@ -95,12 +96,13 @@ namespace SpaceJunkyard.Presentation
             _energyFill = _energy.Q("energy-fill");
             _energyPercent = new NumberDrum(_energy.Q<Label>("energy-percent"));
             _exposure = new IconDrum(_energy.Q("exposure"), _energy.Q("eclipse"), _energy.Q("sun"));
+            // Before what keeps clear of its refusal.
+            _fleet = new FleetControls(commands, resources, _bridge, _orbit);
             SetUpRefusals(commands, resources);
             _message = null;
             _map = new OrbitMap(_orbitPanel);
             commands.RegisterCallback<CustomStyleResolvedEvent>(Paint);
             Paint(commands.customStyle);
-            _fleet = new FleetControls(commands, _bridge, _orbit);
             _language = GameLanguage.Watch(Translate);
             _collect.clicked += Collect;
             _sell.clicked += Sell;
@@ -116,6 +118,7 @@ namespace SpaceJunkyard.Presentation
             ShowFuel(_bridge.FuelPercent);
             _sounds = new FlightSounds(_bridge);
             _flight = new FlightCamera(commands, _camera, _bridge, _map, resources);
+            _fleet.Covers += _flight.Cover;
             // After the view, whose hands keep a pinch from pressing buttons.
             _touch = new ClayTouch(commands, gameObject.scene);
             _touch.Locked += ExplainLocked;
@@ -128,6 +131,7 @@ namespace SpaceJunkyard.Presentation
         {
             LeaveCheats();
             _language.Dispose();
+            _fleet.Covers -= _flight.Cover;
             _flight.Dispose();
             _touch.Locked -= ExplainLocked;
             _touch.Dispose();
@@ -315,6 +319,7 @@ namespace SpaceJunkyard.Presentation
                 _flight.LetGo();
                 _why.Clear();
             }
+            _messages.Covered = !enabled;
             ButtonLock.Set(GetComponent<UIDocument>().rootVisualElement, enabled);
             ButtonLock.Set(_resources.rootVisualElement, enabled);
             _map.RefreshReader();

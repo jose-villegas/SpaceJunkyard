@@ -44,7 +44,7 @@ namespace SpaceJunkyard.Tests
             var names = Regex.Matches(Text(Folder + "Palette.uss"), @"^\s*(--[\w-]+):", RegexOptions.Multiline).Select(name => name.Groups[1].Value).ToHashSet();
             var used = Sheets.SelectMany(path => Regex.Matches(Text(path), @"var\((--[\w-]+)\)").Select(name => name.Groups[1].Value)).ToHashSet();
             CollectionAssert.IsEmpty(used.Except(names), "Without a value");
-            var code = string.Concat(Directory.GetFiles("Assets/Source/Presentation", "*.cs").Select(File.ReadAllText));
+            var code = string.Concat(Directory.GetFiles("Assets/Source/Presentation", "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
             var read = Regex.Matches(code, "\"(--[\\w-]+)\"").Select(name => name.Groups[1].Value).ToHashSet();
             // What a sheet says of its surfaces.
             read.ExceptWith(new[] { "--kind", "--tone", "--face" });
@@ -59,6 +59,32 @@ namespace SpaceJunkyard.Tests
             foreach (var path in Sheets.Where(path => Path.GetFileName(path) != "Buttons.uss"))
             {
                 StringAssert.DoesNotMatch(@"var\(--(go|trade|take|locked)(-[a-z-]+)?\)", Text(path), path);
+            }
+        }
+
+        // Mint is for what a button shows, never for the button: its role alone gives its own sign and words their colour.
+        // Not covered: the rows of choices whose buttons lie bare on the panel. Their own sheets colour them.
+        [Test]
+        public void NoOtherSheetGivesAButtonTheColourOfASign()
+        {
+            var buttons = ButtonRole.All.Select(role => "." + role).Append("Button").ToHashSet();
+            foreach (Match button in Directory.GetFiles(Folder, "*.uxml").SelectMany(path => Regex.Matches(File.ReadAllText(path), "<ui:Button [^>]*>")))
+            {
+                buttons.UnionWith(Regex.Matches(button.Value, " name=\"([^\"]+)\"").Select(name => "#" + name.Groups[1].Value));
+                buttons.UnionWith(Regex.Matches(button.Value, " class=\"([^\"]+)\"").SelectMany(names => names.Groups[1].Value.Split(' ')).Select(name => "." + name));
+            }
+            foreach (var path in Sheets.Where(path => Path.GetFileName(path) != "Buttons.uss"))
+            {
+                foreach (Match rule in Regex.Matches(Text(path), @"([^{}]+)\{([^{}]*)\}"))
+                {
+                    if (Regex.IsMatch(rule.Groups[2].Value, @"(^|[\s;])(-unity-background-image-tint-)?color:\s*var\(--sign\)"))
+                    {
+                        var ends = rule.Groups[1].Value.Split(',').Select(selector => selector.Trim())
+                            .Where(selector => !Regex.IsMatch(selector, @"^#(modes|speeds|sizes)\b")).Select(selector => selector.Split(' ', '>').Last());
+                        CollectionAssert.IsEmpty(ends.SelectMany(end => Regex.Matches(end, @"[.#]?[\w-]+").Select(name => name.Value)).Where(buttons.Contains),
+                            $"{Path.GetFileName(path)}: {rule.Groups[1].Value.Trim()}");
+                    }
+                }
             }
         }
 
@@ -104,7 +130,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("SalvageHud")]
         public void CodeThatPaintsReadsTheNames(string file)
         {
-            StringAssert.DoesNotMatch(@"new Color|Color\.(white|black)", File.ReadAllText($"Assets/Source/Presentation/{file}.cs"));
+            StringAssert.DoesNotMatch(@"new Color|Color\.(white|black)", File.ReadAllText(Directory.GetFiles("Assets/Source/Presentation", file + ".cs", SearchOption.AllDirectories).Single()));
         }
 
         [TestCase("panel", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over done")]
