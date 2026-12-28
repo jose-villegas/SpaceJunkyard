@@ -15,7 +15,7 @@ Six milestones, in this order. The order is decided; there are no dates. **Work 
 
 ## 1. One ship that feels right
 
-Build, fly, collect, sell, refuel and rebuild with one ship. All panels have their final form, the look of clay and buttons that feel pressed.
+Build, fly, collect, sell, refuel and rebuild with one ship. All panels have their final form, the look of clay and buttons that feel pressed. Planets, parts and light get their look here too.
 
 **In the game:**
 
@@ -34,13 +34,35 @@ Build, fly, collect, sell, refuel and rebuild with one ship. All panels have the
 | **Ship panel** | Its final form, with [a place chosen from a list and paid refuelling](Places.md) | In work |
 | **Map panel** | Orbit and list of stations, built from the same pieces as the ship panel | Next, after the ship panel |
 
+**The look:**
+
+| Part | What it brings | State |
+|---|---|---|
+| **Clay planets** | Planets baked from clay shapes, like parts of a ship | The baking is in the game. The new Earth is built, but not in the game: its speed on a tablet has to be measured first |
+| **Colours and materials on parts** | They come from the definition of a part, not from code | The first step is built and waits for the same measurement |
+| **Light in space** | Light from the Sun and from lit bodies such as Earth, and shadows of the ship on itself | Designed, not built |
+| **Softer clay** | Light sinks into the clay and shines through thin edges | Designed, not built |
+
+The last two go in together. With softer clay alone, a ship with the Sun behind it is nearly black, and light from the planet is what helps. What they cost on weak phones decides how much of them is used.
+
 **Missing until the sentence is true:**
 
 - **Without help.** It has to be seen with people who have never played it. Until then nobody knows.
-- **Smoothly.** Phones draw up to 60 frames a second, but weaker ones have to be measured. A cheaper Earth for them is in work.
+- **Smoothly.** Phones draw up to 60 frames a second, but weaker ones have to be measured, above all with the new look.
 - **All panels in their final form.** The ship panel and the map panel are not there yet.
+- **The look.** None of the four parts above is finished.
 
 ## 2. Every trip is a decision
+
+**It begins with building:**
+
+| Part | What it brings | State |
+|---|---|---|
+| **Parts of your own** | The player joins given shapes into a part. Its volume decides what it can do, for example how much a tank holds | Designed, not built |
+| **Engine fire** | The flame follows the shape of the nozzle, also of one the player made | Designed, not built |
+| **Thrusters** | Small nozzles that turn and move a ship, so that it can work its way through a field of debris. They burn [the same fuel](Places.md#the-price-of-fuel) | Designed, not built |
+
+**Then come the trips:**
 
 | Part | Design | State |
 |---|---|---|
