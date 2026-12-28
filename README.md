@@ -7,6 +7,6 @@ Clear the debris around Earth with ships pressed from clay. Build one in the yar
 ![The yard: Mochi on its round dock, parts to the left, price and weight to the right](Docs/Clay/yard.webp)
 
 <img src="Docs/Salvage/flight.webp" width="60%" alt="Mochi in orbit above the night side of Earth, with stations ahead">
-<img src="Docs/Salvage/wings.webp" width="38%" alt="Mochi close up in flight, its solar panels turned to the Sun">
+<img src="Docs/Salvage/wings.webp" width="38%" alt="Mochi in flight, unfolding its solar panels and turning them to the Sun">
 
 **[Run in Unity](Docs/Setup/)** · **[Documentation](Docs/)**
