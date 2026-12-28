@@ -15,7 +15,7 @@ namespace SpaceJunkyard.Tests
             { "Mochi with a large hold", "ready True, loose 0, blocked False, $950, cargo 40, fuel 0.15, energy 180, 0.3 s a piece, burn 8 s" },
             { "hard Mochi", "ready True, loose 0, blocked False, $800, cargo 24, fuel 0.15, energy 180, 0.3 s a piece, burn 8 s" },
             { "Traveller", "ready True, loose 0, blocked False, $925, cargo 48, fuel 0.3, energy 180, 0.3 s a piece, burn 16 s" },
-            { "collector beside the deck", "ready False, loose 100000, blocked False, $800, cargo 24, fuel 0.15, energy 180, 0.3 s a piece, burn 8 s" },
+            { "collector beside the deck", "ready False, loose 1000000, blocked False, $800, cargo 24, fuel 0.15, energy 180, 0.3 s a piece, burn 8 s" },
             { "wings along the ship", "ready False, loose 0, blocked True, $800, cargo 24, fuel 0.15, energy 180, 0.3 s a piece, burn 8 s" },
             { "hard wings along the ship", "ready False, loose 0, blocked True, $800, cargo 24, fuel 0.15, energy 180, 0.3 s a piece, burn 8 s" },
             { "full", "ready False, loose 0, blocked False, $2150, cargo 64, fuel 0.75, energy 180, 0.3 s a piece, burn 2.6667 s" },

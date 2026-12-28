@@ -68,7 +68,7 @@ namespace SpaceJunkyard.Tests
         public void FullShipsStayWithinTheirBudget(string name)
         {
             var field = ShipClay.Build(Design(name));
-            Assert.AreEqual(ClayField.MaxPieces, field.Pieces.Length + Wings(Design(name)), "Every part but the hull");
+            Assert.AreEqual(ClayField.MaxPieces, field.Pieces.Length, "Every part but the hull");
             WithLight(field, mesh =>
             {
                 var bytes = 12L * mesh.vertexCount + 2L * mesh.GetIndexCount(0);
@@ -78,11 +78,6 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(IndexFormat.UInt16, mesh.indexFormat);
                 Assert.AreEqual(12, mesh.GetVertexBufferStride(0));
             });
-        }
-
-        private static int Wings(ShipBlueprint ship)
-        {
-            return ship.Parts.FindAll(part => part.Id == ShipClay.Wings).Count;
         }
 
         [TestCase("starter")]
@@ -557,7 +552,7 @@ namespace SpaceJunkyard.Tests
         // The weight a vertex hands the shader: signed by the piece's paint, a booster's up and a tank's down.
         internal static float Signed(float weight, int piece, in ClayField field)
         {
-            return piece < field.Pieces.Length && ShapeReference.Of(field.Pieces[piece]) != ClayShape.Booster ? -weight : weight;
+            return piece < field.Pieces.Length && field.Pieces[piece].Part != ShapeReference.Part(ClayShape.Booster) ? -weight : weight;
         }
 
         // What the shader shows for a signed weight it has interpolated: hull paint at 0, the piece's own at 1 either way.

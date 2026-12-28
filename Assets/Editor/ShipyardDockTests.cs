@@ -39,7 +39,7 @@ namespace SpaceJunkyard.Tests
             var bare = Bare();
             if (ship == "Wings down")
             {
-                bare.Parts.Add(ShipLaunchTests.Part("solar.wings", new Vector3(0.4f, -0.6f, 0), Quaternion.Euler(70, 0, 0)));
+                bare.Parts.AddRange(ShipLaunchTests.Wings(new Vector3(0.4f, -0.6f, 0), Quaternion.Euler(70, 0, 0)));
             }
             return bare;
         }
@@ -326,7 +326,7 @@ namespace SpaceJunkyard.Tests
         public void TheSoftSpotStaysUnderAShipHoweverHighItHangs()
         {
             var design = Bare();
-            design.Parts.Add(ShipLaunchTests.Part("solar.wings", new Vector3(5.6f, 2, 5.5f), Quaternion.Euler(0, 45, 0)));
+            design.Parts.AddRange(ShipLaunchTests.Wings(new Vector3(5.6f, 2, 5.5f), Quaternion.Euler(0, 45, 0)));
             var field = ShipClay.Build(design);
             var ship = new GameObject("Ship").transform;
             var dock = LooseDock(out var picture);
@@ -574,10 +574,10 @@ namespace SpaceJunkyard.Tests
                 }
                 points.AddRange(mesh.vertices);
                 Add(yard.GetRootGameObjects().Single(part => part.name == "Yard ship").transform);
-                var wings = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Clay/Solar wings.prefab");
-                foreach (var part in design.Parts.Where(part => part.Id == ShipClay.Wings))
+                var wing = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Clay/Solar wing.prefab");
+                foreach (var mast in ShipClay.Masts(design))
                 {
-                    ShipClay.HangWings(wings, root.transform).SetLocalPositionAndRotation(part.Position, part.Rotation);
+                    ShipClay.Hang(UnityEngine.Object.Instantiate(wing, root.transform).transform, mast);
                 }
                 Add(root.transform);
                 return points.ToArray();

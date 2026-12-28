@@ -31,7 +31,7 @@ namespace SpaceJunkyard.Tests
     {
         private static readonly string[] Essentials =
         {
-            "drive.booster", "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard"
+            "drive.booster", "drive.booster", "tank.standard", "solar.wing", "solar.wing", "collector.scoop", "hold.standard"
         };
 
         private string _folder;
@@ -70,7 +70,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$0", "$1000", "0", "0");
             Assert.IsFalse(_root.Q("undo").enabledSelf);
             Assert.IsFalse(_root.Q("remove").enabledSelf);
-            StringAssert.Contains("Missing: Booster, Fuel tank, Solar wings, Collector, Hold", Status());
+            StringAssert.Contains("Missing: Booster, Fuel tank, Solar wing, Collector, Hold", Status());
             var mesh = GameObject.Find("SDF shell").GetComponent<MeshFilter>().sharedMesh;
             yield return SpaceJunkyardTests.AwaitChange(() => mesh.vertexCount > 0);
             var bare = mesh.bounds.size;
@@ -128,12 +128,16 @@ namespace SpaceJunkyard.Tests
             Touch(0, At(spot), TouchPhase.Moved);
             Touch(0, At(spot), TouchPhase.Ended);
             Assert.AreEqual(2, parts.Count, "Dropping a part must not also tap its card");
-            AssertNear(spot, parts[1].Position);
+            AssertUnder(At(spot), 1, "From the tray");
+            spot = parts[1].Position;
             Assert.AreEqual("$125", _root.Q<Label>("cost").text);
 
             var goal = new Vector3(-0.6f, -0.13f, -1.5f);
             Drag(At(spot), At(goal));
-            AssertNear(goal, parts[1].Position);
+            AssertUnder(At(goal), 1, "Along the hull");
+            goal = parts[1].Position;
+            var turned = parts[1].Rotation;
+            Assert.Greater(Vector3.Distance(spot, goal), 0.5f);
             yield return null;
             yield return null;
             Assert.AreEqual(DisplayStyle.Flex, _root.Q("tag").resolvedStyle.display);
@@ -142,14 +146,14 @@ namespace SpaceJunkyard.Tests
             yield return null;
             var start = Arrow(1);
             Drag(start, start + Vector2.down * 40);
-            Assert.Greater(parts[1].Position.y, 0.1f);
+            Assert.Greater(parts[1].Position.y, goal.y + 0.1f);
             Assert.AreEqual(goal.x, parts[1].Position.x, 0.02f);
             Press("turn");
             yield return DragRing(1, 20, 60);
-            Assert.Greater(Quaternion.Angle(Quaternion.identity, parts[1].Rotation), 30);
+            Assert.Greater(Quaternion.Angle(turned, parts[1].Rotation), 30);
             Press("undo");
             parts = _yard.Draft.Blueprint.Parts;
-            Assert.AreEqual(Quaternion.identity, parts[1].Rotation, "A turn is one step");
+            Assert.AreEqual(turned, parts[1].Rotation, "A turn is one step");
             Press("undo");
             parts = _yard.Draft.Blueprint.Parts;
             AssertNear(goal, parts[1].Position);
@@ -180,7 +184,9 @@ namespace SpaceJunkyard.Tests
             Touch(0, At(goal) + Vector2.up * 50, TouchPhase.Moved);
             AssertNear(goal, parts[1].Position);
 
+            parts = _yard.Draft.Blueprint.Parts;
             Drag(At(goal), card);
+            parts = _yard.Draft.Blueprint.Parts;
             Assert.AreEqual(1, parts.Count, "Dropping a part on the tray returns it");
             Assert.AreEqual("$0", _root.Q<Label>("cost").text);
             Press("undo");
@@ -271,7 +277,7 @@ namespace SpaceJunkyard.Tests
                             {
                                 if (winged)
                                 {
-                                    Tap("solar.wings");
+                                    Tap("solar.wing");
                                 }
                                 yield return null;
                                 yield return null;
@@ -323,9 +329,14 @@ namespace SpaceJunkyard.Tests
             Tap("drive.booster");
             var other = Part(1).Position;
             var home = Part(2).Position;
-            var goal = home + new Vector3(-0.5f, 0, 0.2f);
+            var aim = home + new Vector3(-0.5f, 0, 0.2f);
 
-            HoldAndMove(home, goal);
+            // After an undo nothing is chosen, so not here either: a chosen part leaves out the way that could be a tap.
+            Hold(-1);
+            HoldAndMove(home, aim);
+            var goal = Part(2).Position;
+            var turned = Part(2).Rotation;
+            Assert.Greater(Vector3.Distance(home, goal), 0.3f);
             TapButton("remove", 1);
             Assert.AreEqual(2, Count());
             FinishFirstFinger(goal);
@@ -336,7 +347,7 @@ namespace SpaceJunkyard.Tests
             Press("undo");
             AssertNear(home, Part(2).Position);
 
-            HoldAndMove(home, goal);
+            HoldAndMove(home, aim);
             Tap("tank.standard", 1);
             Assert.AreEqual(4, Count());
             var tank = Part(3).Position;
@@ -350,15 +361,15 @@ namespace SpaceJunkyard.Tests
             AssertNear(home, Part(2).Position);
 
             // Pulling a new part out hands the drag over to the second finger.
-            HoldAndMove(home, goal);
-            var spot = new Vector3(0, -0.75f, -2);
+            HoldAndMove(home, aim);
+            var spot = new Vector3(-1.2f, -0.3f, -1.1f);
             Touch(1, _root.Q("tank.standard").worldBound.center, TouchPhase.Began);
             Touch(1, At(spot), TouchPhase.Moved);
             Assert.AreEqual(4, Count());
             FinishFirstFinger(goal);
             Touch(1, At(spot), TouchPhase.Moved);
             Touch(1, At(spot), TouchPhase.Ended);
-            AssertNear(spot, Part(3).Position);
+            AssertUnder(At(spot), 3, "The new part");
             AssertNear(goal, Part(2).Position);
             Press("undo");
             Assert.AreEqual(3, Count());
@@ -368,11 +379,11 @@ namespace SpaceJunkyard.Tests
 
             foreach (var button in new[] { "blend", "offset", "turn", "place" })
             {
-                HoldAndMove(home, goal);
+                HoldAndMove(home, aim);
                 TapButton(button, 1);
                 FinishFirstFinger(goal);
                 AssertNear(goal, Part(2).Position);
-                Assert.AreEqual(Quaternion.identity, Part(2).Rotation, button);
+                Assert.Less(Quaternion.Angle(turned, Part(2).Rotation), 0.1f, button);
                 if (button == "blend")
                 {
                     Assert.AreEqual(ClayJoin.Hard, Part(2).Join);
@@ -386,7 +397,7 @@ namespace SpaceJunkyard.Tests
                 Press("place");
             }
 
-            HoldAndMove(home, goal);
+            HoldAndMove(home, aim);
             _root.Q<TextField>("ship-name").value = "Comet";
             FinishFirstFinger(goal);
             Press("undo");
@@ -397,7 +408,7 @@ namespace SpaceJunkyard.Tests
 
             // Text still being typed is committed before the drag that interrupts it.
             _root.Q("ship-name").Q<TextElement>(className: "unity-text-element--inner-input-field-component").text = "Nova";
-            Drag(At(home), At(goal));
+            Drag(At(home), At(aim));
             Assert.AreEqual("Nova", _yard.Draft.Blueprint.Name);
             Press("undo");
             AssertNear(home, Part(2).Position);
@@ -432,7 +443,9 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
 
             Drag(At(home), At(goal));
-            AssertNear(goal, Part(0).Position);
+            AssertUnder(At(goal), 0, "The part before the hull");
+            goal = Part(0).Position;
+            Assert.Greater(Vector3.Distance(home, goal), 0.3f);
             yield return null;
             yield return null;
             Assert.AreEqual(DisplayStyle.Flex, _root.Q("tag").resolvedStyle.display);
@@ -463,6 +476,8 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => !Waiting());
 
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
+            // With a part chosen the finger would move that.
+            Tap(empty);
             Drag(empty, empty + Vector2.right * 20);
             Assert.IsFalse(Waiting(), "Camera");
             Touch(0, At(home), TouchPhase.Began);
@@ -527,14 +542,13 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            yield return AssertRejected("Drag parts onto the hull, or open Mochi\nMissing: Booster, Fuel tank, Solar wings, Collector, Hold");
+            yield return AssertRejected("Drag parts onto the hull, or open Mochi\nMissing: Booster, Fuel tank, Solar wing, Collector, Hold");
             LoadMochi();
             Tap("hold.large");
             yield return AssertRejected("$50 over budget");
             AssertSpecs("$1050", "-$50", "64", "2");
 
-            var loose = ShipBlueprintTests.Mochi();
-            loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+            var loose = ShipBlueprintTests.LooseTank();
             OpenDesign(loose);
             yield return AssertRejected("Not attached: Fuel tank");
             var blocked = ShipBlueprintTests.Mochi();
@@ -632,33 +646,30 @@ namespace SpaceJunkyard.Tests
             OpenDesign(ShipBlueprintTests.Mochi());
             var hold = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "hold.standard");
             var home = Part(hold).Position;
-            var goal = new Vector3(-2.6f, -0.14f, -2.7f);
+            var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
             Assert.IsTrue(_yard.Checking);
             Press("launch");
-            HoldAndMove(home, goal);
+            Touch(0, At(home), TouchPhase.Began);
+            var goal = CarryOff();
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
             Touch(1, empty, TouchPhase.Began);
 
-            // Both fingers stay down.
-            AssertNear(goal, Part(hold).Position);
+            // Both fingers stay down. It could not stay there, so it went back.
+            Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
             for (var i = 0; i < 5; i++)
             {
                 yield return null;
             }
             yield return Settle();
             yield return null;
-            Assert.AreEqual(0, Launches(), "The moved design was never checked");
+            Assert.AreEqual(0, Launches(), "The launch was called off as the part was moved");
             Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
-            Assert.AreEqual("Not attached: Hold", Status());
-            Assert.IsFalse(_root.Q("launch").ClassListContains("ready"));
+            Assert.AreEqual("All systems fitted", Status());
             AssertSpecs("$800", "$200", "24", "3");
-            AssertNear(goal, Part(hold).Position);
 
             Touch(1, empty, TouchPhase.Ended);
-            Touch(0, At(goal), TouchPhase.Ended);
-            yield return AssertRejected("Not attached: Hold");
-            Press("undo");
-            AssertNear(home, Part(hold).Position);
+            Touch(0, goal, TouchPhase.Ended);
+            Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
             Press("launch");
             yield return Settle();
             Assert.AreEqual(1, Launches());
@@ -678,11 +689,12 @@ namespace SpaceJunkyard.Tests
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
             Drag(empty, empty + Vector2.right * 20);
             Assert.IsFalse(_yard.Checking, "Camera");
-            Touch(0, At(Part(1).Position), TouchPhase.Began);
+            // The hull hides the middle of the booster on the far side.
+            Touch(0, At(Part(2).Position), TouchPhase.Began);
             Touch(1, empty, TouchPhase.Began);
             Touch(1, empty + Vector2.right * 20, TouchPhase.Moved);
             Touch(1, empty + Vector2.right * 20, TouchPhase.Ended);
-            Touch(0, At(Part(1).Position), TouchPhase.Ended);
+            Touch(0, At(Part(2).Position), TouchPhase.Ended);
             Assert.IsTrue(_root.Q("remove").enabledSelf);
             Assert.IsFalse(_yard.Checking, "Pinch that starts on a part");
 
@@ -939,7 +951,8 @@ namespace SpaceJunkyard.Tests
             {
                 Tap(i < boosters ? "drive.booster" : "tank.standard");
             }
-            Tap("solar.wings");
+            Tap("solar.wing");
+            Tap("solar.wing");
             Tap("collector.scoop");
             foreach (var hold in holds)
             {
@@ -1049,11 +1062,11 @@ namespace SpaceJunkyard.Tests
                 Assert.Less(Quaternion.Angle(boosters[i].Rotation, pose.Rotation), 0.1f);
             }
 
-            var wings = design.Parts.FindAll(part => part.Id == "solar.wings");
+            var wings = design.Parts.FindAll(part => part.Id == ShipClay.Wing);
             var leavesOf = new int[wings.Count];
             using var query = manager.CreateEntityQuery(typeof(SolarLeaf), typeof(LocalToWorld));
             using var leaves = query.ToEntityArray(Allocator.Temp);
-            Assert.AreEqual(8 * wings.Count, leaves.Length, "The authored wings are gone");
+            Assert.AreEqual(4 * wings.Count, leaves.Length, "The authored wings are gone");
             foreach (var entity in leaves)
             {
                 Assert.AreEqual(ship, manager.GetComponentData<SolarLeaf>(entity).Ship);
@@ -1061,12 +1074,10 @@ namespace SpaceJunkyard.Tests
                 var side = math.transform(math.inverse(frame), hinge);
                 for (var i = 0; i < wings.Count; i++)
                 {
-                    var port = wings[i].Position + wings[i].Rotation * Vector3.back * 3;
-                    var starboard = wings[i].Position + wings[i].Rotation * Vector3.forward * 3;
-                    leavesOf[i] += math.min(math.distance(side, port), math.distance(side, starboard)) < 0.02f ? 1 : 0;
+                    leavesOf[i] += math.distance(side, ShipLaunchTests.Mast(wings[i]).Hinge.pos) < 0.02f ? 1 : 0;
                 }
             }
-            Assert.That(leavesOf, Is.All.EqualTo(8), "Panels hang from their own wings");
+            Assert.That(leavesOf, Is.All.EqualTo(4), "Panels hang from their own wing");
             AssertFacesSun(manager, ship, leaves);
         }
 

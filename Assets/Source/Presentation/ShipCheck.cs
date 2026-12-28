@@ -28,12 +28,11 @@ namespace SpaceJunkyard.Presentation
         {
             _fit = new NativeReference<Fit>(Allocator.Persistent);
             var field = ShipClay.Build(blueprint);
-            var wings = AttachedParts.WingsOf(blueprint);
-            var clearance = new WingClearance { Field = field, Wings = wings };
+            var clearance = new WingClearance { Field = field, Wings = ShipClay.Masts(blueprint) };
             _wings = new NativeArray<int2>(clearance.Tasks, Allocator.Persistent);
             _blocked = new NativeArray<int>(1, Allocator.Persistent) { [0] = int.MaxValue };
             var tasks = new ClearanceJob { Clearance = clearance, Results = _wings, Blocked = _blocked }.Schedule(_wings.Length, 1);
-            var clay = new FitJob { Field = field, Wings = wings, Result = _fit }.Schedule();
+            var clay = new FitJob { Field = field, Result = _fit }.Schedule();
             _balance = new ShipBalanceJob(blueprint, catalog);
             var verdict = new VerdictJob { Wings = _wings, Result = _fit }.Schedule(JobHandle.CombineDependencies(tasks, clay));
             _job = JobHandle.CombineDependencies(verdict, _balance.Schedule());
@@ -77,7 +76,7 @@ namespace SpaceJunkyard.Presentation
             var fit = _fit.Value;
             inspection.Balance = _balance.Result;
             Dispose();
-            inspection.Loose = fit.Attached.Loose(blueprint);
+            inspection.Loose = ShipAttachment.Loose(blueprint, fit.Attached);
             inspection.WingsBlocked = fit.Blocked;
             inspection.Work = fit.Work;
             inspection.Boxes = fit.Boxes;
@@ -88,7 +87,7 @@ namespace SpaceJunkyard.Presentation
 
         private struct Fit
         {
-            internal AttachedParts Attached;
+            internal PartSet Attached;
             internal bool Blocked;
             internal int Work;
             internal int Boxes;
@@ -147,14 +146,13 @@ namespace SpaceJunkyard.Presentation
         private struct FitJob : IJob
         {
             internal ClayField Field;
-            internal FixedList4096Bytes<ClayPiece> Wings;
             internal NativeReference<Fit> Result;
 
             public void Execute()
             {
                 var fit = new Fit();
                 var attachment = new ShipAttachment(Field);
-                fit.Attached = attachment.Attach(Wings);
+                fit.Attached = attachment.Attach();
                 fit.Boxes = attachment.Boxes;
                 fit.Pairs = attachment.Pairs;
                 fit.Contacts = attachment.Contacts;

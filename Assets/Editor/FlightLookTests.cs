@@ -1169,6 +1169,79 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0.2f, after.y, 1e-4f);
         }
 
+        // As the view goes over from space to the ship, or back.
+        [Test]
+        public void AnotherFrameLeavesThePictureAsItIs([Values(-170, 40, 300)] int degrees)
+        {
+            _planet = 26 * Vector3.back;
+            Turn(new Vector2(30, -90), 30);
+            _look.Move(new Vector2(0.1f, 0.05f));
+            Run(0.3f);
+            var (place, turn, frame) = (_look.Place, _look.Rotation, Quaternion.Euler(0, degrees, 0));
+            var back = _look.Remember();
+            Run(0.3f);
+            var (laterPlace, laterTurn) = (_look.Place, _look.Rotation);
+            back();
+            _look.Reframe(degrees);
+            _planet = frame * _planet;
+            Assert.Less(Vector3.Distance(frame * place, _look.Place), 1e-3f, "A jump");
+            Assert.Less(Quaternion.Angle(frame * turn, _look.Rotation), 0.05f, "A turn");
+            Run(0.3f);
+            Assert.Less(Quaternion.Angle(frame * laterTurn, _look.Rotation), 0.05f, "It goes on in another way");
+            Assert.Less(Vector3.Distance(frame * laterPlace, _look.Place), 0.01f, "It goes on to another place");
+        }
+
+        [Test]
+        public void OnlyATurnOrAMoveIsByHandUntilTheWayBack([Values] bool moves)
+        {
+            _look.Zoom(1.2f);
+            _look.Hold();
+            Run(0.1f);
+            Assert.IsFalse(_look.ByHand, "A zoom");
+            if (moves)
+            {
+                _look.Move(new Vector2(0.1f, 0));
+            }
+            else
+            {
+                _look.Turn(new Vector2(5, 0));
+            }
+            Assert.IsTrue(_look.ByHand);
+            _look.Zoom(0.8f);
+            _look.Centre();
+            Run(0.1f);
+            Assert.IsTrue(_look.ByHand, "Another ship or a zoom");
+            // From the ship's frame into that of space, the short way.
+            _look.Restore();
+            Assert.IsFalse(_look.ByHand);
+            _look.Reframe(200);
+            var (last, gone, way) = (_look.Rotation, 0f, Quaternion.Angle(_look.Rotation, Quaternion.Euler(60, 0, 0)));
+            for (var i = 0; i < 30; i++)
+            {
+                Step();
+                gone += Quaternion.Angle(last, _look.Rotation);
+                last = _look.Rotation;
+            }
+            Assert.Less(Quaternion.Angle(Quaternion.Euler(60, 0, 0), _look.Rotation), 0.1f);
+            Assert.Less(gone, 1.2f * way + 1, "The long way");
+        }
+
+        // As with the Home key during a drag, which goes on without a new Hold.
+        [Test]
+        public void ADragThatGoesOnEndsTheWayBack()
+        {
+            Turn(new Vector2(120, -40), 20);
+            _look.Restore();
+            Run(0.1f);
+            var turn = Quaternion.Euler(0, 200, 0) * _look.Rotation;
+            _look.Turn(new Vector2(2, 0));
+            _look.Reframe(200);
+            Step();
+            Assert.Less(Quaternion.Angle(turn, _look.Rotation), 1.1f, "A jump");
+            Run(0.5f);
+            Assert.Less(Quaternion.Angle(turn, _look.Rotation), 1.1f, "It went on to the usual view");
+        }
+
         [Test]
         public void RestoringKeepsTheZoom([Values] bool reduced)
         {

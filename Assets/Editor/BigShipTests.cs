@@ -39,7 +39,7 @@ namespace SpaceJunkyard.Tests
             {
                 ship.Parts.Add(ShipLaunchTests.Part("tank.standard", place));
             }
-            ship.Parts.Add(ShipLaunchTests.Part("solar.wings", new Vector3(-0.14f, 0.305f, 0)));
+            ship.Parts.AddRange(ShipLaunchTests.Wings(new Vector3(-0.64f, 0.85f, 0)));
             ship.Parts.Add(ShipLaunchTests.Part("collector.scoop", new Vector3(-2.2f, -0.45f, 0)));
             ship.Parts.Add(ShipLaunchTests.Part("hold.standard", new Vector3(2.1f, -0.14f, 0)));
             ship.Parts.Add(ShipLaunchTests.Part("hold.large", new Vector3(-0.4f, -1.95f, 0)));
@@ -75,9 +75,9 @@ namespace SpaceJunkyard.Tests
             {
                 ship.Parts.Add(ShipLaunchTests.Part(id, new Vector3(x, y, z)));
             }
-            foreach (var place in new[] { new Vector3(-0.14f, 0.31f, 0), new Vector3(1.91f, -1.19f, 0), new Vector3(-2.21f, -0.15f, 0) })
+            foreach (var place in new[] { new Vector3(-0.14f, 0.31f, 0), new Vector3(1.5f, -0.1f, 0), new Vector3(-2.21f, -0.15f, 0) })
             {
-                ship.Parts.Add(ShipLaunchTests.Part("solar.wings", place));
+                ship.Parts.AddRange(ShipLaunchTests.Wings(place));
             }
             return ship;
         }
@@ -146,13 +146,13 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // The three pairs of wings of ManyWings, and touching grids of modules between their arms, out of their way.
+        // The three pairs of wings of ManyWings, and touching grids of modules between them, out of their way.
         internal static ShipBlueprint CrowdedWings()
         {
             var ship = ManyWings();
             ship.Name = "Crowded wings";
             var random = new Unity.Mathematics.Random(7);
-            // The pleats unfold about 1.7 outwards from hinges three units along each arm.
+            // The pleats unfold outwards from hinges three units to each side.
             for (var i = 0; ship.Parts.Count < ShipBlueprint.MaxParts; i++)
             {
                 var column = i % 15;
@@ -201,25 +201,25 @@ namespace SpaceJunkyard.Tests
         }
 
         // Designs saved before ships grew, with every blend they could have, are still drawn as their field.
-        [TestCase("\"Blend\":0.48,", 5)]
-        [TestCase("\"Blend\":0,", 5)]
-        [TestCase("\"Blend\":0.48,", 7)]
-        [TestCase("\"Blend\":0.2,", 7)]
-        [TestCase("\"Blend\":0,", 7)]
-        public void OldDesignsAreStillTheSurfaceOfTheirClay(string blend, int pieces)
+        [TestCase("\"Blend\":0.48,", false)]
+        [TestCase("\"Blend\":0,", false)]
+        [TestCase("\"Blend\":0.48,", true)]
+        [TestCase("\"Blend\":0.2,", true)]
+        [TestCase("\"Blend\":0,", true)]
+        public void OldDesignsAreStillTheSurfaceOfTheirClay(string blend, bool loaded)
         {
             var json = File.ReadAllText("Assets/Ships/Mochi.json").Replace("\"Name\"", blend + "\"Name\"");
             Assert.IsTrue(ShipBlueprintFile.TryParse(json, ShipBlueprintTests.Catalog(), out var ship, out var error), error);
-            if (pieces == 7)
+            if (loaded)
             {
-                ship.Parts.RemoveAll(part => part.Id == "solar.wings");
+                ship.Parts.RemoveAll(part => part.Id == ShipClay.Wing);
                 var join = ship.Join;
                 ship.Parts.Insert(4, ShipLaunchTests.Part("tank.standard", new Vector3(-1.25f, -0.2f, 1.55f)));
                 ship.Parts.Add(ShipLaunchTests.Part("hold.standard", new Vector3(-1.25f, -0.2f, -1.55f), new Quaternion(0, 0.3826834f, 0, 0.9238795f)));
                 ship.Parts[4].Join = ship.Parts[^1].Join = join;
             }
             var field = ShipClay.Build(ship);
-            Assert.AreEqual(pieces, field.Pieces.Length);
+            Assert.AreEqual(7, field.Pieces.Length);
             ClayMeshTests.AssertFollows(field);
         }
 
@@ -592,7 +592,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("drive.booster", 1, 24)]
         [TestCase("tank.standard", 19, 24)]
         [TestCase("hold.large", 0, 424)]
-        [TestCase("solar.wings", 2, 24)]
+        [TestCase("solar.wing", 2, 24)]
         [TestCase("collector.scoop", 2, 24)]
         public void FullShipsOfOneKindHaveSensibleNumbers(string id, int flights, int cargo)
         {
@@ -603,7 +603,6 @@ namespace SpaceJunkyard.Tests
             {
                 ship.Parts.Add(ShipLaunchTests.Part(id, Vector3.zero));
             }
-            Assert.AreEqual(ShipBlueprintTests.OldMaxParts, ship.Parts.Count);
             var specs = ShipBlueprintTests.Derive(ship);
             ShipBlueprintTests.Catalog().TryFind(id, out var module);
             Assert.AreEqual(675 + added * module.Price, specs.Price);
@@ -633,7 +632,7 @@ namespace SpaceJunkyard.Tests
         {
             var ship = Full();
             var specs = ShipBlueprintTests.Derive(ship);
-            Assert.AreEqual(16, ship.Parts.Count);
+            Assert.AreEqual(17, ship.Parts.Count);
             Assert.AreEqual(2150, specs.Price);
             Assert.AreEqual(64, specs.CargoCapacity);
             Assert.AreEqual(7, specs.FlightsPerRefuel);
