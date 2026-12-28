@@ -597,13 +597,13 @@ namespace SpaceJunkyard.Presentation
             {
                 return _load;
             }
-            var carried = _carry.Finish(_draft.Blueprint, out var attached);
+            var carried = _carry.Finish(_draft.Blueprint, out var attached, out var loose);
             // Nothing hangs on a new part, not even what was loose where it comes by.
             _load = new ShipLoad(_draft.Blueprint, _selected, _new ? null : carried);
             if (_holding && _handle < 0)
             {
                 var ray = RayAt(_pressed);
-                _seat = HandSeat.Of(_draft.Blueprint, _load.Parts, attached);
+                _seat = HandSeat.Of(_draft.Blueprint, _load.Parts, attached, loose);
                 _held = _new ? _seat.New(Middle) : _seat.Take(ray.direction);
                 var from = (Vector3)_held.Stance.Place - ray.origin;
                 _grabOffset = _new ? Vector3.zero : from - Vector3.Project(from, ray.direction);

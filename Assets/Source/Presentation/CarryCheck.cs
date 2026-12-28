@@ -37,21 +37,24 @@ namespace SpaceJunkyard.Presentation
 
         internal List<int> Finish(ShipBlueprint blueprint)
         {
-            return Finish(blueprint, out _);
+            return Finish(blueprint, out _, out _);
         }
 
         // Expects the blueprint that the check started with. Waits for the answer if it has to. Attached are the pieces that
-        // hold without the part.
-        internal List<int> Finish(ShipBlueprint blueprint, out PartSet attached)
+        // hold without the part. Loose is whether the part itself held on to nothing, as at launch.
+        internal List<int> Finish(ShipBlueprint blueprint, out PartSet attached, out bool loose)
         {
             var carried = new List<int>();
             attached = default;
+            loose = false;
             if (_answer.IsCreated)
             {
                 _job.Complete();
                 var answer = _answer.Value;
                 attached = answer.Without;
-                var parts = ShipAttachment.Loose(blueprint, answer.Without) & ~ShipAttachment.Loose(blueprint, answer.With);
+                var before = ShipAttachment.Loose(blueprint, answer.With);
+                loose = before.Contains(_part);
+                var parts = ShipAttachment.Loose(blueprint, answer.Without) & ~before;
                 for (var i = parts.Next(-1); i < PartSet.Capacity; i = parts.Next(i))
                 {
                     if (i != _part)

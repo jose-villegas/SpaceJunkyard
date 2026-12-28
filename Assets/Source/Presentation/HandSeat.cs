@@ -72,12 +72,13 @@ namespace SpaceJunkyard.Presentation
         // As they were picked up, the part in hand first.
         private ClayField _load;
         private PartStand _stand;
+        private bool _loose;
 
-        // Attached are the pieces of the whole ship that reach the hull without the load.
-        internal static HandSeat Of(ShipBlueprint ship, IReadOnlyList<int> load, in PartSet attached)
+        // Attached are the pieces of the whole ship that reach the hull without the load. Loose is a load that did not.
+        internal static HandSeat Of(ShipBlueprint ship, IReadOnlyList<int> load, in PartSet attached, bool loose)
         {
             var field = ShipClay.Build(ship);
-            var hand = new HandSeat { _ground = new Footing { Clay = new ClayField { Blend = field.Blend } } };
+            var hand = new HandSeat { _ground = new Footing { Clay = new ClayField { Blend = field.Blend } }, _loose = loose };
             PartLibrary.TryFindStand(ship.Parts[load[0]].Id, out hand._stand);
             var pieces = new int[ship.Parts.Count];
             for (int i = 0, piece = 0; i < pieces.Length; i++)
@@ -112,27 +113,13 @@ namespace SpaceJunkyard.Presentation
             var part = new Pose(_load.Pieces[0].Center, _load.Pieces[0].Rotation);
             var held = new Held { Pose = part, Stance = _ground.Hold(part, _stand), OnClay = true };
             held.Behind = math.dot(held.Stance.Normal, sight) > 0;
-            if (IsLoose())
+            if (_loose)
             {
                 (held.Stance, held.OnClay) = (Footing.Free(part, _stand), false);
             }
             var way = held.Behind ? -sight : sight;
             held.Covered = _ground.Look(held.Stance.Place - Far * way, way, 0, Far - Room, out _, out _);
             return held;
-        }
-
-        private readonly bool IsLoose()
-        {
-            var ship = _ground.Clay;
-            var bodies = new FixedList512Bytes<PartSet>();
-            var body = new PartSet();
-            foreach (var piece in _load.Pieces)
-            {
-                body.Add(ship.Pieces.Length);
-                ship.Pieces.Add(piece);
-            }
-            bodies.Add(body);
-            return !Seat.Check(ship, _attached, bodies).Apart.IsEmpty;
         }
 
         // A part from the list, which has stood nowhere yet.

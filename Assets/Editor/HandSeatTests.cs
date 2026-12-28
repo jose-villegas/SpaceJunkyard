@@ -229,6 +229,17 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Soft clay bridges a small gap, and hard clay does not. The hull ends at z 1.27 and the tank is 0.55 thick.
+        [Test]
+        public void OnlyWhatLaunchCallsLooseIsOffTheClay([Values] bool hard)
+        {
+            var ship = Bare();
+            ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Tank, new Vector3(-0.9f, -0.14f, 1.95f)));
+            ship.Parts[1].Join = hard ? ClayJoin.Hard : ClayJoin.Soft;
+            Assert.AreEqual(hard, ShipLaunchTests.Inspect(ship).Loose.Contains(1));
+            Assert.AreEqual(!hard, Take(ship, 1).Take(new Eye(new float2(5, 0)).Sight).OnClay);
+        }
+
         [Test]
         public void WhatHoldsNowhereStaysUnderTheFinger([ValueSource(nameof(Ids))] string id)
         {
@@ -252,7 +263,7 @@ namespace SpaceJunkyard.Tests
             ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Tank, tank.position, tank.rotation));
             var beam = tank.position + new Vector3(0, 0, -0.5f);
             ship.Parts.Add(ShipLaunchTests.Part("frame.beam", beam));
-            var (seat, eye) = (HandSeat.Of(ship, new[] { 1, 2 }, default), new Eye(new float2(5, 0)));
+            var (seat, eye) = (HandSeat.Of(ship, new[] { 1, 2 }, default, false), new Eye(new float2(5, 0)));
             var held = seat.Take(eye.Sight);
             var from = held.Stance.Place - 20 * eye.Sight;
             held = seat.Follow(held, from + 0.3f * eye.Right, eye.Sight, Freed);
@@ -275,7 +286,8 @@ namespace SpaceJunkyard.Tests
         // Alone, with all the others where they are.
         private static HandSeat Take(ShipBlueprint ship, int part)
         {
-            return HandSeat.Of(ship, new List<int> { part }, ~default(PartSet));
+            new CarryCheck(ship, part).Finish(ship, out _, out var loose);
+            return HandSeat.Of(ship, new List<int> { part }, ~default(PartSet), loose);
         }
 
         // On the far side of a tank that is gone since, so nothing holds it.
