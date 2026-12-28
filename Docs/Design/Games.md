@@ -38,11 +38,11 @@ Background for decisions: management games, games about real work, and the real 
 | **1. Show the cause** | The sign at a place says why: more trash comes than your ships take. Beside it stand the two answers | Small | |
 | **2. Clean must be seen** | Pieces leave the pile one by one. The last one has its own sound, and the place brightens | Small | |
 | **3. Paid at both ends** | Split the $10 per cell, say $4 for collecting and $6 for delivery (**guess**) | Small | Split, not added: money is loose already |
-| **4. Service only when worn** | Automation carries "refuel if low, service if worn" | Small, once automation exists | Wear is not decided |
+| **4. Service only when worn** | Automation carries "refuel if low, service if worn" | Small, once automation exists | Upkeep is decided, its form and amounts are open |
 | **5. The next place, not more polish** | A running ring earns quietly while the Moon opens | Medium | |
 | **6. Small ships gather, a large one hauls** | A place stores loads for one large ship to the Moon | Large | Needs stations of your own |
 | **7. A contract for a clean place** | Better pay for the next ten loads while the pile stays low | Medium | Count loads, not days: no timers |
-| **8. Every solution leaves something** | A recycler makes bricks, and slag that must go somewhere | Large | Against the plan to start with one kind of trash |
+| **8. Every solution leaves something** | A recycler makes bricks, and slag that must go somewhere | Large | Needs a second kind of trash, and today there is one |
 
 The first three are small and serve the loop in [Economy](Economy.md), so they would come first.
 

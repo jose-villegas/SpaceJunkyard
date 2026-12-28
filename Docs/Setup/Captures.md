@@ -10,7 +10,7 @@ flowchart LR
 
 **The kit does not match the game right now.** It still opens a scene that is gone and presses the old 10× button. Update `CaptureDocs.cs` before the next run. Until then the images show the panels from before the clay look.
 
-The pictures come from **the local kit**, a set of scripts kept outside the repository. Run it from the project root. Use the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) with Windows Build Support, Python 3.10+ and Pillow 10+. The Windows desktop needs room for a 1600 × 900 player.
+The pictures come from **the local kit**, a set of scripts that is not in the repository. Run it from the project root. Use the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) with Windows Build Support, Python 3.10+ and Pillow 10+. The Windows desktop needs room for a 1600 × 900 player.
 
 ```powershell
 python "$kit/refresh.py"

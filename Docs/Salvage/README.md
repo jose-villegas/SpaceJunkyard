@@ -95,7 +95,7 @@ Each ship starts full. Both acceleration and braking use fuel, more for a heavie
 
 ## Your game is kept
 
-The game saves itself: about five seconds after a deal or an order, every 30 seconds while time passes, and when you leave the app. **Continue** in the launcher goes on from there. **No time passes while the game is closed.**
+The game saves itself after a deal or an order, but at the earliest five seconds after its last attempt. Without either it saves 30 seconds after the last attempt, if time has passed in the game. It also saves when you leave the app. **Continue** in the launcher goes on from there. **No time passes while the game is closed.**
 
 - There is one automatic save. **New game** asks before it replaces a game you have not saved yourself.
 - **Save** in that question keeps the old game in one of ten places. There is no screen to open those yet.
@@ -138,7 +138,7 @@ Later trips change the ship’s period for one revolution. [OrbitTransfer](../..
 
 - **Configuration → Ship Selection** sets the initial ship. The camera, guides and Selection panel follow `ShipSelection.Ship`.
 - **Player → Collector** sets the ship name, cargo capacity, pickup interval, burn duration, fuel capacity (0.15 is one standard tank), dry weight in tonnes, battery settings and **Panel Fold Seconds**. Mochi stores 180 energy units, gains two per second while charging and loses one per second in darkness.
-- [Habitat](../../Assets/Prefabs/Habitat.prefab) → **Cargo Buyer** sets the berth distance ahead of the station and price per cell.
+- [Habitat](../../Assets/Prefabs/Habitat.prefab) → **Cargo Buyer** sets the berth distance ahead of the station. The price per cell comes from [Economy](../../Assets/Settings/Economy.asset).
 - [Sun](../../Assets/Prefabs/Sun.prefab) → **Astronomical Body → Light Range** sets the reach of sunlight (1,400 world units). Planets and moons block the line to the Sun’s center. Their shadow radius is half their world diameter.
 - [Fuel Depot](../../Assets/Prefabs/Fuel%20Depot.prefab) sets the berth distance ahead of the station and the time to fill an empty tank (120 simulation seconds).
 - **Earth → Body** places nine stations across 72 invisible slots. Each reserves five slots. Production runs every 2–20 seconds, with a cap of 20 cells including those in transit. **Release Spacing** sets the delay between cells and **Drift Seconds** sets their travel time.

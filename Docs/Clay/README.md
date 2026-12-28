@@ -116,10 +116,10 @@ The pictures in [Assets/UI/Parts](../../Assets/UI/Parts) are baked in the editor
 
 Each picture stores a hash of all it is made of: mesh, paint, material, shaders, light, camera, render settings, shadow and framing. Change any of these and the pictures are stale.
 
-`PartThumbnailTests` fails when a picture is stale. To rebake, use **SpaceJunkyard > Bake part thumbnails** in the editor, or with the editor closed:
+`PartThumbnailTests` fails when a picture is stale. To rebake, use **SpaceJunkyard > Bake part thumbnails** in the editor, or with the editor closed. `$unity` is the `Unity.exe` of the version in [ProjectVersion.txt](../../ProjectSettings/ProjectVersion.txt):
 
 ```powershell
-& "C:\Program Files\Unity\Hub\Editor\6000.6.3f1\Editor\Unity.exe" -batchmode -quit -projectPath . -executeMethod SpaceJunkyard.Presentation.Editor.PartThumbnailBake.Bake
+& $unity -batchmode -quit -projectPath . -executeMethod SpaceJunkyard.Presentation.Editor.PartThumbnailBake.Bake
 ```
 
 Commit the PNG files and [PartThumbnails](../../Assets/UI/Resources/PartThumbnails.asset) together.
