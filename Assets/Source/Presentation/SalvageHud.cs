@@ -55,7 +55,6 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _energyFill;
         private NumberDrum _energyPercent;
         private int _charge;
-        private bool _powered;
         private Pulse _lowFuel;
         private Pulse _lowEnergy;
         private OrbitMap _map;
@@ -97,10 +96,7 @@ namespace SpaceJunkyard.Presentation
             _energyFill = _energy.Q("energy-fill");
             _energyPercent = new NumberDrum(_energy.Q<Label>("energy-percent"));
             _exposure = new IconDrum(_energy.Q("exposure"), _energy.Q("eclipse"), _energy.Q("sun"));
-            _lowFuel = new Pulse(_fuel).Add(_fuel.Q("tank"), 0.18f, 0.28f, _fuel.Q("tank")).Add(_fill, 0.16f, 0.26f, _fill, true);
-            // The sun only grows: a lighter yellow would come close to white.
-            _lowEnergy = new Pulse(_energy).Add(_energy.Q("exposure"), 0.18f, 0.28f, _energy.Q("eclipse"))
-                .Add(_energyFill, 0.16f, 0.26f, _energyFill, true);
+            SetUpRefusals(commands, resources);
             _message = null;
             _map = new OrbitMap(_orbitPanel);
             commands.RegisterCallback<CustomStyleResolvedEvent>(Paint);
@@ -120,9 +116,10 @@ namespace SpaceJunkyard.Presentation
             ShowSelection();
             ShowFuel(_bridge.FuelPercent);
             _sounds = new FlightSounds(_bridge);
-            _flight = new FlightCamera(commands, _camera, _bridge, resources);
+            _flight = new FlightCamera(commands, _camera, _bridge, _map, resources);
             // After the view, whose hands keep a pinch from pressing buttons.
             _touch = new ClayTouch(commands, gameObject.scene);
+            _touch.Locked += ExplainLocked;
             _moneyTouch = new ClayTouch(resources, gameObject.scene);
             GameSound.StartAmbience();
             EnterCheats();
@@ -133,6 +130,7 @@ namespace SpaceJunkyard.Presentation
             LeaveCheats();
             _language.Dispose();
             _flight.Dispose();
+            _touch.Locked -= ExplainLocked;
             _touch.Dispose();
             _moneyTouch.Dispose();
             _sounds.Dispose();
@@ -159,6 +157,7 @@ namespace SpaceJunkyard.Presentation
             _money.Dispose();
             _orbit.Dispose();
             _time.Dispose();
+            DisposeRefusals();
         }
 
         private void Translate(ILocalizer text)
@@ -217,12 +216,14 @@ namespace SpaceJunkyard.Presentation
             if (changed)
             {
                 _shownShip = _bridge.Selected;
-                _map.ResetColumns();
+                _why.Clear();
                 _percent.Show($"{_bridge.FuelPercent}%", 0);
                 _energyPercent.Show($"{_bridge.EnergyPercent}%", 0);
                 _exposure.Show(_bridge.Sunlit, false);
                 _lowFuel.Meet();
                 _lowEnergy.Meet();
+                _cargoBeat.Meet();
+                ResetStatusBeat();
                 _state.Meet();
             }
             _name.text = _bridge.SelectedName;
@@ -252,26 +253,33 @@ namespace SpaceJunkyard.Presentation
 
         private void Collect()
         {
-            GameSound.Press(() => Expect(_bridge.RequestCollection()));
+            GameSound.Press(() => Expect(OrderAction.Collect, _collect, _bridge.RequestCollection()));
         }
 
         private void Sell()
         {
-            GameSound.Press(() => Expect(_bridge.RequestSale()));
+            GameSound.Press(() => Expect(OrderAction.Sell, _sell, _bridge.RequestSale()));
         }
 
         // Whether an order can be carried out shows only after the next step.
-        private void Expect(bool ordered)
+        private void Expect(OrderAction action, Button button, bool ordered)
         {
-            if (ordered)
+            if (!ordered)
             {
-                GameSound.Await();
-                _sounds.AwaitAnswer();
-                _messages.AwaitAnswer();
+                ExplainOrder(button, action);
+                return;
             }
+            GameSound.Await();
+            _sounds.AwaitAnswer();
+            _messages.AwaitAnswer();
         }
 
         private void OpenYard()
+        {
+            GameSound.Press(Refit);
+        }
+
+        private void Refit()
         {
             if (_bridge.OpenYard())
             {
@@ -279,6 +287,10 @@ namespace SpaceJunkyard.Presentation
                 _sounds.StopBurn();
                 SetFlightEnabled(false);
                 SceneManager.LoadSceneAsync("Shipyard", LoadSceneMode.Additive).completed += CoverFlight;
+            }
+            else
+            {
+                ExplainOrder(_refit, OrderAction.Refit);
             }
         }
 
@@ -302,6 +314,7 @@ namespace SpaceJunkyard.Presentation
             if (!enabled)
             {
                 _flight.LetGo();
+                _why.Clear();
             }
             _messages.Covered = !enabled;
             ButtonLock.Set(GetComponent<UIDocument>().rootVisualElement, enabled);
@@ -352,12 +365,6 @@ namespace SpaceJunkyard.Presentation
             _charge = charge;
             _energyFill.style.width = Length.Percent(charge);
             _lowEnergy.Show(_bridge.ShortOfEnergy);
-            // Orders and messages depend on having power, not on how much.
-            if (_powered != charge > 0)
-            {
-                _powered = charge > 0;
-                ShowActions();
-            }
         }
 
         private void ShowFlight(Vector3 center, Orbiter orbit, OrbitTransfer flight)
@@ -373,7 +380,9 @@ namespace SpaceJunkyard.Presentation
                 var trouble = Trouble(message);
                 _status.EnableInClassList(OutOfEnergy, trouble == OutOfEnergy);
                 _status.EnableInClassList(Stuck, trouble == Stuck);
+                _status.parent.EnableInClassList(Stuck, trouble == Stuck);
             }
+            FollowStatusBeat(phase);
             _messages.Follow(empty);
             // It stays when the panel is closed.
             _state.Show(level, doing);
@@ -384,13 +393,12 @@ namespace SpaceJunkyard.Presentation
                 {
                     _map.Translate(_text);
                 }
-                _targetKey.style.display = flight.Remaining > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-                _map.Show(orbit, flight, _bridge.Destination, phase == CollectionPhase.Collecting,
-                    _bridge.Exposure, _bridge.Sunlit);
+                _targetKey.style.display = _bridge.Trip.Approaching ? DisplayStyle.Flex : DisplayStyle.None;
+                _map.Show(orbit, flight, _bridge.Trip, _bridge.Exposure, _bridge.Sunlit);
             }
             else
             {
-                _map.Folded(flight, _mapped);
+                _map.Folded(_bridge.Trip, _mapped);
             }
             _mapped = open;
         }

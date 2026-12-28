@@ -32,6 +32,9 @@ namespace SpaceJunkyard.Presentation
         private bool _covered;
 
         internal MessageList List { get; }
+        internal bool HasReceipt => _paid.Counts;
+        internal PopUp Receipt => _paid.View;
+        internal bool ReceiptLeaving => !Receipt.Shown && (Receipt.Running || _paid.Place.layout.height > 0.5f);
 
         // Nobody sees the flight. What is over before it comes back is never said.
         internal bool Covered
@@ -50,9 +53,9 @@ namespace SpaceJunkyard.Presentation
             _stateLine = stateLine;
             _saving = saving;
             _stuck = list.Add();
-            _unsaved = list.Add(true);
+            _unsaved = list.Add(stays: true);
             _empty = list.Add();
-            _paid = list.Add();
+            _paid = list.Add(receipt: true);
             _stuck.Elsewhere = () => _stateLine() == StuckKey(_bridge.Phase);
             _empty.Elsewhere = () => _stateLine() == "hud.noEnergy";
             _saving.FailingChanged += TellSaving;
@@ -62,6 +65,16 @@ namespace SpaceJunkyard.Presentation
         {
             _saving.FailingChanged -= TellSaving;
             List.Dispose();
+        }
+
+        internal bool YieldReceipt()
+        {
+            if (_stuck.Shown || _unsaved.Shown || _empty.Shown || !ReasonLink.Visible(Receipt) || !_paid.YieldReceipt())
+            {
+                return false;
+            }
+            _receipt.Until = double.PositiveInfinity;
+            return true;
         }
 
         internal void Translate(ILocalizer text)

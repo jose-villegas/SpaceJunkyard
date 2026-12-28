@@ -198,6 +198,7 @@ namespace SpaceJunkyard.Tests
                 SetSale(entity);
                 yield return Within(5, () => Lines().Count == 2);
                 yield return Arrive();
+                Assert.IsFalse(FlightToast().YieldReceipt(), "Without the receipt there is no more room than with it");
                 // The ship's panel has given way, so it no longer says these two itself.
                 yield return SetCharge(entity, 0);
                 yield return Within(5, () => Lines().Count == 3);
@@ -248,10 +249,19 @@ namespace SpaceJunkyard.Tests
                 yield return Arrive();
                 where += " beside the open ship";
                 Assert.AreEqual(PanelSize.Open, SizeOf(ship), where);
-                Assert.AreEqual(52, rows.layout.height, 0.6f, where);
+                // A receipt may have two lines.
+                Assert.AreEqual(Lines().Max(line => line.parent.layout.height), rows.layout.height, 0.6f, where);
                 CheckLeftColumn(resources, rows, ship, where);
                 yield return CheckScroll(rows, where);
                 Assert.IsTrue(Lines().Take(3).All(line => !line.worldBound.Overlaps(ship.worldBound)), where);
+
+                var order = World.GetComponentData<Collector>(entity);
+                order.LastSale = new CargoSale { Number = 2, Cells = 7, Paid = 80 };
+                World.SetComponentData(entity, order);
+                yield return Within(5, () => Lines()[0].Q<RoleText>(className: "value").Words == "+$80");
+                yield return Arrive();
+                Assert.AreEqual(4, Lines().Count, where);
+                Assert.IsTrue(Inside(rows.worldBound, Lines()[3].worldBound), "A receipt covers what still lasts");
             }
             finally
             {

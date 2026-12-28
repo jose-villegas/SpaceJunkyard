@@ -15,6 +15,7 @@ namespace SpaceJunkyard.Presentation
         private static readonly CustomStyleProperty<Color> RimName = new("--map-rim");
         private static readonly CustomStyleProperty<Color> ShipName = new("--map-ship");
         private static readonly CustomStyleProperty<Color> BeadTipName = new("--bead-tip");
+        private static readonly CustomStyleProperty<Color> BeadShadowName = new("--bead-shadow");
 
         internal Color Orbit { get; private set; }
         // In space the lines let a little of it through.
@@ -26,6 +27,10 @@ namespace SpaceJunkyard.Presentation
         internal Color Rim { get; private set; }
         internal Color Ship { get; private set; }
         internal Color BeadTip { get; private set; }
+        internal Color BeadShadow { get; private set; }
+
+        // No colour of its own: it dims what it is multiplied with, and lets what lies behind show through.
+        internal static Color Tint(float opacity, float light = 1) => new(light, light, light, opacity);
 
         // Nothing before the style sheets of the screen have arrived.
         internal static OrbitColors Read(ICustomStyle style)
@@ -34,11 +39,11 @@ namespace SpaceJunkyard.Presentation
                 style.TryGetValue(TargetName, out var target) && style.TryGetValue(TargetLineName, out var targetLine) &&
                 style.TryGetValue(ShadowName, out var shadow) && style.TryGetValue(PlanetName, out var planet) &&
                 style.TryGetValue(RimName, out var rim) && style.TryGetValue(ShipName, out var ship) &&
-                style.TryGetValue(BeadTipName, out var tip)
+                style.TryGetValue(BeadTipName, out var tip) && style.TryGetValue(BeadShadowName, out var beadShadow)
                     ? new OrbitColors
                     {
                         Orbit = orbit, OrbitLine = orbitLine, Target = target, TargetLine = targetLine, Shadow = shadow,
-                        Planet = planet, Rim = rim, Ship = ship, BeadTip = tip
+                        Planet = planet, Rim = rim, Ship = ship, BeadTip = tip, BeadShadow = beadShadow
                     }
                     : null;
         }

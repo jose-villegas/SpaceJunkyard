@@ -72,6 +72,7 @@ namespace SpaceJunkyard.Presentation
                 Diagnostic.Reading("game.cash", "Game", "Money", text => text.Append('$').Append(Current?.Funds?.Invoke() ?? Cash - Credit)),
                 Diagnostic.Reading("game.speed", "Game", "Time speed", text => text.Append(Time.timeScale).Append('x')),
                 Diagnostic.Reading("game.words", "Game", "Language", () => LocalizerHost.Current?.Language.Code ?? ""));
+            Menu.Register(QualityCheats.Rows().ToArray());
         }
 
         // Shows a screen's cheats until it is disposed. The one below comes back then.

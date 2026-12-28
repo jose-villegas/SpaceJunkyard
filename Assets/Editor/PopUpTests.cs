@@ -466,7 +466,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenPopUp();
             _popUp.Closable = true;
             var yard = _root.Q("yard");
-            foreach (var byMouse in new[] { false, true })
+            foreach (var (byMouse, showBeforeAttach) in new[] { (false, false), (true, false), (true, true) })
             {
                 _popUpLeft.Clear();
                 yield return ShowPopUp(News);
@@ -480,11 +480,14 @@ namespace SpaceJunkyard.Tests
                 {
                     Touch(0, at, TouchPhase.Began);
                 }
+                Assert.AreEqual(DisplayStyle.Flex, _popUp.style.display.value);
+                var mouse = _popUp.ClassListContains("mouse");
+                Assert.IsTrue(!byMouse || mouse);
                 _popUp.RemoveFromHierarchy();
                 CollectionAssert.AreEqual(new[] { MessageEnd.Aside }, _popUpLeft);
-                Assert.IsFalse(_popUp.Held || _popUp.Running);
-                Assert.AreEqual((byMouse, DisplayStyle.Flex), (_popUp.ClassListContains("mouse"), _popUp.style.display.value),
-                    "Its looks change while its screen goes");
+                Assert.IsFalse(_popUp.Shown || _popUp.Held || _popUp.Running);
+                Assert.AreEqual(DisplayStyle.Flex, _popUp.style.display.value, "No style change on detach");
+                Assert.AreEqual(mouse, _popUp.ClassListContains("mouse"));
                 yield return null;
                 if (byMouse)
                 {
@@ -495,8 +498,15 @@ namespace SpaceJunkyard.Tests
                     Touch(0, at, TouchPhase.Ended);
                 }
                 Assert.AreEqual(1, _popUpLeft.Count, "Said once");
+                if (showBeforeAttach)
+                {
+                    Assert.IsTrue(_popUp.Show(MessageLevel.Info, News));
+                }
                 yard.Add(_popUp);
-                Assert.AreEqual((false, DisplayStyle.None), (_popUp.ClassListContains("mouse"), _popUp.style.display.value));
+                Assert.AreEqual(showBeforeAttach ? DisplayStyle.Flex : DisplayStyle.None, _popUp.style.display.value);
+                Assert.IsFalse(_popUp.ClassListContains("mouse"));
+                Assert.AreEqual(showBeforeAttach ? PickingMode.Position : PickingMode.Ignore, _popUp.pickingMode);
+                Assert.AreEqual(PickingMode.Ignore, _popUp.Q("pop-up-out").pickingMode);
             }
         }
 
