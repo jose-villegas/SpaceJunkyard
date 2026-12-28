@@ -79,12 +79,13 @@ Saved games are JSON documents. To test an older one, keep a copy of the `Games`
 |---|---|
 | Orders, debris, fast-forward, pause | `CollectionTests`, `FleetTests` |
 | Orbits, fuel, weight, energy | `OrbitTransferTests`, `BurnCostTests`, `WeightTests`, `SolarEnergyTests` |
-| Anything that is saved | `GameSaveTests`, `GameAutoSaveTests`, `GameOwnSaveTests`, `ShipFileTests` |
+| Anything that is saved | `GameSaveTests`, `GameAutoSaveTests`, `GameOwnSaveTests`, `SavingTroubleTests`, `ShipFileTests` |
 | Parts and their data | `PartDefinitionTests`, `PartTableTests`, `PartThumbnailTests` |
 | Clay meshes | `ClayGoldenTests`, `ClayMeshTests`, `ClayBrickTests` |
+| The fleet list and buying a ship | `FleetListTests`, `FleetTests` |
 | Launch and refit | `ShipLaunchTests`, `ShipRefitTests`, `ShipyardLaunchTests` |
 | A panel, a text or a language | `PhoneSizeTests`, `PaletteTests`, `LocalizationTests` |
-| Sound | `ShipyardSoundTests`, `ShipyardPressSoundTests` |
+| Sound | `ShipyardSoundTests`, `ShipyardPressSoundTests`, `VolumeStepsTests` |
 | Picture quality | `QualityTests` |
 
 **One class, many files:** everything that opens the yard or the flight's panels belongs to the class `ShipyardTests`, spread over more than 50 files such as `PhoneSizeTests.cs`. `GameOwnSaveTests.cs` is part of `GameAutoSaveTests`. The Test Runner filters by class and test, so a file name finds nothing there: open the file and use the names of its tests.
