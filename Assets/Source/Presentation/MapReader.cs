@@ -69,6 +69,7 @@ namespace SpaceJunkyard.Presentation
                 if (_ends.isActive)
                 {
                     _ends.label = name;
+                    _ends.hint = _map.RadiiHint;
                 }
             }
         }

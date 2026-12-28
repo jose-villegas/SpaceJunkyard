@@ -409,12 +409,7 @@ namespace SpaceJunkyard.Tests
             InputSystem.QueueStateEvent(_keys, new KeyboardState(Key.Minus));
             yield return null;
             update();
-            var before = System.GC.GetAllocatedBytesForCurrentThread();
-            for (var frame = 0; frame < 200; frame++)
-            {
-                update();
-            }
-            Assert.AreEqual(before, System.GC.GetAllocatedBytesForCurrentThread(), "The zoom allocates as it moves");
+            NoGarbage.InFrames(200, _ => update());
             InputSystem.QueueStateEvent(_keys, new KeyboardState());
             yield return null;
         }

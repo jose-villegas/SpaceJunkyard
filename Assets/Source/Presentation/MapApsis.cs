@@ -11,6 +11,7 @@ namespace SpaceJunkyard.Presentation
 
         internal bool MarkLow => Low.HasValue && Low != High;
         internal bool MarkHigh => High.HasValue && Low != High;
+        internal bool Round => Low.HasValue && Low == High;
 
         internal MapEnds(double? low, double? high)
         {

@@ -563,9 +563,9 @@ namespace SpaceJunkyard.Tests
             yield return EnterYard();
             OpenDesign(ShipLaunchTests.CollectorBesideTheDeck());
             yield return AssertRejected("Not attached: Collector");
-            OpenDesign(ShipLaunchTests.SteepWings(true));
+            OpenDesign(ShipLaunchTests.WingsAlongTheShip(true));
             yield return AssertRejected("The solar wings need room to unfold");
-            OpenDesign(ShipLaunchTests.SteepWings(false));
+            OpenDesign(ShipLaunchTests.WingsAlongTheShip(false));
             AssertSpecs("$800", "$200", "24", "3");
             yield return AssertRejected("The solar wings need room to unfold");
             yield return null;
@@ -598,7 +598,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Launches());
 
             // The design that was launched is fine. The one now on the bench is not.
-            OpenDesign(ShipLaunchTests.SteepWings(false));
+            OpenDesign(ShipLaunchTests.WingsAlongTheShip(false));
             yield return Settle();
             yield return null;
             Assert.AreEqual(0, Launches());
@@ -1074,11 +1074,25 @@ namespace SpaceJunkyard.Tests
             using var lights = manager.CreateEntityQuery(typeof(World.Astronomical.Sunlight), typeof(LocalToWorld));
             var sun = lights.GetSingleton<LocalToWorld>().Position;
             var direction = math.normalize(sun - manager.GetComponentData<LocalToWorld>(ship).Position);
+            var judged = 0;
             foreach (var entity in leaves)
             {
-                var up = math.normalize(manager.GetComponentData<LocalToWorld>(entity).Up);
-                Assert.Greater(math.dot(up, direction), 0.999f, "A turned mount must still face the Sun");
+                judged += AssertRolledToSun(manager.GetComponentData<LocalToWorld>(entity), direction, 0.999f) ? 1 : 0;
             }
+            Assert.Greater(judged, 0, "The Sun is in line with every arm, so this says nothing");
+        }
+
+        // Open panels only roll about their arm, so the blue faces look to the Sun as far as it stands beside the arm.
+        // Close to the arm they rest, and soon after they may still be rolling over. Says whether there was anything to check.
+        internal static bool AssertRolledToSun(LocalToWorld panel, float3 direction, float least)
+        {
+            var across = direction - math.project(direction, panel.Forward);
+            if (math.length(across) <= 0.2f)
+            {
+                return false;
+            }
+            Assert.Greater(math.dot(math.normalize(panel.Up), math.normalize(across)), least, "A turned mount must still face the Sun");
+            return true;
         }
 
         private static void AssertSame(float4x4 expected, float4x4 actual)

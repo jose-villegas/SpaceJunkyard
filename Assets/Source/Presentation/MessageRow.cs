@@ -19,6 +19,7 @@ namespace SpaceJunkyard.Presentation
         private readonly RoleText _words = new();
         private readonly RoleText _value = new();
         private readonly VisualElement _window;
+        private readonly VisualElement _receipt;
         // Where the words go on out of sight.
         private readonly VisualElement _before;
         private readonly VisualElement _after;
@@ -33,7 +34,7 @@ namespace SpaceJunkyard.Presentation
         internal float Unseen => _window != null && Hidden > Slack ? Mathf.Max(0, Rested - _ran) : 0;
         internal bool SeenWhole => Unseen <= 0;
 
-        internal MessageRow(bool oneLine = false)
+        internal MessageRow(bool oneLine = false, bool receipt = false)
         {
             AddToClassList("message");
             var mark = new VisualElement();
@@ -52,10 +53,24 @@ namespace SpaceJunkyard.Presentation
                 _window.RegisterCallback<GeometryChangedEvent>(_ => Run(0));
                 _words.RegisterCallback<GeometryChangedEvent>(_ => Run(0));
             }
-            Add(_window ?? _words);
             _value.AddToClassList("value");
             _value.style.display = DisplayStyle.None;
-            Add(_value);
+            if (receipt)
+            {
+                _receipt = new VisualElement();
+                _receipt.AddToClassList("receipt-copy");
+                _receipt.Add(_words);
+                _receipt.Add(_value);
+                Add(_receipt);
+                _receipt.RegisterCallback<GeometryChangedEvent>(_ => FitReceipt());
+                _words.RegisterCallback<GeometryChangedEvent>(_ => FitReceipt());
+                _value.RegisterCallback<GeometryChangedEvent>(_ => FitReceipt());
+            }
+            else
+            {
+                Add(_window ?? _words);
+                Add(_value);
+            }
         }
 
         // Nothing to say hides it.
@@ -71,6 +86,28 @@ namespace SpaceJunkyard.Presentation
             }
             _ran = 0;
             Run(0);
+            FitReceipt();
+        }
+
+        private void FitReceipt()
+        {
+            if (_receipt == null || !(_receipt.layout.width > 0) || !(_value.layout.width > 0 && _value.layout.height > 0))
+            {
+                return;
+            }
+            var width = _receipt.layout.width - _value.layout.width - _value.resolvedStyle.marginLeft;
+            var words = _words.Words;
+            var line = RoleText.SizeOf(_words, words).y;
+            var inline = RoleText.SizeOf(_words, words, Mathf.Max(1, width)).y;
+            var below = width < RoleText.WidestWord(_words, words) + Slack ||
+                inline > 2 * line + Slack;
+            _receipt.EnableInClassList("stacked", below);
+
+            // The words wrap after flex gives them a width. Reserve their wrapped height and the amount's line if it moved below.
+            var height = below
+                ? RoleText.SizeOf(_words, words, _receipt.layout.width).y + _value.layout.height
+                : Mathf.Max(inline, _value.layout.height);
+            _receipt.style.minHeight = Mathf.Ceil(height);
         }
 
         // Real seconds, for as long as nobody holds the message. If it leaves once they are read, they stay at their end.

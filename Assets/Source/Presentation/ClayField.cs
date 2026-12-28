@@ -53,6 +53,21 @@ namespace SpaceJunkyard.Presentation
             return PartTable.Solid(PartTable.Row(Part).FirstSolid + index);
         }
 
+        // The same with a bowl counted as filled: the block that it was cut out of.
+        internal readonly int FilledSolids()
+        {
+            return Bowled ? 1 : Solids();
+        }
+
+        internal readonly SolidPart FilledSolid(int index)
+        {
+            var block = PartTable.Row(Part).Block;
+            return Bowled ? new SolidPart { Inner = block.xyz, Radius = block.w } : Solid(index);
+        }
+
+        // The box in the bowl is the last of the solids.
+        private readonly bool Bowled => Solid(Solids() - 1).Hollow;
+
         internal readonly bool Banded => PartTable.Row(Part).Halves > 0;
 
         // The same with the dents only half filled. They hold all of the clay and reach at most half a dent past it.

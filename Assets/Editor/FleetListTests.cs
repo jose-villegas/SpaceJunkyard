@@ -87,6 +87,7 @@ namespace SpaceJunkyard.Tests
             SetCash(100);
             yield return Within(5, () => !Asked.ClassListContains("open"));
             Assert.IsTrue(again.ClassListContains(ButtonRole.Refused) && !again.enabledSelf, "The tile says the rest");
+            CheckWhy(again, "Not enough money for this ship");
 
             SetCash(2500);
             yield return Within(5, () => again.enabledSelf);
@@ -97,8 +98,17 @@ namespace SpaceJunkyard.Tests
             // The number of its own is not part of the name.
             yield return Within(5, () => !again.enabledSelf && !again.ClassListContains("buying"));
             Assert.IsTrue(Shown(again) && again.ClassListContains(ButtonLock.Locked) && !again.ClassListContains(ButtonRole.Refused), "Two are all there is room for");
+            CheckWhy(again, "Your fleet is full");
             Assert.AreEqual(0, again.parent.IndexOf(again), "It keeps its place");
             CollectionAssert.AreEqual(new[] { "Mochi", "Mochi 2" }, ShipTiles().Select(tile => tile.tooltip));
+        }
+
+        // The grey tile says why at the first tap.
+        private void CheckWhy(Button again, string words)
+        {
+            Tap(again.worldBound.center);
+            var toast = _flight.Q<PopUp>("screen-toast");
+            Assert.AreEqual((true, words), (toast.Shown, toast.Q<RoleText>(className: "words").Words));
         }
 
         // Buy is only pressed once the finger lifts. By then the question may be gone, or ask for another price.

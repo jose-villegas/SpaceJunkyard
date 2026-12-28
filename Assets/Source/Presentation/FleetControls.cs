@@ -57,6 +57,8 @@ namespace SpaceJunkyard.Presentation
             remove => _question.Covers -= value;
         }
 
+        // The tile that buys.
+        internal Button Offer => _again;
         private Button InView => _tiles.Find(tile => tile.Button.ClassListContains("chosen"))?.Button;
 
         // The question lies in the document on top, or the money would stay bright.
@@ -230,6 +232,12 @@ namespace SpaceJunkyard.Presentation
                 // Without a free berth or with a full fleet there is none to be had either.
                 _offer.Show(_again.enabledSelf ? MessageLevel.Info : null, BadgeSign.More);
             }
+        }
+
+        // A tap on the tile that buys while it is grey, and not to stop the list.
+        internal bool Refuses(VisualElement control)
+        {
+            return control == _again && _list.Meant;
         }
 
         // A ship without a design has none.

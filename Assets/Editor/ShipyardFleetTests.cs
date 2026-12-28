@@ -401,6 +401,10 @@ namespace SpaceJunkyard.Tests
                             var where = $"{screen.Name} at {screen.Size}%, {language.Code}, {state}";
                             CheckFleetControls(resources, camera, tracker.TrackedEntity, state == "refused", where);
                             CheckOffer(possible, dear, where);
+                            if (state == "refused")
+                            {
+                                yield return CheckToastBeside(refusal, text.Get("tip.refusedMoney"), where);
+                            }
                             checks++;
                         }
                     }
@@ -415,6 +419,18 @@ namespace SpaceJunkyard.Tests
                 LeavePhone(saved);
             }
             Assert.AreEqual(FlightScreens().Count() * (2 * text.Set.All.Count + states.Length - 2), checks);
+        }
+
+        // Why the tile is grey can come while the late answer to a purchase still shows. Without room it waits.
+        private IEnumerator CheckToastBeside(PopUp refusal, string words, string where)
+        {
+            var toast = FlightToast();
+            toast.Say(MessageLevel.Error, words, () => true);
+            yield return null;
+            yield return null;
+            var message = _root.Q<PopUp>("screen-toast");
+            Assert.IsFalse(message.Shown && message.worldBound.Overlaps(refusal.worldBound), $"{where}: {message.worldBound} covers {refusal.worldBound}");
+            toast.Hide();
         }
 
         // Whether a ship is wide, tall, small or has its hull at the edge of its photo, its picture on the tile for one more keeps

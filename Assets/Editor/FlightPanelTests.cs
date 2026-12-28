@@ -85,9 +85,7 @@ namespace SpaceJunkyard.Tests
             }
             finally
             {
-                commands.panelSettings.targetTexture = null;
-                Camera.main.targetTexture = null;
-                LeavePhone(null);
+                LeaveFlightScreen(commands.panelSettings, null);
             }
         }
 
@@ -540,13 +538,9 @@ namespace SpaceJunkyard.Tests
                 yield return ReadAndToggleMap((int)System.Math.Ceiling(flight.UntilArrival), bridge.Exposure.Ends);
 
                 // Pause after the meeting, while the second burn is still running.
-                var orbit = World.GetComponentData<Orbiter>(ship);
-                var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
-                flight.Advance(ref orbit, mass, (flight.UntilArrival + flight.Remaining) / 2);
-                Assert.IsTrue(flight.Circularizing && flight.Remaining > 0 && flight.UntilArrival < 0);
-                World.SetComponentData(ship, orbit);
-                World.SetComponentData(ship, flight);
-                yield return Within(5, () => !Shown(_root.Q("map-clock")));
+                AdvanceToMeeting(bridge, flight, (flight.UntilArrival - flight.Remaining) / 2);
+                yield return Within(5, () => bridge.Trip.ToCutoff > 0 && !Shown(_root.Q("map-clock")));
+                Assert.IsTrue(Shown(_root.Q("map-burn")));
                 yield return Fold(null, "orbit-toggle", PanelSize.Icon);
                 Assert.IsFalse(Shown(_root.Q("folded-clock")));
                 Assert.AreEqual(LocalizerHost.Current.Get("hud.orbit"), AssistiveSupport.activeHierarchy.rootNodes[0].label);
@@ -612,6 +606,8 @@ namespace SpaceJunkyard.Tests
                 {
                     StringAssert.Contains(text.Format("map.pe", "p", ends.Low.Value / 10.0), rows[2].label);
                     StringAssert.Contains(text.Format("map.ap", "a", ends.High.Value / 10.0), rows[2].label);
+                    var hint = ends.Round ? text.Get("label.round") : text.Get("label.lowest") + "\n" + text.Get("label.highest");
+                    Assert.AreEqual(hint, rows[2].hint);
                 }
                 Assert.AreEqual(expected, Figures(_root.Q(open ? "map-clock" : "folded-clock")));
                 // Unity exposes the events but only the device can send them.
