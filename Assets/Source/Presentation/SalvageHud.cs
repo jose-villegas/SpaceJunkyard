@@ -19,6 +19,7 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
         [SerializeField] private Camera _camera;
+        [SerializeField, Tooltip("The ring of the meeting point and the dots of Pe and Ap.")] private Material _marks;
         private TimeControls _time;
         private SalvageHudSystem _bridge;
         private VisualElement _selection;
@@ -117,7 +118,7 @@ namespace SpaceJunkyard.Presentation
             ShowSelection();
             ShowFuel(_bridge.FuelPercent);
             _sounds = new FlightSounds(_bridge);
-            _flight = new FlightCamera(commands, _camera, _bridge, _map, resources);
+            _flight = new FlightCamera(commands, _camera, _bridge, _map, _marks, resources);
             _fleet.Covers += _flight.Cover;
             // After the view, whose hands keep a pinch from pressing buttons.
             _touch = new ClayTouch(commands, gameObject.scene);

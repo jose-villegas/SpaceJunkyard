@@ -4,10 +4,8 @@ Shader "SpaceJunkyard/Orbit Guide"
     {
         _Tint ("Color", Color) = (1,1,1,1)
         _Dashed ("Dashed", Float) = 0
-        _Marker ("Rendezvous marker", Float) = 0
         _Route ("Remaining path", Float) = 0
         _Strength ("Opacity", Float) = 1
-        _Rim ("Rim", Color) = (0,0,0,1)
         _Hole ("Meeting centre and radius", Vector) = (0,0,0,0)
         _Exposure ("Orbit sunlight", 2D) = "white" {}
         _ShadowTint ("Shadow", Color) = (0.63,0.69,1,1)
@@ -35,10 +33,8 @@ Shader "SpaceJunkyard/Orbit Guide"
                 float4 _Exposure_TexelSize;
                 float _DashCount;
                 float _Dashed;
-                float _Marker;
                 float _Route;
                 float _Strength;
-                half4 _Rim;
                 float4 _Hole;
             CBUFFER_END
 
@@ -76,8 +72,7 @@ Shader "SpaceJunkyard/Orbit Guide"
                     tint.a *= _Strength * core * saturate((length - gap) / aa.x + 0.5);
                     return tint;
                 }
-                half alpha = lerp(core, 1, _Marker);
-                return half4(lerp(_Tint.rgb, _Rim.rgb, _Marker * (1 - core)), alpha * _Tint.a * _Strength);
+                return half4(_Tint.rgb, core * _Tint.a * _Strength);
             }
             ENDHLSL
         }

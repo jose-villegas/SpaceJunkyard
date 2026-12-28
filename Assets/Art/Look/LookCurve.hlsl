@@ -8,6 +8,12 @@ float3 LookBend(float3 light)
     return lerp(1 - 0.16 / (max(light, 0.6) - 0.2), light, step(light, 0.6));
 }
 
+// The light that LookBend turns into this colour. Ends below the light that starts to glow.
+float3 LookUnbend(float3 seen)
+{
+    return lerp(0.2 + 0.16 / (1 - clamp(seen, 0.6, 0.9)), seen, step(seen, 0.6));
+}
+
 float3 LookCurve(float3 light)
 {
     // Darker darks.

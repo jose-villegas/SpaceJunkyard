@@ -1,0 +1,133 @@
+using System;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.UIElements;
+using Object = UnityEngine.Object;
+
+namespace SpaceJunkyard.Presentation
+{
+    // A round mark of clay at a point in space. Its square hangs in front of the camera, so it always faces it, and stands as deep
+    // as its point, so whatever is solid can hide it.
+    internal sealed class SpaceMark : IDisposable
+    {
+        private static readonly int Full = Shader.PropertyToID("_Full");
+        private static readonly int Pale = Shader.PropertyToID("_Pale");
+        private static readonly int FullPlace = Shader.PropertyToID("_FullPlace");
+        private static readonly int PalePlace = Shader.PropertyToID("_PalePlace");
+        private static readonly int PaleTint = Shader.PropertyToID("_PaleTint");
+        private readonly VisualElement _owner;
+        private readonly MeshRenderer _square;
+        private readonly IVisualElementScheduledItem _again;
+        private readonly string _kind;
+        private readonly string _ghost;
+        private FacePictures.Picture _full;
+        private FacePictures.Picture _pale;
+        private Color _face;
+        private float _size;
+        private float _point;
+        private float _growth;
+        private bool _shown;
+        private bool _dressed;
+
+        internal SpaceMark(string name, string kind, VisualElement owner, Transform camera, Material material, int order)
+        {
+            (_owner, _kind, _ghost) = (owner, kind, $"{kind}-ghost");
+            var square = new GameObject(name);
+            square.transform.SetParent(camera, false);
+            square.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+            _square = square.AddComponent<MeshRenderer>();
+            _square.sharedMaterial = material;
+            _square.shadowCastingMode = ShadowCastingMode.Off;
+            _square.receiveShadows = false;
+            _square.lightProbeUsage = LightProbeUsage.Off;
+            _square.sortingOrder = order;
+            _square.enabled = false;
+            _again = owner.schedule.Execute(Dress);
+            _again.Pause();
+            FacePictures.Dropped += Undress;
+        }
+
+        public void Dispose()
+        {
+            FacePictures.Dropped -= Undress;
+            _again.Pause();
+            if (_square != null)
+            {
+                Object.Destroy(_square.gameObject);
+            }
+        }
+
+        internal void Hide()
+        {
+            _shown = _square.enabled = false;
+        }
+
+        // From the camera, right, up and forward. A point of the screen is this large there.
+        internal void Show(Vector3 place, float point, float growth, Color face)
+        {
+            _square.transform.localPosition = place;
+            _point = point;
+            _shown = true;
+            if (_face != face)
+            {
+                (_face, _dressed) = (face, false);
+            }
+            Grow(growth);
+            Dress();
+        }
+
+        internal void Grow(float growth)
+        {
+            _growth = growth;
+            _square.transform.localScale = _size * _point * _growth * Vector3.one;
+        }
+
+        private void Undress()
+        {
+            _dressed = _square.enabled = false;
+            _again.ExecuteLater(0);
+        }
+
+        private void Dress()
+        {
+            if (_shown && !_dressed)
+            {
+                // Ask for both at once.
+                var full = OrbitMarks.Find(_owner, ref _full, _kind, _face);
+                if (!OrbitMarks.Find(_owner, ref _pale, _ghost, _face) || !full)
+                {
+                    _square.enabled = false;
+                    _again.ExecuteLater(0);
+                    return;
+                }
+                Wear();
+            }
+            _square.enabled = _shown;
+        }
+
+        // Shadows fall farther to one side, so the point is not in the middle of the pictures. It is in the middle of the square.
+        private void Wear()
+        {
+            var room = _full.Room;
+            _size = (_full.Layout.Wide + 2 * Mathf.Max(Mathf.Max(room.Left, room.Right), Mathf.Max(room.Top, room.Bottom))) / _full.Scale;
+            var properties = new MaterialPropertyBlock();
+            properties.SetTexture(Full, _full.Single);
+            properties.SetTexture(Pale, _pale.Single);
+            properties.SetVector(FullPlace, Place(_full));
+            properties.SetVector(PalePlace, Place(_pale));
+            properties.SetColor(PaleTint, OrbitColors.Tint(MarkReveal.Pale, OrbitMarks.GhostLight));
+            _square.SetPropertyBlock(properties);
+            _dressed = true;
+            Grow(_growth);
+        }
+
+        private Vector4 Place(FacePictures.Picture picture)
+        {
+            var whole = (Vector2)picture.At.size;
+            var middle = new Vector2(picture.Room.Left, picture.Room.Bottom) + (Vector2)picture.Layout.Held / 2;
+            var size = _size * picture.Scale * Vector2.one;
+            var from = (middle - size / 2) / whole;
+            return new Vector4(size.x / whole.x, size.y / whole.y, from.x, from.y);
+        }
+    }
+}

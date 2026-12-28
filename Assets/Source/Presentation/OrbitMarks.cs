@@ -27,9 +27,10 @@ namespace SpaceJunkyard.Presentation
     // Marks are centred on the physical points even where the labels have had to move aside.
     internal static class OrbitMarks
     {
+        internal const float GhostLight = 178f / 255;
+
         internal sealed class TargetMark : IDisposable
         {
-            private const float GhostLight = 178f / 255;
             internal const int All = 0b1111;
             private readonly VisualElement _owner;
             private readonly bool _map;
@@ -122,17 +123,13 @@ namespace SpaceJunkyard.Presentation
 
             private bool Ready(ref FacePictures.Picture picture, string name, Color face)
             {
-                if (picture == null || picture.Face != face || picture.Single == null && picture.Loose == null)
-                {
-                    if (ClayFace.Skin?.Find(name) is not { } kind || ClayFaces.AlbumOf(_owner) is not { } album)
-                    {
-                        return false;
-                    }
-                    picture = FacePictures.Corners(album, kind, face, _map);
-                }
-                if (picture?.Single != null)
+                if (Find(_owner, ref picture, name, face, _map))
                 {
                     return true;
+                }
+                if (ClayFace.Skin == null)
+                {
+                    return false;
                 }
                 _again ??= _owner.schedule.Execute(_owner.MarkDirtyRepaint);
                 _again.ExecuteLater(0);
@@ -169,6 +166,17 @@ namespace SpaceJunkyard.Presentation
                     pen.Stroke();
                 }
             }
+        }
+
+        // False until it is painted. Then ask again.
+        internal static bool Find(VisualElement owner, ref FacePictures.Picture picture, string name, Color face, bool map = false)
+        {
+            if ((picture == null || picture.Face != face || picture.Single == null && picture.Loose == null) &&
+                ClayFace.Skin?.Find(name) is { } kind && ClayFaces.AlbumOf(owner) is { } album)
+            {
+                picture = FacePictures.Mark(album, kind, face, map);
+            }
+            return picture?.Single != null;
         }
 
         internal static void Pointer(Painter2D pen, OrbitColors colors, LabelPointer pointer)

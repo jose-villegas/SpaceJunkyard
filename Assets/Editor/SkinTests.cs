@@ -295,6 +295,36 @@ namespace SpaceJunkyard.Tests
             uint Red(int x, int y) => pixels[(size - y * scale) * size + x * scale] & 255;
         }
 
+        [TestCase("ring", 9.8f)]
+        [TestCase("dot", 2.2f)]
+        public void RoundMarksTakeTheLightOfTheCorners(string name, float edge)
+        {
+            const int scale = 4;
+            const int size = 24 * scale;
+            var kind = Skin.Find(name);
+            var paint = new FacePaint(kind, null, PaletteTests.Named("bead-tip"), Color.clear, 24 * Vector2.one, 1f / scale);
+            using var pixels = new NativeArray<uint>(size * size, Allocator.Temp);
+            var rows = new FaceRows(pixels, paint, false, size * Vector2Int.one, Vector2Int.zero, size * Vector2Int.one, Vector4.zero, scale);
+            for (var y = 0; y < size; y++)
+            {
+                rows.Execute(y);
+            }
+            var middle = kind.Round.x;
+            var side = kind.Round.y - 0.6f;
+            foreach (var way in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right, new Vector2(0.6f, 0.8f), new Vector2(-0.8f, 0.6f) })
+            {
+                Assert.AreEqual(255, At(way * middle) >> 24, $"Solid at {way}");
+                Assert.AreEqual(255, At(way * (edge - 0.3f)) >> 24, $"Solid to its edge at {way}");
+                Assert.Less(At(way * (edge + 0.3f)) >> 24, 200, $"Ends at {way}");
+            }
+            Assert.Greater(At(new Vector2(0, middle + side)) & 255, At(new Vector2(0, -middle - side)) & 255, "Light above");
+            Assert.Greater(At(new Vector2(-middle - side, 0)) & 255, At(new Vector2(middle + side, 0)) & 255, "Light at the left");
+            Assert.AreEqual(middle > 0 ? 0 : 255, At(Vector2.zero) >> 24, "A ring is open");
+
+            // Points from the middle, up and to the right.
+            uint At(Vector2 place) => pixels[Mathf.FloorToInt(size / 2 + place.y * scale) * size + Mathf.FloorToInt(size / 2 + place.x * scale)];
+        }
+
         [Test]
         public void PaleCornersKeepTheSameLightWithOnlyAThinContour()
         {
@@ -321,11 +351,11 @@ namespace SpaceJunkyard.Tests
                 var kind = Skin.Find("corner");
                 var face = PaletteTests.Named("bead-tip");
                 FacePictures.Budget = 0;
-                Assert.IsNull(FacePictures.Corners(album, kind, face, true));
+                Assert.IsNull(FacePictures.Mark(album, kind, face, true));
                 FacePictures.Budget = double.PositiveInfinity;
-                var map = FacePictures.Corners(album, kind, face, true);
-                var space = FacePictures.Corners(album, kind, face, false);
-                var ghost = FacePictures.Corners(album, Skin.Find("corner-ghost"), face, false);
+                var map = FacePictures.Mark(album, kind, face, true);
+                var space = FacePictures.Mark(album, kind, face, false);
+                var ghost = FacePictures.Mark(album, Skin.Find("corner-ghost"), face, false);
                 // Finish the jobs before checking how the album publishes them.
                 map.Work.Complete();
                 space.Work.Complete();
@@ -339,9 +369,9 @@ namespace SpaceJunkyard.Tests
                 Assert.IsNull(ghost.Page);
                 Assert.IsNull(map.Page);
                 Assert.IsNull(space.Page);
-                Assert.AreSame(map, FacePictures.Corners(album, kind, face, true));
-                Assert.AreSame(space, FacePictures.Corners(album, kind, face, false));
-                Assert.AreSame(ghost, FacePictures.Corners(album, Skin.Find("corner-ghost"), face, false));
+                Assert.AreSame(map, FacePictures.Mark(album, kind, face, true));
+                Assert.AreSame(space, FacePictures.Mark(album, kind, face, false));
+                Assert.AreSame(ghost, FacePictures.Mark(album, Skin.Find("corner-ghost"), face, false));
                 Assert.LessOrEqual(4 * pale.width * pale.height, 52 * 1024);
                 Assert.LessOrEqual(4 * (small.width * small.height + large.width * large.height), 80 * 1024);
             }

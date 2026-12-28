@@ -322,6 +322,7 @@ MonoBehaviour:
   - {fileID: 330585543}
   - {fileID: 1449991720}
   _camera: {fileID: 330585545}
+  _marks: {fileID: 2100000, guid: 9ac00daafdfb43578d4687af83292a53, type: 2}
 --- !u!1 &423182013
 GameObject:
   m_ObjectHideFlags: 0

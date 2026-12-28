@@ -77,21 +77,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void AShipAtPeriapsisOnlyClipsTheEndOfThePointer()
-        {
-            var ship = new LabelBox(Center, new Vector2(12));
-            var bead = Center + new Vector2(37, 0);
-            var stop = ship.StopBefore(bead, Center + new Vector2(2, 0));
-            Assert.AreEqual(Center + new Vector2(9, 0), stop);
-            Assert.IsFalse(ship.Crosses(bead, stop, 1));
-            var diagonal = ship.StopBefore(Center - new Vector2(20, 40), Center);
-            Assert.AreEqual(Center - new Vector2(4.5f, 9), diagonal);
-            var clear = Center + new Vector2(0, 30);
-            Assert.AreEqual(clear, ship.StopBefore(bead, clear));
-        }
-
-        [Test]
-        public void ALeaderSkipsTheShipAndDoesNotCutThroughAControl()
+        public void ALineCrossesABoxWhereverItComesTooClose()
         {
             var ship = new LabelBox(Center, new Vector2(30, 20));
             Assert.IsTrue(ship.Crosses(Center, Center, 1));

@@ -191,14 +191,11 @@ namespace SpaceJunkyard.Presentation
         // Widths in the usual view. They grow and shrink with the zoom so that they look the same on screen.
         private const float CurrentWidth = 0.16f;
         private const float TargetWidth = 0.13f;
-        private const float InterceptWidth = 0.32f;
         private const float DirectionWidth = 0.19f;
         private static readonly int Tint = Shader.PropertyToID("_Tint");
         private static readonly int Dashed = Shader.PropertyToID("_Dashed");
-        private static readonly int Marker = Shader.PropertyToID("_Marker");
         private static readonly int Hole = Shader.PropertyToID("_Hole");
         private static readonly int Strength = Shader.PropertyToID("_Strength");
-        private static readonly int Rim = Shader.PropertyToID("_Rim");
         private static readonly int Route = Shader.PropertyToID("_Route");
         private static readonly int Exposure = Shader.PropertyToID("_Exposure");
         private static readonly int ShadowTint = Shader.PropertyToID("_ShadowTint");
@@ -216,7 +213,6 @@ namespace SpaceJunkyard.Presentation
         private LineRenderer _target;
         private LineRenderer _shipPath;
         private LineRenderer _targetPath;
-        private LineRenderer _intercept;
         private LineRenderer _direction;
         private double _targetRadius;
         private OrbitShape _path;
@@ -239,13 +235,6 @@ namespace SpaceJunkyard.Presentation
             _current = Line("Current orbit", CurrentWidth, true);
             _current.sortingOrder = 1;
             _target = Line("Target orbit", TargetWidth);
-            _intercept = Line("Rendezvous", InterceptWidth, marker: true);
-            _intercept.sortingOrder = 4;
-            _intercept.positionCount = 48;
-            for (var i = 0; i < _intercept.positionCount; i++)
-            {
-                _intercept.SetPosition(i, new OrbitShape(1).Point(2 * math.PI_DBL * i / _intercept.positionCount));
-            }
             _shipPath = Line("Ship path", CurrentWidth, true, route: true);
             _targetPath = Line("Target path", TargetWidth, route: true);
             _shipPath.sortingOrder = 3;
@@ -289,7 +278,7 @@ namespace SpaceJunkyard.Presentation
             };
         }
 
-        private LineRenderer Line(string label, float width, bool dashed = false, bool marker = false, bool route = false)
+        private LineRenderer Line(string label, float width, bool dashed = false, bool route = false)
         {
             var line = new GameObject(label).AddComponent<LineRenderer>();
             line.transform.SetParent(transform, false);
@@ -304,7 +293,6 @@ namespace SpaceJunkyard.Presentation
             line.sharedMaterial = _material;
             _properties.Clear();
             _properties.SetFloat(Dashed, dashed ? 1 : 0);
-            _properties.SetFloat(Marker, marker ? 1 : 0);
             _properties.SetFloat(Route, route ? 1 : 0);
             if (dashed)
             {
@@ -323,8 +311,6 @@ namespace SpaceJunkyard.Presentation
             Paint(_shipPath, Tint, colors.OrbitLine);
             Paint(_shipPath, ShadowTint, colors.Shadow);
             Paint(_targetPath, Tint, colors.TargetLine);
-            Paint(_intercept, Tint, colors.TargetLine);
-            Paint(_intercept, Rim, colors.Rim);
             _sunlit = null;
         }
 
@@ -350,7 +336,7 @@ namespace SpaceJunkyard.Presentation
             var matching = selected && trip.Approaching;
             _current.enabled = selected;
             _direction.enabled = selected && !matching;
-            _target.enabled = _intercept.enabled = _targetPath.enabled = _shipPath.enabled = matching;
+            _target.enabled = _targetPath.enabled = _shipPath.enabled = matching;
             if (!selected)
             {
                 return;
@@ -395,7 +381,6 @@ namespace SpaceJunkyard.Presentation
                 OrbitExposure.Trace(new OrbitShape(_targetRadius), _points);
                 _target.SetPositions(_points);
             }
-            _intercept.transform.localPosition = _meeting;
             Trace(_targetPath, trip.TargetPath);
             Trace(_shipPath, trip.ShipPath);
         }
@@ -459,8 +444,6 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _radius = radius;
-            _intercept.transform.localScale = Vector3.one * radius;
-            _intercept.widthMultiplier = InterceptWidth * radius;
             _clipPending = true;
         }
 

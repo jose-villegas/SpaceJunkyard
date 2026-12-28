@@ -191,7 +191,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The entire mark is lit once. Its two resolutions are independent of zoom and distance.
-        internal static Picture Corners(Album album, FaceKind kind, Color face, bool map)
+        internal static Picture Mark(Album album, FaceKind kind, Color face, bool map)
         {
             if (Spent() >= Budget)
             {
@@ -199,7 +199,7 @@ namespace SpaceJunkyard.Presentation
             }
             using var _ = Work.Begin();
             var scale = map ? 1 : 3;
-            var size = 2 * (FaceRows.CornerRadius + 3);
+            var size = 2 * (kind.Round.y > 0 ? kind.Round.x + kind.Round.y : FaceRows.CornerRadius + 3);
             var corners = Vector4.one * (size / 2);
             var layout = new Layout(kind, size * Vector2.one, corners, scale);
             var picture = Find(album, kind, null, face, default, layout, corners, scale);
@@ -445,7 +445,7 @@ namespace SpaceJunkyard.Presentation
             var whole = new Vector2Int(room.Left + size.x + room.Right, room.Top + size.y + room.Bottom);
             RenderTexture page = null;
             var at = new RectInt(Vector2Int.zero, whole);
-            if (!paint.Corner && !album.TryPlace(whole.x, whole.y, out page, out at))
+            if (!paint.Corner && !(paint.Round.y > 0) && !album.TryPlace(whole.x, whole.y, out page, out at))
             {
                 return null;
             }

@@ -197,29 +197,28 @@ namespace SpaceJunkyard.Tests
             Assert.Less(math.distance(trip.Target.Local, pocket.CalculateCurrentEllipticalPosition(default)), 0.0001f);
             Assert.Greater(math.distance(trip.Target.Local, orbit.CalculateCurrentEllipticalPosition(default)), 1);
             var current = GameObject.Find("Current orbit").GetComponent<LineRenderer>();
-            var ring = GameObject.Find("Rendezvous").GetComponent<LineRenderer>();
+            var ring = GameObject.Find("Rendezvous").GetComponent<MeshRenderer>();
             var shipPath = GameObject.Find("Ship path").GetComponent<LineRenderer>();
             var targetPath = GameObject.Find("Target path").GetComponent<LineRenderer>();
             var left = trip.UntilMeeting;
-            Assert.Greater(ring.positionCount, 16);
-            Assert.AreEqual((Vector3)trip.Meeting.Local, ring.transform.localPosition);
-            for (var i = 0; i < ring.positionCount; i++)
-            {
-                var vertex = ring.GetPosition(i);
-                Assert.AreEqual(0, vertex.y);
-                Assert.AreEqual(1, vertex.magnitude, 0.0001f);
-            }
             CheckPathLine(shipPath, trip.ShipPath);
             CheckPathLine(targetPath, trip.TargetPath);
             var space = _root.Q("space");
             yield return ZoomOutToMeeting();
             var properties = new MaterialPropertyBlock();
-            var meeting = ring.transform.localPosition;
-            var hole = new Vector4(meeting.x, meeting.y, meeting.z, ring.transform.localScale.x);
+            var eye = Camera.main;
+            yield return Within(5, () => ring.enabled);
+            Vector3 meeting = trip.Meeting.Local;
+            Assert.Less(Vector3.Distance(current.transform.TransformPoint(meeting), ring.transform.position), 0.02f);
+            // From above and from the side it faces the camera.
+            Assert.Less(Quaternion.Angle(eye.transform.rotation, ring.transform.rotation), 0.01f);
+            var point = 2 * Mathf.Tan(0.5f * eye.fieldOfView * Mathf.Deg2Rad) * ring.transform.localPosition.z / space.layout.height;
             foreach (var line in new[] { current, GameObject.Find("Target orbit").GetComponent<LineRenderer>(), shipPath, targetPath })
             {
                 line.GetPropertyBlock(properties);
-                Assert.AreEqual(hole, properties.GetVector("_Hole"), line.name);
+                var hole = properties.GetVector("_Hole");
+                Assert.AreEqual(meeting, (Vector3)hole, line.name);
+                Assert.AreEqual(FaceRows.RingRadius * point, hole.w, 0.001f, "The orbits end under the roll");
             }
             CheckSpaceClock(space, _root.Q("map-clock"));
             var face = space.Query<FloatingLabel>(className: "shown").First();
