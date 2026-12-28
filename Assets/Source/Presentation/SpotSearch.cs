@@ -34,10 +34,17 @@ namespace SpaceJunkyard.Presentation
             {
                 return false;
             }
-            if (!_openWings)
-            {
-                return true;
-            }
+            return !_openWings || LeavesWingsOpen(pose);
+        }
+
+        // Whether a part put here may get in the way of the wings, or a new wing in the way of anything.
+        internal bool Crowds(Vector3 spot, Pose pose)
+        {
+            return _openWings && (_stands ? !LeavesWingsOpen(pose) : IsNearWing(spot));
+        }
+
+        private bool LeavesWingsOpen(Pose pose)
+        {
             var part = new ShipPart { Id = _id, Position = pose.position, Rotation = pose.rotation, Join = _ship.Join };
             var wings = _wings;
             wings.Field.Pieces.Add(ShipClay.Alone(part).Value.Pieces[0]);
@@ -50,9 +57,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Too close to a mast or to where panels turn for any part to be sure of its room. Quick, for a search of many places.
-        internal bool IsNearWing(Vector3 spot)
+        private bool IsNearWing(Vector3 spot)
         {
-            for (var i = 0; _openWings && i < _wings.Wings.Length; i++)
+            for (var i = 0; i < _wings.Wings.Length; i++)
             {
                 var mast = _wings.Wings[i];
                 if (Mathf.Min(mast.Distance(spot), new PanelDrum(mast).Distance(spot)) < Room)
