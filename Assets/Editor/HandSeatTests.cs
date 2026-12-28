@@ -77,6 +77,46 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void NothingShowsTooDeepInOtherClay([ValueSource(nameof(Ids))] string id, [ValueSource(nameof(Views))] float2 view)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            var (seat, eye) = (Take(ship, Add(ship, id)), new Eye(view));
+            for (var up = -1.5f; up < 1.6f; up += 0.5f)
+            {
+                var held = seat.Follow(seat.New(eye.Middle), eye.At(-3.5f, up), eye.Sight, Caught);
+                Assert.IsFalse(held.OnClay);
+                var stay = HandStay.New(held);
+                for (var across = -3.5f; across < 3.5f; across += 2 * Point)
+                {
+                    held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
+                    stay.Follow(held);
+                    Assert.IsFalse(stay.Shown.Blocked, $"{across}, {up}");
+                    Assert.IsTrue(held.Blocked || stay.Shown.Pose == held.Pose, $"{across}, {up}: under the finger again at once");
+                }
+            }
+        }
+
+        // Pushed on, it does not creep.
+        [Test]
+        public void PushedIntoTheHullAPartStopsAsDeepAsItMayGo()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            var tank = ship.Parts.FindIndex(part => part.Id == ShipClay.Tank);
+            var seat = Take(ship, tank);
+            var free = seat.Stand(new Pose(ship.Parts[tank].Position, ship.Parts[tank].Rotation));
+            Assert.IsTrue(free.Fits);
+            var inwards = new Pose(free.Pose.position + 0.3f * Vector3.up, free.Pose.rotation);
+            Assert.IsTrue(seat.Stand(inwards).Blocked);
+            var deepest = seat.Push(free, inwards);
+            Assert.IsTrue(deepest.Fits);
+            var deeper = new Pose(deepest.Pose.position + 0.01f * Vector3.up, inwards.rotation);
+            Assert.IsTrue(seat.Stand(deeper).Blocked);
+            deeper.position += 0.04f * Vector3.up;
+            var again = seat.Push(deepest, deeper);
+            Assert.AreEqual(again.Pose, seat.Push(again, deeper).Pose);
+        }
+
+        [Test]
         public void AFingerThatRestsMovesNothing([ValueSource(nameof(Ids))] string id, [ValueSource(nameof(Views))] float2 view)
         {
             var ship = ShipBlueprintTests.Mochi();

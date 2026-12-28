@@ -72,7 +72,10 @@ namespace SpaceJunkyard.Presentation
         // Not known before the part first moves, nor are the next two.
         private ShipLoad _load;
         private HandSeat _seat;
+        // Where the finger would have it, which goes on while it waits elsewhere.
         private Held _held;
+        private HandStay _stay;
+        private HandStop _stop;
         private readonly YardTag _tag = new();
         private readonly List<Rect> _neighbours = new();
 
@@ -192,6 +195,7 @@ namespace SpaceJunkyard.Presentation
             _fingers[pointer] = _finger = position;
             // It has no way behind it that it could be seen on.
             _held = Follow(position);
+            _stay = HandStay.New(_held);
             _pointed = _points;
             Carry(_held);
             Refresh();
@@ -309,12 +313,26 @@ namespace SpaceJunkyard.Presentation
 
         private void Carry(in Held held)
         {
-            _look.Follow(_held.Pose, held.Pose, _points - _pointed, _eye.forward, PerPoint());
+            var from = _stay.Shown.Pose;
+            _stay.Follow(held);
+            Tell(_stay.Waits, _finger);
+            var to = _stay.Shown.Pose;
+            // One that waits does not go with the finger.
+            _look.Follow(from, to, _stay.Waits ? Vector3.zero : _points - _pointed, _eye.forward, PerPoint());
             _pointed = _points;
             _held = held;
-            if (_draft.Place(Load(), held.Pose.position, held.Pose.rotation))
+            if (_draft.Place(Load(), to.position, to.rotation))
             {
                 Reshape();
+            }
+        }
+
+        // Only felt. The part itself shows that it goes no farther.
+        private void Tell(bool stops, Vector3 hand)
+        {
+            if (_stop.Tells(stops, hand))
+            {
+                GameHaptics.Refuse();
             }
         }
 
@@ -413,14 +431,14 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The only way to let go, whatever ends the drag. The part stays where it is, whether it holds there or not. Undone, or for
-        // a new one still over the tray, nothing has happened.
+        // a new one still over the tray or only ever too deep, nothing has happened.
         private void DropPart(bool heard = true, bool undone = false)
         {
             if (!_holding)
             {
                 return;
             }
-            var back = _handle < 0 && _moved && _selected >= 0 && (undone || _new && _hud.OverTray(_finger));
+            var back = _handle < 0 && _moved && _selected >= 0 && (undone || _new && (_hud.OverTray(_finger) || !_stay.Known));
             _holding = false;
             PutDown();
             var changed = false;
@@ -459,12 +477,13 @@ namespace SpaceJunkyard.Presentation
                     return;
                 }
                 var part = _draft.Blueprint.Parts[_selected];
-                var lifted = _draft.Place(Load(), part.Position + Vector3.down * (0.1f * step), part.Rotation);
+                Load();
+                var lifted = MoveTo(part.Position + Vector3.down * (0.1f * step), part.Rotation);
                 _moved = true;
                 Restart(evt.mousePosition);
                 if (lifted)
                 {
-                    Stand();
+                    Reshape();
                 }
                 return;
             }
@@ -478,8 +497,11 @@ namespace SpaceJunkyard.Presentation
             if (_held.OnClay)
             {
                 _moved = true;
+                var before = _held;
                 _held.Stance.Depth += by;
                 Carry(Follow(position));
+                // No deeper than it may go, so that the way back begins at once.
+                _held = _held.Blocked && !before.Blocked ? before : _held;
             }
         }
 
@@ -628,6 +650,8 @@ namespace SpaceJunkyard.Presentation
             _stroke = _afar = false;
             _early = 0;
             _held = default;
+            _stop = default;
+            _pushed = default;
             _carry = new CarryCheck(_draft.Blueprint, _selected);
         }
 
@@ -641,23 +665,23 @@ namespace SpaceJunkyard.Presentation
             var carried = _carry.Finish(_draft.Blueprint, out var attached, out var loose);
             // Nothing hangs on a new part, not even what was loose where it comes by.
             _load = new ShipLoad(_draft.Blueprint, _selected, _new ? null : carried);
+            _seat = HandSeat.Of(_draft.Blueprint, _load.Parts, attached, loose, _places.Off);
+            var stands = _seat.Stand(_load.From);
+            _held = stands;
             if (_holding)
             {
-                _seat = HandSeat.Of(_draft.Blueprint, _load.Parts, attached, loose, _places.Off);
                 TakeLook(_load);
             }
-            if (_holding && _handle >= 0)
-            {
-                _held = _seat.Stand(_load.From);
-            }
-            else if (_holding)
+            if (_holding && _handle < 0)
             {
                 var ray = RayAt(_pressed);
                 _held = _new ? _seat.New(Middle) : _seat.Take(ray.direction);
+                (_held.Check, _held.Burns) = (stands.Check, stands.Burns);
                 var from = (Vector3)_held.Stance.Place - ray.origin;
                 _grabOffset = _new ? Vector3.zero : from - Vector3.Project(from, ray.direction);
                 _pointed = ray.origin;
             }
+            _stay = HandStay.From(_held);
             return _load;
         }
 

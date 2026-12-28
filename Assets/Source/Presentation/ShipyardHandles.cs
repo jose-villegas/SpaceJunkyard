@@ -28,6 +28,8 @@ namespace SpaceJunkyard.Presentation
         // Where the selected part touches the clay, seen from the part, and what that was found for.
         private Vector3 _foot;
         private (ShipDraft Draft, int Revision, int Part) _footed;
+        // What the last key left. Keys in a row are one push for the hand.
+        private (int Revision, int Part) _pushed;
 
         // A part on its way across the bench needs no handles. Asked again wherever it matters, since a key, an undo
         // or a tap can change it within one frame.
@@ -78,7 +80,7 @@ namespace SpaceJunkyard.Presentation
         {
             place += from * _foot - to * _foot;
             var known = _footed == (_draft, _draft.Revision, _selected);
-            if (!Load().TryKeep(place, to, out var kept) || !ShipLoad.IsSame(kept, place) || !_draft.Place(Load(), place, to))
+            if (!Load().TryKeep(place, to, out var kept) || !ShipLoad.IsSame(kept, place) || !MoveTo(place, to))
             {
                 return false;
             }
@@ -166,21 +168,39 @@ namespace SpaceJunkyard.Presentation
                 turn = Quaternion.AngleAxis(goal - angle, YardGizmo.Axes[_handle]) * turn;
                 if (TurnTo(_fromPlace, _fromTurn, turn))
                 {
-                    Stand();
+                    Reshape();
                 }
                 return;
             }
-            if (_draft.Place(Load(), place, turn))
+            if (MoveTo(place, turn))
             {
-                Stand();
+                Reshape();
             }
         }
 
-        // The part in the handle stands somewhere else now, and holds there or not.
-        private void Stand()
+        // By an arrow, a ring, a key or the wheel, whether it holds there or not. It stops where it would be too deep in other
+        // clay, but one that is already may go anywhere. False if it stays where it is.
+        private bool MoveTo(Vector3 place, Quaternion turn)
         {
-            _held = _seat.Stand(PoseOf(_selected));
-            Reshape();
+            if (!Load().TryKeep(place, turn, out var kept))
+            {
+                return false;
+            }
+            var next = _seat.Stand(new Pose(kept, turn));
+            var stops = next.Blocked && !_held.Blocked;
+            // A key has no finger, so there the way of the part counts, and by a point beside its middle also a turn.
+            Tell(stops, _holding ? _finger : (_held.Pose.position + _held.Pose.rotation * (0.5f * Vector3.one)) / PerPoint());
+            if (stops)
+            {
+                next = ShipLoad.IsSame((Quaternion)_held.Pose.rotation, turn) ? _seat.Push(_held, next.Pose) : _held;
+            }
+            if (!_draft.Place(Load(), next.Pose.position, next.Pose.rotation))
+            {
+                return false;
+            }
+            _held = next;
+            _stay = HandStay.From(next);
+            return true;
         }
 
         // After the wheel the held handle goes on from where the part is now, and from where the pointer is.
@@ -254,14 +274,16 @@ namespace SpaceJunkyard.Presentation
             var part = _draft.Blueprint.Parts[_selected];
             var along = YardGizmo.Axes[axis] * step;
             _draft.Begin();
+            var stop = _pushed == (_draft.Revision, _selected) ? _stop : default;
             PickUp(false);
+            _stop = stop;
             if (turning)
             {
                 TurnTo(part.Position, part.Rotation, Quaternion.AngleAxis(TurnStep, along) * part.Rotation);
             }
             else
             {
-                _draft.Place(Load(), part.Position + along * KeyStep, part.Rotation);
+                MoveTo(part.Position + along * KeyStep, part.Rotation);
             }
             if (_draft.End())
             {
@@ -269,6 +291,7 @@ namespace SpaceJunkyard.Presentation
             }
             PutDown();
             _nudged = _draft.Revision;
+            _pushed = (_nudged, _selected);
             Refresh();
             return true;
         }

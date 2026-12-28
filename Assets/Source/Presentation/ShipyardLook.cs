@@ -50,7 +50,8 @@ namespace SpaceJunkyard.Presentation
             }
             if (_look.Any)
             {
-                _look.Frame(_holding ? _held.Pose : PoseOf(_lookedAt), _holding ? _held.Fits : !_places.Off.Contains(_lookedAt), seconds);
+                _look.Frame(_holding ? _stay.Shown.Pose : PoseOf(_lookedAt),
+                    _holding ? _stay.Shown.Fits : !_places.Off.Contains(_lookedAt), seconds);
             }
             ShowStrays();
             if (!_look.Any)
