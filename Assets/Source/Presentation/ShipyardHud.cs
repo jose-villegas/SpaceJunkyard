@@ -613,7 +613,8 @@ namespace SpaceJunkyard.Presentation
 
         private void MeasureTag(GeometryChangedEvent evt)
         {
-            if (evt.newRect.width > 0 && !YardTag.SameSize(evt.newRect.size, _tagSize))
+            // On a screen with few pixels one of them is more than half a point. Each new place would ask for the next.
+            if (evt.newRect.width > 0 && !YardTag.SameSize(evt.newRect.size, _tagSize, 1 / _tag.scaledPixelsPerPoint))
             {
                 _tagSize = evt.newRect.size;
                 TagMeasured?.Invoke();

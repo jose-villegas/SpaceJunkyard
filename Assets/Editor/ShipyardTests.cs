@@ -643,10 +643,10 @@ namespace SpaceJunkyard.Tests
             var hold = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "hold.standard");
             var home = Part(hold).Position;
             var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            var goal = new Vector3(-3.2f, -0.14f, -2.2f);
             Assert.IsTrue(_yard.Checking);
             Press("launch");
-            HoldAndMove(home, goal);
+            Touch(0, At(home), TouchPhase.Began);
+            var goal = CarryOff();
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
             Touch(1, empty, TouchPhase.Began);
 
@@ -664,7 +664,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$800", "$200", "24", "3");
 
             Touch(1, empty, TouchPhase.Ended);
-            Touch(0, At(goal), TouchPhase.Ended);
+            Touch(0, goal, TouchPhase.Ended);
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
             Press("launch");
             yield return Settle();
@@ -685,11 +685,12 @@ namespace SpaceJunkyard.Tests
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
             Drag(empty, empty + Vector2.right * 20);
             Assert.IsFalse(_yard.Checking, "Camera");
-            Touch(0, At(Part(1).Position), TouchPhase.Began);
+            // The hull hides the middle of the booster on the far side.
+            Touch(0, At(Part(2).Position), TouchPhase.Began);
             Touch(1, empty, TouchPhase.Began);
             Touch(1, empty + Vector2.right * 20, TouchPhase.Moved);
             Touch(1, empty + Vector2.right * 20, TouchPhase.Ended);
-            Touch(0, At(Part(1).Position), TouchPhase.Ended);
+            Touch(0, At(Part(2).Position), TouchPhase.Ended);
             Assert.IsTrue(_root.Q("remove").enabledSelf);
             Assert.IsFalse(_yard.Checking, "Pinch that starts on a part");
 

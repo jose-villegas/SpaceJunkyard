@@ -67,17 +67,18 @@ namespace SpaceJunkyard.Presentation
             return TryMount(part, out var mast) ? March(ray, point => math.min(mast.Distance(point), PleatsDistance(mast, point)), depth) : depth;
         }
 
-        // From where to where a part reaches along a direction, measured from the ship's origin.
-        internal static float2 Span(ShipPart part, float3 direction)
+        // From where to where a part reaches along a direction, measured from the ship's origin. Its clay can swell by so much
+        // where it melts. Masts and panels are none.
+        internal static float2 Span(ShipPart part, float3 direction, float swell = 0)
         {
             if (part.Id == Hull)
             {
-                return new float2(-PartTable.Extent(PartTable.Hull, -direction), PartTable.Extent(PartTable.Hull, direction));
+                return new float2(-PartTable.Extent(PartTable.Hull, -direction) - swell, PartTable.Extent(PartTable.Hull, direction) + swell);
             }
             IsClay(part.Id, out var clay);
             var piece = Piece(part, clay);
             var middle = math.dot(piece.Center, direction);
-            var span = new float2(middle - piece.Extent(-direction), middle + piece.Extent(direction));
+            var span = new float2(middle - piece.Extent(-direction) - swell, middle + piece.Extent(direction) + swell);
             if (!TryMount(part, out var mast))
             {
                 return span;
