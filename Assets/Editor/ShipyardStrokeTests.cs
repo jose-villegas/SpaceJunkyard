@@ -111,6 +111,28 @@ namespace SpaceJunkyard.Tests
             Assert.AreNotEqual(look, Hidden<Vector3>("_pivot"), "They move the view");
         }
 
+        [UnityTest]
+        public IEnumerator ALongStrokeThatComesBackIsKeptWhenASecondFingerLands()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            yield return OpenTwo();
+            Hold(1);
+            var before = Design();
+            var from = Empty();
+            Touch(0, from, TouchPhase.Began);
+            Touch(0, from + Vector2.left * 40, TouchPhase.Moved);
+            Touch(0, from + Vector2.left * 20, TouchPhase.Moved);
+            var there = Design();
+            Assert.AreNotEqual(before, there);
+            Touch(1, from + Vector2.right * 60, TouchPhase.Began);
+            Assert.AreEqual(there, Design());
+            Touch(0, from + Vector2.left * 20, TouchPhase.Ended);
+            Touch(1, from + Vector2.right * 60, TouchPhase.Ended);
+            Press("undo");
+            Assert.AreEqual(before, Design(), "One step");
+        }
+
         private static Vector2 DockAngle()
         {
             return new Vector2(YardDock.Pitch, YardDock.Yaw);

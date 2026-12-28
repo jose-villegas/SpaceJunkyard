@@ -50,6 +50,8 @@ namespace SpaceJunkyard.Presentation
         // did not land on it, and only the part itself counts.
         private bool _stroke;
         private bool _afar;
+        // It has never been so far from where it began that it cannot be the first of two fingers.
+        private bool _early;
         private bool _pinched;
         private TwoFingers _two;
         // The pivot when they began.
@@ -123,7 +125,7 @@ namespace SpaceJunkyard.Presentation
             _hud.CommitName();
             _space.CapturePointer(evt.pointerId);
             EndTwo();
-            var early = _holding && _stroke && _fingers.Values.All(finger => Vector2.Distance(finger, _pressed) < Early);
+            var early = _holding && _early;
             _fingers[evt.pointerId] = evt.position;
             BeginTwo();
             if (_fingers.Count > 1)
@@ -164,7 +166,7 @@ namespace SpaceJunkyard.Presentation
         {
             _draft.Begin();
             PickUp(false);
-            (_holding, _stroke, _afar, _inland) = (true, true, afar, !afar);
+            (_holding, _stroke, _early, _afar, _inland) = (true, true, true, afar, !afar);
             _hud.Show(_draft, _inspection, _selected, _holding);
         }
 
@@ -213,6 +215,7 @@ namespace SpaceJunkyard.Presentation
                 ? delta != Vector2.zero
                 : Vector2.Distance(position, _pressed) > ViewHands.TapSlop;
             _carried |= _holding && Vector2.Distance(position, _pressed) > ViewHands.TapSlop;
+            _early &= Vector2.Distance(position, _pressed) < Early;
             if (_holding && _stroke && still && _moved)
             {
                 // It goes on from here, without the way that could have been a tap.
@@ -619,7 +622,7 @@ namespace SpaceJunkyard.Presentation
             EndLook();
             PutDown();
             _new = fresh;
-            _stroke = _afar = false;
+            _stroke = _afar = _early = false;
             _held = default;
             _carry = new CarryCheck(_draft.Blueprint, _selected);
         }
