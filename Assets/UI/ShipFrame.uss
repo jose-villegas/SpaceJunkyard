@@ -1,0 +1,153 @@
+/* The panel of the ship in view: 50 or 28 for the head, 112 for readings or commands, 48 for the foot. In a line everything is 48 high.
+   ShipFrame.cs says what is there. Palette.uss, Signs.uss and Buttons.uss come before it. */
+.ship-open > .ship-body {
+    padding-bottom: 48px;
+}
+.ship-line > .ship-body {
+    flex-direction: row;
+    height: 48px;
+    padding-left: 48px;
+}
+.ship-body Button {
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+}
+
+.ship-commands {
+    height: 112px;
+}
+.command-pair {
+    flex-direction: row;
+    height: 50px;
+    margin: 4px 2px 0;
+}
+.ship-body .ship-command {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 50px;
+    margin: 0 2px;
+    --kind: "none";
+    background-color: rgba(0, 0, 0, 0);
+}
+.command-face {
+    flex-grow: 1;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--round-command);
+}
+.command-face > .sign {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+}
+.command-face > .unity-label {
+    margin: 2px 0 0;
+    padding: 0;
+    white-space: nowrap;
+    font-size: 13px;
+    -unity-text-align: middle-center;
+}
+.compact.slim .command-face > .unity-label {
+    font-size: 11px;
+}
+.sign.for-refuel {
+    background-image: url("Lucide/fuel.png");
+}
+.sign.for-refit {
+    background-image: url("Lucide/pencil-ruler.png");
+}
+.sign.for-collect {
+    background-image: url("Lucide/magnet.png");
+}
+.sign.for-sell {
+    background-image: url("Lucide/coins.png");
+}
+.command-low {
+    top: 0;
+    right: 0;
+    display: none;
+}
+.low > .command-low {
+    display: flex;
+}
+
+/* Four signs side by side, each 44 wide for a finger. */
+.ship-line .ship-commands {
+    flex-direction: row;
+    height: 48px;
+}
+.ship-line .command-pair {
+    height: 48px;
+    margin: 0;
+}
+.ship-line .ship-command {
+    flex-grow: 0;
+    flex-basis: auto;
+    width: 44px;
+    height: 48px;
+    margin: 0;
+}
+.ship-line .command-face {
+    flex-grow: 0;
+    width: 42px;
+    height: 42px;
+    margin: 3px 0 0 1px;
+    border-radius: var(--round-command-line);
+}
+/* 2 from the end of the panel. */
+.ship-line .last-command > .command-face {
+    margin-left: 0;
+}
+.ship-line .command-face > .sign {
+    width: 22px;
+    height: 22px;
+}
+.ship-line .command-face > .unity-label, .compact.slim .ship-line .command-face > .unity-label {
+    display: none;
+}
+
+/* Beside the rocket. */
+.ship-switch {
+    position: absolute;
+    left: 84px;
+    bottom: 2px;
+    width: 160px;
+    height: 44px;
+    flex-direction: row;
+    border-radius: var(--round-button);
+    --kind: "groove";
+    --face: var(--groove);
+    color: var(--sign);
+}
+.compact .ship-switch {
+    left: 64px;
+}
+.compact.slim .ship-switch {
+    left: 54px;
+    width: 150px;
+}
+.ship-switch .choice-lump {
+    border-radius: var(--round-button);
+}
+.ship-body .ship-switch > Button {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 44px;
+    border-radius: var(--round-button);
+    background-size: 22px 22px;
+    --kind: "none";
+    --dent-dark: var(--groove-dent-dark);
+    --dent-light: var(--groove-dent-light);
+    -unity-background-image-tint-color: var(--sign);
+}
+.ship-body .ship-switch > Button.chosen {
+    -unity-background-image-tint-color: var(--chosen-ink);
+}
+.ship-to-details {
+    background-image: url("Icons/ship-details.png");
+}
+.ship-to-commands {
+    background-image: url("Icons/ship-commands.png");
+}

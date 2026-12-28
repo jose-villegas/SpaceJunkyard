@@ -118,6 +118,27 @@
 .refused > .tile-picture, .locked > .tile-picture {
     opacity: 0.5;
 }
+/* A command of the ship has a face inside what a finger may hit. */
+.with-mouse .ship-command:hover > .command-face {
+    --face: var(--button-light);
+}
+.ship-command.locked:disabled {
+    background-color: rgba(0, 0, 0, 0);
+}
+.with-mouse .ship-command.locked:hover > .command-face, .ship-command.locked > .command-face {
+    --kind: "none";
+    background-color: var(--locked);
+    color: var(--locked-ink);
+}
+.command-face > .sign {
+    --kind: "sign";
+    --face: rgba(0, 0, 0, 0);
+    -unity-background-image-tint-color: var(--button-ink);
+}
+.ship-command.locked > .command-face > .sign {
+    --kind: "none";
+    -unity-background-image-tint-color: var(--locked-ink);
+}
 /* It is on, and stays so. */
 .choice.active.locked:disabled, .choice.chosen.locked:disabled, .choice.selected.locked:disabled, .open > .choice.locked:disabled {
     --kind: "pushed-locked";

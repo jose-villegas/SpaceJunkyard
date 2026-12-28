@@ -139,6 +139,9 @@
     --round-row: 15px;
     /* That of the panel, less the 7 between them. */
     --round-avatar: 15px;
+    /* A command with its word, and with only its sign. */
+    --round-command: 25px;
+    --round-command-line: 21px;
     /* The speed that is on, or comes next, in the corner of its panel. */
     --round-speed: 20px;
     --round-field: 20px;

@@ -41,6 +41,8 @@ namespace SpaceJunkyard.Presentation
 
         // The player tapped the icon.
         internal event Action Tapped;
+        // By the player, for a neighbour, or for another layout.
+        internal event Action Resized;
 
         // The one number that matters while the panel is closed. The open panel shows it itself, or on its face of the icon.
         internal string Value
@@ -156,6 +158,7 @@ namespace SpaceJunkyard.Presentation
         {
             _panel.EnableInClassList("open", Size != PanelSize.Icon);
             _panel.EnableInClassList("line", Size == PanelSize.Line);
+            Resized?.Invoke();
             // It draws itself, and Unity does not draw it anew for another colour.
             _time?.MarkDirtyRepaint();
             _faces.Show(Size != PanelSize.Icon, animate);

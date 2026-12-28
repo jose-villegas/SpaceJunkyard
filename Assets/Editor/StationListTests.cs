@@ -7,7 +7,6 @@ using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using Unity.Collections;
 using Unity.Entities;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -16,8 +15,7 @@ namespace SpaceJunkyard.Tests
     // The list on a panel of its own, with a stand-in for the flight.
     public class StationListTests
     {
-        private GameObject _holder;
-        private PanelSettings _settings;
+        private BarePanel _panel;
         private Flight _flight;
         private StationList _list;
         private VisualElement _root;
@@ -26,13 +24,8 @@ namespace SpaceJunkyard.Tests
         [SetUp]
         public void Open()
         {
-            _settings = ScriptableObject.CreateInstance<PanelSettings>();
-            _settings.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(
-                AssetDatabase.GUIDToAssetPath(AssetDatabase.FindAssets("t:ThemeStyleSheet", new[] { "Assets" }).First()));
-            _holder = new GameObject("Station list");
-            var document = _holder.AddComponent<UIDocument>();
-            document.panelSettings = _settings;
-            _root = document.rootVisualElement;
+            _panel = new BarePanel();
+            _root = _panel.Root;
             _flight = new Flight();
             _list = new StationList(_root, _flight);
             _heard.Clear();
@@ -45,8 +38,7 @@ namespace SpaceJunkyard.Tests
         public void Close()
         {
             _list.Dispose();
-            UnityEngine.Object.DestroyImmediate(_holder);
-            UnityEngine.Object.DestroyImmediate(_settings);
+            _panel.Dispose();
         }
 
         [Test]

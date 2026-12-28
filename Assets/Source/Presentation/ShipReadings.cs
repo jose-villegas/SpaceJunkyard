@@ -29,6 +29,7 @@ namespace SpaceJunkyard.Presentation
         private int _energyShown;
         private ShipCargo _cargoShown;
 
+        internal VisualElement Panel => _panel;
         internal Reading Fuel => _fuel;
         internal Reading Energy => _energy;
         internal Reading Cargo => _cargo;

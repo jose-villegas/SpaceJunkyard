@@ -32,6 +32,7 @@ namespace SpaceJunkyard.Presentation
         private string _does = "";
         private string _place = "";
 
+        internal VisualElement Panel => _button;
         // What beats when the player has to look here, and the layer it beats on.
         internal VisualElement State => _hollow;
         internal VisualElement Plate { get; } = Part("ship-doing-beat");
@@ -145,7 +146,6 @@ namespace SpaceJunkyard.Presentation
             private const float Near = 0.42f;
             private const float Far = 0.84f;
             private static readonly Vector2 Middle = new(0.52f, 0.58f);
-
 
             internal Glow()
             {
