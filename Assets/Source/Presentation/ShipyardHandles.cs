@@ -71,6 +71,7 @@ namespace SpaceJunkyard.Presentation
             _fromTurn = part.Rotation;
             _gizmo.Hold(_handle, position);
             _draft.Begin();
+            PickUp();
             _holding = true;
             _hud.Show(_draft, _inspection, _selected, _holding);
             return true;
@@ -119,7 +120,7 @@ namespace SpaceJunkyard.Presentation
                 var goal = LightSnap.Settle(LightSnap.Release(angle, TurnStep, 3) + pull, TurnStep, 3);
                 turn = Quaternion.AngleAxis(goal - angle, YardGizmo.Axes[_handle]) * turn;
             }
-            if (_draft.Place(_selected, place, turn))
+            if (_draft.Place(Load(), place, turn))
             {
                 Reshape();
             }
@@ -189,12 +190,14 @@ namespace SpaceJunkyard.Presentation
             var part = _draft.Blueprint.Parts[_selected];
             var along = YardGizmo.Axes[axis] * step;
             _draft.Begin();
-            _draft.Place(_selected, turning ? part.Position : part.Position + along * KeyStep,
+            PickUp();
+            _draft.Place(Load(), turning ? part.Position : part.Position + along * KeyStep,
                 turning ? Quaternion.AngleAxis(TurnStep, along) * part.Rotation : part.Rotation);
             if (_draft.End())
             {
                 GameSound.Act(GameSound.Book.Place);
             }
+            PutDown();
             _nudged = _draft.Revision;
             Refresh();
             return true;

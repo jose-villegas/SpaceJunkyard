@@ -22,13 +22,20 @@ All of this works while paused and at any speed, and it never changes the simula
 
 Tap **Collect**. Mochi chooses the earliest reachable pocket, including the launch wait and both burns. **Matching orbit** covers the approach. **Arrival** counts down in simulation minutes and seconds.
 
-| Sign | In space | On the map |
-|---|---|---|
-| Dashed line | The orbit Mochi would follow if its engines stopped now | The same |
-| **Solid amber** line | The target orbit | The same |
-| **Diamond** | Where Mochi meets its target | The same |
-| **Amber dot** | | The chosen pocket or berth, now |
-| **Pe** and **Ap** | | The closest and the farthest point of the orbit, with their distance from the middle of the planet |
+These signs are the same in space and on the small map:
+
+| Sign | What it shows |
+|---|---|
+| **Four corners** | The pocket or station berth Mochi is bound for. They turn pale behind a planet. In space an arrow points to a target outside the view or behind a panel |
+| **Ring** | Where you will meet, with the time until then |
+| **Dashed path** | Mochi's way. Both paths shorten as they approach the ring |
+| **Solid amber path** | The target's way to the ring |
+| **Flame** | The time until the engines start |
+| **Pe** and **Ap** | Periapsis and apoapsis, the lowest and the highest point of the orbit. The map also gives their distance from the middle of the planet |
+
+**Tap the corners or a sign** for a short explanation, also in the rows of the map. Tap elsewhere to dismiss the note, or let it fade. You can still drag from a sign to turn the view.
+
+**Tap a grey order** and the game says why it does not work now: the ship is busy, the hold or the battery is empty, or there is no way to a buyer or to fuel.
 
 On the map and in space, **long cyan dashes** show sunlight and **short blue-violet dashes** show shadow. They follow the current positions of planets and moons. The shadow can move before Mochi gets there.
 
@@ -63,9 +70,9 @@ Tap the **clock** to show the speeds. Use **1×** to watch the burns. **20×** a
 
 ## Solar energy
 
-![Solar panels folded, partway open and tracking the light](../Rendering/wings.webp)
+![Solar panels folded, partway open and rolled to face the light](../Rendering/wings.webp)
 
-Watch at **1×**. Mochi unfolds its wings while coasting, turns the blue faces toward the Sun and charges only when fully open in sunlight. Each movement from folded to ready takes **eight simulation seconds**. The wings retract before either burn, pickup, sale or refueling. They stay folded from braking through service.
+Watch at **1×**. Mochi unfolds its wings while coasting and charges only when they are fully open in sunlight. The panels open out along their arms and roll about them, so that the blue faces look to the Sun as well as they can. When the Sun crosses the line of the wings, they roll over: half a turn in ten simulation seconds. This is only for the eye, the charge is always the same. Each movement from folded to ready takes **eight simulation seconds**. The wings retract before either burn, pickup, sale or refueling. They stay folded from braking through service.
 
 <img src="eclipse.webp" width="49%" alt="Mochi in Earth's shadow with an empty battery and Collect disabled">
 <img src="sunrise.webp" width="49%" alt="Mochi back in sunlight, charging with Collect available again">
