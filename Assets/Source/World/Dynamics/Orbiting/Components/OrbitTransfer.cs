@@ -155,6 +155,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 _elapsed = -wait,
                 Shape = new OrbitShape(from),
                 Speed = ship.CircularSpeed(mass),
+                Heading = ship.CurrentAngle,
                 _duration = duration,
                 _axis = axis,
                 _eccentricity = 1 - from / axis,

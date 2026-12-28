@@ -1,5 +1,4 @@
 using System.Collections;
-using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Shared.Haptics;
@@ -120,8 +119,6 @@ namespace SpaceJunkyard.Tests
             var motor = new ClayTouchTests.Motor();
             GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
             var list = _root.Q<ScrollView>("choices");
-            // No run-out: while a list has speed left, Unity gives it the next tap instead of the button.
-            list.scrollDecelerationRate = 0;
             var bench = JsonUtility.ToJson(_yard.Draft.Blueprint);
             foreach (var name in new[] { "design-saved-delete", "design-saved" })
             {
@@ -176,6 +173,61 @@ namespace SpaceJunkyard.Tests
             Touch(0, start + 60 * Vector2.down, TouchPhase.Ended);
             yield return Pass(0.1f);
             Assert.IsEmpty(motor.Pulses, "A quick slide is not felt");
+        }
+
+        // Unity's list keeps its speed then, and would take the tap itself.
+        [UnityTest]
+        public IEnumerator ATapRightAfterAListWasSlid_ReachesItsButton([Values] bool toTheEnd)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            WriteBrokenShip("damaged");
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
+            Press("open");
+            var list = _root.Q<ScrollView>("choices");
+            Assert.Greater(list.scrollDecelerationRate, 0, "It runs out");
+            // The bin has to be in sight where the list comes to rest, and its end near enough to run there.
+            var filler = LengthenList(toTheEnd);
+            yield return null;
+            yield return null;
+            if (toTheEnd)
+            {
+                filler.style.height = filler.layout.height - list.verticalScroller.highValue + 300;
+                yield return null;
+                yield return null;
+                Assert.AreEqual(300, list.verticalScroller.highValue, 1);
+            }
+            var at = (toTheEnd ? list.contentViewport : _root.Q("design-saved")).worldBound.center;
+            var reach = toTheEnd ? 40 : 10;
+            Touch(0, at, TouchPhase.Began);
+            for (var step = 1; step <= 5; step++)
+            {
+                yield return null;
+                Touch(0, at + reach * step * Vector2.down, TouchPhase.Moved);
+            }
+            if (!toTheEnd)
+            {
+                yield return Pass(0.5f);
+            }
+            var lifted = list.scrollOffset.y;
+            Touch(0, at + 5 * reach * Vector2.down, TouchPhase.Ended);
+            if (toTheEnd)
+            {
+                yield return Within(3, () => list.scrollOffset.y >= list.verticalScroller.highValue - 0.01f);
+                Assert.Greater(list.scrollOffset.y, lifted + 5, "It ran out to its end");
+            }
+            yield return Pass(0.15f);
+            var bin = _root.Q("design-saved-delete");
+            Assert.IsTrue(list.contentViewport.worldBound.Contains(bin.worldBound.center), "The bin is in sight");
+            motor.Pulses.Clear();
+            Touch(0, bin.worldBound.center, TouchPhase.Began);
+            yield return Pass(0.15f);
+            Touch(0, bin.worldBound.center, TouchPhase.Ended);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(1, motor.Pulses.Count, "It is felt");
+            Assert.IsTrue(Shown(_root.Q("ask")), "The bin asks");
         }
 
         // The press runs on this time, also while the game is stopped.

@@ -7,6 +7,7 @@
     <!-- A tabindex comes before everything without one, so the bench needs it too, to stay ahead of the buttons above the parts. -->
     <ui:VisualElement name="space" focusable="true" tabindex="1" />
     <ui:Label name="tag" picking-mode="Ignore" />
+    <SpaceJunkyard.Presentation.PlaceSign name="place-sign" picking-mode="Ignore" />
     <SpaceJunkyard.Presentation.SafeArea name="yard">
         <!-- Building: the parts, the modes of the hands, and what can be done with the chosen part. -->
         <ui:VisualElement name="side-left" class="side" picking-mode="Ignore">

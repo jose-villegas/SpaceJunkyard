@@ -187,7 +187,7 @@ namespace SpaceJunkyard.Presentation
 
         private bool ViewChanged(Vector3 centerFromCamera)
         {
-            var turn = Quaternion.Inverse(_camera.transform.localRotation);
+            var turn = Quaternion.Inverse(_camera.transform.rotation);
             var moved = !_turn.Equals(turn);
             _turn = turn;
             var center = CameraPoint(centerFromCamera);

@@ -18,26 +18,16 @@ namespace SpaceJunkyard.Presentation
     {
         // How far the camera is from the middle of the ship.
         private const float Away = 20;
-        // The height of parts that sit under the middle of the hull.
-        private const float Underneath = -1.15f;
 
         // The ship turns around this point.
         internal static readonly Vector3 Middle = ShipPicture.Middle;
-
-        // Where extra modules land when tapped. Each spot touches the bare hull.
-        private static readonly Vector3[] SpareSpots =
-        {
-            new(-1.25f, -0.2f, 1.55f), new(-1.25f, -0.2f, -1.55f), new(0.55f, -0.13f, 1.84f), new(0.55f, -0.13f, -1.84f),
-            new(0.55f, Underneath, 0), new(-1.2f, Underneath, 0), new(1.3f, -1.1f, 0), new(-0.3f, -0.95f, 0.95f),
-            new(-0.3f, -0.95f, -0.95f), new(0.95f, -0.95f, 0.95f), new(0.95f, -0.95f, -0.95f)
-        };
 
         [SerializeField] private MeshFilter _shell;
         [SerializeField] private Transform _sky;
         [SerializeField] private MeshRenderer _dockPicture;
         [SerializeField] private ShipCatalog _catalog;
         [SerializeField] private TextAsset _reference;
-        [SerializeField] private GameObject _wingsPrefab;
+        [SerializeField] private GameObject _wingPrefab;
         [SerializeField] private Material _handleClay;
         [SerializeField] private Economy _economy;
 
@@ -105,7 +95,7 @@ namespace SpaceJunkyard.Presentation
         internal bool Checking => _check.Running;
         // Nothing left to check, and the yard shows the lighter clay of the latest edit, or the ship left: its lighter clay
         // follows it.
-        internal bool Settled => !_check.Running && !_dirty && (_surface.Light || _launched);
+        internal bool Settled => !_check.Running && !_dirty && !Looking && (_surface.Light || _launched);
         // Where the player's own design is kept, unless a test run says otherwise.
         internal static string Folder { private get; set; }
         internal string DraftPath { get; set; }
@@ -164,7 +154,9 @@ namespace SpaceJunkyard.Presentation
             MoveToYard(_gizmo.Root);
             _ghost = new PanelGhost(_ghostClay, _shell);
             MoveToYard(_ghost.Root);
-            _guides = new[] { _ghost.Root.transform, _gizmo.Root.transform };
+            _handClay = new HandClay(_handDepth, _shell.GetComponent<MeshRenderer>(), _wingPrefab);
+            MoveToYard(_handClay.Root);
+            _guides = new[] { _ghost.Root.transform, _gizmo.Root.transform, _handClay.Root.transform };
             ListenForHands();
             Refresh();
             _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
@@ -181,9 +173,11 @@ namespace SpaceJunkyard.Presentation
             FrameShip();
             Slide();
             AimGizmo();
+            ShowHand(Time.unscaledDeltaTime);
             // A part in hand may move again any moment, and so may one nudged with a key. Anything else is done.
-            var rest = _holding ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
-            _dirty = _surface.Update(_mesh, _field, _dirty, rest);
+            var rest = _holding || Looking ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
+            _dirty = _surface.Update(_mesh, _drawn, _dirty, rest);
+            JoinHand();
             Depart();
             ShowPanelSpace(Time.unscaledTime, Time.unscaledDeltaTime);
             ShowTag(Time.unscaledDeltaTime);
@@ -226,6 +220,7 @@ namespace SpaceJunkyard.Presentation
             _surface?.Dispose();
             _gizmo?.Dispose();
             _ghost?.Dispose();
+            _handClay?.Dispose();
             if (!sold)
             {
                 Destroy(_mesh);
@@ -410,38 +405,16 @@ namespace SpaceJunkyard.Presentation
         // Dragging changes only the shape. Prices and capabilities follow the module list.
         private void Reshape()
         {
-            var field = ShipClay.Build(_draft.Blueprint);
-            // A rebuild already waiting for the workers must still happen.
-            _dirty |= field.Blend != _field.Blend || field.Pieces != _field.Pieces;
-            _field = field;
-            var count = 0;
-            foreach (var part in _draft.Blueprint.Parts)
-            {
-                if (part.Id != ShipClay.Wings)
-                {
-                    continue;
-                }
-                if (count == _wings.Count)
-                {
-                    var mount = ShipClay.HangWings(_wingsPrefab, _ship);
-                    MoveToYard(mount.gameObject);
-                    _wings.Add(mount);
-                }
-                _wings[count].gameObject.SetActive(true);
-                _wings[count].SetLocalPositionAndRotation(part.Position, part.Rotation);
-                count++;
-            }
-            for (; count < _wings.Count; count++)
-            {
-                _wings[count].gameObject.SetActive(false);
-            }
+            _field = ShipClay.Build(_draft.Blueprint);
+            Redraw();
         }
 
         // Another finger may still hold a part. Every edit finishes that drag first, as its own undo step.
         private void AddAtFreeSpot(string id)
         {
             LetGo();
-            if (!_draft.TryAdd(id, FreeSpot(id)))
+            if (!SpotSearch.TryFind(_catalog, id, _draft.Blueprint, _example, out var pose) ||
+                !_draft.TryAdd(id, pose.position, pose.rotation))
             {
                 _hud.NotifyFull();
                 return;
@@ -449,88 +422,6 @@ namespace SpaceJunkyard.Presentation
             _selected = _draft.Blueprint.Parts.Count - 1;
             GameSound.Act(GameSound.Book.Place);
             Refresh();
-        }
-
-        private Vector3 FreeSpot(string id)
-        {
-            return FreeSpot(_catalog, id, _draft.Blueprint, _example, out _);
-        }
-
-        // Prefer where Mochi carries the same kind of module. Tried counts the spots that were looked at.
-        internal static Vector3 FreeSpot(ShipCatalog catalog, string id, ShipBlueprint ship, ShipBlueprint example, out int tried)
-        {
-            tried = 0;
-            if (ship.Parts.Count >= ShipBlueprint.MaxParts)
-            {
-                // Nothing more fits, so it does not matter where.
-                return Vector3.zero;
-            }
-            if (example != null && catalog.TryFind(id, out var module))
-            {
-                foreach (var part in example.Parts)
-                {
-                    tried++;
-                    if (catalog.TryFind(part.Id, out var other) && other.Kind == module.Kind && IsFree(ship, part.Position))
-                    {
-                        return part.Position;
-                    }
-                }
-            }
-            foreach (var spot in SpareSpots)
-            {
-                tried++;
-                if (IsFree(ship, spot))
-                {
-                    return spot;
-                }
-            }
-            var best = SpotOnHull(ship, out var searched);
-            tried += searched;
-            return best;
-        }
-
-        // For the few ships that run out of good spots. The other parts cannot cover the hull, so there always is one. Only
-        // the hull and a little around it are searched, however large the build area.
-        private static Vector3 SpotOnHull(ShipBlueprint ship, out int tried)
-        {
-            tried = 0;
-            var best = Vector3.zero;
-            var least = float.MaxValue;
-            // The hull's outer half size, with room for a part half sunk into it. On the same grid as always.
-            var half = ClayField.HullBlock.xyz + ClayField.HullBlock.w + 0.4f;
-            var low = math.max(-(float3)ShipBlueprint.Reach, math.floor((ClayField.HullCenter - half) / 0.25f) * 0.25f);
-            var high = math.min(ShipBlueprint.Reach, ClayField.HullCenter + half);
-            for (var y = low.y; y <= high.y; y += 0.25f)
-            {
-                for (var x = low.x; x <= high.x; x += 0.25f)
-                {
-                    for (var z = low.z; z <= high.z; z += 0.25f)
-                    {
-                        var spot = new Vector3(x, y, z);
-                        tried++;
-                        // Half sunk into the clay, and not inside the flight deck.
-                        var miss = math.abs(ShipSolid.Hull.Distance(spot)) + math.max(0, 0.5f - ShipSolid.Deck.Distance(spot));
-                        if (miss < least && IsFree(ship, spot))
-                        {
-                            (best, least) = (spot, miss);
-                        }
-                    }
-                }
-            }
-            return best;
-        }
-
-        private static bool IsFree(ShipBlueprint ship, Vector3 spot)
-        {
-            foreach (var part in ship.Parts)
-            {
-                // Every part sits on the hull, so its centre does not count.
-                if (part.Id != ShipClay.Hull && Vector3.Distance(part.Position, spot) < 0.5f)
-                {
-                    return false;
-                }
-            }
-            return true;
         }
 
         private void Rename(string name)
@@ -666,7 +557,7 @@ namespace SpaceJunkyard.Presentation
         // lighter clay follows the ship once made.
         private void Depart()
         {
-            if (!_departing || _dirty || !_surface.Built || Closed || _holding || _check.Running ||
+            if (!_departing || _dirty || Looking || !_surface.Built || Closed || _holding || _check.Running ||
                 _draft.Revision != _inspected)
             {
                 return;

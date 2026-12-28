@@ -18,6 +18,8 @@ Ships keep apart: one does not head for a pocket or berth that another has chose
 
 Drag in open space with one finger or the left mouse button to turn the view around the ship, also from below. Slide two fingers together, or drag with the right mouse button, to move the view. Pinch, turn the mouse wheel, or hold **+** or **−** to zoom. Two fingers only do one of the two until you lift one. Tap open space twice, or press **Home**, to get the usual angle back with the ship in the middle.
 
+The usual view is fixed in space, and the ship turns under it. Once hands turn or move the view, it keeps its angle to the ship all the way round, until two taps; a zoom changes neither, and another ship keeps whichever it is, unless the planet would hide it and no hand holds the view: then the usual view comes back. In code this is one frame, `CameraTracker`, that stands still or turns by `OrbitTransfer.Heading`.
+
 Only your finger turns the view, and the ship always stays on the screen. Where the planet would come between the camera and your ship, the turn feels heavier and the camera slides along the planet. If the ship flies behind the planet by itself, the view stays as you left it.
 
 All of this works while paused and at any speed, and it never changes the simulation. The angle and the zoom stay the same after a refit or when you switch ships.
@@ -74,7 +76,13 @@ Tap the **clock** to show the speeds. Use **1×** to watch the burns. **20×** a
 
 ![Solar panels folded, partway open and rolled to face the light](../Rendering/wings.webp)
 
-Watch at **1×**. Mochi unfolds its wings while coasting and charges only when they are fully open in sunlight. The panels open out along their arms and roll about them, so that the blue faces look to the Sun as well as they can. When the Sun crosses the line of the wings, they roll over: half a turn in ten simulation seconds. This is only for the eye, the charge is always the same. Each movement from folded to ready takes **eight simulation seconds**. The wings retract before either burn, pickup, sale or refueling. They stay folded from braking through service.
+The wings open once the ship coasts and fold again in time for the next burn. Both take up part of the coast:
+
+- **Charge** needs sunlight and fully open wings. The angle to the Sun makes no difference.
+- **Folding** takes **eight simulation seconds**, and so does opening. After braking they stay folded until pickup, sale or refueling is done, unless the battery runs empty.
+- **The roll is only for the eye.** The panels open out along their masts and roll about them, so that the blue faces look to the Sun as well as they can. When the Sun crosses the line of the wings, they roll over, half a turn in ten simulation seconds.
+
+[ShipEnergy](../../Assets/Source/World/Dynamics/Orbiting/Components/ShipEnergy.cs) decides how far the wings are open, and `SolarLeafSystem` only draws it.
 
 <img src="eclipse.webp" width="49%" alt="Mochi in Earth's shadow with an empty battery and Collect disabled">
 <img src="sunrise.webp" width="49%" alt="Mochi back in sunlight, charging with Collect available again">

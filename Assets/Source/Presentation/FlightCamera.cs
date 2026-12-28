@@ -7,8 +7,9 @@ using UnityEngine.UIElements;
 namespace SpaceJunkyard.Presentation
 {
     // Puts the flight camera where the player's hands want it, around the ship its rig follows. In real time, so that it
-    // moves the same when paused and at 120x, and the simulation never hears of it.
-    internal sealed class FlightCamera : IDisposable
+    // moves the same when paused and at 120x, and the simulation never hears of it. The look is all in the
+    // frame of the rig, which is fixed in space, and turns with the ship once hands turned or moved the view.
+    internal sealed partial class FlightCamera : IDisposable
     {
         private readonly Camera _camera;
         private readonly CameraTracker _rig;
@@ -53,6 +54,7 @@ namespace SpaceJunkyard.Presentation
             Look.Reset();
             if (_camera != null)
             {
+                _rig.Ride(false);
                 Show();
             }
         }
@@ -118,9 +120,14 @@ namespace SpaceJunkyard.Presentation
             // Otherwise the rig is on its way to another ship, or rides along with the planet.
             var there = ship != Entity.Null && ship == _followed && !_rig.Gliding;
             var planet = there ? _bridge.PlanetFromShip : -_rig.FromHome;
-            Look.Step(seconds, planet, _bridge.PlanetRadius);
+            if (_rig.Rides != Look.ByHand)
+            {
+                Look.Reframe(_rig.Ride(Look.ByHand));
+            }
+            var turn = _rig.transform.rotation;
+            Look.Step(seconds, Quaternion.Inverse(turn) * planet, _bridge.PlanetRadius);
             Show();
-            _marks.Project(planet - _place);
+            _marks.Project(planet - turn * _place);
             _labels.Update();
         }
 
@@ -136,7 +143,7 @@ namespace SpaceJunkyard.Presentation
                 if (_followed != Entity.Null)
                 {
                     _hands.Drop();
-                    Look.Arrive(_bridge.PlanetFromShip, _bridge.PlanetRadius, _held);
+                    Look.Arrive(_rig.ToShip * _bridge.PlanetFromShip, _bridge.PlanetRadius, _held);
                 }
                 _followed = ship;
             }

@@ -60,12 +60,35 @@ namespace SpaceJunkyard.Tests
             return blueprint;
         }
 
+        // Its tank floats beside the ship, clear of everything and of where the wings unfold, so nothing else is wrong.
+        internal static ShipBlueprint LooseTank()
+        {
+            var ship = Mochi();
+            ship.Parts[3].Position = new Vector3(-3.2f, 0.4f, 2.2f);
+            return ship;
+        }
+
+        // With its tank and its collector as deep in the hull as they were at first, and nothing turned but the wings.
+        internal static ShipBlueprint FirstMochi()
+        {
+            var ship = Mochi();
+            foreach (var part in ship.Parts)
+            {
+                part.Rotation = part.Id == Presentation.ShipClay.Wing ? part.Rotation : Quaternion.identity;
+                part.Position = part.Id switch
+                {
+                    "tank.standard" => new Vector3(-0.2f, -0.75f, 0), "collector.scoop" => new Vector3(-2.2f, -0.45f, 0), _ => part.Position
+                };
+            }
+            return ship;
+        }
+
         // Every join hard.
         internal static ShipBlueprint Harden(ShipBlueprint blueprint)
         {
             foreach (var part in blueprint.Parts)
             {
-                part.Join = part.Id is "hull.command" or "solar.wings" ? ClayJoin.Soft : ClayJoin.Hard;
+                part.Join = part.Id == "hull.command" ? ClayJoin.Soft : ClayJoin.Hard;
             }
             return blueprint;
         }
@@ -284,13 +307,12 @@ namespace SpaceJunkyard.Tests
                 ids.Add(module.Id);
                 var blueprint = new ShipBlueprint();
                 blueprint.Parts.Add(new ShipPart { Id = module.Id, Position = Vector3.zero, Rotation = Quaternion.identity });
-                var separate = module.Root || module.Id == "solar.wings";
-                Assert.AreEqual(separate ? 0 : 1, ShipClay.Build(blueprint).Pieces.Length, module.Id);
+                Assert.AreEqual(module.Root ? 0 : 1, ShipClay.Build(blueprint).Pieces.Length, module.Id);
             }
             // These names are in player saves. Add to this list, but never change it.
             CollectionAssert.AreEqual(new[]
             {
-                "hull.command", "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard",
+                "hull.command", "drive.booster", "tank.standard", "solar.wing", "collector.scoop", "hold.standard",
                 "hold.large", "frame.beam"
             }, ids);
         }
@@ -485,7 +507,7 @@ namespace SpaceJunkyard.Tests
 
         [TestCase("drive.booster")]
         [TestCase("tank.standard")]
-        [TestCase("solar.wings")]
+        [TestCase("solar.wing")]
         [TestCase("collector.scoop")]
         [TestCase("hold.standard")]
         public void IncompleteDraftCanBeSavedButCannotFly(string missing)

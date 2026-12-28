@@ -133,7 +133,7 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { "iPhone SE at 130%" }, covered, "Where the choices take the place of the cards");
         }
 
-        // Beside the panel, one above the other, and only for a chosen part. Neither moves when the part has no join, and
+        // Beside the panel, one above the other, and only for a chosen part. Neither moves from part to part, and
         // nothing lies on them, not even a badge on the bin.
         [UnityTest]
         public IEnumerator WhatCanBeDoneWithAPartShowsBesideThePanel()
@@ -148,7 +148,7 @@ namespace SpaceJunkyard.Tests
                 yield return Settle();
                 _root.Q("remove").Add(badge);
                 badge.Show(MessageLevel.Warning);
-                var wings = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "solar.wings");
+                var wing = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == ShipClay.Wing);
                 foreach (var (name, width, height, dpi, size) in YardScreens())
                 {
                     UiSize.Choose(size);
@@ -162,7 +162,7 @@ namespace SpaceJunkyard.Tests
                         yield return Arrived();
                         Assert.IsFalse(Shown(_root.Q("blend")) || Shown(_root.Q("remove")), where);
                         Rect? first = null;
-                        foreach (var part in new[] { 1, wings })
+                        foreach (var part in new[] { 1, wing })
                         {
                             Hold(part);
                             yield return Arrived();
@@ -170,7 +170,7 @@ namespace SpaceJunkyard.Tests
                             var join = Box(_root.Q("blend"));
                             var bin = Box(_root.Q("remove"));
                             Assert.IsTrue(Shown(_root.Q("blend")) && Shown(_root.Q("remove")), where);
-                            Assert.AreEqual(part != wings, _root.Q("blend").enabledSelf, $"{where}: wings have no join");
+                            Assert.IsTrue(_root.Q("blend").enabledSelf, where);
                             Assert.IsTrue(_root.Q("remove").enabledSelf, where);
                             Assert.AreEqual(column.xMax + 6, join.xMin, pixel, where);
                             Assert.AreEqual(column.xMax + 6, bin.xMin, pixel, where);

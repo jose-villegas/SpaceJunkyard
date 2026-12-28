@@ -473,9 +473,12 @@ namespace SpaceJunkyard.Tests
         }
 
         // Two designs only slide on the smallest phone. This makes the open list slide everywhere.
-        private void LengthenList()
+        private VisualElement LengthenList(bool above = false)
         {
-            _root.Q("design-files").Add(new VisualElement { style = { height = 1000, flexShrink = 0 } });
+            var filler = new VisualElement { style = { height = 1000, flexShrink = 0 } };
+            var files = _root.Q("design-files");
+            files.Insert(above ? 0 : files.childCount, filler);
+            return filler;
         }
 
         private void AssertFile(string name, string time, string note)

@@ -22,13 +22,14 @@ namespace SpaceJunkyard.Tests
             var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
             var by = new Vector3(-0.5f, 0, -0.3f);
             Drag(At(inner), At(inner + by));
-            AssertNear(inner + by, Part(1).Position);
+            AssertUnder(At(inner + by), 1, "With what hangs on it");
+            Assert.Greater(Vector3.Distance(inner, Part(1).Position), 0.3f);
             AssertRigid(outer - inner);
             Press("undo");
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint), "One step for both");
 
             // The outer one carries nothing.
-            Drag(At(outer), At(outer + new Vector3(0.4f, 0, -0.4f)));
+            Drag(At(outer), At(new Vector3(-1.2f, -0.3f, -1.1f)));
             Assert.AreEqual(inner, Part(1).Position);
             Assert.AreNotEqual(outer, Part(2).Position);
             Press("undo");
@@ -68,12 +69,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(outer, Part(1).Position);
 
             // A new part that comes by a loose one does not take it along.
+            var free = new Vector3(-1.2f, -0.3f, -1.1f);
             Touch(0, card, TouchPhase.Began);
-            foreach (var spot in new[] { At(inner), At(inner + by), At(inner + 2 * by) })
+            foreach (var spot in new[] { At(inner), At(inner + by), At(free) })
             {
                 Touch(0, spot, TouchPhase.Moved);
             }
-            Touch(0, At(inner + 2 * by), TouchPhase.Ended);
+            Touch(0, At(free), TouchPhase.Ended);
             Assert.AreEqual(3, _yard.Draft.Blueprint.Parts.Count);
             Assert.AreEqual(outer, Part(1).Position);
         }

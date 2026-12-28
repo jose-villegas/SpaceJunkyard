@@ -81,6 +81,8 @@ Saved games are JSON documents. To test an older one, keep a copy of the `Games`
 | Orbits, fuel, weight, energy | `OrbitTransferTests`, `BurnCostTests`, `WeightTests`, `SolarEnergyTests` |
 | Anything that is saved | `GameSaveTests`, `GameAutoSaveTests`, `GameOwnSaveTests`, `SavingTroubleTests`, `ShipFileTests` |
 | Parts and their data | `PartDefinitionTests`, `PartTableTests`, `PartThumbnailTests` |
+| Where a part may stay, taps on the tray | `SeatTests`, `HandSeatTests`, `FootingTests`, `SpotSearchTests` |
+| Room for the solar wings | `ShipLaunchTests`, `PanelSpaceTests` |
 | Clay meshes | `ClayGoldenTests`, `ClayMeshTests`, `ClayBrickTests` |
 | The fleet list and buying a ship | `FleetListTests`, `FleetTests` |
 | Launch and refit | `ShipLaunchTests`, `ShipRefitTests`, `ShipyardLaunchTests` |

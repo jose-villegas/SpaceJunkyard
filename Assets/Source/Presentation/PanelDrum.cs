@@ -2,9 +2,9 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
-    // The space that one stack of solar panels ever passes through. It opens out along its arm and only rolls about that
+    // The space that one stack of solar panels ever passes through. It opens out along its mast and only rolls about that
     // line, so this is a drum around the line with flat ends, whatever the Sun does. Round ends would reach back to
-    // the ship. Beside the hinge and the arm, these measures are all that the checks know about the panels.
+    // the ship. Beside the hinge and the mast, these measures are all that the checks know about the panels.
     internal readonly struct PanelDrum
     {
         // The folded pleats, which stand up on one side of the line, are what comes farthest from it.
@@ -20,11 +20,9 @@ namespace SpaceJunkyard.Presentation
         internal static float3 Half => new(Radius, Radius, (Length + Behind) / 2);
         internal static float3 Middle => new(0, 0, (Length - Behind) / 2);
 
-        // Every set of wings has two sides.
-        internal PanelDrum(in ClayPiece wing, int side)
+        internal PanelDrum(in SolarMast mast)
         {
-            var turn = math.mul(wing.Rotation, quaternion.RotateY((side & 1) == 0 ? 0 : math.PI));
-            Hinge = new RigidTransform(turn, wing.Center + math.rotate(turn, new float3(0, 0, ShipClay.HingeDistance)));
+            Hinge = mast.Hinge;
         }
 
         // Whether the other stack is turned the same way, but for rounding. Then both always open and roll alike.
@@ -34,7 +32,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Whether two stacks that open and roll alike ever touch. Seen along the line each is a box: as wide as a pleat, and
-        // as high as the pleats stand. At most the arms' distance turns against that box as far as the panels roll.
+        // as high as the pleats stand. At most the masts' distance turns against that box as far as the panels roll.
         internal bool Meets(in PanelDrum other)
         {
             const int steps = 64;
@@ -51,7 +49,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     continue;
                 }
-                // Beside each other the same pleats lean the same way. Shifted along the arm they meet sooner.
+                // Beside each other the same pleats lean the same way. Shifted along the mast they meet sooner.
                 var high = math.min(SolarLeaf.DefaultPitch * rise + 2 * SolarLeaf.Size.y * run, (2 * SolarLeaf.Size.y + apart.z * rise) / run);
                 var most = math.asin(math.min(high / far, 1));
                 if (least <= most && math.max(least - angle, angle - most) <= math.PI * SolarAim.RollShare((float)i / steps))

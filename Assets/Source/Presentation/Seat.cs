@@ -31,7 +31,7 @@ namespace SpaceJunkyard.Presentation
     }
 
     // Where a piece of clay may sit on a ship: never too deep in another one, and never apart from the rest. Bowls count as
-    // filled for the depth, but nothing holds on to an empty one. Wings are no clay and are never asked.
+    // filled for the depth, but nothing holds on to an empty one. Of a wing only the foot counts.
     internal static class Seat
     {
         // Clay that two pieces share at least, or they do not hold.
@@ -43,7 +43,8 @@ namespace SpaceJunkyard.Presentation
         internal const float Usual = 0.25f;
 
         // Brings a piece in from a start in the open until it sits this share deep, and with it all that moves along. Where
-        // it only grazes the ship it stops at the deepest place on the way. Attached are the pieces that reach the hull.
+        // it only grazes the ship it stops at the deepest place on the way, and where it would not hold it goes on to where it
+        // does. Attached are the pieces that reach the hull.
         internal static SeatPlace From(in ClayField ship, in PartSet attached, in PartSet along, int piece, float3 start,
             float3 direction, float share = Usual)
         {
@@ -79,6 +80,14 @@ namespace SpaceJunkyard.Presentation
             return depth;
         }
 
+        // The middle of the thickest clay that a piece shares with the ship, or null if it does not hold anywhere.
+        internal static float3? Shared(in ClayField ship, in ClayPiece piece)
+        {
+            using var result = new NativeReference<float4>(Allocator.TempJob);
+            new SharedJob { Search = new SeatSearch(ship, default), Piece = piece, Result = result }.Run();
+            return result.Value.w > 0 ? result.Value.xyz : null;
+        }
+
         [BurstCompile]
         private struct FromJob : IJob
         {
@@ -93,6 +102,19 @@ namespace SpaceJunkyard.Presentation
             public void Execute()
             {
                 Result.Value = Search.From(Along, Piece, Start, Direction, Share);
+            }
+        }
+
+        [BurstCompile]
+        private struct SharedJob : IJob
+        {
+            internal SeatSearch Search;
+            internal ClayPiece Piece;
+            internal NativeReference<float4> Result;
+
+            public void Execute()
+            {
+                Result.Value = Search.Shared(new ShipSolid { Piece = Piece });
             }
         }
 

@@ -151,7 +151,7 @@ namespace SpaceJunkyard.Tests
             yield return Code("narrow melt", ClayMeshTests.NarrowMelt);
             yield return Code("booster and soft tank", () => ClayMeshTests.BoosterAndTank(ClayJoin.Soft));
             yield return Code("booster and hard tank", () => ClayMeshTests.BoosterAndTank(ClayJoin.Hard));
-            foreach (var id in new[] { "drive.booster", "tank.standard", "collector.scoop", "hold.standard", "hold.large" })
+            foreach (var id in new[] { "drive.booster", "tank.standard", "solar.wing", "collector.scoop", "hold.standard", "hold.large" })
             {
                 yield return Code($"alone {id}", () => ShipClay.Alone(ShipLaunchTests.Part(id, Vector3.zero)).Value);
             }
@@ -178,7 +178,7 @@ namespace SpaceJunkyard.Tests
         private static ShipBlueprint Seven(ShipBlueprint ship, ClayJoin join)
         {
             ship.Join = join;
-            ship.Parts.RemoveAll(part => part.Id == "solar.wings");
+            ship.Parts.RemoveAll(part => part.Id == ShipClay.Wing);
             ship.Parts.Insert(4, ShipLaunchTests.Part("tank.standard", new Vector3(-1.25f, -0.2f, 1.55f)));
             ship.Parts.Add(ShipLaunchTests.Part("hold.standard", new Vector3(-1.25f, -0.2f, -1.55f), new Quaternion(0, 0.3826834f, 0, 0.9238795f)));
             ship.Parts[4].Join = ship.Parts[^1].Join = join;

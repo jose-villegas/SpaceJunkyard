@@ -25,6 +25,15 @@ namespace SpaceJunkyard.Presentation.Editor
         public DefinitionStamp[] Stamps;
         // Where the exhaust of an engine leaves it, along x.
         public double[] Flame;
+        // Which way it points away from what it stands on, and which way its front looks. All but the hull have both.
+        public double[] Out;
+        public double[] Front;
+        // The point that lies level with the clay it stands on, so what is below it sinks in. The middle if missing.
+        public double[] Pivot;
+        // How far along x a long part can touch with an end instead: one below zero, one above, or both.
+        public double[] Ends;
+        // What moves on the clay. Only parts of the game have one.
+        public DefinitionRig Rig;
 
         // Throws a FormatException that says what is wrong.
         internal static PartDefinition Read(string text)
@@ -36,6 +45,14 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             return entry == typeof(DefinitionShape) ? PartBake.MostShapes : entry == typeof(DefinitionStamp) ? PartBake.MostStamps : 3;
         }
+    }
+
+    [Serializable]
+    internal sealed class DefinitionRig
+    {
+        public string Name;
+        // Where it is hung up, straight out from the middle of the part.
+        public double[] Place;
     }
 
     [Serializable]
