@@ -78,7 +78,7 @@ namespace SpaceJunkyard.Presentation
         {
             place += from * _foot - to * _foot;
             var known = _footed == (_draft, _draft.Revision, _selected);
-            if (!Load().TryKeep(place, to, out var kept) || !ShipLoad.IsSame(kept, place) || !_draft.Place(Load(), place, to))
+            if (!Stays(Load(), new Pose(place, to)) || !Move(place, to))
             {
                 return false;
             }
@@ -86,6 +86,32 @@ namespace SpaceJunkyard.Presentation
             // way back leads elsewhere.
             _footed = known ? (_draft, _draft.Revision, _selected) : _footed;
             return true;
+        }
+
+        // Every copy makes the same move, mirrored or turned around the ship. At the edge of the build area one alone goes on
+        // along it. Of copies none does, or they would no longer be alike.
+        private bool Move(Vector3 place, Quaternion turn)
+        {
+            var loads = Loads();
+            var poses = new Pose[loads.Length];
+            poses[0] = new Pose(place, turn);
+            for (var i = 1; i < poses.Length; i++)
+            {
+                poses[i] = _symmetry.Move(loads[0].From, poses[0], loads[i].From, i, _foot);
+            }
+            for (var i = 0; i < poses.Length && poses.Length > 1; i++)
+            {
+                if (!Stays(loads[i], poses[i]))
+                {
+                    return false;
+                }
+            }
+            return _draft.Place(loads, poses);
+        }
+
+        private static bool Stays(ShipLoad load, Pose pose)
+        {
+            return load.TryKeep(pose.position, pose.rotation, out var kept) && ShipLoad.IsSame(kept, pose.position);
         }
 
         // World units for each point of the panel.
@@ -170,7 +196,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 return;
             }
-            if (_draft.Place(Load(), place, turn))
+            if (Move(place, turn))
             {
                 Stand();
             }
@@ -179,8 +205,16 @@ namespace SpaceJunkyard.Presentation
         // The part in the handle stands somewhere else now, and holds there or not.
         private void Stand()
         {
-            First.Held = First.Seat.Stand(PoseOf(_selected));
+            StandAll();
             Reshape();
+        }
+
+        private void StandAll()
+        {
+            for (var i = 0; i < _inHand; i++)
+            {
+                _hands[i].Held = _hands[i].Seat.Stand(PoseOf(_hands[i].Part));
+            }
         }
 
         // After the wheel the held handle goes on from where the part is now, and from where the pointer is.
@@ -261,7 +295,7 @@ namespace SpaceJunkyard.Presentation
             }
             else
             {
-                _draft.Place(Load(), part.Position + along * KeyStep, part.Rotation);
+                Move(part.Position + along * KeyStep, part.Rotation);
             }
             if (_draft.End())
             {

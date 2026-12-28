@@ -144,6 +144,47 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, Count(), "One step each");
         }
 
+        [UnityTest]
+        public IEnumerator EveryCopyMakesTheSameMove([Values(2, 3)] int count)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var design = Bare();
+            for (var i = 0; i < count; i++)
+            {
+                var turn = Quaternion.AngleAxis(i * 360f / count, Vector3.right);
+                design.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, 0) + turn * new Vector3(0, 0, 1.62f), turn));
+                design.Parts[^1].Group = 1;
+            }
+            OpenDesign(design);
+            yield return RoomMade();
+            Select(1);
+            yield return Within(3, () => _root.Q<Label>("tag").text.EndsWith($" \u00d7{count}"));
+            _root.Q("space").Focus();
+            foreach (var tool in new[] { "offset", "turn" })
+            {
+                Press(tool);
+                foreach (var key in new[] { KeyCode.PageUp, KeyCode.RightArrow, KeyCode.UpArrow })
+                {
+                    var before = Enumerable.Range(1, count).Select(Part).Select(part => part.Copy()).ToArray();
+                    var revision = _yard.Draft.Revision;
+                    Key(key);
+                    Assert.AreEqual(revision + 1, _yard.Draft.Revision, $"{tool} {key}: one step");
+                    for (var i = 1; i < count; i++)
+                    {
+                        var (one, other) = (Part(1), Part(1 + i));
+                        Assert.AreEqual(Vector3.Distance(before[0].Position, one.Position), Vector3.Distance(before[i].Position, other.Position), 1e-4f);
+                        Assert.AreEqual(Quaternion.Angle(before[0].Rotation, one.Rotation), Quaternion.Angle(before[i].Rotation, other.Rotation), 0.1f);
+                        Assert.AreEqual(one.Position.x, other.Position.x, 1e-4f, $"{tool} {key}: side by side");
+                    }
+                }
+            }
+            Press("remove");
+            Assert.AreEqual(1, Count());
+            Press("undo");
+            Assert.AreEqual(1 + count, Count());
+        }
+
         // These show apart from the ship, see-through, and no other does.
         private void AssertStray(params int[] parts)
         {

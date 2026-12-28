@@ -15,6 +15,33 @@ namespace SpaceJunkyard.Presentation
         // In the middle, where they would touch, they become one. Not with others hanging on them.
         internal bool Joins;
         internal CoreLine Core;
+
+        // Where the copy with this number goes from here as the first one goes from there to there, turning about this point of
+        // the part: the same way, mirrored or turned around the ship.
+        internal readonly Pose Move(Pose first, Pose to, Pose copy, int number, float3 foot)
+        {
+            var turn = math.normalize(math.mul(to.rotation, math.conjugate(first.rotation)));
+            var arm = math.rotate(first.rotation, foot);
+            var way = (float3)(to.position - first.position) - arm + math.rotate(turn, arm);
+            if (Count == 2)
+            {
+                (way.z, arm.z) = (-way.z, -arm.z);
+                turn.value *= new float4(-1, -1, 1, 1);
+            }
+            else
+            {
+                var round = Round(Core.At(first.position), number);
+                way = math.rotate(round, way);
+                turn = math.mul(math.mul(round, turn), math.conjugate(round));
+                arm = math.rotate(copy.rotation, foot);
+            }
+            return new Pose((float3)copy.position + way + arm - math.rotate(turn, arm), math.normalize(math.mul(turn, copy.rotation)));
+        }
+
+        internal readonly quaternion Round(in FoldLine line, int number)
+        {
+            return quaternion.AxisAngle(line.Way, number * 2 * math.PI / Count);
+        }
     }
 
     // Where the copies of a part in hand go, and where that itself goes because it has some.
@@ -124,7 +151,7 @@ namespace SpaceJunkyard.Presentation
                 return copy;
             }
             var line = Symmetry.Core.At(first.Stance.Place);
-            var round = quaternion.AxisAngle(line.Way, number * 2 * math.PI / Symmetry.Count);
+            var round = Symmetry.Round(line, number);
             copy.Image = new float3x3(round);
             copy.Pose = new Pose(line.Point + math.rotate(round, (float3)first.Pose.position - line.Point), math.mul(round, first.Pose.rotation));
             copy.Stance.Place = line.Point + math.rotate(round, first.Stance.Place - line.Point);

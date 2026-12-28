@@ -72,6 +72,7 @@ namespace SpaceJunkyard.Presentation
         // One for the chosen part, and one for each of its copies in their order around the ship. More than are in use stay.
         private readonly List<YardHand> _hands = new();
         private int _inHand = 1;
+        private Symmetry _symmetry;
         // How many of a part the list gives.
         private int _count = 1;
         private readonly YardTag _tag = new();
@@ -484,7 +485,7 @@ namespace SpaceJunkyard.Presentation
                     return;
                 }
                 var part = _draft.Blueprint.Parts[_selected];
-                var lifted = _draft.Place(Load(), part.Position + Vector3.down * (0.1f * step), part.Rotation);
+                var lifted = Move(part.Position + Vector3.down * (0.1f * step), part.Rotation);
                 _moved = true;
                 Restart(evt.mousePosition);
                 if (lifted)
@@ -681,14 +682,14 @@ namespace SpaceJunkyard.Presentation
                     taken.Add(part);
                 }
             }
-            var symmetry = new Symmetry { Count = _inHand, Joins = Array.TrueForAll(Loads(), load => load.Parts.Count == 1), Core = CoreLine.Ship };
+            _symmetry = new Symmetry { Count = _inHand, Joins = Array.TrueForAll(Loads(), load => load.Parts.Count == 1), Core = CoreLine.Ship };
             for (var i = 0; i < _inHand && _holding; i++)
             {
-                _hands[i].Take(_draft.Blueprint, _places.Off, taken, symmetry);
+                _hands[i].Take(_draft.Blueprint, _places.Off, taken, _symmetry);
             }
             if (_holding && _handle >= 0)
             {
-                First.Held = First.Seat.Stand(First.Load.From);
+                StandAll();
             }
             else if (_holding)
             {
@@ -789,7 +790,7 @@ namespace SpaceJunkyard.Presentation
             if (_selected >= 0 && !_ghost.MarkVisible && !(_holding && _carried && _handle < 0))
             {
                 var part = _draft.Blueprint.Parts[_selected];
-                if (_hud.ShowTag(part.Id, out var size))
+                if (_hud.ShowTag(part.Id, _draft.Blueprint.Copies(_selected).Count, out var size))
                 {
                     var around = new YardTag.Surroundings
                     {

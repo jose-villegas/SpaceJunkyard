@@ -117,7 +117,7 @@ namespace SpaceJunkyard.Presentation
         private ShipSpecs? _aboard;
         // What came of the last press, until the next edit.
         private (Func<string> Words, MessageLevel Level)? _notice;
-        private string _tagged;
+        private (string Id, int Count) _tagged;
         // How big the name was last laid out, or zero before the first time.
         private Vector2 _tagSize;
         // The question over the yard, or the last one.
@@ -587,12 +587,12 @@ namespace SpaceJunkyard.Presentation
 
         // How big the name is, for the yard to find it a place, or nothing yet. A new text is laid out later in the same
         // frame, and if it is not as big as the last one, TagMeasured says so.
-        internal bool ShowTag(string id, out Vector2 size)
+        internal bool ShowTag(string id, int count, out Vector2 size)
         {
-            if (_tagged != id)
+            if (_tagged != (id, count))
             {
-                _tagged = id;
-                _tag.text = ModuleName(id);
+                _tagged = (id, count);
+                _tag.text = count > 1 ? $"{ModuleName(id)} \u00d7{count}" : ModuleName(id);
                 _tag.style.display = DisplayStyle.Flex;
             }
             size = _tagSize;
@@ -617,9 +617,9 @@ namespace SpaceJunkyard.Presentation
 
         internal void HideTag()
         {
-            if (_tagged != null)
+            if (_tagged != default)
             {
-                _tagged = null;
+                _tagged = default;
                 _tag.style.display = DisplayStyle.None;
             }
         }
@@ -1313,7 +1313,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 effect.text = value;
             }
-            _tagged = null;
+            _tagged = default;
             ShowDetails();
         }
 
