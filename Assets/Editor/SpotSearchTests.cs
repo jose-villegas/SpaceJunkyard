@@ -99,7 +99,15 @@ namespace SpaceJunkyard.Tests
             ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
             Assert.IsTrue(Tap(ship, id, count));
             Assert.AreEqual(1 + count, ship.Parts.Count);
-            Assert.IsTrue(ShipPlaces.Of(ship).Valid);
+            var (field, bodies, all) = (ShipClay.Build(ship), new FixedList512Bytes<PartSet>(), new PartSet());
+            for (var i = 0; i < field.Pieces.Length; i++)
+            {
+                var body = new PartSet();
+                body.Add(i);
+                all.Add(i);
+                bodies.Add(body);
+            }
+            Assert.IsTrue(Seat.Check(field, ~all, bodies).Valid);
             // All of them or none.
             while (ship.Parts.Count + count <= ShipBlueprint.MaxParts)
             {

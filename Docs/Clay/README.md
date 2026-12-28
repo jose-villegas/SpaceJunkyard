@@ -72,7 +72,7 @@ The remaining $200 covers one $150 upgrade: a second tank for six flights with a
 
 - it has a booster, fuel tank, solar wing, collector and hold, all within budget
 - its engines can push it forward without turning it, with tanks and hold full or empty. The yard sets how hard each one pushes, and the burn time follows from that
-- every part holds by the rules for [how a part stands](#how-a-part-stands): on the hull or on another part that does, and not too deep
+- every part touches the hull or another attached part
 - the mast of each solar wing stands clear, and its panels have room to unfold and roll. That is a drum 1.15 around the line of the mast, so two wings side by side need 2.3 between them. Wings that are turned alike also roll alike and need less: 1.6 side by side, up to 1.75 at different heights
 - its fuel covers a first pickup and sale, with refills on the way
 
@@ -142,13 +142,14 @@ The `.part` file says how its part meets the clay. The import refuses numbers th
 
 **What holds:**
 
-- **What hangs on what** is the same for launch, picking up and tapping. All ask [ShipAttachment](../../Assets/Source/Presentation/ShipAttachment.cs) which pieces reach the hull, directly or through others. Soft clay holds across a small gap, hard clay has to touch.
-- **To hold, a part needs more.** It has to sit at least 0.03 deep, and at most 65 % of the thinner of the two pieces, so that neither swallows the other ([Seat](../../Assets/Source/Presentation/Seat.cs)). An engine must not burn into the clay.
+- **Attached means one thing** for launch, picking up, tapping and what the yard shows see-through. All ask [ShipAttachment](../../Assets/Source/Presentation/ShipAttachment.cs) which pieces reach the hull, directly or through others. Soft clay holds across a small gap, hard clay has to touch.
+- **A new place needs more.** The part has to sit at least 0.03 deep, and at most 65 % of the thinner of the two pieces, so that neither swallows the other ([Seat](../../Assets/Source/Presentation/Seat.cs)). An engine must not burn into the clay.
 - **In hand,** a part follows the finger at the depth and turn it had ([HandSeat](../../Assets/Source/Presentation/HandSeat.cs)). One that was loose keeps only its turn and goes in as deep as a new one. The same finger on the same way always leads to the same place, so nothing flickers.
 - **Copies** ([HandCopies](../../Assets/Source/Presentation/HandCopies.cs)) go where the part in hand goes. A pair is an exact mirror image across the ship. A ring stands around a line through the middle of the clay ([FoldLine](../../Assets/Source/Presentation/FoldLine.cs)), worked out once from hull, cabin and fin alone, so nothing the player adds moves it. Around it a dragged part and its copies go in steps of 15 degrees counted from the top (`Symmetry.Step`), and small dots show them. Along the ship they are free, and so they are on another part and where the next step is more than 0.25 away, as on the sides of the fin. The Offset arrows know no steps. Each copy is set down on its own clay and judged there; one that cannot stay is see-through, and the others are not. Where copies would touch in the middle they are one part. The place of a copy is never saved, only that they belong together.
 - **A place that breaks the rules** is corrected if one that keeps them is less than 0.3 away ([SeatSearch](../../Assets/Source/Presentation/SeatSearch.cs)). The drag itself has no such limit.
-- **Too deep with no such place near,** or on an engine's own flame, a part waits where it last fitted in this stroke, and the search goes on under the finger ([HandStay](../../Assets/Source/Presentation/HandStay.cs)). Handles, keys and the wheel stop as deep as it may go. The hand feels it once, and again only after 24 free points ([HandStop](../../Assets/Source/Presentation/HandStop.cs)). A part that an older design has too deep may be moved out by any way.
-- **Beside the clay** the part is misplaced: off the clay of the ship and see-through ([StrayClay](../../Assets/Source/Presentation/StrayClay.cs)). Arrows, rings, keys and the wheel can leave a part there too. After each edit [ShipPlaces](../../Assets/Source/Presentation/ShipPlaces.cs) judges the whole design by the same rules, and launch and refit refuse it with the reason. Of two parts that are too deep in each other, the one that came there last is the misplaced one.
+- **Too deep with no such place near,** or on an engine's own flame, a part waits where it last fitted in this stroke, and the search goes on under the finger ([HandStay](../../Assets/Source/Presentation/HandStay.cs)). Handles, keys and the wheel stop as deep as it may go. The hand feels it once, and again only after 24 free points ([HandStop](../../Assets/Source/Presentation/HandStop.cs)). That goes for a part in the air too, as clay beside the finger can be in its way.
+- **Beside the clay** the part is misplaced: off the clay of the ship and see-through ([StrayClay](../../Assets/Source/Presentation/StrayClay.cs)). Arrows, rings, keys and the wheel can leave a part there too.
+- **Too deep is a matter for the hand alone.** Launch does not ask, as the first Mochi had its tank and collector deeper than allowed, and ships like it still fly. A part that is too deep already may be moved any way.
 - **A heap off the ship** moves as one with the part that comes first in the design. Any other part of it takes along only what hangs on it.
 - **A tap** takes the first place that keeps the rules, with its middle at least 0.5 from that of every other part except the command hull ([SpotSearch](../../Assets/Source/Presentation/SpotSearch.cs)). The order of the search:
   1. Where Mochi carries the same part, or another of its kind.
@@ -157,7 +158,7 @@ The `.part` file says how its part meets the clay. The import refuses numbers th
 - **Room for the wings** counts in that search only while every wing on the ship has it. If one is blocked already, a tap does not look at it.
 - **A wing** stands straight out with its folded panels on top. [WingClearance](../../Assets/Source/Presentation/WingClearance.cs) checks its mast, the bar across that and the drum of its panels. [PanelSpace](../../Assets/Source/Presentation/PanelSpace.cs) asks the same check while a part is dragged.
 
-**Not covered yet:** **Remove** leaves loose whatever hung on the part. A wing that hangs on the part in hand is not fully checked before launch. Launch refuses misplaced parts and blocked wings in every case.
+**Not covered yet:** **Remove** leaves loose whatever hung on the part. A wing that hangs on the part in hand is not fully checked before launch. Launch refuses loose parts and blocked wings in every case.
 
 Select a `.part` file to see it alone and on a bare hull, with how deep it sits. **SpaceJunkyard > Draw part sheet** draws all parts into `Temp/PartSheet.png`, which is only for looking and not committed.
 

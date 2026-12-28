@@ -43,7 +43,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // All over Mochi: what is let go there passes the check of the whole ship.
+        // All over Mochi and beside it: what is let go there passes the check of the whole ship, and holds just where it seemed to.
         [Test]
         public void WhereAPartFitsItMayStay([ValueSource(nameof(Ids))] string id, [ValueSource(nameof(Views))] float2 view)
         {
@@ -58,19 +58,20 @@ namespace SpaceJunkyard.Tests
                 {
                     held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
                     on += held.OnClay ? 1 : 0;
+                    (ship.Parts[part].Position, ship.Parts[part].Rotation) = (held.Pose.position, held.Pose.rotation);
+                    Assert.AreEqual(held.Check.Apart.IsEmpty, ShipAttachment.Loose(ship).IsEmpty, $"{across}, {up}: Launch says the same");
                     if (!held.Fits)
                     {
                         continue;
                     }
                     fits++;
-                    (ship.Parts[part].Position, ship.Parts[part].Rotation) = (held.Pose.position, held.Pose.rotation);
                     var field = ShipClay.Build(ship);
                     var moved = new PartSet();
                     moved.Add(field.Pieces.Length - 1);
                     var bodies = new FixedList512Bytes<PartSet>();
                     bodies.Add(moved);
-                    Assert.IsTrue(Seat.Check(field, ~moved, bodies).Valid, $"{across}, {up}");
-                    Assert.IsTrue(ShipPlaces.Of(ship).Valid, $"{across}, {up}: Launch says the same");
+                    var check = Seat.Check(field, ~moved, bodies);
+                    Assert.IsTrue((check.Outside | check.TooDeep).IsEmpty, $"{across}, {up}");
                 }
             }
             Assert.Greater(on, 100);
@@ -203,7 +204,7 @@ namespace SpaceJunkyard.Tests
                 left = held.OnClay ? 0 : up;
                 if (left != 0)
                 {
-                    Assert.IsFalse(held.Fits, "Nothing to stand on");
+                    Assert.AreEqual(float3.zero, held.Off, "Nothing draws it to the clay any more");
                     Assert.AreEqual(turn, held.Pose.rotation, "As it was turned");
                     var off = held.Stance.Place - from;
                     Assert.Less(math.length(off - math.dot(off, eye.Sight) * eye.Sight), 1e-3f, "Under the finger");
@@ -428,6 +429,19 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // There both are in one place. That may not hold them back.
+        [Test]
+        public void FromTheMiddleAPairGoesOffIntoTheAir()
+        {
+            var (seats, sight) = (Copies(ShipClay.Tank, 2), new float3(0, 1, 0));
+            var held = Follow(seats, seats[0].New(float3.zero), new float3(-0.6f, -20, 0), sight);
+            Assert.IsTrue(held[0].Middle && held[0].Fits);
+            held = Follow(seats, held[0], new float3(-5, -20, 0), sight);
+            Assert.IsFalse(held[0].OnClay);
+            Assert.AreEqual(held[0].Pose.position, held[1].Pose.position);
+            Assert.IsFalse(HandStay.IsBlocked(held));
+        }
+
         // Beside the ship, where there is only the other one to run into.
         [Test]
         public void AnArrowPushesAPairNoDeeperThanIntoEachOther()
@@ -490,7 +504,7 @@ namespace SpaceJunkyard.Tests
             var seats = new HandSeat[count];
             for (var i = 0; i < count; i++)
             {
-                seats[i] = HandSeat.Of(ship, new[] { ship.Parts.Count - count + i }, default, false, default, copies);
+                seats[i] = HandSeat.Of(ship, new[] { ship.Parts.Count - count + i }, default, false, copies);
                 seats[i].Symmetry = new Symmetry { Count = count, Joins = true, Core = CoreLine.Ship };
             }
             return seats;

@@ -14,7 +14,7 @@ using UnityEngine.UIElements;
 namespace SpaceJunkyard.Tests
 {
     // Parts stand on the clay under the finger. Beside it they stay too, see-through, and the ship cannot leave. Nobody can put
-    // one too deep into other clay, but an older design may have it there.
+    // one too deep into other clay, but a design from before that rule may have it there and still flies.
     public partial class ShipyardTests
     {
         // The one that the finger is on. Its copies have others.
@@ -130,29 +130,27 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator ADesignWithAPartTooDeepKeepsTheShipHereUntilItIsOut()
+        public IEnumerator TheFirstMochiStillFliesWithItsPartsTooDeep()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var design = ShipBlueprintTests.Mochi();
+            var design = ShipBlueprintTests.FirstMochi();
             var tank = design.Parts.FindIndex(part => part.Id == "tank.standard");
-            design.Parts[tank].Position = new Vector3(-0.2f, -0.7f, 0);
             OpenDesign(design);
             yield return Settle();
             yield return RoomMade();
             Select(tank);
             Press("offset");
             _root.Q("space").Focus();
-            Assert.AreEqual(tank, Hidden<YardPlaces>("_places").Now.TooDeep.Next(-1));
-            Assert.IsTrue(Hidden<StrayClay>("_strays").Shown(_yard.Draft.Blueprint).Contains(tank));
-            yield return AssertRejected("Too deep: Fuel tank");
-            var down = YardView.IsShallow(Eye.forward) ? KeyCode.DownArrow : KeyCode.PageDown;
-            for (var i = 0; i < 4; i++)
-            {
-                Key(down);
-            }
-            yield return Settle();
             AssertStray();
+            Assert.AreEqual("All systems fitted", Status());
+            // Too deep already, it may go any way, also farther in.
+            var place = Part(tank).Position;
+            Key(YardView.IsShallow(Eye.forward) ? KeyCode.UpArrow : KeyCode.PageUp);
+            Assert.Greater(Part(tank).Position.y, place.y + 0.01f);
+            Press("undo");
+            Assert.AreEqual(place, Part(tank).Position);
+            yield return Settle();
             Press("launch");
             yield return Within(10, () => Launches() == 1);
             yield return EnterOrbit();
@@ -360,10 +358,10 @@ namespace SpaceJunkyard.Tests
             return Carry(1, () => FirstHand.Held.Fits && done());
         }
 
-        // From the edges inwards, until nothing is near that it could hold on to.
+        // From the edges inwards, until it is in the air and nothing holds it.
         private Vector2 CarryOff()
         {
-            return Carry(-1, () => !FirstHand.Held.OnClay);
+            return Carry(-1, () => !FirstHand.Held.OnClay && !FirstHand.Held.Check.Apart.IsEmpty);
         }
 
         private Vector2 Carry(int outwards, Func<bool> done)

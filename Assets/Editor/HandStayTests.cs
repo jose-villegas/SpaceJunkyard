@@ -116,6 +116,7 @@ namespace SpaceJunkyard.Tests
         {
             var held = Fits(x);
             held.OnClay = false;
+            held.Check.Apart.Add(0);
             return held;
         }
     }

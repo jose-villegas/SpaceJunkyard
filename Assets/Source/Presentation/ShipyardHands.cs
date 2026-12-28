@@ -725,10 +725,10 @@ namespace SpaceJunkyard.Presentation
             (_symmetry.Joins, _symmetry.Core) = (Array.TrueForAll(Loads(), load => load.Parts.Count == 1), CoreLine.Ship);
             for (var i = 0; i < _inHand; i++)
             {
-                _hands[i].Sit(_draft.Blueprint, _places.Off, taken, _symmetry);
+                _hands[i].Sit(_draft.Blueprint, taken, _symmetry);
                 if (_holding)
                 {
-                    _hands[i].TakeLook(_draft.Blueprint, _places.Off);
+                    _hands[i].TakeLook(_draft.Blueprint, _loose);
                 }
             }
             var stands = HandSeat.Stand(Seats(), Array.ConvertAll(Loads(), load => load.From));

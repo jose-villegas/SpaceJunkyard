@@ -269,7 +269,7 @@ namespace SpaceJunkyard.Tests
                 Press("undo");
                 AssertNear(home, Part(1).Position);
 
-                // The wheel lifts whatever the mouse holds, as far as the clay still has hold of it.
+                // The wheel lifts whatever the mouse holds, also off the clay.
                 yield return RoomMade();
                 Press("place");
                 // It is hidden under the hull, where a drag takes only the part chosen before.
@@ -283,7 +283,7 @@ namespace SpaceJunkyard.Tests
                 Assert.Greater(Vector3.Distance(home, Part(1).Position), 0.04f);
                 Assert.AreEqual(2, Count());
                 yield return Settle();
-                StringAssert.DoesNotContain("Not attached", Status());
+                StringAssert.Contains("Not attached: Fuel tank", Status());
 
                 // One part at each end of the workspace, all the way up and down.
                 var corners = ShipBlueprintTests.Mochi();

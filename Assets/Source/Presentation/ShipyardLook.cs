@@ -11,7 +11,6 @@ namespace SpaceJunkyard.Presentation
     {
         [SerializeField] private Material _handDepth;
 
-        private readonly YardPlaces _places = new();
         private StrayClay _strays;
         private RingDots _dots;
         // Where the part in hand and its copies can stand, or none.
@@ -24,7 +23,8 @@ namespace SpaceJunkyard.Presentation
         private int _returns = -1;
         // The draft as the parts in hand were let go in.
         private int _lookedIn = -1;
-        // The draft that the places were judged in.
+        // The parts that do not hold on to the ship, and the draft that they were looked up in.
+        private PartSet _loose;
         private int _placed = -1;
         // Where the finger points, now and as the part was last carried.
         private Vector3 _points;
@@ -60,7 +60,7 @@ namespace SpaceJunkyard.Presentation
             {
                 if (hand.Look.Any)
                 {
-                    hand.Look.Frame(_holding ? hand.Shown.Pose : PoseOf(hand.Part), _holding ? hand.Shown.Fits : !_places.Off.Contains(hand.Part),
+                    hand.Look.Frame(_holding ? hand.Shown.Pose : PoseOf(hand.Part), _holding ? hand.Shown.Fits : !_loose.Contains(hand.Part),
                         seconds);
                 }
             }
@@ -114,14 +114,14 @@ namespace SpaceJunkyard.Presentation
                     taken &= hand.Clay.Ready || !shown.Contains(hand.Part);
                 }
             }
-            _strays.Want(_draft.Blueprint, _places.Off & ~held);
+            _strays.Want(_draft.Blueprint, _loose & ~held);
             if (!_strays.Waits)
             {
                 _returns = -1;
                 return;
             }
             Redraw();
-            var returned = (shown & ~_places.Off).IsEmpty || Joined(ref _returns);
+            var returned = (shown & ~_loose).IsEmpty || Joined(ref _returns);
             if (returned && _strays.Ready && taken)
             {
                 _strays.Swap(_draft.Blueprint);
@@ -166,7 +166,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Redraw()
         {
-            _away = _strays.Shown(_draft.Blueprint) & _places.Off;
+            _away = _strays.Shown(_draft.Blueprint) & _loose;
             var (field, gone) = (_field, PiecesOf(_away));
             foreach (var hand in _hands)
             {

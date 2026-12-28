@@ -72,16 +72,16 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Expects all parts in hand.
-        internal void Sit(ShipBlueprint ship, in PartSet misplaced, in PartSet inHand, in Symmetry symmetry)
+        internal void Sit(ShipBlueprint ship, in PartSet inHand, in Symmetry symmetry)
         {
-            var seat = HandSeat.Of(ship, Load.Parts, _attached, _loose, misplaced, inHand);
+            var seat = HandSeat.Of(ship, Load.Parts, _attached, _loose, inHand);
             seat.Symmetry = symmetry;
             Seat = seat;
         }
 
-        internal void TakeLook(ShipBlueprint ship, in PartSet misplaced)
+        internal void TakeLook(ShipBlueprint ship, in PartSet loose)
         {
-            Look.Take(ship, Load.Parts, misplaced.Contains(Part));
+            Look.Take(ship, Load.Parts, loose.Contains(Part));
             Clay.Take(ship, Load.Parts);
         }
 

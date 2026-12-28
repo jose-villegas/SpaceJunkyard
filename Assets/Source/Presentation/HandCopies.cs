@@ -149,7 +149,7 @@ namespace SpaceJunkyard.Presentation
 
         // Where copies of a part on the ship go, in place of those it has. What hangs on it is not copied. False in the middle,
         // where they would all be one, and where one has no room.
-        internal static bool TryCopies(ShipBlueprint ship, int part, in PartSet misplaced, int count, out Pose[] copies)
+        internal static bool TryCopies(ShipBlueprint ship, int part, int count, out Pose[] copies)
         {
             copies = null;
             var before = ship.Copies(part);
@@ -160,7 +160,7 @@ namespace SpaceJunkyard.Presentation
                 others.Add(copy);
             }
             var load = new ShipLoad(ship, part, carried.Where(each => !before.Contains(each)));
-            var seat = Of(ship, load.Parts, attached, loose, misplaced, others);
+            var seat = Of(ship, load.Parts, attached, loose, others);
             seat.Symmetry = new Symmetry { Count = count, Joins = true, Core = CoreLine.Ship };
             var first = seat.Take(-math.up());
             var spot = first.Stance.Place;
@@ -206,7 +206,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     return false;
                 }
-                Judge(ref copy, ship, attached);
+                Fit(ref copy, ship, attached);
                 if (!copy.Fits)
                 {
                     return false;
@@ -409,7 +409,7 @@ namespace SpaceJunkyard.Presentation
             return turn.w > 0.01f && math.any(from != 0) && math.any(to != 0) ? new quaternion(math.normalize(turn)) : quaternion.identity;
         }
 
-        // For the copies after this one.
+        // For the copies after this one. In the air they may go through each other: lifted off the middle they are all in one place.
         private readonly void Keep(in Held held, ref ClayField ship, ref PartSet attached)
         {
             if (held.OnClay && held.Check.TooDeep.IsEmpty)
@@ -419,24 +419,17 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // A mirror image stays exact. In a ring each one finds its own depth.
-        private readonly void Judge(ref Held copy, ClayField ship, in PartSet attached)
+        // A mirror image stays exact, and so does what is in the air. In a ring on the clay each one finds its own depth.
+        private readonly void Fit(ref Held copy, in ClayField ship, in PartSet attached)
         {
-            var piece = ship.Pieces.Length;
-            var along = Load(ref ship, copy.Pose);
-            var search = new SeatSearch(ship, attached);
-            if (Symmetry.Count == 2)
+            if (Symmetry.Count == 2 || !copy.OnClay)
             {
-                var bodies = new FixedList512Bytes<PartSet>();
-                bodies.Add(along);
-                copy.Check = search.Check(bodies);
+                Judge(ref copy, ship, attached);
             }
             else
             {
-                var place = search.Settle(along, piece, copy.Stance.Normal, default);
-                (copy.Pose.position, copy.Check) = (place.Center, place.Check);
+                Settle(ref copy, ship, attached);
             }
-            copy.Burns = _ground.Burns(copy.Pose, _stand);
         }
 
         [BurstCompile]
@@ -473,11 +466,8 @@ namespace SpaceJunkyard.Presentation
                 var (ship, attached) = (Seats[0]._ground.Clay, Seats[0]._attached);
                 for (var i = 0; i < Seats.Length; i++)
                 {
-                    var (seat, held, field) = (Seats[i], Held[i], ship);
-                    var bodies = new FixedList512Bytes<PartSet>();
-                    bodies.Add(seat.Load(ref field, held.Pose));
-                    held.Check = new SeatSearch(field, attached).Check(bodies);
-                    held.Burns = seat._ground.Burns(held.Pose, seat._stand);
+                    var (seat, held) = (Seats[i], Held[i]);
+                    seat.Judge(ref held, ship, attached);
                     seat.Keep(held, ref ship, ref attached);
                     Held[i] = held;
                 }
@@ -506,9 +496,9 @@ namespace SpaceJunkyard.Presentation
                         Kept.Value = false;
                         return;
                     }
-                    if (first.OnClay && !first.Middle)
+                    if (!first.Middle)
                     {
-                        seat.Judge(ref copy, ship, attached);
+                        seat.Fit(ref copy, ship, attached);
                         seat.Keep(copy, ref ship, ref attached);
                     }
                     Held[i] = copy;
