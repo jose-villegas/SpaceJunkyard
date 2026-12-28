@@ -233,7 +233,8 @@ namespace SpaceJunkyard.Presentation.Editor
             var pose = footing.At(place, ref stance, stand);
             var piece = ShipClay.Alone(part).Value.Pieces[0];
             var fits = footing.TrySeat(piece, stance, stand, ref pose);
-            (part.Position, part.Rotation) = (pose.position, pose.rotation);
+            // Past the build area no clay can be drawn, so there it shows at the edge.
+            (part.Position, part.Rotation) = (math.clamp(pose.position, -ShipBlueprint.Reach, ShipBlueprint.Reach), pose.rotation);
             (piece.Center, piece.Rotation) = (pose.position, pose.rotation);
             var solid = new ShipSolid { Piece = piece };
             var work = new ContactWork();
