@@ -200,8 +200,8 @@ namespace SpaceJunkyard.Presentation
             using var below = new NativeReference<float>(Allocator.TempJob);
             new Lowest
             {
-                Field = field, Wings = ShipClay.Masts(design), Middle = Shipyard.Middle, Tilt = math.radians(pitch - Pitch), Swell = Swell(field),
-                Below = below
+                Field = field, Wings = ShipClay.Masts(design), Middle = Shipyard.Middle, Tilt = math.radians(pitch - Pitch),
+                Swell = Swell(field), Below = below
             }.Run();
             return below.Value;
         }
@@ -268,7 +268,7 @@ namespace SpaceJunkyard.Presentation
         private static Rect Thrown(Rect outline, float height)
         {
             var lamp = new Vector2(Lamp.x, Lamp.z);
-            // A large ship on its side has its middle almost as high as the lamp.
+            // A large ship on its side has its middle above the lamp.
             var farther = (Lamp.y - Top) / Mathf.Max(Lamp.y - height, LampNear);
             return new Rect(lamp + (outline.min - lamp) * farther, outline.size * farther);
         }

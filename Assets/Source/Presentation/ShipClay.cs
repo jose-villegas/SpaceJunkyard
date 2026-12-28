@@ -85,12 +85,12 @@ namespace SpaceJunkyard.Presentation
             return new float2(math.min(span.x, wing.x), math.max(span.y, wing.y));
         }
 
-        // The same for the mast of a wing and its folded pleats, without the clay foot.
+        // The same for the hinge and the folded panels on this mast. The rest of it lies between them and its foot.
         internal static float2 WingSpan(in SolarMast mast, float3 direction)
         {
+            var tip = math.dot(mast.Hinge.pos, direction);
             var local = math.rotate(math.conjugate(mast.Hinge.rot), direction);
             var pleats = math.dot(math.abs(local), Pleats.xyz) + Pleats.w;
-            var tip = math.dot(mast.Hinge.pos, direction);
             var folded = tip + math.dot(local, PleatsCenter);
             return new float2(math.min(tip - SolarMast.Radius, folded - pleats), math.max(tip + SolarMast.Radius, folded + pleats));
         }
