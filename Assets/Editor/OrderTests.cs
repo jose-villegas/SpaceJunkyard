@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
@@ -254,6 +255,56 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(940, Cash);
         }
 
+        // The ship arrives somewhere within a long step, and pumps from then on.
+        [Test]
+        public void ATankIsAsFullAfterTheSameTimeAtAnyStep([Values(7, 40)] int step)
+        {
+            var ship = Thirsty();
+            var seen = new List<(double Fuel, long Cash)>();
+            while (Work(ship).Phase != CollectionPhase.Idle && seen.Count < 3000 / step)
+            {
+                CollectionTests.SolarTick(_world, step);
+                seen.Add((Fuel(ship), Cash));
+            }
+            Assert.AreEqual(CollectionPhase.Idle, Work(ship).Phase);
+            Assert.AreEqual(1, Fuel(ship), 1e-9);
+
+            TearDown();
+            Build(1);
+            ship = Thirsty();
+            for (var i = 0; i < seen.Count; i++)
+            {
+                for (var second = 0; second < step; second++)
+                {
+                    CollectionTests.SolarTick(_world, 1);
+                }
+                Assert.AreEqual(seen[i].Fuel, Fuel(ship), 1e-6, $"After {(i + 1) * step} s");
+                Assert.AreEqual(seen[i].Cash, Cash, $"After {(i + 1) * step} s");
+            }
+        }
+
+        [Test]
+        public void ADepotThatClosesInTheDarkHandsOverWhatIsPaidFor()
+        {
+            Charge(Depot, 600);
+            Cash = 1000;
+            var ship = Ship(CollectionTests.DepotBerth(_manager, _body, Depot), 0.05);
+            Order(ship, OrderAction.Refuel, Depot);
+            CollectionTests.SolarTick(_world, 1);
+            CollectionTests.SolarTick(_world, 10);
+            using var suns = _manager.CreateEntityQuery(typeof(Sunlight));
+            _manager.SetEnabled(suns.GetSingletonEntity(), false);
+            _manager.SetComponentData(ship, new ShipEnergy(180, 2, 1, 8) { Remaining = 0 });
+            CollectionTests.SolarTick(_world, 1);
+            Assert.AreEqual(CollectionPhase.PausedRefill, Work(ship).Phase);
+            Assert.Less(Fuel(ship), 0.1);
+            _manager.SetEnabled(Station(Depot), false);
+            CollectionTests.SolarTick(_world, 1);
+            Assert.AreEqual(0, _manager.GetComponentData<ShipEnergy>(ship).Remaining, "Still dark");
+            Assert.AreEqual((CollectionPhase.Idle, 940L), (Work(ship).Phase, Cash));
+            Assert.AreEqual(0.15, Fuel(ship), 1e-9);
+        }
+
         // 0.13 are free, for $78.
         [TestCase(100, 22)]
         [TestCase(78, 0)]
@@ -323,6 +374,41 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(CollectionPhase.Idle, Work(ship).Phase);
             Assert.Greater(Fuel(ship), 0.13);
             Assert.Less(Cash, 65);
+        }
+
+        // The pump of the same habitat is the nearest depot, but not where the ship sells.
+        [Test]
+        public void ASaleNeedsFuelForTheWayFromTheBuyerToThePump()
+        {
+            var pump = new FuelDepot { DockDistance = 5, FullTankSeconds = 60 };
+            _manager.AddComponentData(Station(Buyer), pump);
+            var start = new Orbiter(26, 0.88);
+            var trip = OrbitTransfer.Plan(start, BuyerBerth(Buyer), 59721).TotalDeltaV;
+            var onward = OrbitTransfer.Plan(BuyerBerth(Buyer), pump.Berth(_manager.GetComponentData<Orbiter>(Anchor(Buyer))), 59721).TotalDeltaV;
+            Assert.Greater(onward, 1e-4);
+            foreach (var (share, target) in new[] { (0.5, Entity.Null), (1.01, Anchor(Buyer)) })
+            {
+                var ship = Ship(start, trip + share * onward);
+                _manager.SetComponentData(ship, new ShipCargo { Count = 5, Capacity = 24 });
+                Order(ship, OrderAction.Sell, Buyer);
+                CollectionTests.SolarTick(_world, 1);
+                Assert.AreEqual(target, Work(ship).Target, $"{share} of the way on");
+                _manager.DestroyEntity(ship);
+            }
+        }
+
+        // On its way to a depot, with a tank that takes two minutes to fill.
+        private Entity Thirsty()
+        {
+            Charge(Depot, 600);
+            Cash = 1000;
+            var ship = Ship(new Orbiter(26, 0.88), 0);
+            _manager.SetComponentData(ship, new ShipFuel(1) { Remaining = 0.14 });
+            _manager.SetComponentData(ship, new ShipEnergy(180, 2, 1, 8));
+            Order(ship, OrderAction.Refuel, Depot);
+            CollectionTests.SolarTick(_world, 1);
+            Assert.AreEqual(CollectionPhase.FlyingToDepot, Work(ship).Phase);
+            return ship;
         }
 
         // Idle, in full charge unless told otherwise.

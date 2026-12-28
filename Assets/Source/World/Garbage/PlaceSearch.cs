@@ -84,20 +84,17 @@ namespace SpaceJunkyard.World.Garbage
                 place.Roles |= buyer.Price > 0 ? StationRoles.Buys : StationRoles.None;
                 place.Roles |= manager.HasComponent<ShipBuilder>(source.Station) ? StationRoles.Refits : StationRoles.None;
                 place.CellPrice = buyer.Price;
-                place.Berth = buyer.Berth(orbit, reach);
+                place.BuyerBerth = buyer.Berth(orbit, reach);
             }
             if (manager.HasComponent<FuelDepot>(source.Station))
             {
                 var depot = manager.GetComponentData<FuelDepot>(source.Station);
                 place.Roles |= depot.FullTankSeconds > 0 ? StationRoles.Refuels : StationRoles.None;
                 place.FuelPrice = depot.Price;
-                // A station that also buys has a distance for each. The order tells which one counts.
-                if (action != OrderAction.Sell || (place.Roles & StationRoles.Buys) == 0)
-                {
-                    place.Berth = depot.Berth(orbit, reach);
-                }
+                place.DepotBerth = depot.Berth(orbit, reach);
             }
-            place.BerthTaken = place.Roles != StationRoles.None && !OccupiedPlace.IsFree(others, anchor, false, place.Berth, reach);
+            place.BerthTaken = place.Roles != StationRoles.None &&
+                !OccupiedPlace.IsFree(others, anchor, false, place.Berth(action), reach);
             return true;
         }
 

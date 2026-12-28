@@ -320,7 +320,7 @@ namespace SpaceJunkyard.World.Ships
 
         private void SettleFuel(ref SystemState state)
         {
-            foreach (var (order, fuel, orbit, ship) in SystemAPI.Query<RefRW<Collector>, RefRO<ShipFuel>, RefRO<Orbiter>>()
+            foreach (var (order, fuel, orbit, ship) in SystemAPI.Query<RefRW<Collector>, RefRW<ShipFuel>, RefRO<Orbiter>>()
                          .WithEntityAccess())
             {
                 ref var refill = ref order.ValueRW.Refill;
@@ -330,18 +330,18 @@ namespace SpaceJunkyard.World.Ships
                 }
                 if (!Recall(ref state, ref refill.Deal))
                 {
-                    Close(ref state, ref refill.Deal, Pay(ref state, ref refill, order.ValueRO.Target, fuel.ValueRO, orbit.ValueRO,
+                    Close(ref state, ref refill.Deal, Pay(ref state, ref refill, order.ValueRO.Target, ref fuel.ValueRW, orbit.ValueRO,
                         StationBerth.Reach(state.EntityManager, ship)));
                 }
                 if (refill.Due <= 0)
                 {
-                    // Nothing was bought.
+                    // Nothing was bought, or all of it is in the tank already.
                     order.ValueRW.Finish();
                 }
             }
         }
 
-        private Refusal Pay(ref SystemState state, ref FuelPurchase refill, Entity station, in ShipFuel tank, Orbiter ship, float reach)
+        private Refusal Pay(ref SystemState state, ref FuelPurchase refill, Entity station, ref ShipFuel tank, Orbiter ship, float reach)
         {
             if (!StationBerth.TryDepot(state.EntityManager, station, reach, out var berth, out var depot) ||
                 !StationBerth.InFormation(ship, berth))
@@ -352,6 +352,7 @@ namespace SpaceJunkyard.World.Ships
             var (amount, bill) = depot.Sell(tank);
             SystemAPI.GetSingletonRW<GameResources>().ValueRW.Cash -= bill;
             refill.Due = amount;
+            refill.Pour(ref tank, refill.Worked, depot);
             return Refusal.None;
         }
 

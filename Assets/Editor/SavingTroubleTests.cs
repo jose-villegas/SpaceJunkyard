@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
@@ -18,6 +19,10 @@ namespace SpaceJunkyard.Tests
     public partial class ShipyardTests
     {
         private const string CannotSave = "Can't save. Storage full?";
+
+        // Seconds for a line to open, so that a list which stops too early is seen to. Longer than the 60 frames for which Unity
+        // itself goes on scrolling to a line.
+        private const float Slowly = 1.5f;
 
         private static AutoSaveSystem Saving =>
             Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<AutoSaveSystem>();
@@ -420,11 +425,11 @@ namespace SpaceJunkyard.Tests
             yield return NextTry(() => !Saving.Failing && Saving.Problem == null);
         }
 
-        // The most there can be to say at once, in the language with the longest words. The open ship leaves room for one of them here.
-        [UnityTest]
-        public IEnumerator ThreeMessagesAndTheShipMakeRoomForEachOther()
+        // The most there can be to say at once, in the language with the longest words. The open ship leaves room for one of the
+        // three lines here, and the others scroll.
+        private IEnumerator Crowd(bool beside,
+            System.Func<Entity, GameAutoSaveTests.StubbornBackend, ScrollView, IEnumerator> check)
         {
-            yield return new EnterPlayMode();
             var disk = new GameAutoSaveTests.StubbornBackend();
             GameStore.Use(disk);
             yield return LaunchMochi();
@@ -434,7 +439,6 @@ namespace SpaceJunkyard.Tests
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             var ship = _root.Q("selection-panel");
-            var rows = _root.Q<ScrollView>("messages");
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             try
@@ -457,118 +461,14 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual($"{Sold} | {Flat} | {CannotSave}", Said());
                 Assert.AreEqual("3", MessageCount);
 
-                // The list follows a new line to its last pixel. The line opens slowly here, so that each of the last pixels has
-                // frames of its own: at full speed it is chance whether a list that stops too early misses them.
-                var place = Lines()[^1].parent;
-                yield return Mend(disk);
-                yield return Within(5, () => Lines().Count == 2 && place.layout.height < 0.5f);
-                var opened = false;
-                // The end of its closing may still come, and does not count.
-                EventCallback<TransitionEndEvent> open = evt => opened |= evt.target == place && place.layout.height > 51;
-                place.RegisterCallback(open);
-                place.style.transitionDuration = new List<TimeValue> { new(2) };
-                yield return FailAgain(disk);
-                yield return Within(10, () => opened);
+                text.Use(Longest(text));
                 yield return Arrive();
-                place.UnregisterCallback(open);
-                place.style.transitionDuration = StyleKeyword.Null;
-                Assert.AreEqual(3, Lines().Count);
-                Assert.AreEqual(rows.worldBound.yMax, Lines()[^1].worldBound.yMax, 0.01f, "The end of the newest line");
-
-                var (longest, most) = (text.Source, 0f);
-                foreach (var language in text.Set.All)
+                if (beside)
                 {
-                    text.Use(language);
-                    yield return LayoutSettles();
-                    var width = Lines()[2].Q<Label>(className: "words").layout.width;
-                    (longest, most) = width > most ? (language, width) : (longest, most);
+                    yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                    yield return Arrive();
                 }
-                text.Use(longest);
-                yield return Arrive();
-                var where = $"three lines, {longest.Code}";
-                Assert.AreEqual(3, Lines().Count, where);
-                CheckLeftColumn(resources, rows, ship, where);
-                yield return CheckScroll(rows, where);
-
-                // The player wants the ship. One line stays, and the others scroll.
-                yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                yield return Arrive();
-                where += " beside the open ship";
-                Assert.AreEqual(PanelSize.Open, SizeOf(ship), where);
-                // A receipt may have two lines.
-                Assert.AreEqual(Lines().Max(line => line.parent.layout.height), rows.layout.height, 0.6f, where);
-                CheckLeftColumn(resources, rows, ship, where);
-                yield return CheckScroll(rows, where);
-                Assert.IsTrue(Lines().Take(2).All(line => !line.worldBound.Overlaps(ship.worldBound)), where);
-
-                var order = World.GetComponentData<Collector>(entity);
-                order.LastSale = new CargoSale { Number = 2, Cells = 7, Paid = 80 };
-                World.SetComponentData(entity, order);
-                yield return Within(5, () => Lines()[0].Q<RoleText>(className: "value").Words == "+$80");
-                yield return Arrive();
-                Assert.AreEqual(3, Lines().Count, where);
-                Assert.IsTrue(Inside(rows.worldBound, Lines()[^1].worldBound), "A receipt covers what still lasts");
-
-                // One whose place has to open first, slowly: Unity itself goes on scrolling to a line for up to 60 frames, which
-                // would hide a list that stops too early.
-                var above = Lines()[0].parent;
-                yield return SellAgain(entity, above, 3);
-                yield return Within(10, () => IsOpen(above));
-                yield return Arrive();
-                Assert.IsTrue(Inside(rows.worldBound, Lines()[^1].worldBound), "A receipt that opens pushes away what still lasts");
-
-                // A finger scrolls while the next one opens, and lifts before it is open.
-                yield return SellAgain(entity, above, 4);
-                yield return Within(5, () => above.layout.height > 5);
-                var held = Grab(rows);
-                yield return LayoutSettles();
-                Assert.IsFalse(IsOpen(above), "It still opens");
-                Assert.AreEqual(held, rows.scrollOffset.y, 0.5f, "The receipt pulls the list from under the finger");
-                Touch(0, rows.worldBound.center, TouchPhase.Ended);
-                yield return Within(10, () => IsOpen(above));
-                yield return LayoutSettles();
-                // It may have rolled on a little, the same way.
-                Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "The receipt brings the list back");
-                above.style.transitionDuration = StyleKeyword.Null;
-                yield return FailAgain(disk);
-                yield return Within(5, () => Lines().Count == 3 && Inside(rows.worldBound, Lines()[^1].worldBound));
-                yield return Arrive();
-                yield return Mend(disk);
-                yield return Within(5, () => Lines().Count == 2 && Inside(rows.worldBound, Lines()[^1].worldBound));
-                yield return Arrive();
-
-                // Even a new error waits for the finger.
-                held = Grab(rows);
-                yield return FailOnce(disk);
-                yield return NextTry(() => Said().Contains(CannotSave));
-                yield return LayoutSettles();
-                Assert.AreEqual(held, rows.scrollOffset.y, 0.5f, "The error pulls the list from under the finger");
-                Touch(0, rows.worldBound.center, TouchPhase.Ended);
-                yield return Within(5, () => Inside(rows.worldBound, Lines()[^1].worldBound));
-                yield return Arrive();
-
-                // The wheel, and a receipt that changes its height afterwards.
-                held = Wheel(rows);
-                var height = above.layout.height;
-                text.Use(text.Source);
-                yield return Within(5, () => above.layout.height < height - 3 && IsOpen(above));
-                text.Use(longest);
-                yield return Within(5, () => above.layout.height > height - 1 && IsOpen(above));
-                // Nothing moves any more, so only the new error can bring the list back.
-                yield return Arrive();
-                Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "A receipt of another height brings the list back");
-                yield return FailAgain(disk);
-                yield return Within(5, () => Lines().Count == 3 && Inside(rows.worldBound, Lines()[^1].worldBound));
-                yield return Arrive();
-
-                // Room for one line only is no news either.
-                held = Wheel(rows);
-                yield return Fold(resources, "ship-toggle", PanelSize.Line);
-                yield return Arrive();
-                yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                yield return Arrive();
-                Assert.AreEqual(3, Lines().Count);
-                Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "The ship's panel brings the list back");
+                yield return check(entity, disk, _root.Q<ScrollView>("messages"));
             }
             finally
             {
@@ -577,6 +477,187 @@ namespace SpaceJunkyard.Tests
                 Camera.main.targetTexture = null;
                 LeavePhone(saved);
             }
+        }
+
+        // For what the game says when it cannot save.
+        private Language Longest(Localizer text)
+        {
+            var words = Lines()[2].Q<Label>(className: "words");
+            var (longest, most) = (text.Source, 0f);
+            foreach (var language in text.Set.All)
+            {
+                text.Use(language);
+                var width = words.MeasureTextSize(Plain(text), 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+                (longest, most) = width > most ? (language, width) : (longest, most);
+            }
+            return longest;
+        }
+
+        private static string Plain(Localizer text)
+        {
+            return Regex.Replace(text.Get("hud.cannotSave"), "<[^>]*>", "");
+        }
+
+        [UnityTest]
+        public IEnumerator ThreeMessagesAndTheShipMakeRoomForEachOther()
+        {
+            yield return new EnterPlayMode();
+            yield return Crowd(false, MakeRoom);
+        }
+
+        private IEnumerator MakeRoom(Entity entity, GameAutoSaveTests.StubbornBackend disk, ScrollView rows)
+        {
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var ship = _root.Q("selection-panel");
+            var where = $"three lines, {((Localizer)LocalizerHost.Current).Language.Code}";
+            Assert.AreEqual(3, Lines().Count, where);
+            CheckLeftColumn(resources, rows, ship, where);
+            yield return CheckScroll(rows, where);
+
+            // The player wants the ship. One line stays, and the others scroll.
+            yield return Fold(resources, "ship-toggle", PanelSize.Open);
+            yield return Arrive();
+            where += " beside the open ship";
+            Assert.AreEqual(PanelSize.Open, SizeOf(ship), where);
+            // A receipt may have two lines.
+            Assert.AreEqual(Lines().Max(line => line.parent.layout.height), rows.layout.height, 0.6f, where);
+            CheckLeftColumn(resources, rows, ship, where);
+            yield return CheckScroll(rows, where);
+            Assert.IsTrue(Lines().Take(2).All(line => !line.worldBound.Overlaps(ship.worldBound)), where);
+        }
+
+        [UnityTest]
+        public IEnumerator TheListFollowsANewLineToItsLastPixel()
+        {
+            yield return new EnterPlayMode();
+            yield return Crowd(false, FollowANewLine);
+        }
+
+        private IEnumerator FollowANewLine(Entity entity, GameAutoSaveTests.StubbornBackend disk, ScrollView rows)
+        {
+            // The list follows a new line to its last pixel. The line opens slowly here, so that each of the last pixels has
+            // frames of its own: at full speed it is chance whether a list that stops too early misses them.
+            var place = Lines()[^1].parent;
+            yield return Mend(disk);
+            yield return Within(5, () => Lines().Count == 2 && place.layout.height < 0.5f);
+            var opened = false;
+            // The end of its closing may still come, and does not count.
+            EventCallback<TransitionEndEvent> open = evt => opened |= evt.target == place && place.layout.height > 51;
+            place.RegisterCallback(open);
+            place.style.transitionDuration = new List<TimeValue> { new(Slowly) };
+            yield return FailAgain(disk);
+            yield return Within(10, () => opened);
+            yield return Arrive();
+            place.UnregisterCallback(open);
+            place.style.transitionDuration = StyleKeyword.Null;
+            Assert.AreEqual(3, Lines().Count);
+            Assert.AreEqual(rows.worldBound.yMax, Lines()[^1].worldBound.yMax, 0.01f, "The end of the newest line");
+        }
+
+        [UnityTest]
+        public IEnumerator AReceiptPushesAwayWhatStillLasts()
+        {
+            yield return new EnterPlayMode();
+            yield return Crowd(true, TakeReceipts);
+        }
+
+        private IEnumerator TakeReceipts(Entity entity, GameAutoSaveTests.StubbornBackend disk, ScrollView rows)
+        {
+            const string where = "beside the open ship";
+            var order = World.GetComponentData<Collector>(entity);
+            order.LastSale = new CargoSale { Number = 2, Cells = 7, Paid = 80 };
+            World.SetComponentData(entity, order);
+            yield return Within(5, () => Lines()[0].Q<RoleText>(className: "value").Words == "+$80");
+            yield return Arrive();
+            Assert.AreEqual(3, Lines().Count, where);
+            Assert.IsTrue(Inside(rows.worldBound, Lines()[^1].worldBound), "A receipt covers what still lasts");
+
+            // One whose place has to open first, slowly: Unity itself goes on scrolling to a line for up to 60 frames, which
+            // would hide a list that stops too early.
+            var above = Lines()[0].parent;
+            yield return SellAgain(entity, above, 3);
+            yield return Within(10, () => IsOpen(above));
+            yield return Arrive();
+            Assert.IsTrue(Inside(rows.worldBound, Lines()[^1].worldBound), "A receipt that opens pushes away what still lasts");
+        }
+
+        [UnityTest]
+        public IEnumerator AFingerHoldsTheListWhileAReceiptOpens()
+        {
+            yield return new EnterPlayMode();
+            yield return Crowd(true, HoldTheList);
+        }
+
+        private IEnumerator HoldTheList(Entity entity, GameAutoSaveTests.StubbornBackend disk, ScrollView rows)
+        {
+            var above = Lines()[0].parent;
+            // A finger scrolls while a receipt opens, and lifts before it is open.
+            yield return SellAgain(entity, above, 2);
+            yield return Within(5, () => above.layout.height > 5);
+            var held = Grab(rows);
+            yield return LayoutSettles();
+            Assert.IsFalse(IsOpen(above), "It still opens");
+            Assert.AreEqual(held, rows.scrollOffset.y, 0.5f, "The receipt pulls the list from under the finger");
+            Touch(0, rows.worldBound.center, TouchPhase.Ended);
+            yield return Within(10, () => IsOpen(above));
+            yield return LayoutSettles();
+            // It may have rolled on a little, the same way.
+            Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "The receipt brings the list back");
+            above.style.transitionDuration = StyleKeyword.Null;
+            yield return FailAgain(disk);
+            yield return Within(5, () => Lines().Count == 3 && Inside(rows.worldBound, Lines()[^1].worldBound));
+            yield return Arrive();
+        }
+
+        [UnityTest]
+        public IEnumerator OnlyANewErrorBringsTheListBack()
+        {
+            yield return new EnterPlayMode();
+            yield return Crowd(true, LeaveTheListAlone);
+        }
+
+        private IEnumerator LeaveTheListAlone(Entity entity, GameAutoSaveTests.StubbornBackend disk, ScrollView rows)
+        {
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var text = (Localizer)LocalizerHost.Current;
+            var longest = text.Language;
+            var above = Lines()[0].parent;
+            yield return Mend(disk);
+            yield return Within(5, () => Lines().Count == 2 && Inside(rows.worldBound, Lines()[^1].worldBound));
+            yield return Arrive();
+
+            // Even a new error waits for the finger.
+            var held = Grab(rows);
+            yield return FailOnce(disk);
+            yield return NextTry(() => Lines().Count == 3 && Said().EndsWith(Plain(text)));
+            yield return LayoutSettles();
+            Assert.AreEqual(held, rows.scrollOffset.y, 0.5f, "The error pulls the list from under the finger");
+            Touch(0, rows.worldBound.center, TouchPhase.Ended);
+            yield return Within(5, () => Inside(rows.worldBound, Lines()[^1].worldBound));
+            yield return Arrive();
+
+            // The wheel, and a receipt that changes its height afterwards.
+            held = Wheel(rows);
+            var height = above.layout.height;
+            text.Use(text.Source);
+            yield return Within(5, () => above.layout.height < height - 3 && IsOpen(above));
+            text.Use(longest);
+            yield return Within(5, () => above.layout.height > height - 1 && IsOpen(above));
+            // Nothing moves any more, so only the new error can bring the list back.
+            yield return Arrive();
+            Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "A receipt of another height brings the list back");
+            yield return FailAgain(disk);
+            yield return Within(5, () => Lines().Count == 3 && Inside(rows.worldBound, Lines()[^1].worldBound));
+            yield return Arrive();
+
+            // Room for one line only is no news either.
+            held = Wheel(rows);
+            yield return Fold(resources, "ship-toggle", PanelSize.Line);
+            yield return Arrive();
+            yield return Fold(resources, "ship-toggle", PanelSize.Open);
+            yield return Arrive();
+            Assert.AreEqual(3, Lines().Count);
+            Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "The ship's panel brings the list back");
         }
 
         // One turn towards the lines above, and where the list is then.
@@ -599,7 +680,7 @@ namespace SpaceJunkyard.Tests
         {
             Lines()[0].Leave(MessageEnd.SentAway);
             yield return Within(5, () => Lines().Count == 2 && place.layout.height < 0.5f);
-            place.style.transitionDuration = new List<TimeValue> { new(3) };
+            place.style.transitionDuration = new List<TimeValue> { new(Slowly) };
             SetSale(entity, number);
             yield return Within(5, () => Lines().Count == 3);
             Lines()[0].Kept = true;

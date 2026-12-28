@@ -173,10 +173,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1 + dock / 44, new CargoBuyer { DockDistance = 3.5f }.Berth(station, reach).CurrentAngle, 1e-6);
             Assert.AreEqual(1 + dock / 44, new FuelDepot { DockDistance = 3.5f }.Berth(station, reach).CurrentAngle, 1e-6);
             Assert.AreEqual(44, new FuelDepot { DockDistance = 3.5f }.Berth(station, reach).Radius);
-            for (var i = 0; i < FirstTrip.Stations; i++)
+            for (var i = 0; i < FirstTrip.Stations.Length; i++)
             {
                 var ahead = FirstTrip.Berth(i, reach).CurrentAngle - FirstTrip.Berth(i).CurrentAngle;
-                Assert.AreEqual((dock - 3.5) / FirstTrip.RingRadius, ahead, 1e-6);
+                Assert.AreEqual((dock - 3.5) / FirstTrip.Stations[i].Radius, ahead, 1e-6);
             }
             var specs = ShipBlueprintTests.Derive(outrigger);
             Assert.IsTrue(FirstTrip.CanFinish(specs, reach), "It finishes its first trip from the farther berths");

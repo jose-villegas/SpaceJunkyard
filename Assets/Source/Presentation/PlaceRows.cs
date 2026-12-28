@@ -18,6 +18,7 @@ namespace SpaceJunkyard.Presentation
         internal readonly Entity Station;
         internal readonly PlaceBlock Block;
         internal readonly double Seconds;
+        private readonly double _trip;
         // Of a full tank, rounded up, so that a row never asks for less than the trip takes.
         internal readonly int Fuel;
         // What the order costs or brings. Null while there is nothing to say.
@@ -33,6 +34,7 @@ namespace SpaceJunkyard.Presentation
             Station = offer.Station;
             Block = offer.Block;
             Seconds = offer.Seconds;
+            _trip = offer.Trip.Remaining;
             // Only an order needs the way on to a depot as well.
             var fuel = purpose == OrderAction.None ? offer.Fuel : offer.Needed;
             Fuel = Percent(fuel, tank);
@@ -51,6 +53,13 @@ namespace SpaceJunkyard.Presentation
             // What is left of a sum that comes out even must not make it one more.
             const double rounding = 1e-6;
             return tank > 0 ? (int)Math.Ceiling(Math.Min(100 * fuel / tank, 9999) - rounding) : 0;
+        }
+
+        // While no pocket has anything on its way, all of them take forever, and the nearest is the one to wait at.
+        internal int CompareTime(in PlaceRow other)
+        {
+            var time = Seconds.CompareTo(other.Seconds);
+            return time != 0 ? time : _trip.CompareTo(other._trip);
         }
 
         // The same offer. The time runs on by itself and does not count.
@@ -169,7 +178,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return a.Routed ? -1 : 1;
             }
-            var (time, fuel) = (a.Seconds.CompareTo(b.Seconds), a.Fuel.CompareTo(b.Fuel));
+            var (time, fuel) = (a.CompareTime(b), a.Fuel.CompareTo(b.Fuel));
             var (first, second) = Sort == PlaceSort.Fuel ? (fuel, time) : (time, fuel);
             return first != 0 ? first : second;
         }
