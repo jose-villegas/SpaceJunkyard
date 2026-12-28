@@ -66,6 +66,7 @@ A change that needs one of these orders has to declare it.
 | Orbits, orders, energy, fuel, stations, saves | [Orbital salvage](Salvage/) |
 | Parts, blueprints, the yard, clay meshes | [Clay workshop](Clay/) |
 | Sound and vibration | [Sound](Sound/) |
+| What is built now, and what comes later | [Roadmap](Design/Roadmap.md) |
 | What the game is going to be, and why | [Design](Design/) |
 
 A change that makes a page wrong corrects the page as well.

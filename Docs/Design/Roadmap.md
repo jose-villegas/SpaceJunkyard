@@ -1,0 +1,80 @@
+# Roadmap
+
+Six milestones, in this order. The order is decided; there are no dates. **Work belongs to milestone 1 now.**
+
+| | Milestone | Done when |
+|---|---|---|
+| **1** | [One ship that feels right](#1-one-ship-that-feels-right) | A new player gets through the first trips on a phone without help, and it runs smoothly |
+| **2** | [Every trip is a decision](#2-every-trip-is-a-decision) | Distance and fuel make you think, and a mistake costs something but can be put right |
+| **3** | [A small company](#3-a-small-company) | The cycle works: set up, let it run, it breaks through its own growth, adjust |
+| **4** | [It runs by itself](#4-it-runs-by-itself) | Ten ships are a pleasure and not work |
+| **5** | [Your own network](#5-your-own-network) | You have a reason to leave the first ring |
+| **6** | [Other planets](#6-other-planets) | Open |
+
+**How to use it.** A milestone is done when its sentence is true, not when its list is empty. Something that serves only a later milestone waits, but a change now must not block it: a panel keeps the place for a later button, and a save can grow. A change that finishes a part moves it to *In the game* here.
+
+## 1. One ship that feels right
+
+Build, fly, collect, sell, refuel and rebuild with one ship. All panels have their final form, the look of clay and buttons that feel pressed.
+
+**In the game:**
+
+- Build a ship in the [yard](../Clay/), launch it, collect, sell, and refit it at a habitat after a sale.
+- Refuelling, by itself and for free.
+- A second ship like the first, which already reaches into milestone 3.
+- Panels and buttons of clay, with sound and vibration, in 19 languages.
+- A game that [saves itself](../Salvage/README.md#your-game-is-kept) and goes on where it stopped.
+
+**Being built, in this order:**
+
+| Part | What it brings | State |
+|---|---|---|
+| **Yard** | A solar wing as a single part, attachment points, better spots for tapped parts | In work |
+| **Code folders** | Nothing for the player. Code is sorted by topic, so new code finds its place | In work |
+| **Ship panel** | Its final form, with [a place chosen from a list and paid refuelling](Places.md) | In work |
+| **Map panel** | Orbit and list of stations, built from the same pieces as the ship panel | Next, after the ship panel |
+
+**Missing until the sentence is true:**
+
+- **Without help.** It has to be seen with people who have never played it. Until then nobody knows.
+- **Smoothly.** Phones draw up to 60 frames a second, but weaker ones have to be measured. A cheaper Earth for them is in work.
+- **All panels in their final form.** The ship panel and the map panel are not there yet.
+
+## 2. Every trip is a decision
+
+| Part | Design | State |
+|---|---|---|
+| Stations on rings of different radius | [Places and fuel](Places.md#station-orbits) | Decided, the radii are open |
+| Burns flown by hand | [Burns](Burns.md) | Decided |
+| Rescue of a ship without fuel | [Rescue](Rescue.md) | Decided |
+| Maintenance, by hand at first | [Economy](Economy.md#open) | That it comes is decided, the rest is open |
+
+Rescue needs paid fuel and chosen places from milestone 1, and burns by hand make it common.
+
+## 3. A small company
+
+| Part | Design | State |
+|---|---|---|
+| Several ships | [Orbital salvage](../Salvage/) has two today | How many more is open |
+| Stations that grow and make more trash | [Economy](Economy.md#how-a-place-grows) | Direction decided, numbers open |
+| Costs that grow with the fleet | [Economy](Economy.md#open) | Open |
+
+**Not designed yet:** how a ship repeats its trips. "Let it run" needs that, and today every trip is an order.
+
+## 4. It runs by itself
+
+Automation, a tech tree, and ships that earn while you are away. None of it is designed, except one part: the [autopilot](Burns.md#the-autopilot) that flies burns. Whether it comes earlier is open.
+
+Today no time passes while the game is closed. Earning while away changes that rule, and has to keep another: [looking away should cost nothing](README.md#what-the-rules-have-in-common).
+
+## 5. Your own network
+
+Stations of your own, built from modules, and the Moon. That such stations come is decided; how they earn is open, see [Economy](Economy.md#open).
+
+## 6. Other planets
+
+New systems, long routes and bigger ships. All of it is open, and so is the sentence that says when it is done.
+
+Task: sj-dri
+
+[Design](README.md) · [Places and fuel](Places.md) · [Burns](Burns.md) · [Rescue](Rescue.md) · [Economy](Economy.md)

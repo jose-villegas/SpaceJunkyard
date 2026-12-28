@@ -8,6 +8,8 @@ Two games stand behind it: Kerbal Space Program for building ships and flying re
 
 ## Pages
 
+**[Roadmap](Roadmap.md)** tells what is built in which order, and when each milestone is done. The other pages hold the rules:
+
 | Page | State | Main code it changes |
 |---|---|---|
 | [Places and fuel](Places.md): choosing where a ship goes, paid fuel, station orbits | Decided | `CollectionSystem`, `CollectionRoute`, `SalvageHud` |
