@@ -154,8 +154,10 @@ namespace SpaceJunkyard.Presentation
             MoveToYard(_gizmo.Root);
             _ghost = new PanelGhost(_ghostClay, _shell);
             MoveToYard(_ghost.Root);
+            _dots = new RingDots(_handleClay, _ship);
+            MoveToYard(_dots.Root);
             _strays = new StrayClay(ClayInHand);
-            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform };
+            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform, _dots.Root.transform };
             foreach (var root in _strays.Roots)
             {
                 MoveToYard(root);
@@ -225,6 +227,7 @@ namespace SpaceJunkyard.Presentation
             }
             _surface?.Dispose();
             _gizmo?.Dispose();
+            _dots?.Dispose();
             _ghost?.Dispose();
             _strays?.Dispose();
             if (!sold)

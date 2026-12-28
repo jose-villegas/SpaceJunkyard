@@ -327,6 +327,7 @@ namespace SpaceJunkyard.Presentation
                 _hands[i].Merged = i > 0 && held.Middle;
             }
             _pointed = _points;
+            _steps = _inHand > 1 && Symmetry.Step > 0 && held.OnClay && !held.Middle ? First.Seat.Steps(held) : default;
             if (_draft.Place(Loads(), Array.ConvertAll(places, place => place.Pose)))
             {
                 Reshape();
@@ -653,6 +654,7 @@ namespace SpaceJunkyard.Presentation
             _new = fresh;
             _stroke = _afar = false;
             _early = 0;
+            _steps = default;
             var copies = _draft.Blueprint.Copies(_selected);
             var at = copies.IndexOf(_selected);
             _inHand = copies.Count;

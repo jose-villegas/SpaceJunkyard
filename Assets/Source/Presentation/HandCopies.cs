@@ -13,6 +13,10 @@ namespace SpaceJunkyard.Presentation
     // in a ring. None says nothing about where the part goes, not even that one belongs in the middle.
     internal struct Symmetry
     {
+        // Degrees between the places around the line that copies can take, counted from the top of the ship, so a step is always
+        // the same place. This many divide evenly into every ring. 0 leaves them free, and less than 12 are too many to show.
+        internal const float Step = 15;
+
         internal int Count;
         // In the middle, where they would touch, they become one. Not with others hanging on them.
         internal bool Joins;
@@ -44,6 +48,20 @@ namespace SpaceJunkyard.Presentation
         {
             return quaternion.AxisAngle(line.Way, number * 2 * math.PI / Count);
         }
+
+        // Whether the first one at this angle or a copy of it is at this step.
+        internal readonly bool Has(float step, float angle)
+        {
+            for (var i = 0; i < Count; i++)
+            {
+                var copy = Count == 2 && i == 1 ? -angle : angle + i * 360f / Count;
+                if (math.abs(math.fmod(step - copy + 900, 360) - 180) < Step / 2)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     // Where the copies of a part in hand go, and where that itself goes because it has some.
@@ -54,9 +72,9 @@ namespace SpaceJunkyard.Presentation
         // Copies become one from here on at least, however small they are, and come apart a little later.
         private const float Joined = 0.35f;
         private const float Apart = 1.15f;
-        // Degrees around the line where a ring rests, and for how many of the finger's.
-        private const float RingStep = 15;
-        private const float RingRest = 3;
+        // The way out to a copy may be longer than that to the part in hand by this share and this much.
+        private const float Longer = 0.5f;
+        private const float Slack = 0.15f;
         // The middle of a ring is on clay that faces along the line, as at the nose and the tail.
         private const float Facing = 0.7071f;
 
@@ -148,7 +166,16 @@ namespace SpaceJunkyard.Presentation
             return true;
         }
 
-        // Moves a spot on the clay to the middle if it is near enough, and that of a ring to the next even angle.
+        // Where on the clay each step around the line is from here, from the top on, and 1 for those with a copy or 0.
+        internal readonly FixedList512Bytes<float4> Steps(in Held held)
+        {
+            using var result = new NativeReference<FixedList512Bytes<float4>>(Allocator.TempJob);
+            var job = new StepJob { Seat = this, Place = held.Stance.Place, Result = result };
+            job.RunByRef();
+            return result.Value;
+        }
+
+        // Moves a spot on the clay to the middle if it is near enough, and with copies to the next step around the line.
         private readonly bool Draw(in Held held, ref float3 spot)
         {
             if (Symmetry.Count == 0)
@@ -159,15 +186,19 @@ namespace SpaceJunkyard.Presentation
             if (Symmetry.Count <= 2)
             {
                 var middle = Symmetry.Count == 1 ? Drawn : Symmetry.Joins ? Breadth(held) : 0;
-                if (math.abs(spot.z) >= near * middle)
+                if (math.abs(spot.z) < near * middle)
                 {
-                    return false;
+                    spot.z = 0;
+                    return true;
                 }
-                spot.z = 0;
-                return true;
             }
             var line = Symmetry.Core.At(spot);
             var off = line.Off(spot);
+            if (Symmetry.Count <= 2)
+            {
+                spot = Symmetry.Count == 2 ? Even(line, spot) : spot;
+                return false;
+            }
             var half = math.length(off) * math.sin(math.PI / Symmetry.Count);
             var ahead = math.dot(_ground.Facing(spot, _stand), line.Way);
             if (Symmetry.Joins && math.abs(ahead) > Facing && half < near * Breadth(held))
@@ -180,19 +211,41 @@ namespace SpaceJunkyard.Presentation
                     return true;
                 }
             }
-            spot = Even(line, spot, off);
+            spot = Even(line, spot);
             return false;
         }
 
-        // The angle is counted from straight up.
-        private readonly float3 Even(in FoldLine line, float3 spot, float3 off)
+        private readonly float3 Even(in FoldLine line, float3 spot)
+        {
+            if (Symmetry.Step <= 0)
+            {
+                return spot;
+            }
+            var angle = Angle(line, spot);
+            return Reach(line, Turned(line, spot, math.round(angle / Symmetry.Step) * Symmetry.Step - angle));
+        }
+
+        // In degrees from straight up.
+        private static float Angle(in FoldLine line, float3 place)
         {
             var up = math.normalizesafe(math.up() - line.Way.y * line.Way, new float3(1, 0, 0));
-            var angle = math.degrees(math.atan2(math.dot(off, math.cross(line.Way, up)), math.dot(off, up)));
-            var turn = quaternion.AxisAngle(line.Way, math.radians(LightSnap.Settle(angle, RingStep, RingRest) - angle));
-            var place = spot - off + math.rotate(turn, off);
-            var way = -math.normalizesafe(math.rotate(turn, off), up);
-            return _ground.Look(place, way, 0, Far, out var at, out _) ? place + at * way : spot;
+            var off = line.Off(place);
+            return math.degrees(math.atan2(math.dot(off, math.cross(line.Way, up)), math.dot(off, up)));
+        }
+
+        private static float3 Turned(in FoldLine line, float3 place, float angle)
+        {
+            return line.Point + math.rotate(quaternion.AxisAngle(line.Way, math.radians(angle)), place - line.Point);
+        }
+
+        // In to the line or out from it until there is clay. Where that is much farther out it runs along something else, and the
+        // clay nearest to the place itself counts.
+        private readonly float3 Reach(in FoldLine line, float3 place)
+        {
+            var off = line.Off(place);
+            var way = -math.normalizesafe(off, math.up());
+            var found = _ground.Look(place, way, 0, Far, out var at, out _);
+            return found && -at <= Longer * math.length(off) + Slack ? place + at * way : place;
         }
 
         // How far the part reaches from its middle to the side as it was turned by hand, whatever it stands on. By how it lies
@@ -236,14 +289,11 @@ namespace SpaceJunkyard.Presentation
             return copy;
         }
 
-        // In to the line or out from it until there is clay, and turned as that faces. A long part only rolls, so that engines
-        // push the same way.
+        // Onto its own clay, and turned as that faces. A long part only rolls, so that engines push the same way.
         private readonly void SetDown(ref Held copy, in FoldLine line)
         {
             var (place, normal) = (copy.Stance.Place, copy.Stance.Normal);
-            var way = -math.normalizesafe(line.Off(place), normal);
-            _ground.Look(place, way, 0, Far, out var at, out _);
-            var spot = place + at * way;
+            var spot = Reach(line, place);
             var faces = _ground.Surface(ref spot, normal, _stand);
             var swing = Between(normal, faces, copy.Stance.Rolls ? copy.Stance.Front : default);
             copy.Pose = new Pose(spot + math.rotate(swing, (float3)copy.Pose.position - place), math.normalize(math.mul(swing, copy.Pose.rotation)));
@@ -287,6 +337,28 @@ namespace SpaceJunkyard.Presentation
                 (copy.Pose.position, copy.Check) = (place.Center, place.Check);
             }
             copy.Burns = _ground.Burns(copy.Pose, _stand);
+        }
+
+        [BurstCompile]
+        private struct StepJob : IJob
+        {
+            internal HandSeat Seat;
+            internal float3 Place;
+            internal NativeReference<FixedList512Bytes<float4>> Result;
+
+            public void Execute()
+            {
+                var steps = new FixedList512Bytes<float4>();
+                var line = Seat.Symmetry.Core.At(Place);
+                var angle = Angle(line, Place);
+                for (var step = 0f; step < 360; step += Symmetry.Step)
+                {
+                    var place = Seat.Reach(line, Turned(line, Place, step - angle));
+                    Seat._ground.Surface(ref place, math.up(), Seat._stand);
+                    steps.Add(new float4(place, Seat.Symmetry.Has(step, angle) ? 1 : 0));
+                }
+                Result.Value = steps;
+            }
         }
 
         [BurstCompile]

@@ -298,6 +298,33 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Up along the side of the hull, copies go from one even step to the next, and the dots tell where they are.
+        [Test]
+        public void CopiesGoAroundInSteps([Values(2, 4)] int count)
+        {
+            var (seats, eye) = (Copies(ShipClay.Tank, count), new Eye(new float2(0, 0)));
+            var held = seats[0].New(eye.Middle);
+            var steps = new HashSet<float>();
+            for (var y = -0.6f; y < 0.6f; y += 0.05f)
+            {
+                var all = Follow(seats, held, new float3(0.6f, y, 0) - 20 * eye.Sight, eye.Sight);
+                held = all[0];
+                var step = math.round(Angle(held) / Symmetry.Step) * Symmetry.Step;
+                Assert.AreEqual(step, Angle(held), 2, $"{y}");
+                steps.Add(step);
+                var dots = seats[0].Steps(held);
+                Assert.AreEqual(360 / Symmetry.Step, dots.Length);
+                var taken = 0;
+                foreach (var dot in dots)
+                {
+                    Assert.AreEqual(0, math.min(ShipSolid.Hull.Distance(dot.xyz), math.min(ShipSolid.Deck.Distance(dot.xyz), ShipSolid.Fin.Distance(dot.xyz))), 0.02f);
+                    taken += dot.w > 0 ? 1 : 0;
+                }
+                Assert.AreEqual(count, taken);
+            }
+            Assert.Greater(steps.Count, 1);
+        }
+
         // Under the hull from one side to the other and back. Both ways it is one part for a while, and does not flicker.
         [Test]
         public void InTheMiddleAPairIsOnePart()

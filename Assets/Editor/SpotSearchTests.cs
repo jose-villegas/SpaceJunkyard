@@ -108,6 +108,20 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Tap(ship, id, count));
         }
 
+        // Where the second one lies on the first, all of its parts do.
+        [Test]
+        public void ASecondRingIsAsEvenAsTheFirst([ValueSource(nameof(Ids))] string id)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
+            for (var ring = 0; ring < 2; ring++)
+            {
+                Assert.IsTrue(Tap(ship, id, 4));
+                var (right, left) = (ship.Parts[^4].Position, ship.Parts[^3].Position);
+                Assert.Less(Vector3.Distance(right, new Vector3(left.x, left.y, -left.z)), 0.05f, $"{ring}: {right} and {left}");
+            }
+        }
+
         // Alone an engine pushes from the tail, also behind a hold, but never into the flame of another one.
         [Test]
         public void OneBoosterGoesBehindTheShip([Values] bool hold)

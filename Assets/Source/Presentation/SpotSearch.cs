@@ -205,6 +205,8 @@ namespace SpaceJunkyard.Presentation
         private readonly bool FitsRing(ref Spot spot, bool openWings)
         {
             var from = _likes.Length > 0 ? _likes[0].Pose.position.x : Usual;
+            // As its copies are, the first one is set down on the ship as it is, or a second ring would be uneven.
+            var ship = new Footing { Clay = _wings.Field };
             var angle = _symmetry.Count % 2 != 0 ? math.PI / 2 : _symmetry.Count % 4 == 0 ? math.PI / _symmetry.Count : 0;
             for (var i = 0; i < Slices; i++)
             {
@@ -215,7 +217,7 @@ namespace SpaceJunkyard.Presentation
                     continue;
                 }
                 var line = _symmetry.Core.At(new float3(x, 0, 0));
-                if (FitsFrom(line.Point, math.rotate(quaternion.AxisAngle(line.Way, angle), new float3(0, 0, 1)), new Footing(), ref spot, openWings))
+                if (FitsFrom(line.Point, math.rotate(quaternion.AxisAngle(line.Way, angle), new float3(0, 0, 1)), ship, ref spot, openWings))
                 {
                     return true;
                 }
