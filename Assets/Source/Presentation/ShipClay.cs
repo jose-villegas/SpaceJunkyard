@@ -81,12 +81,18 @@ namespace SpaceJunkyard.Presentation
             {
                 return span;
             }
+            var wing = WingSpan(mast, direction);
+            return new float2(math.min(span.x, wing.x), math.max(span.y, wing.y));
+        }
+
+        // The same for the hinge and the folded panels on this mast. The rest of it lies between them and its foot.
+        internal static float2 WingSpan(in SolarMast mast, float3 direction)
+        {
+            var tip = math.dot(mast.Hinge.pos, direction);
             var local = math.rotate(math.conjugate(mast.Hinge.rot), direction);
             var pleats = math.dot(math.abs(local), Pleats.xyz) + Pleats.w;
-            var folded = math.dot(mast.Hinge.pos, direction) + math.dot(local, PleatsCenter);
-            var tip = math.dot(mast.Hinge.pos, direction);
-            return new float2(math.min(span.x, math.min(tip - SolarMast.Radius, folded - pleats)),
-                math.max(span.y, math.max(tip + SolarMast.Radius, folded + pleats)));
+            var folded = tip + math.dot(local, PleatsCenter);
+            return new float2(math.min(tip - SolarMast.Radius, folded - pleats), math.max(tip + SolarMast.Radius, folded + pleats));
         }
 
         // The mast of a wing where it stands on the ship. False for all other parts.

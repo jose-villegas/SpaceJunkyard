@@ -84,9 +84,9 @@ namespace SpaceJunkyard.Tests
             LoadMochi();
             yield return RoomMade();
             var camera = _camera.transform.rotation;
-            Assert.Less(Quaternion.Angle(Quaternion.identity, ShipRoot.rotation), 0.05f, "At first it stands as it was built");
-            Assert.Less(ShipRoot.position.magnitude, 1e-3f);
+            Assert.Less(Quaternion.Angle(DockView, Eye.rotation), 0.05f, "At first it stands level on the dock");
             var middle = Vector3.up * 0.26f;
+            Assert.Less(Vector3.Distance(middle, ShipRoot.TransformPoint(middle)), 1e-3f);
             var stand = ShipRoot.TransformPoint(middle);
             var eye = Eye.rotation;
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);

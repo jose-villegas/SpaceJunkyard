@@ -165,6 +165,18 @@ namespace SpaceJunkyard.Tests
         {
             var ship = name == "far from the hull" ? Spread() : BigShipTests.Full();
             var field = ShipClay.Build(ship);
+            var neighbours = Neighbours(field);
+            var inspection = default(ShipInspection);
+            new ShipCheck(ship, ShipBlueprintTests.Catalog()).Finish(ship, ref inspection);
+            TestContext.WriteLine($"{name}: {inspection.Pairs} contact tests, {neighbours} neighbouring pairs, " +
+                $"{field.Pieces.Length} pieces");
+            // Each neighbouring pair once and each piece against the hull once.
+            Assert.LessOrEqual(inspection.Pairs, neighbours + field.Pieces.Length);
+        }
+
+        // Pairs near enough to each other to be compared.
+        internal static int Neighbours(in ClayField field)
+        {
             var neighbours = 0;
             for (var i = 0; i < field.Pieces.Length; i++)
             {
@@ -176,12 +188,7 @@ namespace SpaceJunkyard.Tests
                     neighbours += gap <= 0.5f ? 1 : 0;
                 }
             }
-            var inspection = default(ShipInspection);
-            new ShipCheck(ship, ShipBlueprintTests.Catalog()).Finish(ship, ref inspection);
-            TestContext.WriteLine($"{name}: {inspection.Pairs} contact tests, {neighbours} neighbouring pairs, " +
-                $"{field.Pieces.Length} pieces");
-            // Each neighbouring pair once and each piece against the hull once.
-            Assert.LessOrEqual(inspection.Pairs, neighbours + field.Pieces.Length);
+            return neighbours;
         }
 
         // Fifteen tanks in rows away from the hull, end to end along each row, so most of them are loose.

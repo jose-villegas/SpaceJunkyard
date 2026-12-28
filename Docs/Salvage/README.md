@@ -18,7 +18,9 @@ The icons of the panels and the sun and eclipse icons roll as their state change
 
 Tap **Collect**. Mochi chooses the earliest reachable pocket, including the launch wait and both burns. **Matching orbit** covers the approach. **Arrival** counts down in simulation minutes and seconds.
 
-The **amber dot** tracks the chosen pocket or station berth. The **diamond** marks the rendezvous. The dashed path shows the orbit Mochi would follow if its engines stopped now. The target orbit stays **solid amber**.
+**Four corners** follow the pocket or station berth. They turn pale behind a planet. An arrow points to a target outside the view or behind a panel. The **ring** marks where you’ll meet. Mochi’s dashed path and the target’s solid amber path shorten as they approach the ring.
+
+Tap the corners or a sign in space, on the map or in its rows for a short explanation. **Pe** means periapsis, the lowest point of the orbit. **Ap** means apoapsis, the highest. Tap elsewhere to dismiss the note, or let it fade. You can still drag from a sign to turn the view.
 
 On the map and in space, **long cyan dashes** show sunlight and **short blue-violet dashes** show shadow. They follow the current positions of planets and moons. The shadow can move before Mochi gets there.
 
