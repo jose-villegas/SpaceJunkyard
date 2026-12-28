@@ -17,7 +17,7 @@ $kit = "$HOME/.config/opencode/extensions/spacejunkyard/docs"
 python "$kit/refresh.py"
 ```
 
-On another machine, point `$kit` at the folder containing `refresh.py`, `BuildDocs.cs` and `CaptureDocs.cs`. The kit builds a temporary copy of the current project and checks every capture before replacing images under `Docs/`. Review the changes at phone width, especially the dashed line and the diamond.
+On another machine, point `$kit` at the folder containing `refresh.py`, `BuildDocs.cs` and `CaptureDocs.cs`. The kit builds a temporary copy of the current project and checks every capture before replacing images under `Docs/`. Review the changes at phone width, especially the dashed line and the ring at the meeting point.
 
 To replace only one guide’s images, set `$env:SJ_DOC_SCOPE = "Setup"` before running the kit. Use a comma-separated list for several guides, or `Remove-Item Env:SJ_DOC_SCOPE` to refresh everything.
 

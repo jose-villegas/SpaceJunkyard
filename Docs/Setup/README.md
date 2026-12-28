@@ -57,7 +57,7 @@ The levels are Low, Medium, High and, on desktops, Ultra. All of them draw the s
 
 ## Verify
 
-**Window → General → Test Runner → EditMode → Run All**. The [tests](../../Assets/Editor/) cover the simulation, saves, the yard, clay meshes, touch input, every language and rendered pixels. Scene tests enter Play Mode automatically.
+**Window → General → Test Runner → EditMode → Run All**. The [tests](../../Assets/Editor/) cover the simulation, saves, the yard, clay meshes, touch input, every language and rendered pixels. Scene tests enter Play Mode automatically. Time limits count only with the environment variable `SPACEJUNKYARD_TIMES=1`, because a busy computer breaks them without any fault in the game.
 
 On GitHub, each pull request to `main` gets [checks without Unity](../../.github/workflows/checks.yml): code style and copied code in `Assets/Source`, and the text of the pull request. **The Unity tests do not run there**, so run them before you ask for a merge.
 

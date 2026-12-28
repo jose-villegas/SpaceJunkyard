@@ -33,6 +33,7 @@ Burst jobs rebuild the surface from a signed distance field using Surface Nets. 
 | **Soft joins** | Melts it into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold |
 | **Remove** | Takes it off, as does dragging it back to the tray |
 
+- A part takes along what hangs on it: everything that would no longer reach the hull without it.
 - Arrows and rings rest lightly on every quarter unit and every 15°. Everything in between is possible too.
 - **Undo** is free. **Reset** asks first, and Undo brings the design back.
 - When a part gets in the way of the solar panels, the space they need shows around it. It turns coral once they would hit, and stripes mark the clay in the way.
