@@ -356,13 +356,15 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(700, Cash);
         }
 
-        [TestCase("Mochi", 2, "Mochi 2")]
-        [TestCase("Area 51", 2, "Area 51 2")]
-        [TestCase("Apollo 13 B", 2, "Apollo 13 B 2")]
-        [TestCase("7", 2, "7 2")]
-        public void TwinsCountUp(string name, int number, string expected)
+        // The number of the ship that is copied, and that of its twin.
+        [TestCase("Mochi", 1, 2, "Mochi 2")]
+        [TestCase("Mochi 2", 2, 3, "Mochi 3")]
+        [TestCase("Area 51", 1, 2, "Area 51 2")]
+        [TestCase("Apollo 13 B", 1, 2, "Apollo 13 B 2")]
+        [TestCase("7", 1, 2, "7 2")]
+        public void TwinsCountUp(string name, int own, int number, string expected)
         {
-            Assert.AreEqual(expected, ShipLaunch.Number(name, number));
+            Assert.AreEqual(expected, ShipLaunch.Number(ShipLaunch.Unnumbered(name, own), number));
         }
 
         [TestCase("Mochi 2", 2, "Mochi")]
