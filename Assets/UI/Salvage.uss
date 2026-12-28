@@ -439,6 +439,13 @@
     top: auto;
     bottom: 35px;
 }
+.badge-area {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 16px;
+    height: 16px;
+}
 .fold.left > .badge {
     left: 35px;
     right: auto;

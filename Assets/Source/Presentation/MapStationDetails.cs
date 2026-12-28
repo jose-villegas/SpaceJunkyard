@@ -16,6 +16,7 @@ namespace SpaceJunkyard.Presentation
         private readonly ReadingRow _cells;
         private readonly ReadingRow _wait;
         private ILocalizer _text;
+        private int _shown;
 
         internal VisualElement Panel => _panel;
         internal Button Back { get; }
@@ -73,14 +74,18 @@ namespace SpaceJunkyard.Presentation
                 _ => "hud.placeDebris"
             }));
             var pocket = role == OrderAction.Collect;
+            _shown = 0;
             Say(_fuel, (row.Roles & StationRoles.Refuels) != 0, MapStationRow.Figure(row, OrderAction.Refuel));
             Say(_price, (row.Roles & StationRoles.Buys) != 0, MapStationRow.Figure(row, OrderAction.Sell));
             Say(_cells, pocket, MapStationRow.Figure(row, OrderAction.Collect));
             Say(_wait, pocket && row.Wait != null, StationFigure.Clock(row.Wait ?? 0));
         }
 
-        private static void Say(ReadingRow reading, bool known, string words)
+        private void Say(ReadingRow reading, bool known, string words)
         {
+            // On the smallest screen the folded fleet lies beside every row but the first.
+            reading.Panel.EnableInClassList("lower", known && _shown > 0);
+            _shown += known ? 1 : 0;
             reading.Panel.style.display = known ? DisplayStyle.Flex : DisplayStyle.None;
             reading.Show(words, null, 0);
         }

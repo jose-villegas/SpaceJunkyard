@@ -224,9 +224,9 @@
 .compact.slim .map-station-rows {
     max-height: 110px;
 }
-/* On the smallest screen only the half row lies beside the fleet. At the end the last whole one is above it. */
+/* On the smallest screen only the half row lies under the folded fleet. At the end the last whole one is above it and its badge. */
 .compact.narrow .map-station-rows > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container {
-    padding-bottom: 22px;
+    padding-bottom: 25px;
 }
 .compact.narrow.explains .map-station-rows, .compact.narrow.explains .map-place {
     max-height: 72px;
@@ -325,7 +325,7 @@
 .map-place .reading > .reading-value, .compact.slim .map-place .reading > .reading-value {
     margin-left: auto;
 }
-/* Its value ends where the folded fleet begins. */
-.compact.narrow .map-place .reading.kind-time {
+/* Their values end where the folded fleet begins. */
+.compact.narrow .map-place .reading.lower {
     margin-right: 54px;
 }

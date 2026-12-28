@@ -213,7 +213,7 @@ namespace SpaceJunkyard.Presentation
         {
             if (_beat.Sign == sign || beat.Sign == sign)
             {
-                label.style.scale = beat.Scale(sign) == 1 ? StyleKeyword.Null : new Scale(Vector2.one * beat.Scale(sign));
+                label.Beat(beat.Scale(sign));
             }
         }
 
@@ -433,7 +433,7 @@ namespace SpaceJunkyard.Presentation
                 seat.Place(point * _scale, half, _extent, bead, other);
             }
             end.Lean(seat.Seat.x < 0);
-            end.Seat(_center + (Vector2)seat.Seat);
+            end.Seat(_center + (Vector2)seat.Seat, seat.Seat.y);
         }
 
         private void Centre(FloatingLabel end)

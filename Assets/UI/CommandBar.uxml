@@ -85,6 +85,8 @@
                 </ui:VisualElement>
             </ui:ScrollView>
             <ui:Button name="fleet-toggle" class="choice fold-icon drum">
+                <!-- Below the badge, which reaches over the icon. A tap there is the icon's too, as the map may lie behind it. -->
+                <ui:VisualElement class="badge-area" />
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
                     <ui:Label class="fold-value" picking-mode="Ignore" />

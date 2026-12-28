@@ -32,6 +32,8 @@ namespace SpaceJunkyard.Presentation
         private Label _word;
         private bool _optional;
         private bool _left;
+        // Where a beat grows from.
+        private Vector2 _root;
 
         internal OrbitBead First => _second != LabelSign.None && _prefix.layout.width > 0 ? _prefix : _bead;
         internal LabelSign Second => First == _prefix ? _second : LabelSign.None;
@@ -242,12 +244,30 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The bead has its middle here, however wide the number is. A beat grows from there too.
-        internal void Seat(Vector2 centre)
+        // The bead has its middle here, however wide the number is. A beat grows towards the middle of the plot, away from its edges.
+        internal void Seat(Vector2 centre, float belowMiddle)
         {
-            var bead = _bead.layout.center;
-            style.translate = new Translate(centre.x - bead.x, centre.y - bead.y);
-            style.transformOrigin = new TransformOrigin(bead.x, bead.y);
+            var bead = _bead.layout;
+            style.translate = new Translate(centre.x - bead.center.x, centre.y - bead.center.y);
+            _root = new Vector2(bead.center.x, belowMiddle < -1 ? bead.yMin : belowMiddle > 1 ? bead.yMax : bead.center.y);
+            style.transformOrigin = new TransformOrigin(_root.x, _root.y);
+        }
+
+        // Only the bead beats. Its own size belongs to a press, so all of the label grows and the rest undoes it.
+        internal void Beat(float scale)
+        {
+            var still = scale == 1;
+            style.scale = still ? StyleKeyword.Null : new Scale(Vector2.one * scale);
+            for (var i = 0; i < childCount; i++)
+            {
+                var part = this[i];
+                if (part != _bead)
+                {
+                    var at = _root - part.layout.position;
+                    part.style.transformOrigin = new TransformOrigin(at.x, at.y);
+                    part.style.scale = still ? StyleKeyword.Null : new Scale(Vector2.one / scale);
+                }
+            }
         }
 
         internal void Move(Vector2 centre)
