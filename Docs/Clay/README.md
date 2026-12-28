@@ -51,6 +51,21 @@ After a sale, tap **Refit** while the ship waits in the habitat's berth. The yar
 
 A ship with 128 parts has no room left, so take one off first. The Mochi in a directly opened SampleScene has no blueprint and cannot be refitted.
 
+## The dock
+
+The ship floats over a platform in an open dock. The dock is one picture with the light of its lamps in it, so it only fits one way of looking: 29 degrees from above and 31.8 around, which is how the yard opens. Only the ship turns. [YardDock](../../Assets/Source/Presentation/YardDock.cs) does the rest:
+
+- **Height:** the dock sinks as far as the lowest part needs at this tilt, whichever way the ship is turned, and leaves 0.35 units free. Turning alone never moves it. While a part is held it stands still, then settles within 0.4 seconds.
+- **Shadow:** when the ship moves or changes, it is drawn once as the lamp sees it. From that, a small picture of 256 by 256 pixels gets the soft shadow on the platform's flat top. At rest nothing is drawn again.
+- **Cost:** [DockQuality](../../Assets/Source/Presentation/DockQuality.cs) is the only place that sets it. The cheapest step draws a soft spot instead of the ship's shadow and loads the picture at half its width and height.
+
+To swap the dock, replace two pictures that share one view of 32 by 14.4 units, with the platform's top at a height of -2.78:
+
+- [Dock.png](../../Assets/Art/Clay/Dock.png) holds half the square root of the light. The light is already multiplied by how much the dock covers of the sky, which is the alpha. The light runs out towards the edges, because the view can show more than the picture.
+- [Dock lamp.png](<../../Assets/Art/Clay/Dock lamp.png>) holds how much of that light comes from the lamp that throws the shadow.
+
+Both are data, not colours, so they are imported without sRGB. Their sides are powers of two, or Unity leaves pictures with mip levels uncompressed on the desktop.
+
 ## One design for the yard and flight
 
 A ship blueprint stores a name, how far soft clay flows, and up to 128 modules, each with an ID, position, rotation and join. Its clay, price and flight capabilities are derived from those modules. Swapping `hold.standard` for `hold.large` makes the stern bigger and raises cargo from 24 to 40 cells.

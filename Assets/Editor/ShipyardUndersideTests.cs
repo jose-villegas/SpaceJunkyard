@@ -34,7 +34,7 @@ namespace SpaceJunkyard.Tests
                     OpenDesign(design);
                     _root.Q("space").Focus();
                     Key(KeyCode.Home);
-                    yield return Within(3, () => Quaternion.Angle(Eye.rotation, _camera.transform.rotation) < 0.05f);
+                    yield return Within(3, () => Quaternion.Angle(Eye.rotation, DockView) < 0.05f);
                     yield return RoomMade();
                     var empty = Empty();
                     var last = Eye.rotation;

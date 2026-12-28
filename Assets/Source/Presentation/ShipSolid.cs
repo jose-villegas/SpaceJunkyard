@@ -67,6 +67,13 @@ namespace SpaceJunkyard.Presentation
             return ClayPiece.RoundedBlock(p, Block.xyz, Block.w);
         }
 
+        // How far a block reaches from the ship's origin in a direction.
+        internal readonly float Extent(float3 direction)
+        {
+            var local = math.abs(math.rotate(math.conjugate(Piece.Rotation), direction));
+            return math.dot(Piece.Center, direction) + math.dot(local, Block.xyz) + Block.w;
+        }
+
         // True if two points, one in each solid, lie within reach. Counts the work it took to find them or to prove
         // that there are none.
         internal readonly bool Reaches(in ShipSolid other, float reach, ref ContactWork work)
