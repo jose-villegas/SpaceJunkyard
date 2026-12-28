@@ -1,0 +1,60 @@
+# The bench
+
+How hands, keys and the view work in the [yard](README.md), and the dock behind the ship. A design starts as a bare hull with its battery and radio. Mouse and touch arrive as the same pointers, so buttons and bench never both react.
+
+## Hands and keys
+
+| Input | Result |
+|---|---|
+| Drag a card from the tray | The part stands where the finger points |
+| Tap a card | It gets the [first good place](Parts.md#a-tapped-part) |
+| Long press on a card | Only names it. The card itself shows the one thing the part adds, and its price |
+| The filter above the cards | Shows one kind of part. The same kind again shows all |
+| Drag a part, or slide anywhere while one is chosen | Moves it over the clay, by the way the finger goes, so nothing has to cover it. Only in **Place** |
+| Tap another part; tap anywhere else, or the part itself | Chooses that one; lets go |
+| Drag a part back to the tray, or **Remove** | Takes it off |
+| Drag empty space | Turns the ship, also to its underside. In **Place** only with no part chosen |
+| Two fingers | Zoom or pan, whichever comes first, until one is lifted |
+| Double tap on empty space, **Home** | The first view |
+| Wheel | Zoom. With a part in hand, how deep it sits. With an arrow or a ring in hand, the part goes up or down |
+| Right or middle mouse button | Pan |
+| Arrow keys, **Page Up**, **Page Down** | Every arrow and ring. A press moves the part by 0.05 units or turns it by 15° |
+| **Delete** or **Backspace**, **Ctrl+Z** | Remove, Undo |
+| **Esc** | Closes what is open, such as the list or a question |
+
+## Tools
+
+**Place** follows [the rules of the clay](Parts.md#how-a-part-stands). **Offset** has three arrows, **Turn** three rings around the same axes. Arrows rest lightly at every quarter unit and rings at every 15°, and everything in between is possible. Only the near half of a ring can be taken, as the far one lies behind the ship.
+
+**Soft joins** melts the chosen part into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold. New parts start with the last choice, also after a reset.
+
+## What a change must respect
+
+- **One finger's edit ends before another begins.** Every edit first lets go of what is held, as an undo step of its own.
+- **From picking up to letting go is one undo step.** One that comes to nothing leaves none. There are 64 steps.
+- **A part takes along what hangs on it:** everything that would not reach the hull without it (`ShipLoad`). Places are worked out from where it was picked up, so small moves never add up to an error.
+- **Undo is free.** Reset asks first, and Undo brings the design back. For a new ship it keeps the name.
+- **While a part is held, the view keeps its size.** Otherwise it would slide out from under the finger.
+- **The view draws back on its own** until every part is clear of the panels. On a small phone the tray and the design panel fold away, one at a time if both do not fit.
+- **The camera shifts, and the ship turns.** The dock is one picture and fits only one direction.
+
+## The dock
+
+The ship floats over a platform. The dock is one picture with the light of its lamps in it, so it fits only one way of looking: 29° from above and 31.8° around, as the yard opens. `YardDock` does the rest:
+
+- **Height:** the dock sinks as far as the lowest part needs at this tilt, however the ship is turned, and leaves 0.35 units free. Turning alone never moves it. While a part is held it stands still, then settles within 0.4 seconds.
+- **Shadow:** when the ship moves or changes, it is drawn once as the lamp sees it. A small picture of 256 by 256 pixels gets the soft shadow from that. At rest nothing is drawn again.
+- **Cost:** only `DockQuality` sets it. The cheapest step draws a soft spot instead of the shadow and loads the picture at half its width and height.
+
+**To swap the dock,** replace two pictures that share one view of 32 by 14.4 units, with the top of the platform at a height of -2.78:
+
+| Picture | Holds |
+|---|---|
+| [Dock.png](../../Assets/Art/Clay/Dock.png) | Half the square root of the light, already multiplied by how much the dock covers of the sky. That cover is the alpha. The light runs out towards the edges, as the view can show more than the picture |
+| [Dock lamp.png](<../../Assets/Art/Clay/Dock lamp.png>) | How much of that light comes from the lamp that throws the shadow |
+
+Both are data, not colours, so they are imported without sRGB. Their sides are powers of two, or Unity leaves pictures with mip levels uncompressed on the desktop. The tests are in `ShipyardDockTests.cs`.
+
+Icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt). Place, Offset and Turn are our own, drawn by [signs.cjs](../../Assets/UI/Icons/Source~/signs.cjs).
+
+[Shipyard](README.md) · [Parts](Parts.md) · [Clay workshop](../Clay/) · [Documentation](../)

@@ -21,8 +21,8 @@ Build, fly, collect, sell, refuel and rebuild with one ship. All panels have the
 
 **In the game:**
 
-- Build a ship in the [yard](../Clay/), launch it, collect, sell, and refit it at a habitat after a sale.
-- Parts that [stand on the clay](../Clay/README.md#how-a-part-stands) under the finger, solar wings one by one, and a good first place for a tapped part.
+- Build a ship in the [yard](../Shipyard/), launch it, collect, sell, and refit it at a habitat after a sale.
+- Parts that [stand on the clay](../Shipyard/Parts.md#how-a-part-stands) under the finger, solar wings one by one, and a good first place for a tapped part.
 - A view in flight that keeps its angle to the ship once it was turned by hand.
 - Refuelling, by itself and for free.
 - A second ship like the first, which already reaches into milestone 3.
