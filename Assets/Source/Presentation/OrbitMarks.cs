@@ -80,7 +80,7 @@ namespace SpaceJunkyard.Presentation
 
                 void Layer(ref FacePictures.Picture picture, string kind, float light, float opacity)
                 {
-                    var tint = new Color(light, light, light, opacity);
+                    var tint = OrbitColors.Tint(opacity, light);
                     var ready = Ready(ref picture, kind, colors.BeadTip);
                     if (ready && !joined && room > 1.415f * radius + reach)
                     {
