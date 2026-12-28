@@ -153,6 +153,11 @@ namespace SpaceJunkyard.Presentation
             {
                 _receipt.Until = Time.realtimeSinceStartupAsDouble + _paid.SecondsLeft;
             }
+            else if (_paid.Waits)
+            {
+                // Nobody has read it yet.
+                _receipt.Until = double.PositiveInfinity;
+            }
         }
 
         private void Show()

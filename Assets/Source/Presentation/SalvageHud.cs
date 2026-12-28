@@ -3,6 +3,7 @@ using Shared.Odometer;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
+using SpaceJunkyard.World.Spacing;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -13,17 +14,18 @@ namespace SpaceJunkyard.Presentation
     [RequireComponent(typeof(UIDocument))]
     internal sealed partial class SalvageHud : MonoBehaviour
     {
-        // The classes of the state line in Salvage.uss.
+        // The class of the state in PanelHead.uss.
         internal const string OutOfEnergy = "kind-energy";
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
         [SerializeField] private Camera _camera;
+        [SerializeField] private StationNames _stationNames;
         private TimeControls _time;
         private SalvageHudSystem _bridge;
         private VisualElement _selection;
         private Entity _shownShip;
-        private Label _name;
         private IconToggle _ship;
+        private ShipFrame _frame;
         private ShipRoom _room;
         private PanelBadge _state;
         private IconToggle _money;
@@ -31,70 +33,43 @@ namespace SpaceJunkyard.Presentation
         private VisualElement _orbitPanel;
         private VisualElement _targetKey;
         private bool _mapped;
-        private Button _collect;
-        private Button _sell;
-        private Button _refit;
         private ShipMessages _messages;
         private FleetControls _fleet;
         private FlightSounds _sounds;
         private ClayTouch _touch;
         private ClayTouch _moneyTouch;
-        private VisualElement _cargoFill;
-        private NumberDrum _cargo;
         private ShipCargo _shownCargo;
-        private IconDrum _exposure;
         private NumberDrum _cash;
         private long _balance;
-        private Label _status;
-        private VisualElement _fuel;
-        private VisualElement _fill;
-        private NumberDrum _percent;
-        private int _fuelLevel;
-        private VisualElement _energy;
-        private VisualElement _energyFill;
-        private NumberDrum _energyPercent;
-        private int _charge;
-        private Pulse _lowFuel;
-        private Pulse _lowEnergy;
         private OrbitMap _map;
         private FlightCamera _flight;
         private System.IDisposable _language;
         private ILocalizer _text;
         private string _message;
+        private Entity _place;
+        private (CollectionPhase Phase, bool Flying, bool Empty) _doing;
 
         private void OnEnable()
         {
             _bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
+            _bridge.StationNames = _stationNames;
             var commands = GetComponent<UIDocument>().rootVisualElement;
             var resources = _resources.rootVisualElement;
             _selection = commands.Q("selection-panel");
             _shownShip = Entity.Null;
-            _name = _selection.Q<Label>("ship-name");
             _state = _selection.Q<PanelBadge>("ship-state");
             _ship = new IconToggle(_selection, "Ship", PanelSize.Open, true);
+            _frame = new ShipFrame(_selection, _ship, _bridge);
             _messages = new ShipMessages(new MessageList(_selection.Q("message-panel")), _bridge, StateLine,
                 Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<AutoSaveSystem>());
-            _room = new ShipRoom(_selection, _ship, _messages.List);
+            _room = new ShipRoom(_selection, _ship, _frame, _messages.List);
             _money = new IconToggle(resources.Q("resources-panel"), "Money", PanelSize.Open);
             _orbitPanel = commands.Q("orbit-panel");
             _orbit = new IconToggle(_orbitPanel, "Map");
             _mapped = false;
             _targetKey = _orbitPanel.Q("target-key");
-            _collect = _selection.Q<Button>("collect");
-            _sell = _selection.Q<Button>("sell");
-            _refit = _selection.Q<Button>("refit");
-            _cargoFill = _selection.Q("cargo-fill");
-            _cargo = new NumberDrum(_selection.Q<Label>("cargo-count"));
             _time = new TimeControls(commands, _bridge, resources);
             _cash = new NumberDrum(resources.Q<Label>("cash"));
-            _status = _selection.Q<Label>("status");
-            _fuel = _selection.Q("fuel");
-            _fill = _fuel.Q("fuel-fill");
-            _percent = new NumberDrum(_fuel.Q<Label>("fuel-percent"));
-            _energy = _selection.Q("energy");
-            _energyFill = _energy.Q("energy-fill");
-            _energyPercent = new NumberDrum(_energy.Q<Label>("energy-percent"));
-            _exposure = new IconDrum(_energy.Q("exposure"), _energy.Q("eclipse"), _energy.Q("sun"));
             // Before what keeps clear of its refusal.
             _fleet = new FleetControls(commands, resources, _bridge, _orbit);
             SetUpRefusals(commands, resources);
@@ -103,15 +78,20 @@ namespace SpaceJunkyard.Presentation
             commands.RegisterCallback<CustomStyleResolvedEvent>(Paint);
             Paint(commands.customStyle);
             _language = GameLanguage.Watch(Translate);
-            _collect.clicked += Collect;
-            _sell.clicked += Sell;
-            _refit.clicked += OpenYard;
+            // Gone with the frame.
+            _frame.Commands.Chosen += Order;
+            _frame.List.Previewed += ShowWay;
+            _frame.List.Closed += Follow;
+            _frame.List.Refused += ExplainPlace;
+            _frame.Head.Centred += Centre;
+            _ship.Resized += ShowBadge;
             _bridge.YardClosed += ReturnToFlight;
             _bridge.CashChanged += ShowCash;
             _bridge.SelectionChanged += ShowSelection;
             _bridge.FuelChanged += ShowFuel;
             _bridge.EnergyChanged += ShowEnergy;
             _bridge.OrbitChanged += ShowFlight;
+            _bridge.FleetChanged += ShowHead;
             ShowCash(_bridge.Cash);
             ShowSelection();
             ShowFuel(_bridge.FuelPercent);
@@ -136,9 +116,7 @@ namespace SpaceJunkyard.Presentation
             _touch.Dispose();
             _moneyTouch.Dispose();
             _sounds.Dispose();
-            _collect.clicked -= Collect;
-            _sell.clicked -= Sell;
-            _refit.clicked -= OpenYard;
+            _ship.Resized -= ShowBadge;
             _bridge.YardClosed -= ReturnToFlight;
             _fleet.Dispose();
             _bridge.CashChanged -= ShowCash;
@@ -146,15 +124,14 @@ namespace SpaceJunkyard.Presentation
             _bridge.FuelChanged -= ShowFuel;
             _bridge.EnergyChanged -= ShowEnergy;
             _bridge.OrbitChanged -= ShowFlight;
+            _bridge.FleetChanged -= ShowHead;
+            _bridge.ShowWay(OrderAction.None, Entity.Null);
             _map.Dispose();
             GetComponent<UIDocument>().rootVisualElement?.UnregisterCallback<CustomStyleResolvedEvent>(Paint);
             _cash.Dispose();
-            _cargo.Dispose();
-            _percent.Dispose();
-            _energyPercent.Dispose();
-            _exposure.Dispose();
             _room.Dispose();
             _messages.Dispose();
+            _frame.Dispose();
             _ship.Dispose();
             _money.Dispose();
             _orbit.Dispose();
@@ -167,14 +144,10 @@ namespace SpaceJunkyard.Presentation
             _text = text;
             GameLanguage.ApplyFont(GetComponent<UIDocument>().rootVisualElement, text.Language);
             GameLanguage.ApplyFont(_resources.rootVisualElement, text.Language);
-            _collect.text = text.Get("hud.collect");
-            _sell.text = text.Get("hud.sell");
-            _refit.text = text.Get("hud.refit");
+            _frame.Translate(text);
             _messages.Translate(text);
             _fleet.Translate(text);
-            _selection.Q<Label>("cargo-label").text = text.Get("hud.cargo");
-            _fuel.Q<Label>("fuel-label").text = text.Get("hud.fuel");
-            _energy.Q<Label>("energy-label").text = text.Get("hud.energy");
+            ShowHead();
             ShowEnergy();
             _orbit.Tooltip = text.Get("hud.orbit");
             _time.Translate(text);
@@ -233,66 +206,78 @@ namespace SpaceJunkyard.Presentation
             if (changed)
             {
                 _shownShip = _bridge.Selected;
+                // It was about the ship before.
+                _frame.List.Close();
                 _why.Clear();
-                _percent.Show($"{_bridge.FuelPercent}%", 0);
-                _energyPercent.Show($"{_bridge.EnergyPercent}%", 0);
-                _exposure.Show(_bridge.Sunlit, false);
-                _lowFuel.Meet();
-                _lowEnergy.Meet();
-                _cargoBeat.Meet();
+                _frame.Readings.Meet();
+                ShowFuel(_bridge.FuelPercent, false);
+                ShowEnergy(false);
                 ResetStatusBeat();
                 _state.Meet();
             }
-            _name.text = _bridge.SelectedName;
+            ShowHead();
             // Both are about the ship. They come back as they were left.
             _selection.style.display = _orbitPanel.style.display = selected ? DisplayStyle.Flex : DisplayStyle.None;
             var cargo = _bridge.Cargo;
             if (selected && (changed || cargo.Count != _shownCargo.Count || cargo.Capacity != _shownCargo.Capacity))
             {
-                _cargo.Show($"{cargo.Count}/{cargo.Capacity}", changed ? 0 : cargo.Count.CompareTo(_shownCargo.Count));
                 _shownCargo = cargo;
-                _cargoFill.style.width = Length.Percent(100f * cargo.Count / Mathf.Max(1, cargo.Capacity));
+                _frame.Readings.ShowCargo(cargo, !changed);
             }
-            ShowActions();
-        }
-
-        private void ShowActions()
-        {
-            ButtonLock.Set(_collect, _bridge.CanCollect);
-            ButtonLock.Set(_sell, _bridge.CanSell);
-            // An empty ship in a berth has nothing to sell, so a refit takes that place.
-            var refit = _bridge.AtYard && _bridge.Cargo.Count == 0;
-            _sell.style.display = refit ? DisplayStyle.None : DisplayStyle.Flex;
-            _refit.style.display = refit ? DisplayStyle.Flex : DisplayStyle.None;
-            ButtonLock.Set(_refit, _bridge.CanRefit);
+            foreach (var action in new[] { OrderAction.Refuel, OrderAction.Refit, OrderAction.Collect, OrderAction.Sell })
+            {
+                _frame.Commands.Allow(action, _bridge.Can(action));
+            }
             _messages.Refresh();
         }
 
-        private void Collect()
+        // A new picture comes with the fleet, which has the same.
+        private void ShowHead()
         {
-            GameSound.Press(() => Expect(OrderAction.Collect, _collect, _bridge.RequestCollection()));
+            Texture2D picture = null;
+            foreach (var ship in _bridge.Fleet)
+            {
+                picture = ship.Ship == _bridge.Selected ? ship.Picture : picture;
+            }
+            var name = _bridge.SelectedName ?? "";
+            _frame.Head.ShowName(name, picture, _text.Format("hud.center", "ship", name));
         }
 
-        private void Sell()
+        private void Centre()
         {
-            GameSound.Press(() => Expect(OrderAction.Sell, _sell, _bridge.RequestSale()));
+            _flight.Restore();
+        }
+
+        // Only a refit begins at once, as its ship is there already. All else goes to a station first, which the player chooses.
+        private void Order(OrderAction action)
+        {
+            if (action == OrderAction.Refit)
+            {
+                GameSound.Press(Refit);
+            }
+            else if (_bridge.Can(action))
+            {
+                _frame.OpenList(action);
+            }
+            else
+            {
+                ExplainOrder(_frame.Commands.Button(action), action);
+            }
+        }
+
+        private void ShowWay(Entity station)
+        {
+            _bridge.ShowWay(_frame.List.Purpose, station);
         }
 
         // Whether an order can be carried out shows only after the next step.
-        private void Expect(OrderAction action, Button button, bool ordered)
+        private void Follow(bool sent)
         {
-            if (!ordered)
+            if (sent)
             {
-                ExplainOrder(button, action);
-                return;
+                GameSound.Await();
+                _sounds.AwaitAnswer();
             }
-            GameSound.Await();
-            _sounds.AwaitAnswer();
-        }
-
-        private void OpenYard()
-        {
-            GameSound.Press(Refit);
         }
 
         private void Refit()
@@ -306,7 +291,7 @@ namespace SpaceJunkyard.Presentation
             }
             else
             {
-                ExplainOrder(_refit, OrderAction.Refit);
+                ExplainOrder(_frame.Commands.Button(OrderAction.Refit), OrderAction.Refit);
             }
         }
 
@@ -365,40 +350,41 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowFuel(int percent)
         {
-            _percent.Show($"{percent}%", percent.CompareTo(_fuelLevel));
-            _fuelLevel = percent;
-            _fill.style.width = Length.Percent(percent);
-            _lowFuel.Show(RunningLow.Fuel(percent));
+            ShowFuel(percent, true);
+        }
+
+        private void ShowFuel(int percent, bool roll)
+        {
+            var low = RunningLow.Fuel(percent);
+            _frame.Readings.ShowFuel(percent, low, roll);
+            _frame.Commands.ShowLowFuel(low);
         }
 
         private void ShowEnergy()
         {
-            _energy.EnableInClassList("sunlit", _bridge.Sunlit);
-            _energy.tooltip = _text.Get(_bridge.Sunlit ? "hud.sunlight" : "hud.shadow");
-            _exposure.Show(_bridge.Sunlit);
-            var charge = _bridge.EnergyPercent;
-            _energyPercent.Show($"{charge}%", charge == 0 ? 0 : charge.CompareTo(_charge));
-            _charge = charge;
-            _energyFill.style.width = Length.Percent(charge);
-            _lowEnergy.Show(_bridge.ShortOfEnergy);
+            ShowEnergy(true);
+        }
+
+        private void ShowEnergy(bool roll)
+        {
+            _frame.Readings.Energy.Panel.tooltip = _text.Get(_bridge.Sunlit ? "hud.sunlight" : "hud.shadow");
+            _frame.Readings.ShowEnergy(_bridge.EnergyPercent, _bridge.Sunlit, _bridge.ShortOfEnergy, roll);
         }
 
         private void ShowFlight(Vector3 center, Orbiter orbit, OrbitTransfer flight)
         {
             var phase = _bridge.Phase;
             var empty = FleetShip.Empty(_bridge.EnergyPercent > 0, flight);
-            var (level, doing) = FleetShip.State(phase, _bridge.ShortOfEnergy, RunningLow.Fuel(_bridge.FuelPercent), flight.Remaining > 0, empty);
+            _doing = (phase, flight.Remaining > 0, empty);
             var message = Activity(orbit.Radius != 0, empty, _bridge.LowBattery, flight.Remaining > 0, _bridge.Cargo.Full, phase);
-            if (message != _message)
+            if (message != _message || _place != _bridge.Destination)
             {
-                _message = message;
-                _status.text = RoleText.Bare(_text.Get(message));
-                _status.EnableInClassList(OutOfEnergy, Trouble(message) == OutOfEnergy);
+                (_message, _place) = (message, _bridge.Destination);
+                _frame.Head.ShowState(RoleText.Bare(_text.Get(message)), _bridge.StationName(_place), Trouble(message) == OutOfEnergy);
             }
             FollowStatusBeat();
             _messages.Follow(empty);
-            // It stays when the panel is closed.
-            _state.Show(level, doing);
+            ShowBadge();
             var open = _orbit.Size == PanelSize.Open;
             if (open)
             {
@@ -416,10 +402,18 @@ namespace SpaceJunkyard.Presentation
             _mapped = open;
         }
 
-        // The key of what it says, or null while it is out of sight: only the open panel shows it.
+        // Fuel is on the command or beside its reading, unless there is only the rocket.
+        private void ShowBadge()
+        {
+            var thirsty = _ship.Size == PanelSize.Icon && RunningLow.Fuel(_bridge.FuelPercent);
+            var (level, sign) = FleetShip.State(_doing.Phase, _bridge.ShortOfEnergy, thirsty, _doing.Flying, _doing.Empty);
+            _state.Show(level, sign);
+        }
+
+        // The key of what it says, or null while it is out of sight.
         private string StateLine()
         {
-            return _ship.Size == PanelSize.Open ? _message : null;
+            return _frame.StateShown ? _message : null;
         }
 
         // What stops the ship has the colour of its badge. All else is calm.

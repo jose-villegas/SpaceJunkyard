@@ -88,7 +88,7 @@ namespace SpaceJunkyard.Tests
                     }
                     var line = orders.Select(order => order.worldBound).ToArray();
                     Assert.AreEqual(48, panels["ship-toggle"].layout.height, 1, $"{where}: one line");
-                    Assert.IsFalse(Shown(_root.Q("status")) || Shown(_root.Q("fuel-percent")), $"{where}: the line has no values");
+                    Assert.IsFalse(Shown(_root.Q("status")) || Shown(_root.Q("fuel-value")), $"{where}: the line has no values");
                     CheckBadge(where);
                     yield return Fold(resources, "ship-toggle", PanelSize.Open);
                     CollectionAssert.AreEqual(line, orders.Select(order => order.worldBound).ToArray(), $"{where}: the orders moved");
@@ -470,7 +470,7 @@ namespace SpaceJunkyard.Tests
             World.SetComponentData(ship, energy);
             yield return Within(5, () => Says(badge, "info", "idle"));
             var sign = badge.Q(className: "badge-sign").resolvedStyle.backgroundImage.texture;
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return Within(10, () => Says(badge, "info", "flying"));
             yield return null;
             Assert.AreNotSame(sign, badge.Q(className: "badge-sign").resolvedStyle.backgroundImage.texture, "Another sign");
@@ -500,9 +500,9 @@ namespace SpaceJunkyard.Tests
                 AssistiveSupport.screenReaderStatusOverride = AssistiveSupport.ScreenReaderStatusOverride.ForceEnabled;
                 yield return FlyWithOrbit(false);
                 var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
-                yield return Within(60, () => bridge.CanCollect && AssistiveSupport.activeHierarchy != null);
+                yield return Within(60, () => bridge.Can(OrderAction.Collect) && AssistiveSupport.activeHierarchy != null);
                 yield return Fold(null, "orbit-toggle", PanelSize.Icon);
-                Assert.IsTrue(bridge.RequestCollection());
+                Assert.IsTrue(bridge.Request(OrderAction.Collect));
                 yield return Within(10, () => Shown(_root.Q("folded-clock")));
                 bridge.RequestPause(true);
                 yield return Within(5, () => bridge.Paused);

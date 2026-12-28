@@ -49,7 +49,6 @@ namespace SpaceJunkyard.Presentation
             _fuel.Beat = Beat(_fuel, _fuel.Sign);
             // The sun only grows: a lighter yellow would come close to white.
             _energy.Beat = Beat(_energy, shadow);
-            _cargo.Beat = Beat(_cargo, null);
             _panel.RegisterCallback<GeometryChangedEvent>(Fit);
         }
 
@@ -101,7 +100,6 @@ namespace SpaceJunkyard.Presentation
         {
             _fuel.Beat.Meet();
             _energy.Beat.Meet();
-            _cargo.Beat.Meet();
         }
 
         private void Fit(GeometryChangedEvent evt)
@@ -146,7 +144,7 @@ namespace SpaceJunkyard.Presentation
         private static Pulse Beat(ReadingRow reading, VisualElement tint)
         {
             return new Pulse(reading.Panel).AddCaption(reading.Caption, reading.Label, reading.Bar, tint)
-                .Add(reading.Bar, 0.16f, 0.26f, tint != null ? reading.Bar.Fill : null, bar: true, forced: 0.4f);
+                .Add(reading.Bar, 0.16f, 0.26f, reading.Bar.Fill, bar: true, forced: 0.4f);
         }
     }
 }

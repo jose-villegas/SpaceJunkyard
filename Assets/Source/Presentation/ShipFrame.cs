@@ -18,6 +18,9 @@ namespace SpaceJunkyard.Presentation
 
         // In points, as in the sheets.
         private const float FullHeight = 210;
+        private const float SlimHeight = 188;
+        // At most: its head, the rows and the foot.
+        internal const float ListHeight = 186;
         private const float LineHead = 168;
         private const float LineCommands = 4 * 44;
         // Between the line and the open fleet.
@@ -38,12 +41,18 @@ namespace SpaceJunkyard.Presentation
         internal bool ReadingsShown => _frame.Size == PanelSize.Open && _frame.Page == Details && !List.Shown;
         internal bool StateShown => !List.Shown && (_frame.Size == PanelSize.Open || _frame.Size == PanelSize.Line && _heads.Line);
 
+        internal float OpenHeight => _heads.Full ? FullHeight : SlimHeight;
+
+        // The list came or went.
+        internal event Action Listed;
+
         internal ShipFrame(VisualElement panel, IconToggle toggle, IStationListSource source)
         {
             _panel = panel;
             _toggle = toggle;
             _frame = new PanelFrame(panel, toggle, Preference, Orders);
             Head = new PanelHead(_frame.Body);
+            (Head.Name.name, Head.Words.name) = ("ship-name", "status");
             Readings = new ShipReadings(_frame.Body);
             Commands = new ShipCommands(_frame.Body);
             List = new StationList(_frame.Body, source);
@@ -78,6 +87,7 @@ namespace SpaceJunkyard.Presentation
         {
             List.Open(purpose);
             Show();
+            Listed?.Invoke();
         }
 
         // Whether the picture and the name have room: above the open panel up to the money, and in a line up to the open fleet.
@@ -86,6 +96,12 @@ namespace SpaceJunkyard.Presentation
             var (edge, fleet) = PanelFrame.Room(area);
             return (area.y - 2 * edge - PanelFrame.Icon >= FullHeight,
                 area.x - 2 * edge - fleet >= PanelFrame.Icon + LineHead + LineCommands + Gap);
+        }
+
+        // How wide it gets in a line, which is more than the open panel takes. The fleet beside it keeps clear of that.
+        internal static float LineWidth(Vector2 area)
+        {
+            return PanelFrame.Icon + LineCommands + (Heads(area).Line ? LineHead : 0);
         }
 
         // The rocket goes on to the next size, which has no list.
@@ -97,6 +113,7 @@ namespace SpaceJunkyard.Presentation
         private void Return(bool sent)
         {
             Show();
+            Listed?.Invoke();
         }
 
         private void Show()

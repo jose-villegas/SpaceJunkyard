@@ -27,6 +27,8 @@ namespace SpaceJunkyard.Presentation
         internal Entity TargetBody;
         internal TripGoal Goal;
         internal Orbiter Destination;
+        // Nobody flies it. It is planned anew in every frame, always from now.
+        internal bool Previewed;
 
         internal readonly TripPhase Phase()
         {
@@ -251,7 +253,7 @@ namespace SpaceJunkyard.Presentation
                 ShipHeading = TargetHeading = 0;
                 return;
             }
-            if (Changed || ShipPath.Count == 0)
+            if (Changed || trip.Previewed || ShipPath.Count == 0)
             {
                 ShipPath.Trace(trip, true);
                 TargetPath.Trace(trip, false);
@@ -271,10 +273,14 @@ namespace SpaceJunkyard.Presentation
         {
             if (trip.Ship != _last.Ship || trip.Body != _last.Body || trip.Mass != _last.Mass ||
                 trip.Anchor != _last.Anchor || trip.TargetBody != _last.TargetBody || trip.Goal != _last.Goal ||
-                !trip.Destination.SameOrigin(_last.Destination) ||
+                trip.Previewed != _last.Previewed || !trip.Destination.SameOrigin(_last.Destination) ||
                 (phase == TripPhase.Lost) != (Phase == TripPhase.Lost))
             {
                 return true;
+            }
+            if (trip.Previewed)
+            {
+                return false;
             }
             if (trip.Flight.Remaining <= 0)
             {

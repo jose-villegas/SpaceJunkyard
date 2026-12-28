@@ -61,7 +61,7 @@ namespace SpaceJunkyard.Tests
             var ship = Ship(World);
             PressFlight("speed-120");
             yield return TestClock.Trip(60, () => _flight.Q("collect").enabledSelf);
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return TestClock.Trip(60, () => Stretch(ship) > 4.99f);
             CheckFlames(ship, engines);
             yield return TestClock.Trip(120, () => World.GetComponentData<ShipCargo>(ship).Count > 0 &&

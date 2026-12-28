@@ -228,7 +228,7 @@ namespace SpaceJunkyard.Tests
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return MoorMochi();
             var ship = Ship(World);
-            var percent = _flight.Q<Label>("energy-percent");
+            var percent = _flight.Q<Label>("energy-value");
             SetBattery(ship, 90, 0);
             yield return Within(5, () => percent.text == "50%");
             yield return Within(8, () => Said() == "");

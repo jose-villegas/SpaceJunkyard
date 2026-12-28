@@ -22,6 +22,7 @@ namespace SpaceJunkyard.Presentation
         {
             Panel = Part(host, "reading");
             Panel.AddToClassList($"kind-{kind}");
+            (Panel.name, Label.name, Value.name) = (kind, $"{kind}-label", $"{kind}-value");
             Caption = Part(Panel, "reading-caption");
             Caption.usageHints = UsageHints.DynamicTransform;
             Sign = Part(Caption, "icon");
@@ -33,6 +34,7 @@ namespace SpaceJunkyard.Presentation
             mark.AddToClassList("warning");
             Part(mark, "badge-sign");
             Bar = new ClayBar(kind);
+            Bar.Fill.name = $"{kind}-fill";
             Bar.AddToClassList("reading-bar");
             Panel.Add(Bar);
             Bar.usageHints = UsageHints.DynamicTransform;

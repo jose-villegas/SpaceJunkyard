@@ -227,7 +227,7 @@ namespace SpaceJunkyard.Tests
             var toggle = details.Q<Button>("orbit-toggle");
             var button = panel.Q<Button>("collect");
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("resources-panel");
-            var percent = panel.Q<Label>("fuel-percent");
+            var percent = panel.Q<Label>("fuel-value");
             Assert.AreEqual(DisplayStyle.Flex, panel.resolvedStyle.display);
             Assert.AreEqual("Mochi", panel.Q<Label>("ship-name").text);
             var icon = toggle.Q(className: "closed-face");
@@ -249,7 +249,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("積荷", panel.Q<Label>("cargo-label").text);
             Assert.AreEqual("売却", panel.Q<Button>("sell").text);
             Assert.IsFalse(panel.Q<Button>("sell").enabledSelf);
-            Assert.AreEqual("0/24", panel.Q<Label>("cargo-count").text);
+            Assert.AreEqual("0/24", panel.Q<Label>("cargo-value").text);
             text.Use(text.Source);
             Assert.AreEqual("Collect", button.text);
             yield return null;
@@ -468,7 +468,7 @@ namespace SpaceJunkyard.Tests
             manager.SetComponentData(ship, new Orbiter(26, angle));
             var button = panel.Q<Button>("collect");
             var energy = panel.Q("energy");
-            var label = energy.Q<Label>("energy-percent");
+            var label = energy.Q<Label>("energy-value");
             yield return AwaitChange(() => label.text == "0%" && !button.enabledSelf);
             Assert.AreEqual("No energy", panel.Q<Label>("status").text);
             Assert.IsFalse(energy.ClassListContains("sunlit"));
@@ -612,7 +612,7 @@ namespace SpaceJunkyard.Tests
             VisualElement simulation, Label cash)
         {
             var count = manager.GetComponentData<ShipCargo>(ship).Count;
-            Assert.AreEqual($"{count}/24", panel.Q<Label>("cargo-count").text);
+            Assert.AreEqual($"{count}/24", panel.Q<Label>("cargo-value").text);
             Assert.AreEqual("$0", cash.text);
             var sell = panel.Q<Button>("sell");
             Submit(sell);
@@ -623,7 +623,7 @@ namespace SpaceJunkyard.Tests
             Submit(simulation.Q<Button>("speed-120"));
             yield return TestClock.Trip(15, () => cash.text == $"${count * 10}");
             Submit(simulation.Q<Button>("speed-1"));
-            Assert.AreEqual("0/24", panel.Q<Label>("cargo-count").text);
+            Assert.AreEqual("0/24", panel.Q<Label>("cargo-value").text);
             Assert.IsFalse(sell.enabledSelf);
         }
 
@@ -654,6 +654,15 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(PaletteTests.Named("target"), (Color32)destination);
         }
 
+        // The command, and then the arrow of the first station that the ship can go to.
+        internal static void Order(VisualElement flight, string command)
+        {
+            Submit(flight.Q<Button>(command));
+            var row = flight.Query<StationListRow>().ToList().Find(each => each.style.display != DisplayStyle.None && each.Send.enabledSelf);
+            Assert.IsNotNull(row, $"{command}: nowhere to go");
+            Submit(row.Send);
+        }
+
         internal static void Submit(Button button)
         {
             using var submit = NavigationSubmitEvent.GetPooled();
@@ -668,7 +677,7 @@ namespace SpaceJunkyard.Tests
             var selection = query.GetSingletonEntity();
             var tracker = manager.World.GetExistingSystemManaged<CameraTrackerSystem>();
             var button = panel.Q<Button>("collect");
-            var percent = panel.Q<Label>("fuel-percent");
+            var percent = panel.Q<Label>("fuel-value");
             var earnings = cash.text;
             Assert.AreEqual(original, manager.GetComponentData<ShipSelection>(selection).Ship);
             var second = manager.CreateEntity(typeof(LocalTransform), typeof(LocalToWorld), typeof(OrbitTransfer),
@@ -687,7 +696,7 @@ namespace SpaceJunkyard.Tests
             manager.SetComponentData(selection, new ShipSelection { Ship = second });
             yield return AwaitChange(() => tracker.TrackedEntity == second && current.GetPosition(0).magnitude < 27);
             Assert.AreEqual("100%", percent.text);
-            Assert.AreEqual("0/9", panel.Q<Label>("cargo-count").text);
+            Assert.AreEqual("0/9", panel.Q<Label>("cargo-value").text);
             Assert.IsFalse(panel.Q<Button>("sell").enabledSelf);
             yield return null;
             var name = panel.Q<Label>("ship-name");

@@ -369,8 +369,8 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(hud.TryOrderBlock(OrderAction.Collect, out var collect));
             Assert.IsTrue(hud.TryOrderBlock(OrderAction.Sell, out var sell));
             Assert.AreEqual((OrderBlock.HoldFull, OrderBlock.None), (collect, sell));
-            Assert.IsFalse(hud.RequestCollection());
-            Assert.IsTrue(hud.RequestSale());
+            Assert.IsFalse(hud.Request(OrderAction.Collect));
+            Assert.IsTrue(hud.Request(OrderAction.Sell));
             CollectionTests.SolarTick(copy.World, 1);
             Assert.IsTrue(copy.Manager.GetComponentData<CollectRequest>(ship).Pending, "An order waits until it arrives");
             Assert.AreEqual(flight.Remaining - 1, copy.Manager.GetComponentData<OrbitTransfer>(ship).Remaining, 1e-6, "Not turned round in flight");
@@ -394,20 +394,20 @@ namespace SpaceJunkyard.Tests
             var hud = game.World.GetOrCreateSystemManaged<SalvageHudSystem>();
             hud.ShowShip(ship);
             hud.Update();
-            Assert.IsTrue(hud.CanSell);
+            Assert.IsTrue(hud.Can(OrderAction.Sell));
 
             cargo.Count = 0;
             manager.SetComponentData(ship, cargo);
-            Assert.IsFalse(hud.RequestSale(), "The displayed hold has already been emptied");
-            Assert.IsTrue(hud.RequestCollection());
+            Assert.IsFalse(hud.Request(OrderAction.Sell), "The displayed hold has already been emptied");
+            Assert.IsTrue(hud.Request(OrderAction.Collect));
             cargo.Count = 1;
             manager.SetComponentData(ship, cargo);
-            Assert.IsFalse(hud.RequestSale(), "The accepted request is still pending");
+            Assert.IsFalse(hud.Request(OrderAction.Sell), "The accepted request is still pending");
             var request = manager.GetComponentData<CollectRequest>(ship);
             Assert.IsTrue(request.Pending && request.Action == OrderAction.Collect);
 
             hud.ShowShip(game.ShipAt(2));
-            Assert.IsFalse(hud.RequestCollection(), "The displayed ship is no longer selected");
+            Assert.IsFalse(hud.Request(OrderAction.Collect), "The displayed ship is no longer selected");
         }
 
         [Test]

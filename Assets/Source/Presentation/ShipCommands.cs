@@ -80,6 +80,7 @@ namespace SpaceJunkyard.Presentation
         private Button Command(OrderAction action)
         {
             var button = new Button(() => Chosen?.Invoke(action));
+            button.name = action.ToString().ToLowerInvariant();
             button.AddToClassList("ship-command");
             var face = Part("command-face");
             face.AddToClassList(Presses.FaceClass);

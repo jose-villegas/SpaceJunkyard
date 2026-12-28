@@ -46,7 +46,7 @@ namespace SpaceJunkyard.Tests
             var cells = World.GetComponentData<ShipCargo>(ship).Count;
             Assert.AreEqual(200, Cash(World), "Cells are worth nothing until they are sold");
             Assert.AreEqual("", Said());
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return AwaitBerth();
             var earned = 200 + cells * 10;
             Assert.AreEqual(earned, Cash(World));
@@ -88,7 +88,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(earned - 150, Cash(World), "Paid once, and only the difference");
             Assert.AreEqual(ship, Ship(World), "It is still the same ship");
             Assert.AreEqual("Comet", _flight.Q<Label>("ship-name").text);
-            Assert.AreEqual("0/40", _flight.Q<Label>("cargo-count").text);
+            Assert.AreEqual("0/40", _flight.Q<Label>("cargo-value").text);
             Assert.AreEqual("", Said(), "Neither the old receipt nor what the yard has shown");
             Assert.AreEqual(before, Snapshot(ship), "The world waited");
             yield return null;
@@ -109,7 +109,7 @@ namespace SpaceJunkyard.Tests
                 SetFuel(ship, 1);
                 yield return TestClock.Trip(60, () => _flight.Q("collect").enabledSelf);
                 var aboard = World.GetComponentData<ShipCargo>(ship).Count;
-                PressFlight("collect");
+                OrderFlight("collect");
                 yield return TestClock.Trip(120, () =>
                 {
                     var count = World.GetComponentData<ShipCargo>(ship).Count;
@@ -120,7 +120,7 @@ namespace SpaceJunkyard.Tests
             Debug.Log($"First trip sold {cells} cells. After the refit the same ship loaded {load}.");
             SetFuel(ship, 1);
             yield return TestClock.Trip(60, () => _flight.Q("sell").enabledSelf);
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return TestClock.Trip(120, () => Sales(ship) == 2);
             var sale = World.GetComponentData<Collector>(ship).LastSale;
             Assert.AreEqual(load, sale.Cells);
@@ -281,7 +281,7 @@ namespace SpaceJunkyard.Tests
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return FlyBetweenBurns(ship);
             PressFlight("speed-1");
             using var suns = World.CreateEntityQuery(typeof(Sunlight));
@@ -290,7 +290,7 @@ namespace SpaceJunkyard.Tests
             battery.Remaining = battery.Kept;
             World.SetComponentData(ship, battery);
             var energy = _flight.Q("energy");
-            yield return Within(5, () => energy.Q<Label>("energy-percent").text == "5%" && !energy.ClassListContains("sunlit"));
+            yield return Within(5, () => energy.Q<Label>("energy-value").text == "5%" && !energy.ClassListContains("sunlit"));
             Assert.AreEqual("Matching orbit", _flight.Q<Label>("status").text);
             Assert.AreEqual("", Said());
         }
@@ -352,7 +352,7 @@ namespace SpaceJunkyard.Tests
             var before = World.GetComponentData<ShipCargo>(ship).Count;
             PressFlight("speed-120");
             yield return Await(60, () => _flight.Q("collect").enabledSelf);
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return Await(120, () => World.GetComponentData<ShipCargo>(ship).Count > before &&
                 World.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
             yield return Await(60, () => _flight.Q("sell").enabledSelf);
@@ -366,7 +366,7 @@ namespace SpaceJunkyard.Tests
             World.SetComponentData(ship, cargo);
             PressFlight("speed-120");
             yield return TestClock.Trip(60, () => _flight.Q("sell").enabledSelf);
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return AwaitBerth();
         }
 
@@ -499,6 +499,12 @@ namespace SpaceJunkyard.Tests
                 var ray = typeof(Shipyard).GetMethod("RayAt", hidden).Invoke(_yard, new object[] { spot });
                 return (int)typeof(Shipyard).GetMethod("Pick", hidden).Invoke(_yard, new[] { ray });
             }
+        }
+
+        // As the player does it: the command, and then the arrow of the first station that the ship can go to.
+        private void OrderFlight(string command)
+        {
+            SpaceJunkyardTests.Order(_flight, command);
         }
 
         private void PressFlight(string button)

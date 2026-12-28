@@ -312,7 +312,7 @@ namespace SpaceJunkyard.Presentation
         {
             button.RegisterCallback<PointerDownEvent>(_ => _seen = Row(station()), TrickleDown.TrickleDown);
             button.RegisterCallback<NavigationSubmitEvent>(_ => _seen = null, TrickleDown.TrickleDown);
-            button.clicked += () => Send(button, _seen ?? Row(station()));
+            button.clicked += () => GameSound.Press(() => Send(button, _seen ?? Row(station())));
         }
 
         private PlaceRow? Row(Entity station)

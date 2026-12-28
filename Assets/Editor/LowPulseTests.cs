@@ -199,7 +199,7 @@ namespace SpaceJunkyard.Tests
                 yield return Watch(0.5f, () => { });
                 var laid = 0;
                 EventCallback<GeometryChangedEvent> count = _ => laid++;
-                var watched = new[] { fuelCaption, energyCaption, fuel.parent, energy.parent, _flight.Q("fuel-percent"), _flight.Q("energy-percent") };
+                var watched = new[] { fuelCaption, energyCaption, fuel.parent, energy.parent, _flight.Q("fuel-value"), _flight.Q("energy-value") };
                 foreach (var part in watched)
                 {
                     part.RegisterCallback(count);
@@ -211,7 +211,7 @@ namespace SpaceJunkyard.Tests
                     Assert.That(Size(fuelCaption), NUnit.Framework.Is.InRange(1, 1.281f));
                     Assert.That(fuel.parent.resolvedStyle.scale.value.y, NUnit.Framework.Is.InRange(1, 1.261f));
                     Assert.AreEqual(1, fuel.parent.resolvedStyle.scale.value.x, "Its length is the value");
-                    Assert.AreEqual(1, Size(_flight.Q("fuel-percent")), "The number stands still");
+                    Assert.AreEqual(1, Size(_flight.Q("fuel-value")), "The number stands still");
                     if (Shown(_flight.Q("fuel-label")))
                     {
                         Assert.LessOrEqual(fuelCaption.worldBound.xMax, fuel.parent.worldBound.xMin - 2.5f, "Room before the bar");

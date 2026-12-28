@@ -54,7 +54,7 @@ namespace SpaceJunkyard.Presentation
         private List<FleetShip> _fleet = new();
         private List<FleetShip> _counted = new();
         private Entity _inView;
-        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit) _orders;
+        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit, OrderBlock Refuel) _orders;
 
         internal OrbitExposure Exposure { get; } = new();
         internal List<float4> Stations { get; } = new(12);
@@ -77,9 +77,6 @@ namespace SpaceJunkyard.Presentation
         // The change of speed that the last step began, even if the burn was over within it.
         internal double Ignition { get; private set; }
         internal ShipCargo Cargo { get; private set; }
-        internal bool CanCollect => Selected != Entity.Null && _orders.Collect == OrderBlock.None;
-        internal bool CanSell => Selected != Entity.Null && _orders.Sell == OrderBlock.None;
-        internal bool CanRefit => AtYard && _orders.Refit == OrderBlock.None;
         internal bool Busy => _orders.Collect == OrderBlock.Busy;
         // Waiting in a habitat's berth with a design it can change.
         internal bool AtYard => Berthed && _designed;
@@ -130,6 +127,8 @@ namespace SpaceJunkyard.Presentation
         protected override void OnCreate()
         {
             _berths = new BerthSearch(EntityManager);
+            _places = new PlaceSearch(EntityManager);
+            _stations = GetEntityQuery(typeof(StationId), typeof(GarbageSpawnControl));
         }
 
         protected override void OnUpdate()
@@ -196,72 +195,11 @@ namespace SpaceJunkyard.Presentation
             SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.Paused = paused;
         }
 
-        internal bool RequestCollection()
-        {
-            return Request(OrderAction.Collect);
-        }
-
-        internal bool RequestSale()
-        {
-            return Request(OrderAction.Sell);
-        }
-
         // The simulation has not looked at this ship's order yet.
         internal bool HasOrder(Entity ship)
         {
             return EntityManager.HasComponent<CollectRequest>(ship) &&
                 EntityManager.GetComponentData<CollectRequest>(ship).Pending;
-        }
-
-        internal bool OpenYard()
-        {
-            return TryOrderBlock(OrderAction.Refit, out var block) && block == OrderBlock.None &&
-                RefitBay.TryOpen(EntityManager, Selected);
-        }
-
-        internal bool TryOrderBlock(OrderAction action, out OrderBlock block)
-        {
-            block = OrderBlock.None;
-            if (!SystemAPI.TryGetSingleton<ShipSelection>(out var selection) ||
-                selection.Resolve(EntityManager) != Selected || !SystemAPI.HasComponent<CollectRequest>(Selected))
-            {
-                return false;
-            }
-            var ship = SystemAPI.GetComponent<Collector>(Selected);
-            var cargo = SystemAPI.GetComponent<ShipCargo>(Selected);
-            if (action == OrderAction.Refit && (cargo.Count != 0 || !ship.Berthed || !SystemAPI.HasComponent<ShipDesign>(Selected)))
-            {
-                return false;
-            }
-            var battery = SystemAPI.GetComponent<ShipEnergy>(Selected);
-            var request = SystemAPI.GetComponent<CollectRequest>(Selected);
-            SystemAPI.TryGetComponent<OrbitTransfer>(Selected, out var flight);
-            block = CollectRequest.Check(action, ship.Takes(action, Entity.Null), battery.Powered, cargo, SystemAPI.GetComponent<ShipFuel>(Selected),
-                request.Pending, FleetShip.Empty(battery.Powered, flight));
-            return true;
-        }
-
-        private bool Request(OrderAction action)
-        {
-            if (!TryOrderBlock(action, out var block) || block != OrderBlock.None)
-            {
-                return false;
-            }
-            SystemAPI.SetComponent(Selected, new CollectRequest { Pending = true, Action = action });
-            return true;
-        }
-
-        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit) ReadOrders(Entity entity, in Collector ship, ShipCargo cargo,
-            bool powered, in OrbitTransfer flight)
-        {
-            var pending = SystemAPI.TryGetComponent<CollectRequest>(entity, out var request) && request.Pending;
-            var empty = FleetShip.Empty(powered, flight);
-            var fuel = SystemAPI.GetComponent<ShipFuel>(entity);
-            var (more, other) = (ship.Takes(OrderAction.Collect, Entity.Null), ship.Takes(OrderAction.Sell, Entity.Null));
-            return (
-                CollectRequest.Check(OrderAction.Collect, more, powered, cargo, fuel, pending, empty),
-                CollectRequest.Check(OrderAction.Sell, other, powered, cargo, fuel, pending, empty),
-                CollectRequest.Check(OrderAction.Refit, other, powered, cargo, fuel, pending, empty));
         }
 
         private void UpdateGlobals()
@@ -301,6 +239,7 @@ namespace SpaceJunkyard.Presentation
             UpdateMeters(entity, range > 0, ship.Phase, battery, flight);
             var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
             var orders = ReadOrders(entity, ship, cargo, battery.Powered, flight);
+            Destination = ship.Target;
             SystemAPI.TryGetComponent<ShipName>(entity, out var name);
             if (entity != Selected || ship.Phase != Phase || cargo.Count != Cargo.Count ||
                 cargo.Capacity != Cargo.Capacity || _orders != orders || ReadBusiness(entity, ship) || name.Value != _name.Value)
@@ -440,14 +379,26 @@ namespace SpaceJunkyard.Presentation
                 Anchor = order.Target, Goal = order.VisitingDepot ? TripGoal.Depot :
                     order.Phase == CollectionPhase.FlyingToBuyer ? TripGoal.Buyer : TripGoal.Pocket
             };
-            if (order.Target != Entity.Null && order.Phase != CollectionPhase.Searching && StationBerth.InOrbit(EntityManager, entity) &&
-                SystemAPI.TryGetComponent<OrbiterPoint>(order.Target, out var target) &&
-                SystemAPI.TryGetComponent<GarbagePatch>(order.Target, out var patch) && patch.Body == target.Body)
+            if (order.Target != Entity.Null && order.Phase != CollectionPhase.Searching && StationBerth.InOrbit(EntityManager, entity))
             {
-                trip.TargetBody = target.Body;
-                trip.Destination = ReadDestination(trip.Goal, order.Target, entity);
+                Aim(ref trip);
+            }
+            if (flight.Remaining <= 0)
+            {
+                Preview(ref trip);
             }
             Trip.Update(trip, Speed);
+        }
+
+        // At the place of its anchor, if that is still there.
+        private void Aim(ref TripSnapshot trip)
+        {
+            if (SystemAPI.TryGetComponent<OrbiterPoint>(trip.Anchor, out var target) &&
+                SystemAPI.TryGetComponent<GarbagePatch>(trip.Anchor, out var patch) && patch.Body == target.Body)
+            {
+                trip.TargetBody = target.Body;
+                trip.Destination = ReadDestination(trip.Goal, trip.Anchor, trip.Ship);
+            }
         }
 
         private Orbiter ReadDestination(TripGoal goal, Entity target, Entity entity)

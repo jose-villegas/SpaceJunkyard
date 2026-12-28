@@ -74,8 +74,8 @@ namespace SpaceJunkyard.Presentation
         private string Key => _key + (_area.Compact ? ".compact" : ".usual");
 
         // The panel has the class "fold" and holds a button "fold-icon" with a face for each state, with a label
-        // "fold-value" if there is a number to show, and what unfolds as "fold-body". With a line in between, what that
-        // leaves out is "fold-details". The first size is that of a new game.
+        // "fold-value" if there is a number to show, and what unfolds as "fold-body". With a line in between, the panel
+        // has the class "line" as well. The first size is that of a new game.
         internal IconToggle(VisualElement panel, string key, PanelSize first = PanelSize.Icon, bool line = false)
         {
             _panel = panel;

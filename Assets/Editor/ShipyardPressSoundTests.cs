@@ -220,14 +220,14 @@ namespace SpaceJunkyard.Tests
             yield return Hear("getting ready", "Tap", "Cell");
 
             // No place is in reach, so the ship stays. The list of places will say so before the press.
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return Hear("Collect without fuel", "Tap");
             Assert.AreEqual(CollectionPhase.Idle, World.GetComponentData<Collector>(ship).Phase);
             SetFuel(ship, 1);
             yield return Within(2, () => _flight.Q("sell").enabledSelf);
             yield return null;
             _heard.Clear();
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return Within(5, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.FlyingToBuyer);
             yield return Within(2, () => Count("Tap") == 1);
             Assert.AreEqual(0, Count("Refuse"));
@@ -246,7 +246,7 @@ namespace SpaceJunkyard.Tests
             var world = Unity.Entities.World.DefaultGameObjectInjectionWorld.Unmanaged;
             var orders = world.GetExistingUnmanagedSystem<CollectionSystem>();
             world.ResolveSystemStateRef(orders).Enabled = false;
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return Hear("nobody there to answer", "Tap");
             SetFuel(ship, 0);
             world.ResolveSystemStateRef(orders).Enabled = true;
@@ -261,7 +261,7 @@ namespace SpaceJunkyard.Tests
             _heard.Clear();
             Time.timeScale = 0;
             yield return null;
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return Hear("an order while paused", "Tap");
             Time.timeScale = 1;
         }
@@ -346,7 +346,7 @@ namespace SpaceJunkyard.Tests
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
-            PressFlight("collect");
+            OrderFlight("collect");
             PressFlight("speed-120");
             try
             {

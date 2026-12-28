@@ -127,7 +127,7 @@ namespace SpaceJunkyard.Tests
             CheckClay(design);
             Assert.AreEqual(6, World.GetBuffer<ExhaustPlume>(ship).Length);
             yield return CollectPocket();
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return AwaitBerth();
             Assert.Greater(Cash(World), 850);
             var cash = Cash(World);
@@ -201,7 +201,7 @@ namespace SpaceJunkyard.Tests
             CheckClay(design);
             yield return CollectPocket();
             var cash = Cash(World);
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return AwaitBerth();
             Assert.Greater(Cash(World), cash);
 

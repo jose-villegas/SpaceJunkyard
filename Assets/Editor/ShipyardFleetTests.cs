@@ -68,7 +68,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Shown(_flight.Q("tracks")), "The orbit stays open");
 
             // An order given to one ship goes on while the other is in view.
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return Hear("an order", "Tap");
             yield return Within(5, () => World.GetComponentData<Collector>(second).Target != Entity.Null);
             var target = World.GetComponentData<Collector>(second).Target;
@@ -686,7 +686,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => _flight.Q<Label>("ship-name").text == "Mochi");
             PressTile("Mochi 2");
             yield return Within(5, () => _flight.Q<Label>("ship-name").text == "Mochi 2" && _flight.Q("collect").enabledSelf);
-            PressFlight("collect");
+            OrderFlight("collect");
             PressTile("Mochi");
             yield return Within(5, () => Ship(World) == first && _flight.Q<Label>("ship-name").text == "Mochi");
             yield return Sell(first, 20);

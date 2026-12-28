@@ -91,7 +91,7 @@ namespace SpaceJunkyard.Tests
             var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
             var manager = world.EntityManager;
             var bridge = world.GetExistingSystemManaged<SalvageHudSystem>();
-            yield return SpaceJunkyardTests.AwaitChange(() => bridge.CanCollect);
+            yield return SpaceJunkyardTests.AwaitChange(() => bridge.Can(OrderAction.Collect));
             var ship = bridge.Selected;
             GameCheats.Menu.Open();
             yield return SpaceJunkyardTests.AwaitChange(() => Headings().FirstOrDefault() == "Flight");
@@ -127,7 +127,7 @@ namespace SpaceJunkyard.Tests
             yield return TestClock.Trip(15, () => bridge.Berthed);
             Assert.IsTrue(StationBerth.Waiting(manager, ship));
             Press("flight.cargo", "Full");
-            Assert.IsTrue(bridge.RequestSale());
+            Assert.IsTrue(bridge.Request(OrderAction.Sell));
             yield return TestClock.Trip(15, () => bridge.Sale.Number > 0);
             var earned = GameCheats.Cash;
             Assert.Greater(earned, 0, "A full hold sells where it is");

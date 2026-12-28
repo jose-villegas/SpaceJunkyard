@@ -155,25 +155,6 @@
     --round-filter-choice: 13px;
 
     /* Room between an edge and what lies beside it. It goes with the corners above: rounder ones need more. */
-    --room-ship-top: 10px;
-    --room-ship-side: 12px;
-    --room-ship-bottom: 6px;
-    /* How much further the row of its values reaches in. */
-    --room-values: 0;
-    --room-meter: 3px;
     /* Before the first ship of the fleet. */
     --room-fleet: 4px;
-}
-/* Phones, and larger UI sizes. */
-.compact {
-
-    --room-ship-top: 7px;
-    --room-ship-bottom: 3px;
-    --room-meter: 0;
-}
-/* A small phone, or a larger size on one. */
-.compact.slim {
-    --room-ship-top: 8px;
-    --room-ship-bottom: 2px;
-    --room-values: -4px;
 }

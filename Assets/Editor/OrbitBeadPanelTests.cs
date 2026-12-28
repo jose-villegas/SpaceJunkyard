@@ -201,7 +201,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
             var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
-            yield return Within(60, () => bridge.CanCollect && Shown(_root.Q("ap-value")));
+            yield return Within(60, () => bridge.Can(OrderAction.Collect) && Shown(_root.Q("ap-value")));
             yield return LayoutSettles();
             var mark = _root.Q("ap");
             var row = _root.Q("ap-value");

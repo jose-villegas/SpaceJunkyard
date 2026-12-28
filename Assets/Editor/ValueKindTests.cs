@@ -123,7 +123,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
-            foreach (var (name, number, bar) in new[] { ("fuel", "fuel-percent", "fuel-bar"), ("energy", "energy-percent", "energy"), ("cargo", "cargo-count", "cargo") })
+            foreach (var (name, number, bar) in new[] { ("fuel", "fuel-value", "fuel-bar"), ("energy", "energy-value", "energy"), ("cargo", "cargo-value", "cargo") })
             {
                 AssertColour(PaletteTests.Named(name), _flight.Q(number).resolvedStyle.color, $"{name}: the number");
                 AssertColour(PaletteTests.Named(bar), PaletteTests.Face(_flight.Q($"{name}-fill")), $"{name}: the bar");
@@ -153,7 +153,7 @@ namespace SpaceJunkyard.Tests
             {
                 _flight.Q("energy").EnableInClassList("sunlit", sunlit);
                 yield return null;
-                AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-percent").resolvedStyle.color, $"sunlit {sunlit}: the number");
+                AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-value").resolvedStyle.color, $"sunlit {sunlit}: the number");
                 AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-label").resolvedStyle.color, $"sunlit {sunlit}: the label");
                 AssertColour(PaletteTests.Named("energy"), PaletteTests.Face(_flight.Q("energy-fill")), $"sunlit {sunlit}: the bar");
             }

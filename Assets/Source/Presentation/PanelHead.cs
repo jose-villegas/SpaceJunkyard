@@ -33,6 +33,8 @@ namespace SpaceJunkyard.Presentation
         private string _place = "";
 
         internal VisualElement Panel => _button;
+        internal Label Name => _name;
+        internal Label Words => _doing;
         // What beats when the player has to look here, and the layer it beats on.
         internal VisualElement State => _hollow;
         internal VisualElement Plate { get; } = Part("head-state-beat");

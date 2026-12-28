@@ -27,17 +27,7 @@ namespace SpaceJunkyard.World.Garbage
             {
                 return offers;
             }
-            var visitor = new Visitor
-            {
-                Body = body, Mass = manager.GetComponentData<Orbitable>(body).Mass,
-                Orbit = manager.GetComponentData<Orbiter>(ship), Preparation = manager.GetComponentData<ShipEnergy>(ship).OpenSeconds,
-                Craft = new Craft
-                {
-                    Weight = manager.GetComponentData<ShipWeight>(ship), Fuel = manager.GetComponentData<ShipFuel>(ship),
-                    Cargo = manager.GetComponentData<ShipCargo>(ship),
-                    RatedBurnSeconds = manager.GetComponentData<Collector>(ship).BurnSeconds
-                }
-            };
+            var visitor = Visit(manager, ship);
             using var others = FindOthers(manager, ship);
             using var places = new NativeList<Place>(Allocator.Temp);
             var reach = StationBerth.Reach(manager, ship);
@@ -50,6 +40,23 @@ namespace SpaceJunkyard.World.Garbage
             }
             PlaceList.Fill(visitor, action, places.AsArray(), ref offers);
             return offers;
+        }
+
+        // The ship as it would set off now.
+        internal static Visitor Visit(EntityManager manager, Entity ship)
+        {
+            var body = manager.GetComponentData<OrbiterPoint>(ship).Body;
+            return new Visitor
+            {
+                Body = body, Mass = manager.GetComponentData<Orbitable>(body).Mass,
+                Orbit = manager.GetComponentData<Orbiter>(ship), Preparation = manager.GetComponentData<ShipEnergy>(ship).OpenSeconds,
+                Craft = new Craft
+                {
+                    Weight = manager.GetComponentData<ShipWeight>(ship), Fuel = manager.GetComponentData<ShipFuel>(ship),
+                    Cargo = manager.GetComponentData<ShipCargo>(ship),
+                    RatedBurnSeconds = manager.GetComponentData<Collector>(ship).BurnSeconds
+                }
+            };
         }
 
         // False for a slot of the ring without a station.

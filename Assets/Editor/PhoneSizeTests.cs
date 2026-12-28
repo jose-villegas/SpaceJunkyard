@@ -369,7 +369,7 @@ namespace SpaceJunkyard.Tests
 
                         Assert.AreEqual(RoleText.Bare(text.Get("hud.noEnergy")), Said(), where);
                         CheckLine(Lines()[0], ship, panels, where);
-                        Assert.IsTrue(Shown(_root.Q("fuel-percent")), $"{where}: the ship had to give way");
+                        Assert.IsTrue(Shown(_root.Q("fuel-value")), $"{where}: the ship had to give way");
                         messages++;
                     }
                 }
@@ -524,7 +524,7 @@ namespace SpaceJunkyard.Tests
                     Assert.IsFalse(panel.worldBound.Overlaps(other.worldBound), $"{where}: {panel.name} at {panel.worldBound} covers {other.name} at {other.worldBound}");
                 }
             }
-            foreach (var name in new[] { "status", "fuel-percent", "energy-percent", "cargo-count", "ship-toggle", "collect" })
+            foreach (var name in new[] { "status", "fuel-value", "energy-value", "cargo-value", "ship-toggle", "collect" })
             {
                 var item = _root.Q(name);
                 Assert.IsTrue(Shown(item), $"{where}: {name} is hidden");

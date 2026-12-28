@@ -140,6 +140,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var ship = _area.ClassListContains("slim") ? PanelFrame.SlimWidth : _area.Compact ? PanelFrame.UsualWidth : PanelFrame.RoomyWidth;
+            ship = Mathf.Max(ship, ShipFrame.LineWidth(area));
             var room = area.x - 2 * corner.x - ship - Gap - Side - IconColumn;
             var columns = Mathf.Clamp(Mathf.FloorToInt(room / Pitch), LeastColumns, MostColumns);
             var all = Rim + Pitch * ((_cells + columns - 1) / columns);
