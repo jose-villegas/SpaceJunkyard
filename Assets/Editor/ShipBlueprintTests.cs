@@ -60,6 +60,14 @@ namespace SpaceJunkyard.Tests
             return blueprint;
         }
 
+        // Its tank floats beside the ship, clear of everything and of where the wings unfold, so nothing else is wrong.
+        internal static ShipBlueprint LooseTank()
+        {
+            var ship = Mochi();
+            ship.Parts[3].Position = new Vector3(-3.2f, 0.4f, 2.2f);
+            return ship;
+        }
+
         // With its tank and its collector as deep in the hull as they were at first, and nothing turned but the wings.
         internal static ShipBlueprint FirstMochi()
         {
