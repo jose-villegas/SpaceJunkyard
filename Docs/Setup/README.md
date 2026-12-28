@@ -27,7 +27,7 @@ The **Baiyuandian** intro plays once per launch, centered at half size in landsc
 
 For direct gameplay, open [SampleScene](../../Assets/Scenes/SampleScene.unity). It loads `WorldSubScene` automatically. That flight has no design, so it can be neither saved nor refitted.
 
-**Cheats** · Press **`** or put three fingers down in the editor or a player with the **Debug** or **Checked** code variant. The menu has money, fuel, energy, cargo, language and picture quality.
+**Cheats** · Press **`** or put three fingers down in the editor or a player with the **Debug** or **Checked** code variant. What it can do is listed under [Try a state quickly](#try-a-state-quickly).
 
 ## Build a player
 
@@ -55,9 +55,41 @@ All that can be turned down for speed or memory is one line each in [Quality](..
 
 The levels are Low, Medium, High and, on desktops, Ultra. All of them draw the same so far, and players cannot choose one yet: levels and single lines are changed in the cheat menu.
 
+## Try a state quickly
+
+The cheat menu sets up what would take minutes to reach. [GameCheats](../../Assets/Source/Presentation/GameCheats.cs) holds the menu, and each screen adds its own rows while it is shown.
+
+| Where | Rows |
+|---|---|
+| Everywhere | Unlimited money, time speed from stop to 4×, language, picture quality |
+| Flight | Fuel, energy, cargo, full pockets, straight to a buyer's berth |
+| Yard | Mochi or a bare hull, or fill the ship up to 16, 64 or 128 parts |
+
+- **The code is left out of release players**, unless they are built with `CHEATS_IN_RELEASE`. New cheats belong inside the same condition.
+- **A cheat that lends money or changes the flight marks the game for good,** and it stops saving itself. So a state made by cheats never replaces an honest save, but it cannot test saving either.
+- **Unlimited money is lent,** through the ledger like every other amount, and taken back when it is switched off.
+
+Saved games are JSON documents. To test an older one, keep a copy of the `Games` folder; [Orbital salvage](../Salvage/README.md#your-game-is-kept) says where it is.
+
 ## Verify
 
-**Window → General → Test Runner → EditMode → Run All**. The [tests](../../Assets/Editor/) cover the simulation, saves, the yard, clay meshes, touch input, every language and rendered pixels. Scene tests enter Play Mode automatically. Time limits count only with the environment variable `SPACEJUNKYARD_TIMES=1`, because a busy computer breaks them without any fault in the game.
+**Window → General → Test Runner → EditMode → Run All**. The [tests](../../Assets/Editor/) are all EditMode tests; those that need a scene enter Play Mode by themselves. While working, run the ones beside the change, and all of them before a merge:
+
+| Change | Test files |
+|---|---|
+| Orders, debris, fast-forward, pause | `CollectionTests`, `FleetTests` |
+| Orbits, fuel, weight, energy | `OrbitTransferTests`, `BurnCostTests`, `WeightTests`, `SolarEnergyTests` |
+| Anything that is saved | `GameSaveTests`, `GameAutoSaveTests`, `GameOwnSaveTests`, `ShipFileTests` |
+| Parts and their data | `PartDefinitionTests`, `PartTableTests`, `PartThumbnailTests` |
+| Clay meshes | `ClayGoldenTests`, `ClayMeshTests`, `ClayBrickTests` |
+| Launch and refit | `ShipLaunchTests`, `ShipRefitTests`, `ShipyardLaunchTests` |
+| A panel, a text or a language | `PhoneSizeTests`, `PaletteTests`, `LocalizationTests` |
+| Sound | `ShipyardSoundTests`, `ShipyardPressSoundTests` |
+| Picture quality | `QualityTests` |
+
+**One class, many files:** everything that opens the yard or the flight's panels belongs to the class `ShipyardTests`, spread over more than 50 files such as `PhoneSizeTests.cs`. `GameOwnSaveTests.cs` is part of `GameAutoSaveTests`. The Test Runner filters by class and test, so a file name finds nothing there: open the file and use the names of its tests.
+
+A test run keeps settings and saved games in memory ([TestRunPreferences](../../Assets/Editor/TestRunPreferences.cs)), so it neither reads nor changes those of the person at the machine. Time limits count only with the environment variable `SPACEJUNKYARD_TIMES=1`, because a busy computer breaks them without any fault in the game.
 
 On GitHub, each pull request to `main` gets [checks without Unity](../../.github/workflows/checks.yml): code style and copied code in `Assets/Source`, and the text of the pull request. **The Unity tests do not run there**, so run them before you ask for a merge.
 

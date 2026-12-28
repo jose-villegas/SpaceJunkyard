@@ -2,16 +2,32 @@
 
 ![Three overhead views: a booster fused to the hull, pulled free and pressed back farther forward](assembly.webp)
 
-In [ClayWorkshop](../../Assets/Scenes/ClayWorkshop.unity), drag a booster away, then press it back anywhere on the hull. Switch **Blend** to compare a smooth join with a hard seam.
+Every ship is one surface of clay, worked out from its parts. The same code makes it in the yard and in orbit, and for any design a player can build.
 
-**Touch** · Drag to move, pinch to zoom. Choose **Booster**, **Tank** or **Remove**, then tap the workspace. **View** changes the angle. **Reset** restores the ship.
+```mermaid
+flowchart TB
+    Design["Blueprint<br/>parts, places, joins"] --> Field["Distance field<br/>ShipClay, ClayField"]
+    Field --> Bricks["Bricks of samples<br/>ClayBricks"]
+    Bricks --> Whole["Whole surface<br/>while editing"]
+    Bricks --> Light["Lighter mesh<br/>ClayReduction"]
+    Light --> Ship["Ship in flight<br/>ClayShipSystem"]
+```
 
-**Desktop** · Drag to move. Scroll to zoom, or scroll while dragging to change height.
+| Step | What it does | Limit or reason |
+|---|---|---|
+| **Field** | Gives the distance to the clay at any point. Soft parts melt into each other, hard ones keep a seam | What a part looks like comes from its `.part` file, through `PartTable` |
+| **Bricks** | Hold samples every 0.05 units, 8 × 8 × 8 to a brick. An edit works out only the bricks it reaches | Dragging a part of a full ship must not touch the rest |
+| **Whole surface** | Surface Nets makes a mesh in each brick, uploaded in groups | Shown while parts move |
+| **Lighter mesh** | Merges vertices, 0.2 seconds after the last edit | See [the budget](#how-heavy-the-clay-may-be) |
+| **Ship** | Gets the finished mesh, or the lighter one as soon as it is ready | A launch never waits for it |
 
-- **1 / 2** add a booster or tank at the cursor. **Right-click** removes a piece.
-- **Space** toggles blending. **T** changes view. **R** resets. **H** hides the controls.
+**What a change must respect:**
 
-Burst jobs rebuild the surface from a signed distance field using Surface Nets. The workshop holds fifteen movable pieces. The cockpit, antenna and fin stay fixed. Edits are temporary; the flight scene uses the authored [Mochi prefab](../../Assets/Art/Clay/Mochi.prefab).
+- **The same design gives the same mesh, byte for byte,** whatever edits led to it. `ClayGoldenTests` compares stored hashes; record them again only when clay is meant to look different.
+- **Sampling, meshing and merging run in Burst jobs** without managed memory. `ClaySurface` schedules them and uploads the result.
+- **Wings and flames are not clay.** They move, so they have their own models.
+
+**Two scenes to look at it alone.** [ClayWorkshop](../../Assets/Scenes/ClayWorkshop.unity) lets parts be pulled off and pressed on, with **Blend** to compare soft and hard joins: **1** and **2** add a booster or tank, a right-click removes one, **T** changes the view, **R** resets, **H** hides the controls. It holds fifteen movable parts and saves nothing. [ClayStudy](#the-hand-pressed-look) shows material and light.
 
 ## Build a first ship
 
