@@ -13,6 +13,8 @@ Six milestones, in this order. The order is decided; there are no dates. **Work 
 
 **How to use it.** A milestone is done when its sentence is true, not when its list is empty. Something that serves only a later milestone waits, but a change now must not block it: a panel keeps the place for a later button, and a save can grow. A change that finishes a part moves it to *In the game* here.
 
+**Nothing is locked.** Every part and every feature is open to the player as soon as it is built, and no code asks whether something is unlocked. A [tech tree](#the-tech-tree) comes late and is laid over the finished parts.
+
 ## 1. One ship that feels right
 
 Build, fly, collect, sell, refuel and rebuild with one ship. All panels have their final form, the look of clay and buttons that feel pressed. Planets, parts and light get their look here too.
@@ -85,9 +87,16 @@ Rescue needs paid fuel and chosen places from milestone 1, and burns by hand mak
 
 ## 4. It runs by itself
 
-Automation, a tech tree, and ships that earn while you are away. None of it is designed, except one part: the [autopilot](Burns.md#the-autopilot) that flies burns. Whether it comes earlier is open.
+Automation, a tech tree, and ships that earn while you are away. None of it is designed, except one part: the [autopilot](Burns.md#the-autopilot) that flies burns. Whether it is built earlier is open.
 
 Today no time passes while the game is closed. Earning while away changes that rule, and has to keep another: [looking away should cost nothing](README.md#what-the-rules-have-in-common).
+
+### The tech tree
+
+Decided is only how it works, not what is in it:
+
+- **It comes in this milestone at the earliest,** once the parts it orders exist.
+- **It unlocks parts, and a part brings its feature.** The autopilot is the model: whoever has the part has the feature. So a new feature belongs to a part wherever that fits, and needs no lock of its own.
 
 ## 5. Your own network
 
