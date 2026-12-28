@@ -29,8 +29,9 @@ namespace SpaceJunkyard.Presentation
         // A part beside the ship is pulled to it from this many points away, and let go a little later.
         private const float Caught = 24;
         private const float Freed = 32;
-        // A second finger this many points after the first meant the view all along.
+        // A second finger this many points and seconds after the first meant the view all along.
         private const float Early = 24;
+        private const float EarlySeconds = 0.3f;
         // Parts with their middles farther apart than this do not come to each other's names.
         private const float Beside = 2.5f;
         // How far one step of the wheel lifts a part in hand.
@@ -50,8 +51,8 @@ namespace SpaceJunkyard.Presentation
         // did not land on it, and only the part itself counts.
         private bool _stroke;
         private bool _afar;
-        // It has never been so far from where it began that it cannot be the first of two fingers.
-        private bool _early;
+        // Until when it can still be the first of two fingers. Never again once it has been too far from where it began.
+        private float _early;
         private bool _pinched;
         private TwoFingers _two;
         // The pivot when they began.
@@ -125,7 +126,7 @@ namespace SpaceJunkyard.Presentation
             _hud.CommitName();
             _space.CapturePointer(evt.pointerId);
             EndTwo();
-            var early = _holding && _early;
+            var early = _holding && Time.unscaledTime < _early;
             _fingers[evt.pointerId] = evt.position;
             BeginTwo();
             if (_fingers.Count > 1)
@@ -166,7 +167,8 @@ namespace SpaceJunkyard.Presentation
         {
             _draft.Begin();
             PickUp(false);
-            (_holding, _stroke, _early, _afar, _inland) = (true, true, true, afar, !afar);
+            (_holding, _stroke, _afar, _inland) = (true, true, afar, !afar);
+            _early = Time.unscaledTime + EarlySeconds;
             _hud.Show(_draft, _inspection, _selected, _holding);
         }
 
@@ -215,7 +217,7 @@ namespace SpaceJunkyard.Presentation
                 ? delta != Vector2.zero
                 : Vector2.Distance(position, _pressed) > ViewHands.TapSlop;
             _carried |= _holding && Vector2.Distance(position, _pressed) > ViewHands.TapSlop;
-            _early &= Vector2.Distance(position, _pressed) < Early;
+            _early = Vector2.Distance(position, _pressed) < Early ? _early : 0;
             if (_holding && _stroke && still && _moved)
             {
                 // It goes on from here, without the way that could have been a tap.
@@ -358,7 +360,8 @@ namespace SpaceJunkyard.Presentation
             {
                 LookAtHull();
             }
-            if (_holding && !handle && !afar && _hud.OverTray(evt.position))
+            // A tap can roll across the edge of the list, and throws nothing away.
+            if (_holding && _moved && !handle && !afar && _hud.OverTray(evt.position))
             {
                 EndLook();
                 // What hangs on it stays where it was.
@@ -622,7 +625,8 @@ namespace SpaceJunkyard.Presentation
             EndLook();
             PutDown();
             _new = fresh;
-            _stroke = _afar = _early = false;
+            _stroke = _afar = false;
+            _early = 0;
             _held = default;
             _carry = new CarryCheck(_draft.Blueprint, _selected);
         }
