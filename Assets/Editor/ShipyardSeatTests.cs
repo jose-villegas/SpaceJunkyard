@@ -56,11 +56,12 @@ namespace SpaceJunkyard.Tests
             yield return Wait(0.3f);
             Touch(0, empty, TouchPhase.Ended);
             Assert.AreEqual(1, Count(), "Back on the list at once");
-            Assert.IsFalse(_root.Q("undo").enabledSelf, "Nothing has happened");
             Assert.IsTrue(Hidden<HandClay>("_handClay").Shown, "One sees it go there");
             yield return Within(2, () => !Hidden<HandClay>("_handClay").Shown);
             Assert.IsFalse(Displayed(sign));
             yield return Hear("a part let go in empty space", "Pick", "Refuse");
+            Press("undo");
+            Assert.IsFalse(_root.Q("undo").enabledSelf, "Nothing has happened since the ship was opened");
         }
 
         [UnityTest]

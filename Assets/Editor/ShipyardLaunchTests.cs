@@ -428,7 +428,7 @@ namespace SpaceJunkyard.Tests
             {
                 HoldCheck(true);
                 var loose = ShipBlueprintTests.Mochi();
-                loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+                loose.Parts[3].Position = new Vector3(-3.2f, 0.4f, 2.2f);
                 OpenDesign(loose);
                 Press("launch");
                 Press("save");
