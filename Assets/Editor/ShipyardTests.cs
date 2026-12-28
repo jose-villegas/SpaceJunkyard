@@ -330,6 +330,8 @@ namespace SpaceJunkyard.Tests
             var home = Part(2).Position;
             var aim = home + new Vector3(-0.5f, 0, 0.2f);
 
+            // After an undo nothing is chosen, so not here either: a chosen part leaves out the way that could be a tap.
+            Hold(-1);
             HoldAndMove(home, aim);
             var goal = Part(2).Position;
             var turned = Part(2).Rotation;
@@ -473,6 +475,8 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => !Waiting());
 
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
+            // With a part chosen the finger would move that.
+            Tap(empty);
             Drag(empty, empty + Vector2.right * 20);
             Assert.IsFalse(Waiting(), "Camera");
             Touch(0, At(home), TouchPhase.Began);

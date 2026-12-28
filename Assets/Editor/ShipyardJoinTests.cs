@@ -36,7 +36,9 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsFalse(_yard.Checking, "One check is enough");
 
-            // The same with a mouse, on the other booster.
+            // The same with a mouse, on the other booster. The hull hides that, so the first click only lets go.
+            Click(At(Part(1).Position));
+            AssertJoin(null);
             Click(At(Part(1).Position));
             AssertJoin(true);
             Click(_root.Q("blend").worldBound.center);
