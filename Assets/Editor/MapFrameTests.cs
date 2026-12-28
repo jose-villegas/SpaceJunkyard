@@ -5,7 +5,10 @@ using System.Linq;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Garbage.Spawning;
+using Unity.Entities;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -150,6 +153,14 @@ namespace SpaceJunkyard.Tests
 
     public partial class ShipyardTests
     {
+        // What the details of each kind of station say.
+        private static readonly Dictionary<string, string[]> DetailWords = new()
+        {
+            ["for-refuel"] = new[] { "hud.placeDepot", "hud.fuel" },
+            ["for-sell"] = new[] { "hud.placeBuyer", "hud.perCell" },
+            ["for-collect"] = new[] { "hud.placeDebris", "hud.cells", "hud.waitTime" }
+        };
+
         // On the smallest phone the list goes on under the folded fleet. Everything in it can be read, and the icon keeps its taps.
         [UnityTest]
         public IEnumerator TheFoldedFleetLiesOnTheStationsAndHidesNothing()
@@ -189,25 +200,60 @@ namespace SpaceJunkyard.Tests
                 yield return LayoutSettles();
                 var rows = map.Query<MapStationRow>().Where(Shown).ToList();
                 Assert.LessOrEqual(rows[^1].worldBound.yMax, covered.Min(area => area.yMin) + 0.5f, "The last row comes clear");
-                // One of each kind.
-                foreach (var row in rows.Take(3))
+                // One of each kind, from the end of the list, where none of them is in sight.
+                foreach (var (sign, keys) in DetailWords)
                 {
+                    var row = rows.First(each => each.Q(className: sign) != null);
+                    var top = list.scrollOffset.y;
+                    Assert.Greater(top, 0);
+                    SetWait(row.Station, 12 * 60 + 5);
                     SpaceJunkyardTests.Submit(row);
-                    yield return LayoutSettles();
-                    foreach (var words in map.Q(className: "map-place").Query<Label>().Where(Shown).ToList())
-                    {
-                        Assert.IsFalse(covered.Any(words.worldBound.Overlaps), $"{words.text} at {words.worldBound}");
-                    }
+                    yield return CheckDetails(map.Q(className: "map-place"), keys, covered);
                     SpaceJunkyardTests.Submit(map.Q<Button>(className: "station-back"));
                     yield return LayoutSettles();
+                    Assert.AreSame(row, row.focusController.focusedElement);
+                    Assert.AreEqual(top, list.scrollOffset.y, 0.5f, "The list stays as it was left");
                 }
             }
             finally
             {
+                var text = (Localizer)LocalizerHost.Current;
+                text.Use(text.Source);
                 commands.panelSettings.targetTexture = null;
                 Camera.main.targetTexture = null;
                 LeavePhone(saved);
             }
+        }
+
+        // In the language that has the longest word for each reading.
+        private static IEnumerator CheckDetails(VisualElement details, string[] keys, Rect[] covered)
+        {
+            var text = (Localizer)LocalizerHost.Current;
+            var measure = details.Q<Label>(className: "head-title");
+            foreach (var language in keys.Select(key => LongestOf(text, key, measure).First()).Distinct().ToList())
+            {
+                text.Use(language);
+                yield return LayoutSettles();
+                CheckFit(details, language.Code);
+                var words = details.Query<Label>().Where(Shown).ToList();
+                foreach (var key in keys)
+                {
+                    Assert.IsTrue(words.Any(label => label.text == text.Get(key)), $"{language.Code}: {key}");
+                }
+                foreach (var label in words)
+                {
+                    Assert.IsFalse(covered.Any(label.worldBound.Overlaps), $"{language.Code}: {label.text} at {label.worldBound}");
+                }
+            }
+        }
+
+        // Until this pocket has cells again.
+        private static void SetWait(Entity station, double seconds)
+        {
+            using var clock = World.CreateEntityQuery(typeof(GameDynamics));
+            var cells = World.GetBuffer<GarbageInstanceEntry>(station);
+            cells.Clear();
+            cells.Add(new GarbageInstanceEntry(Entity.Null, clock.GetSingleton<GameDynamics>().ElapsedTime + seconds));
         }
     }
 }

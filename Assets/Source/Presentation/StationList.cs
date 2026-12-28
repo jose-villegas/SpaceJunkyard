@@ -18,7 +18,7 @@ namespace SpaceJunkyard.Presentation
         string NameOf(Entity station);
         // The same in every game, unlike the entity. Empty for one that is gone.
         string KeyOf(Entity station);
-        // As of now. Whoever asks disposes of the list.
+        // As of now, and without any trips for no order. Whoever asks disposes of the list.
         NativeList<PlaceOffer> Offers(OrderAction purpose);
         bool Send(OrderAction action, Entity station);
     }

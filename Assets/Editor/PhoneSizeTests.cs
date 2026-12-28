@@ -517,13 +517,15 @@ namespace SpaceJunkyard.Tests
         }
 
         // The language with the widest words, and the one with the widest single word, which cannot go on in another line.
-        private static IEnumerable<Language> LongestOf(Localizer text, string key, Button label)
+        private static IEnumerable<Language> LongestOf(Localizer text, string key, TextElement label)
         {
             var (whole, single) = ((text.Source, 0f), (text.Source, 0f));
+            // One of its own, so the whole flight does not change with every language.
+            using var reader = new Localizer(text.Set);
             foreach (var language in text.Set.All)
             {
-                text.Use(language);
-                var words = text.Get(key);
+                reader.Use(language);
+                var words = reader.Get(key);
                 whole = Longer(whole, words);
                 single = words.Split(' ').Aggregate(single, Longer);
 

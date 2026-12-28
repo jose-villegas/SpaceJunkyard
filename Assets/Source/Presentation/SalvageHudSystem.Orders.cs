@@ -43,8 +43,13 @@ namespace SpaceJunkyard.Presentation
             {
                 return new NativeList<PlaceOffer>(Allocator.Temp);
             }
-            var offers = _places.List(EntityManager, Selected, purpose, SystemAPI.GetSingleton<GameDynamics>().ElapsedTime);
-            for (var i = 0; i < offers.Length && purpose != OrderAction.None; i++)
+            var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
+            if (purpose == OrderAction.None)
+            {
+                return _places.Look(EntityManager, Selected, now);
+            }
+            var offers = _places.List(EntityManager, Selected, purpose, now);
+            for (var i = 0; i < offers.Length; i++)
             {
                 var offer = offers[i];
                 offer.Order = TryOrderBlock(purpose, out var block, offer.Station) ? block : OrderBlock.Busy;
@@ -138,7 +143,7 @@ namespace SpaceJunkyard.Presentation
             return name;
         }
 
-        // All of them at once, as those that the list does not know share its free names.
+        // All of them at once, as those that the list does not know share its free names. One that is switched off keeps its own.
         private void NameStations()
         {
             _named.Clear();

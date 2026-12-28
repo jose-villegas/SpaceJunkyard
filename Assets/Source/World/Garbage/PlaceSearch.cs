@@ -22,14 +22,33 @@ namespace SpaceJunkyard.World.Garbage
         internal NativeList<PlaceOffer> List(EntityManager manager, Entity ship, OrderAction action, double now)
         {
             var offers = new NativeList<PlaceOffer>(Allocator.Temp);
+            using var places = Survey(manager, ship, action, now);
+            if (places.Length > 0)
+            {
+                PlaceList.Fill(Visit(manager, ship), action, places.AsArray(), ref offers);
+            }
+            return offers;
+        }
+
+        // Only what the stations do and have, for a list that sends nobody. Whoever asks disposes of it.
+        internal NativeList<PlaceOffer> Look(EntityManager manager, Entity ship, double now)
+        {
+            var offers = new NativeList<PlaceOffer>(Allocator.Temp);
+            using var places = Survey(manager, ship, OrderAction.None, now);
+            PlaceList.Look(places.AsArray(), ref offers);
+            return offers;
+        }
+
+        // The stations around the body that the ship is at.
+        private NativeList<Place> Survey(EntityManager manager, Entity ship, OrderAction action, double now)
+        {
+            var places = new NativeList<Place>(Allocator.Temp);
             var body = manager.GetComponentData<OrbiterPoint>(ship).Body;
             if (!manager.HasBuffer<OrbitalAreaBufferEntry>(body))
             {
-                return offers;
+                return places;
             }
-            var visitor = Visit(manager, ship);
             using var others = FindOthers(manager, ship);
-            using var places = new NativeList<Place>(Allocator.Temp);
             var reach = StationBerth.Reach(manager, ship);
             foreach (var area in manager.GetBuffer<OrbitalAreaBufferEntry>(body, true))
             {
@@ -38,8 +57,7 @@ namespace SpaceJunkyard.World.Garbage
                     places.Add(place);
                 }
             }
-            PlaceList.Fill(visitor, action, places.AsArray(), ref offers);
-            return offers;
+            return places;
         }
 
         // The ship as it would set off now.

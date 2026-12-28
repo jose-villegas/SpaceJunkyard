@@ -6,6 +6,7 @@ using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Garbage.Spawning;
 using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Rendering;
@@ -132,7 +133,8 @@ namespace SpaceJunkyard.Presentation
         {
             _berths = new BerthSearch(EntityManager);
             _places = new PlaceSearch(EntityManager);
-            _stations = GetEntityQuery(typeof(StationId), typeof(GarbageSpawnControl));
+            _stations = GetEntityQuery(new EntityQueryBuilder(Allocator.Temp).WithAll<StationId, GarbageSpawnControl>()
+                .WithOptions(EntityQueryOptions.IncludeDisabledEntities));
         }
 
         protected override void OnUpdate()

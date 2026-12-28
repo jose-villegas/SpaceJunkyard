@@ -129,6 +129,18 @@ namespace SpaceJunkyard.World.Garbage
             }
         }
 
+        // What each station does and has, without a trip to any of them.
+        internal static void Look(in NativeArray<Place> places, ref NativeList<PlaceOffer> offers)
+        {
+            offers.Clear();
+            foreach (var place in places)
+            {
+                var offer = Known(place, place.Roles == StationRoles.None);
+                offer.Block = place.Open ? PlaceBlock.None : PlaceBlock.Closed;
+                offers.Add(offer);
+            }
+        }
+
         // The place of the offer that is reached first, one that no other ship holds if there is any. -1 without one.
         internal static int Soonest(in NativeArray<PlaceOffer> offers)
         {
@@ -180,16 +192,20 @@ namespace SpaceJunkyard.World.Garbage
             };
         }
 
+        private static PlaceOffer Known(in Place place, bool pocket)
+        {
+            return new PlaceOffer
+            {
+                Station = place.Station, Roles = place.Roles, Taken = pocket ? place.PocketTaken : place.BerthTaken,
+                FuelPrice = place.FuelPrice, CellPrice = place.CellPrice, Cells = place.Cells, PocketReadyIn = place.PocketReadyIn
+            };
+        }
+
         private static PlaceOffer Offer(in Visitor ship, OrderAction action, in Place place, in NativeArray<Place> places)
         {
             // A station without a role has no berth, only its pocket.
             var pocket = action == OrderAction.Collect || place.Roles == StationRoles.None;
-            var offer = new PlaceOffer
-            {
-                Station = place.Station, Roles = place.Roles, Taken = pocket ? place.PocketTaken : place.BerthTaken,
-                // What the station has is known without a trip there.
-                FuelPrice = place.FuelPrice, CellPrice = place.CellPrice, Cells = place.Cells, PocketReadyIn = place.PocketReadyIn
-            };
+            var offer = Known(place, pocket);
             if (place.Body != ship.Body)
             {
                 offer.Block = PlaceBlock.NoRoute;

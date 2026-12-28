@@ -206,6 +206,16 @@ namespace SpaceJunkyard.Tests
             var offer = List(Ship(), OrderAction.None, place).Single();
             Assert.AreEqual(PlaceBlock.NoRoute, offer.Block);
             Assert.AreEqual((7, 10L, 600.0, 30.0), (offer.Cells, offer.CellPrice, offer.FuelPrice, offer.PocketReadyIn));
+
+            var shut = place;
+            shut.Open = false;
+            using var places = new NativeArray<Place>(new[] { place, shut }, Allocator.Temp);
+            var seen = new NativeList<PlaceOffer>(Allocator.Temp);
+            PlaceList.Look(places, ref seen);
+            Assert.AreEqual((PlaceBlock.None, PlaceBlock.Closed), (seen[0].Block, seen[1].Block));
+            Assert.AreEqual((Everything, 7, 10L, 600.0, 30.0), (seen[0].Roles, seen[0].Cells, seen[0].CellPrice, seen[0].FuelPrice, seen[0].PocketReadyIn));
+            Assert.AreEqual(0, seen[0].Trip.Remaining, "Nobody asked for a trip");
+            seen.Dispose();
         }
 
         [Test]

@@ -498,7 +498,8 @@ namespace SpaceJunkyard.Tests
             yield return Within(2, () => Figures(arrival) != hidden);
         }
 
-        // Before any order: its way in space and its time on the closed map, gone again with the list.
+        // Before any order: its way in space and its time on the open map, gone again with the list. The folded map counts only for a
+        // trip that is under way.
         [UnityTest]
         public IEnumerator TheListShowsTheWayToTheChosenStation()
         {
@@ -507,10 +508,10 @@ namespace SpaceJunkyard.Tests
             _root = _flight;
             var ship = Ship(World);
             HoldBattery(ship);
-            yield return Fold(null, "orbit-toggle", PanelSize.Icon);
+            yield return Fold(null, "orbit-toggle", PanelSize.Open);
             var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
             var way = GameObject.Find("Target orbit").GetComponent<LineRenderer>();
-            var clock = _flight.Q("folded-clock");
+            var clock = _flight.Q("map-clock");
             Assert.IsFalse(way.enabled || Shown(clock));
             PressFlight("collect");
             yield return Within(5, () => way.enabled && Shown(clock));
@@ -527,6 +528,9 @@ namespace SpaceJunkyard.Tests
             }
             Assert.IsFalse(World.GetComponentData<CollectRequest>(ship).Pending, "Only a look");
             Assert.AreEqual((CollectionPhase.Idle, 0d), (World.GetComponentData<Collector>(ship).Phase, World.GetComponentData<OrbitTransfer>(ship).Remaining));
+            yield return Fold(null, "orbit-toggle", PanelSize.Icon);
+            Assert.IsTrue(way.enabled && !Shown(_flight.Q("folded-clock")));
+            yield return Fold(null, "orbit-toggle", PanelSize.Open);
             SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "station-back"));
             yield return Within(5, () => !way.enabled && !Shown(clock));
 
@@ -538,6 +542,10 @@ namespace SpaceJunkyard.Tests
             SpaceJunkyardTests.Submit(chosen.Send);
             yield return Within(5, () => _flight.Q<Label>("status").text == $"Matching orbit · {name}");
             Assert.AreEqual(chosen.Station, World.GetComponentData<Collector>(ship).Target);
+
+            World.AddComponent<Unity.Entities.Disabled>(chosen.Station);
+            Field<IDictionary>(bridge, "_named").Clear();
+            Assert.AreEqual(name, bridge.StationName(chosen.Station), "Switched off, but still called the same");
         }
 
         // While it collects or waits, its own pocket is the only one that it cannot be sent to. An empty one has a way too.

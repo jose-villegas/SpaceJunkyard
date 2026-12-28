@@ -225,7 +225,7 @@
     max-height: 110px;
 }
 /* On the smallest screen only the half row lies under the folded fleet. At the end the last whole one is above it and its badge. */
-.compact.narrow .map-station-rows > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container {
+.compact.narrow .map-station-rows #unity-content-container {
     padding-bottom: 25px;
 }
 .compact.narrow.explains .map-station-rows, .compact.narrow.explains .map-place {

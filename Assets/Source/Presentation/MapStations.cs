@@ -151,7 +151,10 @@ namespace SpaceJunkyard.Presentation
             // The keys go on from where they were, and the list stays as it was even if that row is cut.
             Later(() =>
             {
+                // The focus brings its row into sight, which is not a place that the player chose.
+                _restoring = true;
                 row?.Focus();
+                _restoring = false;
                 Restore();
             });
         }
