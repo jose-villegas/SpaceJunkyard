@@ -568,6 +568,8 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(4, Lines().Count);
                 Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "The ship's panel brings the list back");
 
+                // The open panel says the next error itself, so there would be no line to swipe.
+                yield return Fold(resources, "ship-toggle", PanelSize.Line);
                 SetPhase(entity, CollectionPhase.NoFuelRoute);
                 yield return Within(5, () => Inside(rows.worldBound, Lines()[3].worldBound));
                 yield return Arrive();
