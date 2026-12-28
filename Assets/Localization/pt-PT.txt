@@ -53,6 +53,7 @@ hud.noBuyer = Sem <fault>comprador</fault>
 hud.depot = A caminho do posto
 hud.refueling = A abastecer
 hud.noFuelRoute = Sem <fault>rota segura</fault>
+hud.cannotSave = <fault>Não é possível guardar</fault>. Armazenamento cheio?
 map.arrival = Chegada {m}:{s:00}
 map.ignition = Os motores ligam-se daqui a {m}:{s:00}
 map.matched = Órbita sincronizada

@@ -1036,10 +1036,10 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { "Mochi", "Mochi 2" }, ShipTiles().Select(tile => tile.tooltip), "The order never changes");
         }
 
-        private static void SetSale(Entity ship)
+        private static void SetSale(Entity ship, int number = 1)
         {
             var order = World.GetComponentData<Collector>(ship);
-            order.LastSale = new CargoSale { Number = 1, Cells = 7, Paid = 70 };
+            order.LastSale = new CargoSale { Number = number, Cells = 7, Paid = 70 };
             World.SetComponentData(ship, order);
         }
 

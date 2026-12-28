@@ -73,7 +73,8 @@ namespace SpaceJunkyard.Presentation
             _name = _selection.Q<Label>("ship-name");
             _state = _selection.Q<PanelBadge>("ship-state");
             _ship = new IconToggle(_selection, "Ship", PanelSize.Open, true);
-            _messages = new ShipMessages(new MessageList(_selection.Q("message-panel")), _bridge, StateLine);
+            _messages = new ShipMessages(new MessageList(_selection.Q("message-panel")), _bridge, StateLine,
+                Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<AutoSaveSystem>());
             _room = new ShipRoom(_selection, _ship, _messages.List);
             _money = new IconToggle(resources.Q("resources-panel"), "Money", PanelSize.Open);
             _orbitPanel = commands.Q("orbit-panel");
@@ -315,6 +316,7 @@ namespace SpaceJunkyard.Presentation
                 _flight.LetGo();
                 _why.Clear();
             }
+            _messages.Covered = !enabled;
             ButtonLock.Set(GetComponent<UIDocument>().rootVisualElement, enabled);
             ButtonLock.Set(_resources.rootVisualElement, enabled);
             _map.RefreshReader();

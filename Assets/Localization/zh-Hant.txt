@@ -53,6 +53,7 @@ hud.noBuyer = 暫無<fault>買家</fault>
 hud.depot = 前往補給站
 hud.refueling = 補充燃料中
 hud.noFuelRoute = <fault>燃料不足</fault>
+hud.cannotSave = <fault>無法儲存</fault>。儲存空間已滿？
 map.arrival = 抵達 {m}:{s:00}
 map.ignition = 離點火還有 {m}:{s:00}
 map.matched = 軌道已同步

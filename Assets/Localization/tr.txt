@@ -53,6 +53,7 @@ hud.noBuyer = <fault>Alıcı</fault> yok
 hud.depot = İstasyona gidiyor
 hud.refueling = Yakıt alıyor
 hud.noFuelRoute = <fault>Güvenli rota</fault> yok
+hud.cannotSave = <fault>Kaydedilemiyor</fault>. Depolama dolu mu?
 map.arrival = Varış {m}:{s:00}
 map.ignition = Motorlar {m}:{s:00} sonra çalışacak
 map.matched = Yörünge eşleşti

@@ -25,6 +25,7 @@ namespace SpaceJunkyard.Presentation
                 YieldReceipt = () => TightPhone(area) && _messages.YieldReceipt(),
                 ReceiptLeaving = () => _messages.ReceiptLeaving
             };
+            _messages.Toast = _toast;
             _why = new ReasonLink<FlightRefusal>(_toast);
 
             _lowFuel = MeterPulse(_fuel.Q<Label>("fuel-label"), _fill, _fuel.Q("tank"));

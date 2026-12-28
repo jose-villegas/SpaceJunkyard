@@ -53,6 +53,7 @@ hud.noBuyer = Kein <fault>Käufer</fault>
 hud.depot = Zum Depot
 hud.refueling = Tanken
 hud.noFuelRoute = Kein <fault>Depot</fault> erreichbar
+hud.cannotSave = <fault>Speichern geht nicht</fault>. Speicher voll?
 map.arrival = Ankunft {m}:{s:00}
 map.ignition = Triebwerke starten in {m}:{s:00}
 map.matched = Bahn erreicht

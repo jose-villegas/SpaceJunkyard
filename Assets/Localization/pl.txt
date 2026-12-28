@@ -53,6 +53,7 @@ hud.noBuyer = Brak <fault>kupca</fault>
 hud.depot = Do stacji
 hud.refueling = Tankowanie
 hud.noFuelRoute = Brak <fault>bezpiecznej trasy</fault>
+hud.cannotSave = <fault>Nie można zapisać</fault>. Pamięć pełna?
 map.arrival = Przylot {m}:{s:00}
 map.ignition = Zapłon silników za {m}:{s:00}
 map.matched = Orbita zgodna

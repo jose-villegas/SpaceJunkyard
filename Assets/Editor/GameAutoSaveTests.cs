@@ -194,6 +194,39 @@ namespace SpaceJunkyard.Tests
             CheckKept(slot);
         }
 
+        // The save after the copy fails, so the same game is found again.
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AGameIsKeptOnceHoweverOftenTheSaveAfterItFails(bool unfit)
+        {
+            var save = Take(Flying());
+            if (unfit)
+            {
+                save.Designs[0].Blueprint.Parts[1].Id = "drive.warp";
+            }
+            Store(save, GameSaves.Version);
+            var slot = new AutoSlot(_disk);
+            Load(slot);
+            slot.Refuse();
+            var next = Take(Flying());
+            for (var i = 0; i < 3; i++)
+            {
+                Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+                _disk.Full = true;
+                StringAssert.Contains("Full.", Done(slot.SaveAsync(next)));
+                _disk.Full = false;
+            }
+            Assert.AreEqual(1, Kept().Length, "One copy is enough");
+
+            // Another program stores a game there. Nobody has a copy of that one.
+            var other = Take(Flying());
+            other.Designs[0].Blueprint.Parts[1].Id = "drive.warp";
+            Store(other, GameSaves.Version);
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            Assert.IsNull(Done(slot.SaveAsync(next)));
+            Assert.AreEqual(2, Kept().Length, "Not the same game");
+        }
+
         // Two saves: the store itself still has the state before the last one.
         private void CheckKept(AutoSlot slot)
         {
@@ -669,13 +702,19 @@ namespace SpaceJunkyard.Tests
         internal sealed class StubbornBackend : ISaveBackend
         {
             private readonly MemoryBackend _memory = new();
+            private volatile bool _writing;
 
             internal bool Full { get; set; }
+            internal int Refused { get; private set; }
             // As a file that another program holds.
             internal bool Locked { get; set; }
             internal bool Breaks { get; set; }
             // As a real disk, which a worker writes to. Counts for what is opened from then on.
             internal bool Slow { get; set; }
+            // A slow disk keeps what it writes for as long as this is closed.
+            internal System.Threading.ManualResetEventSlim Gate { get; } = new(true);
+            internal bool Writing => _writing;
+            internal int Written { get; private set; }
             public BackendTraits Traits => Slow ? BackendTraits.Inline | BackendTraits.AnyThread : _memory.Traits;
 
             public Task<BackendAnswer> ReadAsync(string name, bool older)
@@ -691,8 +730,14 @@ namespace SpaceJunkyard.Tests
                 }
                 if (Slow)
                 {
+                    _writing = true;
                     System.Threading.Thread.Sleep(300);
+                    // Never for good, as the end of the Play Mode waits for the disk.
+                    Gate.Wait(10000);
+                    _writing = false;
                 }
+                Refused += Full ? 1 : 0;
+                Written += Full ? 0 : 1;
                 return Full ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Full.")) : _memory.WriteAsync(name, bytes, expected);
             }
 
