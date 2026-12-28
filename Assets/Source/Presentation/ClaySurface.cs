@@ -102,6 +102,8 @@ namespace SpaceJunkyard.Presentation
         internal int DrawnEdit => math.max(_drawnRevision, _lightRevision);
         internal int Units => _unitMeshes.Count;
         internal int UploadedUnits => _uploaded;
+        // Changes with all that is drawn: an edit, and later the lighter mesh of the same edit.
+        internal int Drawings { get; private set; }
         // Whether the units are drawn instead of the mesh.
         internal bool ShowingUnits => _showingUnits;
         // The renderer, if any, gets the brushes that paint the mesh.
@@ -419,6 +421,7 @@ namespace SpaceJunkyard.Presentation
         // Draws the units instead of the mesh, or the other way round.
         private void ShowUnits(bool units)
         {
+            Drawings++;
             if (_showingUnits == units)
             {
                 return;

@@ -17,6 +17,7 @@ namespace SpaceJunkyard.Tests
     public class SeatTests
     {
         private const int TurnsPerPair = 24;
+        private const int StepsInAMillisecond = 20000;
         // How far the slow search may be off.
         private const float Fine = 0.002f;
         private const string Booster = "drive.booster";
@@ -336,8 +337,8 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(missed, 5);
         }
 
-        // As the drag will ask, once a frame: one part of 128, one that carries 60, and six copies. The median of one has
-        // to stay within 0.2 ms. The others took a third of their limits at most, and a median hardly minds a busy machine.
+        // As the drag will ask, once a frame: one part of 128, one that carries 60, and six copies. The median counts, in
+        // steps and in milliseconds. A step gets 50 ns of the time, so both limits are the same.
         [Test]
         public void SeatingAPartOfALargeShipIsQuick()
         {
@@ -355,13 +356,17 @@ namespace SpaceJunkyard.Tests
                     copies.Add(Set(10 * i));
                 }
                 var all = ~default(PartSet);
-                var one = Measure(field, (piece, start, direction) => Seat.From(field, all, Set(piece), piece, start, direction));
-                var many = Measure(field, (_, start, direction) => Seat.From(field, all, carried, 0, start, direction));
-                var six = Measure(field, (_, _, _) => Seat.Check(field, all, copies));
-                TestContext.WriteLine($"{name}, {field.Pieces.Length} pieces, median, 95 % and longest in ms: one {one}, with 60 {many}, check of six {six}");
-                Assert.Less(one.x, 0.2f);
-                Assert.Less(many.x, 0.8f);
-                Assert.Less(six.x, 0.5f);
+                var one = Measure(field, (piece, start, direction) => Seat.From(field, all, Set(piece), piece, start, direction).Check.Steps);
+                var many = Measure(field, (_, start, direction) => Seat.From(field, all, carried, 0, start, direction).Check.Steps);
+                var six = Measure(field, (_, _, _) => Seat.Check(field, all, copies).Steps);
+                TestContext.WriteLine($"{name}, {field.Pieces.Length} pieces, median, 95 % and longest in ms: one {one.Times}, with 60 {many.Times}, check of six {six.Times}");
+                TestContext.WriteLine($"{name}, median and most steps: one {one.Steps}, with 60 {many.Steps}, check of six {six.Steps}");
+                foreach (var (what, most, seen) in new[] { ("one", 0.2, one), ("with 60", 0.8, many), ("check of six", 0.5, six) })
+                {
+                    Assert.Greater(seen.Steps.x, 0, $"{name}, {what}: steps");
+                    Assert.Less(seen.Steps.x, most * StepsInAMillisecond, $"{name}, {what}: steps");
+                    MachineTime.Under(most, seen.Times.x, $"{name}, {what}");
+                }
             }
         }
 
@@ -392,24 +397,26 @@ namespace SpaceJunkyard.Tests
             return new Pair { First = a, Second = b, Shapes = new int2(first, second) };
         }
 
-        private static float3 Measure(in ClayField field, Action<int, float3, float3> seat)
+        private static (float3 Times, int2 Steps) Measure(in ClayField field, Func<int, float3, float3, int> seat)
         {
             var random = new Unity.Mathematics.Random(3);
-            var times = new List<float>();
+            var (times, steps) = (new List<float>(), new List<int>());
             for (var n = 0; n < 420; n++)
             {
                 var piece = random.NextInt(field.Pieces.Length);
                 var (start, direction) = Aim(ref random, field, piece);
                 var clock = Stopwatch.StartNew();
-                seat(piece, start, direction);
+                var took = seat(piece, start, direction);
                 // The first ones wait for the compiler.
                 if (n >= 20)
                 {
                     times.Add((float)clock.Elapsed.TotalMilliseconds);
+                    steps.Add(took);
                 }
             }
             times.Sort();
-            return new float3(times[times.Count / 2], times[times.Count * 95 / 100], times[^1]);
+            steps.Sort();
+            return (new float3(times[times.Count / 2], times[times.Count * 95 / 100], times[^1]), new int2(steps[steps.Count / 2], steps[^1]));
         }
 
         private static ShipBlueprint Build(ref Unity.Mathematics.Random random, int tries, ref int refused, ref int missed)

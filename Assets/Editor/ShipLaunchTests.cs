@@ -423,7 +423,7 @@ namespace SpaceJunkyard.Tests
             }
             Debug.Log($"{clear} of {designs.Count} designs had clear wings. Most calculations: {most}");
             Assert.Less(most, MostWork);
-            Assert.Less(slowest, 50);
+            MachineTime.Under(50, slowest, "The slowest inspection");
         }
 
         [Test]

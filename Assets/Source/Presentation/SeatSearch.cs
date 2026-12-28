@@ -47,7 +47,7 @@ namespace SpaceJunkyard.Presentation
             way = way < float.MaxValue ? way : Deepest(held, along, direction);
             if (way == float.MaxValue)
             {
-                return new SeatPlace { Check = new SeatCheck { Undecided = _work.Undecided } };
+                return new SeatPlace { Check = new SeatCheck { Undecided = _work.Undecided, Steps = _work.Steps } };
             }
             var place = Put(along, piece, start + way * direction);
             // Over an empty bowl, for example, it goes on until it holds. Too deep already, it would only get deeper.
@@ -208,6 +208,7 @@ namespace SpaceJunkyard.Presentation
             }
             check.Apart = moved & ~Hold(bodies, _attached & ~moved);
             check.Undecided = _work.Undecided;
+            check.Steps = _work.Steps;
             return check;
         }
 

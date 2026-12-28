@@ -65,6 +65,30 @@ namespace SpaceJunkyard.Presentation
         public bool Roll;
         // Where the way through the face ends.
         public Color End;
+
+        // A bent roll takes the bead's light and shadow, brought closer to its narrow edge.
+        internal FaceKind Corner(bool ghost = false)
+        {
+            var layers = (LightLayer[])Layers.Clone();
+            for (var i = 0; i < layers.Length; i++)
+            {
+                ref var layer = ref layers[i];
+                var drop = layer.Part == LightPart.Outside;
+                if (drop && ghost)
+                {
+                    // A thin contour keeps the pale clay visible over clouds without casting a shadow.
+                    layer = new LightLayer { Part = LightPart.OutsideRing, Own = layer.Own, Spread = 1.15f, Strength = 1 };
+                    continue;
+                }
+                layer.Offset *= drop ? 0.28f : 0.72f;
+                layer.Blur *= drop ? 0.44f : 0.72f;
+                if (drop)
+                {
+                    layer.Spread += 1.65f;
+                }
+            }
+            return new FaceKind { Name = ghost ? "corner-ghost" : "corner", Layers = layers };
+        }
     }
 
     // Clay of one colour in the light. A style sheet names it with --tone, by what the face is for: two roles may share a face and
@@ -128,6 +152,11 @@ namespace SpaceJunkyard.Presentation
                 foreach (var each in Kinds)
                 {
                     _byName.Add(each.Name, each);
+                }
+                if (_byName.TryGetValue("bead", out var bead))
+                {
+                    _byName.TryAdd("corner", bead.Corner());
+                    _byName.TryAdd("corner-ghost", bead.Corner(ghost: true));
                 }
             }
             return kind != null && _byName.TryGetValue(kind, out var found) ? found : null;

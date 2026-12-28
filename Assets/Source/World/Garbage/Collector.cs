@@ -75,9 +75,43 @@ namespace SpaceJunkyard.World.Garbage
         }
     }
 
+    internal enum OrderAction : byte
+    {
+        Collect,
+        Sell,
+        Refit
+    }
+
+    internal enum OrderBlock : byte
+    {
+        None,
+        Busy,
+        NoEnergy,
+        Empty
+    }
+
     public struct CollectRequest : IComponentData
     {
         public bool Pending;
         public bool Sell;
+
+        internal static OrderBlock Check(OrderAction action, CollectionPhase phase, bool powered, ShipCargo cargo,
+            bool pending, bool committed, bool empty)
+        {
+            if (empty && phase is not (CollectionPhase.NoBuyer or CollectionPhase.NoFuelRoute))
+            {
+                return OrderBlock.NoEnergy;
+            }
+            if (pending || phase != CollectionPhase.Idle || !powered || cargo.Full && committed)
+            {
+                return OrderBlock.Busy;
+            }
+            return action switch
+            {
+                OrderAction.Collect when cargo.Full => OrderBlock.Busy,
+                OrderAction.Sell when cargo.Count == 0 => OrderBlock.Empty,
+                _ => OrderBlock.None
+            };
+        }
     }
 }
