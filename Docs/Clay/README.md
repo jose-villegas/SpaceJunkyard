@@ -104,8 +104,8 @@ Both are data, not colours, so they are imported without sRGB. Their sides are p
 A ship blueprint stores a name, how far soft clay flows, and up to 128 modules, each with an ID, position, rotation and join. Its clay, price and flight capabilities are derived from those modules. Swapping `hold.standard` for `hold.large` makes the stern bigger and raises cargo from 24 to 40 cells.
 
 - [Mochi.json](../../Assets/Ships/Mochi.json) is the reference design. It flies like the Mochi in SampleScene, which keeps its own authored model and settings.
-- Version 2 gave each part its own join. Version 1 had one for the whole ship: a `Blend` of 0 makes every part hard, anything else soft. Those files still open and look the same. Older builds refuse version 2.
-- Part centers stay within 5.6 fore and aft, 5.5 to either side and 2 above or below the hull. Builds that stopped at eight parts and 0.75, or at 2.8 and 2.75, refuse a bigger ship and leave its file alone.
+- A design of another version does not open. Raise `ShipBlueprint.CurrentVersion` with every change of what is stored.
+- Part centers stay within 5.6 fore and aft, 5.5 to either side and 2 above or below the hull.
 - A ship that reaches farther than 1.5 flight units from its centre, wings aside, waits that much farther ahead of a station's berth. Mochi and every design that fits the old area keep the usual berth, give or take 0.13 for parts at its very corners.
 - [Modules](../../Assets/Ships/Resources/Modules.asset) holds prices, weights and capabilities. Saved designs and saved games refer to module IDs, so add new ones and never rename or remove them.
 - Each module has a `.part` file in [Resources/Parts](../../Assets/Ships/Resources/Parts), named after its ID. It says what the part is made of, and Unity bakes it on import. After adding one, bake the tray pictures.

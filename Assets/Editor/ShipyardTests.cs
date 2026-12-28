@@ -221,7 +221,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Heavy Mochi", name.value);
 
             StartOver();
-            File.WriteAllText(_yard.DraftPath, "{\"Version\":1");
+            File.WriteAllText(_yard.DraftPath, "{\"Version\":2");
             Press("open");
             Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "Nothing in it to open");
             Press("designs-cancel");
@@ -229,7 +229,7 @@ namespace SpaceJunkyard.Tests
             Press("save");
             Assert.AreEqual("Design saved. The old file was kept", Status());
             Assert.AreEqual("warning", Levels());
-            Assert.AreEqual("{\"Version\":1", File.ReadAllText(Path.Combine(_folder, "draft.unreadable-1.json")));
+            Assert.AreEqual("{\"Version\":2", File.ReadAllText(Path.Combine(_folder, "draft.unreadable-1.json")));
             Press("save");
             Assert.AreEqual("Design saved", Status());
             File.Delete(_yard.DraftPath);

@@ -86,17 +86,19 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(bytes, Read(Kept().Single()));
         }
 
-        [Test]
-        public void AGameOfALaterVersionIsSetAsideAndNotLost()
+        [TestCase(1)]
+        [TestCase(-1)]
+        public void AGameOfAnotherVersionIsRefusedAndSetAside(int later)
         {
-            Store(Take(Flying()), GameSaves.Version + 1);
+            Store(Take(Flying()), GameSaves.Version + later);
             var bytes = Read(AutoSlot.Name);
             var slot = new AutoSlot(_disk);
             var stored = Load(slot);
-            Assert.AreEqual((StoredState.Newer, false), (stored.State, stored.Loadable));
+            Assert.AreEqual((later > 0 ? StoredState.Newer : StoredState.Damaged, false), (stored.State, stored.Loadable));
             Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
             Assert.IsNull(Done(slot.SaveAsync(Take(Flying()))));
             CollectionAssert.AreEqual(bytes, Read(Kept().Single()));
+            Assert.AreEqual(StoredState.Ready, Load(new AutoSlot(_disk)).State);
         }
 
         [Test]
@@ -625,18 +627,18 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator AGameThatCannotBeLoadedSaysWhyAndLeavesOnlyANewOne()
+        public IEnumerator AGameThatCannotBeLoadedSaysWhyAndLeavesOnlyANewOne([Values] bool earlier)
         {
             yield return new EnterPlayMode();
             var save = Take(Flying());
-            save.Designs[0].Blueprint.Parts[1].Id = "drive.warp";
+            save.Designs[0].Blueprint.Parts[1].Id = earlier ? "drive.booster" : "drive.warp";
             GameStore.Use(_disk = new StubbornBackend());
-            Store(save, GameSaves.Version);
+            Store(save, earlier ? GameSaves.Version - 1 : GameSaves.Version);
             yield return SceneManager.LoadSceneAsync(0);
             yield return AwaitMenu();
             yield return SpaceJunkyardTests.AwaitChange(() => _home.ClassListContains("offered"));
             Assert.IsFalse(_home.Q("continue").enabledSelf);
-            Assert.AreEqual(("Unknown part", "New game"), (_home.Q<Label>("continue-reason").text, _home.Q<Button>("play").text));
+            Assert.AreEqual((earlier ? "Damaged" : "Unknown part", "New game"), (_home.Q<Label>("continue-reason").text, _home.Q<Button>("play").text));
             Assert.IsTrue(_home.Q("play").enabledInHierarchy);
         }
 

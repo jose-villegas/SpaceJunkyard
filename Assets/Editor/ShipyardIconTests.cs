@@ -905,8 +905,8 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Mochi stays the game's own whatever is saved under its name: an edited Mochi, another design renamed Mochi, and
-        // an old save of version 1 named Mochi each open as the saved design, and Mochi opens as built.
+        // Mochi stays the game's own whatever is saved under its name: an edited Mochi and another design renamed Mochi each
+        // open as the saved design, one of an earlier version does not open, and Mochi opens as built.
         [UnityTest]
         public IEnumerator MochiStaysBuiltInWhateverIsSavedUnderItsName()
         {
@@ -939,11 +939,9 @@ namespace SpaceJunkyard.Tests
             Press("open");
             yield return null;
             Assert.AreEqual("Mochi", _root.Q<Label>("design-saved-name").text, "an old save");
+            Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "an old save is refused");
             Press("design-mochi");
             Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), "an old save left Mochi as built");
-            OpenSaved();
-            Assert.AreEqual(old.Parts.Count, Count(), "the old save opens");
-            Assert.AreEqual("Mochi", name.value);
         }
 
         private IEnumerator CheckMochiAndSaved(string mochi, string saved, string what)

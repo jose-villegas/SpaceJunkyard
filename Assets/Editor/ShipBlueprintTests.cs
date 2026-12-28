@@ -60,7 +60,7 @@ namespace SpaceJunkyard.Tests
             return blueprint;
         }
 
-        // Every join hard, as a version 1 save without blending.
+        // Every join hard.
         internal static ShipBlueprint Harden(ShipBlueprint blueprint)
         {
             foreach (var part in blueprint.Parts)
@@ -297,22 +297,22 @@ namespace SpaceJunkyard.Tests
 
         [TestCase("", TestName = "Empty file")]
         [TestCase("null", TestName = "Null document")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[", TestName = "Truncated file")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[", TestName = "Truncated file")]
         [TestCase("{\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "No version")]
+        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "Older version")]
         [TestCase("{\"Version\":3,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "Newer version")]
-        [TestCase("{\"Version\":1,\"Parts\":[" + Hull + "]}", TestName = "No name")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\"}", TestName = "No parts")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[null]}", TestName = "Null part")]
+        [TestCase("{\"Version\":2,\"Parts\":[" + Hull + "]}", TestName = "No name")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\"}", TestName = "No parts")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[null]}", TestName = "Null part")]
         [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",null]}", TestName = "Null part beside the hull")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":null}", TestName = "Null parts in version 1")]
         [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":null}", TestName = "Null parts")]
-        [TestCase("{\"Version\":1,\"Blend\":0,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":null," + Pose + "}]}",
-            TestName = "Hard part without an ID")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "," + Hull + "]}", TestName = "Two hulls")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":\"hold.gone\"," + Pose + "}]}",
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":null," + Pose + "}]}",
+            TestName = "Part without an ID")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "," + Hull + "]}", TestName = "Two hulls")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":\"hold.gone\"," + Pose + "}]}",
             TestName = "Unknown module")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[{\"Id\":\"hull.command\"}]}", TestName = "No pose")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[{\"Id\":\"hull.command\"," +
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[{\"Id\":\"hull.command\"}]}", TestName = "No pose")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[{\"Id\":\"hull.command\"," +
             "\"Rotation\":{\"x\":0,\"y\":0,\"z\":0,\"w\":1}}]}", TestName = "No position")]
         public void DamagedSaveIsRejectedWithAReason(string json)
         {
@@ -442,11 +442,10 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(old, File.ReadAllBytes(path));
         }
 
-        [TestCase(1)]
-        [TestCase(2)]
-        public void ReadableFileIsReplacedWithoutACopy(int version)
+        [Test]
+        public void ReadableFileIsReplacedWithoutACopy()
         {
-            var path = WriteSave(Encoding.UTF8.GetBytes("{\"Version\":" + version + ",\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}"));
+            var path = WriteSave(Encoding.UTF8.GetBytes("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}"));
             Assert.IsTrue(ShipBlueprintFile.TryLoad(path, Catalog(), out _, out var error), error);
             Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var kept, out error), error);
             Assert.IsNull(kept);

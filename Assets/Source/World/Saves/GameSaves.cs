@@ -10,15 +10,15 @@ namespace SpaceJunkyard.World.Saves
     // What makes a saved game one that can be loaded.
     internal static class GameSaves
     {
-        internal const int Version = 1;
+        internal const int Version = 2;
 
         internal static SaveType<GameSave> Named(string name)
         {
             return new SaveType<GameSave>(name, Version).Check(FindProblem);
         }
 
-        // Whether this version of the game has all that the ships are made of. Brings older designs up to date. A game with a
-        // fault is not damaged: never store another one over it.
+        // Whether this version of the game has all that the ships are made of. A game with a fault is not damaged: never store
+        // another one over it.
         internal static ShipFault FindFault(GameSave save, ShipCatalog catalog)
         {
             foreach (var design in save.Designs)
@@ -32,7 +32,6 @@ namespace SpaceJunkyard.World.Saves
                 {
                     return ShipFault.UnknownPart;
                 }
-                blueprint.Upgrade(catalog);
                 if (!blueprint.TryDerive(catalog, out _, out _))
                 {
                     return ShipFault.Damaged;

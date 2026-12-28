@@ -1,5 +1,5 @@
 {
-    "Version": 1,
+    "Version": 2,
     "Name": "Mochi",
     "Parts": [
         { "Id": "hull.command", "Position": { "x": 0, "y": 0, "z": 0 }, "Rotation": { "x": 0, "y": 0, "z": 0, "w": 1 } },

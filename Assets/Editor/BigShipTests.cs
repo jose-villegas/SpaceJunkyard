@@ -532,24 +532,6 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(math.sign(height) * 2, draft.Blueprint.Parts[3].Position.y);
         }
 
-        // Written by the build before this one.
-        [Test]
-        public void SavesFromTheLastVersionLoadAndSaveUnchanged()
-        {
-            const string saved = "{\"Version\":2,\"Name\":\"Comet\",\"Blend\":0.48,\"Join\":1,\"Parts\":[" +
-                "{\"Id\":\"hull.command\",\"Position\":{\"x\":0.0,\"y\":0.0,\"z\":0.0},\"Rotation\":{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":1.0},\"Join\":0}," +
-                "{\"Id\":\"drive.booster\",\"Position\":{\"x\":0.55,\"y\":0.75,\"z\":1.84},\"Rotation\":{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":1.0},\"Join\":1}," +
-                "{\"Id\":\"tank.standard\",\"Position\":{\"x\":-0.2,\"y\":-0.75,\"z\":0.0},\"Rotation\":{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":1.0},\"Join\":0}]}";
-            Assert.IsTrue(ShipBlueprintFile.TryParse(saved, ShipBlueprintTests.Catalog(), out var ship, out var error), error);
-            var again = JsonUtility.ToJson(ship);
-            Assert.IsTrue(ShipBlueprintFile.TryParse(again, ShipBlueprintTests.Catalog(), out var loaded, out error), error);
-            Assert.AreEqual(again, JsonUtility.ToJson(loaded));
-            Assert.AreEqual(ClayJoin.Hard, ship.Join);
-            Assert.AreEqual(ClayJoin.Hard, ship.Parts[1].Join);
-            Assert.AreEqual(new Vector3(0.55f, 0.75f, 1.84f), ship.Parts[1].Position);
-            Assert.AreEqual(2, ship.Version);
-        }
-
         // Six tanks melt into one row that just misses the hard tank beside the hull.
         [Test]
         public void ALooseGroupIsSearchedOnlyOnce()
