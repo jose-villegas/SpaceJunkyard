@@ -12,6 +12,11 @@ Shader "SpaceJunkyard/Pressed Clay"
         [Toggle] _PlainClay ("Unpainted sphere", Float) = 0
         [Toggle(_CLAY_FIELD)] _FieldPaint ("Workshop brush coordinates", Float) = 0
         [HideInInspector][NoScaleOffset] _ClayBrushes ("Piece poses", 2D) = "black" {}
+        // Only the clay of a part in hand is ever see-through.
+        [HideInInspector] _Cover ("Cover", Float) = 1
+        [HideInInspector] _SrcBlend ("Source blend", Float) = 1
+        [HideInInspector] _DstBlend ("Target blend", Float) = 0
+        [HideInInspector] _ZWrite ("Depth", Float) = 1
     }
 
     SubShader
@@ -27,6 +32,7 @@ Shader "SpaceJunkyard/Pressed Clay"
             float _Scale;
             float _Wrap;
             float _Roughness;
+            float _Cover;
         CBUFFER_END
         ENDHLSL
 
@@ -34,6 +40,8 @@ Shader "SpaceJunkyard/Pressed Clay"
         {
             Name "Clay"
             Tags { "LightMode"="UniversalForwardOnly" }
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite [_ZWrite]
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex ClayVertex
@@ -176,7 +184,8 @@ Shader "SpaceJunkyard/Pressed Clay"
                     half4 pigment = input.pigment;
                     half2 finish = input.data.xy;
                 #endif
-                return ShadeClay(input.positionOS, input.normalOS, input.positionWS, input.positionCS.xy, pigment, finish, input.solar);
+                half4 shade = ShadeClay(input.positionOS, input.normalOS, input.positionWS, input.positionCS.xy, pigment, finish, input.solar);
+                return half4(shade.rgb, shade.a * _Cover);
             }
             ENDHLSL
         }

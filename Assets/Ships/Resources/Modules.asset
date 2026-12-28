@@ -52,17 +52,17 @@ MonoBehaviour:
     SolarChargePerSecond: 0
     ShadowDrainPerSecond: 0
     PanelFoldSeconds: 0
-  - Id: solar.wings
+  - Id: solar.wing
     Root: 0
     Kind: 3
-    Price: 150
-    Weight: 0.8
+    Price: 75
+    Weight: 0.4
     CargoCapacity: 0
     SecondsPerPiece: 0
     BurnSeconds: 0
     FuelCapacity: 0
     EnergyCapacity: 0
-    SolarChargePerSecond: 2
+    SolarChargePerSecond: 1
     ShadowDrainPerSecond: 0
     PanelFoldSeconds: 8
   - Id: collector.scoop

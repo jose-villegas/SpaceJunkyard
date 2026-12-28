@@ -5,7 +5,7 @@ namespace SpaceJunkyard.Presentation.Editor
 {
     // The version goes up when the import of an old file would come out different: with PartBake, PartDefinition,
     // DefinitionText, DefinitionFields and ClayField.Melt, and when BakedPart changes, its name and place included.
-    [ScriptedImporter(4, "part")]
+    [ScriptedImporter(7, "part")]
     internal sealed class PartImporter : DefinitionImporter
     {
         private protected override string What => "part";

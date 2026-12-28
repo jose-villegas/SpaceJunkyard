@@ -26,7 +26,8 @@ namespace SpaceJunkyard.Presentation
         {
             return id switch
             {
-                ShipClay.Booster => 0, "collector.scoop" => 2, "hold.standard" => 3, "hold.large" => 4, "frame.beam" => 5, _ => 1
+                ShipClay.Booster => 0, "collector.scoop" => 2, "hold.standard" => 3, "hold.large" => 4, "frame.beam" => 5,
+                ShipClay.Wing => 6, _ => 1
             };
         }
 

@@ -55,7 +55,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenTray();
             foreach (var (id, sign, number) in new[]
                 {
-                    ("drive.booster", "text", "text"), ("tank.standard", "fuel", "fuel"), ("solar.wings", "sunlight", "energy"),
+                    ("drive.booster", "text", "text"), ("tank.standard", "fuel", "fuel"), ("solar.wing", "sunlight", "energy"),
                     ("collector.scoop", "collect", "collect"), ("hold.standard", "cargo", "cargo"), ("hold.large", "cargo", "cargo"),
                     ("frame.beam", "text", "text")
                 })

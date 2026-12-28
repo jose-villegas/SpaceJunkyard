@@ -97,6 +97,9 @@ namespace SpaceJunkyard.Presentation
         internal long BrickBytes => _bricks.RetainedBytes();
         // The latest edit is drawn, in units while edits come, and how many units there are and how many it uploaded.
         internal bool Drawn => !_building && _revision > 0 && (_drawnRevision == _revision || _lightRevision == _revision);
+        // The latest edit by its number, and the latest that is drawn.
+        internal int Edit => _revision;
+        internal int DrawnEdit => math.max(_drawnRevision, _lightRevision);
         internal int Units => _unitMeshes.Count;
         internal int UploadedUnits => _uploaded;
         // Changes with all that is drawn: an edit, and later the lighter mesh of the same edit.

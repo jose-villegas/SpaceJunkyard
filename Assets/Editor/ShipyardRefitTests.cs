@@ -146,7 +146,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenBay();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             Tap("tank.standard");
-            Assert.AreEqual(9, Count(), "There is room for more than it left with");
+            Assert.AreEqual(10, Count(), "There is room for more than it left with");
             Press("undo");
 
             // Both holds for one large one: $250 of parts against $200 already aboard.
@@ -154,7 +154,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$150", "$25", "64", "4");
             StartOver();
             AssertSpecs("$0", "$175", "48", "5");
-            Assert.AreEqual(8, Count(), "Reset goes back to the ship that arrived, not to a bare hull");
+            Assert.AreEqual(9, Count(), "Reset goes back to the ship that arrived, not to a bare hull");
             SwapHold();
             SetCash(149);
             yield return Settle();
@@ -182,7 +182,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$150", "-$125", "80", "4");
             yield return Settle();
             Press("launch");
-            Assert.AreEqual("No balanced push\n$125 over budget", Status());
+            Assert.AreEqual("$125 over budget", Status());
             Press("cancel");
             yield return LeaveBay();
             Assert.AreEqual(25, Cash(World));
@@ -210,9 +210,10 @@ namespace SpaceJunkyard.Tests
             yield return OpenBay();
             yield return Settle();
             CheckSavedBurnTime(ship);
-            var place = _yard.Draft.Blueprint.Parts.Find(part => part.Id == "hold.standard").Position;
-            var hold = At(place);
-            Drag(hold, hold + Vector2.left * 12);
+            // The tank that was tapped stands in front.
+            var place = _yard.Draft.Blueprint.Parts.FindLast(part => part.Id == "tank.standard").Position;
+            var tank = At(place);
+            Drag(tank, tank + Vector2.left * 12);
             Assert.IsTrue(_yard.Draft.Changed);
             AssertSpecs("$0", "$250", "24", "6");
             yield return Settle();
@@ -223,7 +224,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("", Said(), "On the first resumed frame");
             yield return LeaveBay();
             Assert.AreEqual(250, Cash(World));
-            Assert.AreNotEqual(place, ShipDesign.Read(World, ship, "Mochi").Parts.Find(part => part.Id == "hold.standard").Position,
+            Assert.AreNotEqual(place, ShipDesign.Read(World, ship, "Mochi").Parts.FindLast(part => part.Id == "tank.standard").Position,
                 "The free change was fitted");
             // Long after the receipt would have gone.
             yield return Wait(7);
@@ -461,9 +462,12 @@ namespace SpaceJunkyard.Tests
 
         private void SelectPart(string id, float aft = 0)
         {
-            var spot = SpotOn(_yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == id), aft);
-            Touch(0, spot, TouchPhase.Began);
-            Touch(0, spot, TouchPhase.Ended);
+            var index = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == id);
+            // A tap on the chosen one would let it go.
+            if (index != Hidden<int>("_selected"))
+            {
+                Tap(SpotOn(index, aft));
+            }
             Assert.IsTrue(_root.Q("remove").enabledSelf, id);
             Assert.AreEqual(id, Part(Hidden<int>("_selected")).Id, "Picked another part");
         }

@@ -78,6 +78,8 @@ namespace SpaceJunkyard.Presentation
         internal Vector2 Edge { get; set; } = Top;
         // In a list, up and down scroll.
         internal bool OnlySideways { get; set; }
+        // Whether there is something to scroll now.
+        internal Func<bool> ListScrolls { private get; set; }
         // Between other controls, it fades in its place and still accepts a swipe.
         internal bool InPlace { get; set; }
 
@@ -536,7 +538,7 @@ namespace SpaceJunkyard.Presentation
                 ShowOut(Shown);
                 return;
             }
-            if (evt.pointerId != _finger)
+            if (evt.pointerId != _finger || _pull == Pull.OfTheList)
             {
                 return;
             }
@@ -551,7 +553,7 @@ namespace SpaceJunkyard.Presentation
                 var sideways = Mathf.Abs(way.x) > Mathf.Abs(way.y);
                 if (!sideways && (OnlySideways || way.y > 0))
                 {
-                    HandOn(_landed, false);
+                    LeaveToOthers();
                     return;
                 }
                 _pull = Pull.Along;
@@ -560,6 +562,8 @@ namespace SpaceJunkyard.Presentation
                 _aside = sideways;
                 _caught = _now.At;
             }
+            // Unity's list listens on the message after it, and would take a finger that drifts up or down on its way.
+            evt.StopImmediatePropagation();
             var now = Time.realtimeSinceStartupAsDouble;
             if (now > _moved)
             {
@@ -584,6 +588,11 @@ namespace SpaceJunkyard.Presentation
             if (_pull == Pull.Unclear)
             {
                 HandOn(_landed, true);
+                return;
+            }
+            if (_pull == Pull.OfTheList)
+            {
+                LetGo();
                 return;
             }
             var move = InPlace ? _position - _landed : _now.At - _caught;
@@ -633,6 +642,20 @@ namespace SpaceJunkyard.Presentation
             if (finger >= 0)
             {
                 this.ReleasePointer(finger);
+            }
+        }
+
+        // A list that scrolls hears the finger as well and takes it by itself. Handed on, it would be lost: Unity tells the list
+        // last that the message let go of it. At its end the list never takes it, and that is no tap either.
+        private void LeaveToOthers()
+        {
+            if (ListScrolls?.Invoke() == true)
+            {
+                _pull = Pull.OfTheList;
+            }
+            else
+            {
+                HandOn(_landed, false);
             }
         }
 
@@ -703,7 +726,9 @@ namespace SpaceJunkyard.Presentation
         {
             Unclear,
             // The message follows the finger.
-            Along
+            Along,
+            // The finger goes up or down, which scrolls.
+            OfTheList
         }
     }
 }
