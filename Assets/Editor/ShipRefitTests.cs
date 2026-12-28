@@ -66,29 +66,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void FullHoldThatReturnsForItsPocketIsNeverHeldForARefit()
-        {
-            var pocket = _manager.GetBuffer<OrbitalAreaBufferEntry>(_body)[0].Entity;
-            _ship = Equip(ShipBlueprintTests.Mochi(), Berth());
-            _manager.SetComponentData(_ship, new ShipCargo { Count = 24, Capacity = 24 });
-            var order = Order();
-            order.ReturnPocket = pocket;
-            order.PickupCutoff = 1e9;
-            order.Selling = true;
-            order.Phase = CollectionPhase.Searching;
-            _manager.SetComponentData(_ship, order);
-            for (var i = 0; i < 20; i++)
-            {
-                CollectionTests.SolarTick(_world, 1);
-                Assert.IsFalse(Order().Berthed);
-                Assert.IsFalse(RefitBay.TryOpen(_manager, _ship));
-            }
-            Assert.AreEqual(312, Cash);
-            Assert.AreEqual(1, Order().LastSale.Number);
-            Assert.AreEqual(pocket, Order().Target, "On its way back");
-        }
-
-        [Test]
         public void LargerRefitWaitsAndSellsInItsOwnBerth()
         {
             Moor(ShipBlueprintTests.Mochi());
@@ -106,7 +83,7 @@ namespace SpaceJunkyard.Tests
             RefitBay.Close(_manager);
 
             _manager.SetComponentData(_ship, new ShipCargo { Count = 5, Capacity = 24 });
-            Fly(true);
+            Fly(OrderAction.Sell);
             Assert.AreEqual(2, Order().LastSale.Number);
             Assert.IsTrue(StationBerth.InFormation(_manager.GetComponentData<Orbiter>(_ship), Berth(StationBerth.SnugReach + 1)));
             Assert.IsTrue(Order().Berthed);
@@ -157,6 +134,8 @@ namespace SpaceJunkyard.Tests
 
             Cash = 149;
             AssertRefused(larger, "One dollar short");
+            Cash = -1;
+            AssertRefused(larger, "Nothing is built on debt");
             Cash = 260;
             var incomplete = ShipBlueprintTests.Mochi();
             incomplete.Parts.RemoveAll(part => part.Id == "collector.scoop");
@@ -174,6 +153,32 @@ namespace SpaceJunkyard.Tests
             Cash = 150;
             Assert.IsTrue(Ask(larger), "The last dollar may be spent");
             Assert.AreEqual(0, Cash);
+        }
+
+        [Test]
+        public void ARefitThatCostsNothingNeedsNoMoney()
+        {
+            Moor(ShipBlueprintTests.Mochi());
+            Assert.IsTrue(RefitBay.TryOpen(_manager, _ship));
+            Cash = -50;
+            Assert.IsTrue(Ask(ShipBlueprintTests.Mochi()));
+            Assert.AreEqual(-50, Cash);
+        }
+
+        [TestCase(100, 80, 0)]
+        [TestCase(100, 200, 0)]
+        [TestCase(-50, 80, 0)]
+        [TestCase(-50, 101, 51)]
+        [TestCase(0, 101, 1)]
+        [TestCase(5, 101, -4)]
+        public void OnlyWhatCostsSomethingCanBeTooDear(long cash, int price, long over)
+        {
+            var budget = new YardBudget(cash, 100);
+            Assert.AreEqual(over > 0, budget.Over(price) > 0);
+            if (over > 0)
+            {
+                Assert.AreEqual(over, budget.Over(price));
+            }
         }
 
         // Nothing here waits for the next collection tick, so the last one still says that the ship is berthed.
@@ -337,50 +342,52 @@ namespace SpaceJunkyard.Tests
                 Visit(refit);
             }
             var capacity = _manager.GetComponentData<ShipCargo>(_ship).Capacity;
-            var trips = new List<(int cells, bool sell)>();
+            var trips = new List<(int cells, OrderAction action)>();
             var aboard = 0;
             for (var pocket = 0; pocket < 15; pocket++)
             {
                 // Each pocket offers twenty cells. Sell when the next one would not fit.
                 aboard += 20;
-                trips.Add((aboard, false));
+                trips.Add((aboard, OrderAction.Collect));
                 if (aboard + 20 > capacity)
                 {
-                    trips.Add((0, true));
+                    trips.Add((0, OrderAction.Sell));
                     aboard = 0;
                 }
             }
             var refuels = 0;
             using var clock = _manager.CreateEntityQuery(typeof(GameDynamics));
             var start = clock.GetSingleton<GameDynamics>().ElapsedTime;
-            foreach (var (cells, sell) in trips)
+            foreach (var (cells, action) in trips)
             {
-                refuels += Fly(sell);
+                refuels += Fly(action);
                 _manager.SetComponentData(_ship, new ShipCargo { Count = cells, Capacity = capacity });
             }
             return (refuels, Order().LastSale.Number - 1,
                 math.round(clock.GetSingleton<GameDynamics>().ElapsedTime - start));
         }
 
-        private int Fly(bool sell)
+        // Refuels first where that is needed, and tells how often it was.
+        private int Fly(OrderAction action)
         {
-            _manager.SetComponentData(_ship, new CollectRequest { Pending = true, Sell = sell });
-            var refuels = 0;
-            var last = CollectionPhase.Idle;
-            for (var i = 0; i < 4000; i++)
+            for (var refuels = 0; refuels < 3; refuels++)
             {
+                var order = CollectionTests.Possible(_manager, _ship, action);
+                _manager.SetComponentData(_ship, new CollectRequest { Pending = true, Action = order });
                 CollectionTests.SolarTick(_world, 5);
-                _world.GetExistingSystem<GarbageSpawnSystem>().Update(_world.Unmanaged);
-                var phase = Order().Phase;
-                refuels += phase == CollectionPhase.Refueling && last != phase ? 1 : 0;
-                last = phase;
-                if (phase == CollectionPhase.Idle)
+                for (var i = 0; i < 4000 && Order().Phase != CollectionPhase.Idle; i++)
+                {
+                    CollectionTests.SolarTick(_world, 5);
+                    _world.GetExistingSystem<GarbageSpawnSystem>().Update(_world.Unmanaged);
+                }
+                Assert.AreEqual(CollectionPhase.Idle, Order().Phase, "The trip never ended");
+                if (order == action)
                 {
                     return refuels;
                 }
             }
-            Assert.Fail($"The trip never ended: {last}");
-            return refuels;
+            Assert.Fail($"No way to {action}");
+            return 0;
         }
 
         // Puts the ship in the buyer's berth with twenty cells and sells them.
@@ -391,7 +398,7 @@ namespace SpaceJunkyard.Tests
             {
                 Count = 20, Capacity = ShipBlueprintTests.Derive(design).CargoCapacity
             });
-            _manager.SetComponentData(_ship, new CollectRequest { Pending = true, Sell = true });
+            _manager.SetComponentData(_ship, new CollectRequest { Pending = true, Action = OrderAction.Sell });
             CollectionTests.SolarTick(_world, 1);
             CollectionTests.SolarTick(_world, 10);
             Assert.AreEqual(1, Order().LastSale.Number);

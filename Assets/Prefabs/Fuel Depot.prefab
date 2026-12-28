@@ -105,3 +105,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Garbage.FuelDepotAuthoring
   _dockDistance: 3.5
   _fullTankSeconds: 120
+  _price: 600

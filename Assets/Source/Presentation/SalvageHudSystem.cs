@@ -6,6 +6,7 @@ using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Garbage.Spawning;
 using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Rendering;
@@ -39,6 +40,8 @@ namespace SpaceJunkyard.Presentation
         internal event Action<Refusal> Bought;
         // Unless something changes, how often to look for an empty berth.
         private const float PriceSeconds = 0.25f;
+        // How fast the farthest view comes back once a wide way is no longer looked at, in world units per second.
+        private const float RoomPerSecond = 60;
         // Every ship that was short of energy when last looked at.
         private readonly HashSet<Entity> _short = new();
         private ShipName _name;
@@ -49,12 +52,13 @@ namespace SpaceJunkyard.Presentation
         private BerthSearch _berths;
         private (Entity Ship, long Cash, int Ships) _priced;
         private float _nextPrice;
+        private float _room;
         private LastRefit _refit;
         private ClayShipSystem _clay;
         private List<FleetShip> _fleet = new();
         private List<FleetShip> _counted = new();
         private Entity _inView;
-        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit) _orders;
+        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit, OrderBlock Refuel) _orders;
 
         internal OrbitExposure Exposure { get; } = new();
         internal List<float4> Stations { get; } = new(12);
@@ -77,10 +81,8 @@ namespace SpaceJunkyard.Presentation
         // The change of speed that the last step began, even if the burn was over within it.
         internal double Ignition { get; private set; }
         internal ShipCargo Cargo { get; private set; }
-        internal bool CanCollect => Selected != Entity.Null && _orders.Collect == OrderBlock.None;
-        internal bool CanSell => Selected != Entity.Null && _orders.Sell == OrderBlock.None;
-        internal bool CanRefit => AtYard && _orders.Refit == OrderBlock.None;
-        internal bool Busy => _orders.Collect == OrderBlock.Busy;
+        // At its pocket it takes other orders all the same.
+        internal bool Busy => Phase != CollectionPhase.Idle || _orders.Collect == OrderBlock.Busy;
         // Waiting in a habitat's berth with a design it can change.
         internal bool AtYard => Berthed && _designed;
         internal bool Berthed { get; private set; }
@@ -130,6 +132,9 @@ namespace SpaceJunkyard.Presentation
         protected override void OnCreate()
         {
             _berths = new BerthSearch(EntityManager);
+            _places = new PlaceSearch(EntityManager);
+            _stations = GetEntityQuery(new EntityQueryBuilder(Allocator.Temp).WithAll<StationId, GarbageSpawnControl>()
+                .WithOptions(EntityQueryOptions.IncludeDisabledEntities));
         }
 
         protected override void OnUpdate()
@@ -196,72 +201,11 @@ namespace SpaceJunkyard.Presentation
             SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.Paused = paused;
         }
 
-        internal bool RequestCollection()
-        {
-            return Request(false);
-        }
-
-        internal bool RequestSale()
-        {
-            return Request(true);
-        }
-
         // The simulation has not looked at this ship's order yet.
         internal bool HasOrder(Entity ship)
         {
             return EntityManager.HasComponent<CollectRequest>(ship) &&
                 EntityManager.GetComponentData<CollectRequest>(ship).Pending;
-        }
-
-        internal bool OpenYard()
-        {
-            return TryOrderBlock(OrderAction.Refit, out var block, out _) && block == OrderBlock.None &&
-                RefitBay.TryOpen(EntityManager, Selected);
-        }
-
-        internal bool TryOrderBlock(OrderAction action, out OrderBlock block, out CollectionPhase phase)
-        {
-            block = OrderBlock.None;
-            phase = CollectionPhase.Idle;
-            if (!SystemAPI.TryGetSingleton<ShipSelection>(out var selection) ||
-                selection.Resolve(EntityManager) != Selected || !SystemAPI.HasComponent<CollectRequest>(Selected))
-            {
-                return false;
-            }
-            var ship = SystemAPI.GetComponent<Collector>(Selected);
-            var cargo = SystemAPI.GetComponent<ShipCargo>(Selected);
-            if (action == OrderAction.Refit && (cargo.Count != 0 || !ship.Berthed || !SystemAPI.HasComponent<ShipDesign>(Selected)))
-            {
-                return false;
-            }
-            var battery = SystemAPI.GetComponent<ShipEnergy>(Selected);
-            var request = SystemAPI.GetComponent<CollectRequest>(Selected);
-            SystemAPI.TryGetComponent<OrbitTransfer>(Selected, out var flight);
-            phase = ship.Phase;
-            block = CollectRequest.Check(action, phase, battery.Powered, cargo, request.Pending, flight.Committed,
-                FleetShip.Empty(battery.Powered, flight));
-            return true;
-        }
-
-        private bool Request(bool sell)
-        {
-            if (!TryOrderBlock(sell ? OrderAction.Sell : OrderAction.Collect, out var block, out _) || block != OrderBlock.None)
-            {
-                return false;
-            }
-            SystemAPI.SetComponent(Selected, new CollectRequest { Pending = true, Sell = sell });
-            return true;
-        }
-
-        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit) ReadOrders(Entity entity, CollectionPhase phase, ShipCargo cargo,
-            bool powered, in OrbitTransfer flight)
-        {
-            var pending = SystemAPI.TryGetComponent<CollectRequest>(entity, out var request) && request.Pending;
-            var empty = FleetShip.Empty(powered, flight);
-            return (
-                CollectRequest.Check(OrderAction.Collect, phase, powered, cargo, pending, flight.Committed, empty),
-                CollectRequest.Check(OrderAction.Sell, phase, powered, cargo, pending, flight.Committed, empty),
-                CollectRequest.Check(OrderAction.Refit, phase, powered, cargo, pending, flight.Committed, empty));
         }
 
         private void UpdateGlobals()
@@ -300,7 +244,8 @@ namespace SpaceJunkyard.Presentation
             SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight);
             UpdateMeters(entity, range > 0, ship.Phase, battery, flight);
             var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
-            var orders = ReadOrders(entity, ship.Phase, cargo, battery.Powered, flight);
+            var orders = ReadOrders(entity);
+            Destination = ship.Target;
             SystemAPI.TryGetComponent<ShipName>(entity, out var name);
             if (entity != Selected || ship.Phase != Phase || cargo.Count != Cargo.Count ||
                 cargo.Capacity != Cargo.Capacity || _orders != orders || ReadBusiness(entity, ship) || name.Value != _name.Value)
@@ -356,7 +301,15 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             Reach = FlightView.Reach(moving ? flight.Shape : new OrbitShape(orbit.Radius),
-                moving ? System.Math.Max(flight.Arrival.Radius, Trip.PlannedReach) : 0, ring);
+                moving ? System.Math.Max(flight.Arrival.Radius, Trip.PlannedReach) : RoomToLook(), ring);
+        }
+
+        // A way that is only looked at gets the room of a flight. It goes again little by little, or a view from far away would jump.
+        private float RoomToLook()
+        {
+            var room = Trip.Previewed ? (float)Trip.PlannedReach : 0;
+            _room = Mathf.Max(room, _room - RoomPerSecond * UnityEngine.Time.unscaledDeltaTime);
+            return _room;
         }
 
         private void IncludeStation(Entity station, float3 center)
@@ -440,26 +393,36 @@ namespace SpaceJunkyard.Presentation
                 Anchor = order.Target, Goal = order.VisitingDepot ? TripGoal.Depot :
                     order.Phase == CollectionPhase.FlyingToBuyer ? TripGoal.Buyer : TripGoal.Pocket
             };
-            if (order.Target != Entity.Null && StationBerth.InOrbit(EntityManager, entity) &&
-                SystemAPI.TryGetComponent<OrbiterPoint>(order.Target, out var target) &&
-                SystemAPI.TryGetComponent<GarbagePatch>(order.Target, out var patch) && patch.Body == target.Body)
+            if (order.Target != Entity.Null && order.Phase != CollectionPhase.Searching && StationBerth.InOrbit(EntityManager, entity))
             {
-                trip.TargetBody = target.Body;
-                trip.Destination = ReadDestination(trip.Goal, order.Target, entity);
+                Aim(ref trip);
+            }
+            if (flight.Remaining <= 0)
+            {
+                Preview(ref trip);
             }
             Trip.Update(trip, Speed);
+        }
+
+        // At the place of its anchor, if that is still there.
+        private void Aim(ref TripSnapshot trip)
+        {
+            if (SystemAPI.TryGetComponent<OrbiterPoint>(trip.Anchor, out var target) &&
+                SystemAPI.TryGetComponent<GarbagePatch>(trip.Anchor, out var patch) && patch.Body == target.Body)
+            {
+                trip.TargetBody = target.Body;
+                trip.Destination = ReadDestination(trip.Goal, trip.Anchor, trip.Ship);
+            }
         }
 
         private Orbiter ReadDestination(TripGoal goal, Entity target, Entity entity)
         {
             if (goal == TripGoal.Pocket)
             {
-                if (!StationBerth.Online(EntityManager, target, out _) ||
-                    !SystemAPI.GetBufferLookup<GarbageInstanceEntry>(true).TryGetBuffer(target, out var cells) || cells.IsEmpty)
-                {
-                    return default;
-                }
-                return SystemAPI.GetComponent<GarbagePatch>(target).PocketOrbit(SystemAPI.GetComponent<Orbiter>(target));
+                // Also an empty one, as a ship may wait there.
+                return StationBerth.Online(EntityManager, target, out _)
+                    ? SystemAPI.GetComponent<GarbagePatch>(target).PocketOrbit(SystemAPI.GetComponent<Orbiter>(target))
+                    : default;
             }
             var reach = StationBerth.Reach(EntityManager, entity);
             var open = goal == TripGoal.Depot

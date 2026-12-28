@@ -740,7 +740,7 @@ namespace SpaceJunkyard.Tests
             // The lighter clay of the last edit reaches the ship on its way.
             yield return SpaceJunkyardTests.AwaitChange(() => mesh.vertexCount == vertices);
             CheckAssembly(manager, ship, design, mesh);
-            yield return SpaceJunkyardTests.AwaitChange(() => Anchors(manager).Count == FirstTrip.Stations);
+            yield return SpaceJunkyardTests.AwaitChange(() => Anchors(manager).Count == FirstTrip.Stations.Length);
             CheckFirstTrip(manager, ship);
 
             // Give the ship a whole trip: collect, then sell.
@@ -752,7 +752,7 @@ namespace SpaceJunkyard.Tests
             yield return TestClock.Trip(60, () => manager.GetComponentData<ShipCargo>(ship).Count > 0 &&
                 manager.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
             var count = manager.GetComponentData<ShipCargo>(ship).Count;
-            manager.SetComponentData(ship, new CollectRequest { Pending = true, Sell = true });
+            manager.SetComponentData(ship, new CollectRequest { Pending = true, Action = OrderAction.Sell });
             yield return TestClock.Trip(60, () => Cash(manager) > 75);
             Assert.AreEqual(75 + count * 10, Cash(manager));
             Assert.Greater(manager.GetComponentData<ShipFuel>(ship).Remaining, 0);
@@ -1131,7 +1131,7 @@ namespace SpaceJunkyard.Tests
             return anchors;
         }
 
-        // The yard plans with its own copy of these orbits. It must match the scene.
+        // The yard plans with its own list of the stations. It must match the scene.
         private static void CheckFirstTrip(EntityManager manager, Entity ship)
         {
             var planet = manager.GetComponentData<OrbiterPoint>(ship).Body;
@@ -1140,30 +1140,30 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(FirstTrip.ParkingRadius, manager.GetComponentData<Orbiter>(ship).Radius, 1e-4);
             var anchors = Anchors(manager);
             var first = manager.GetComponentData<Orbiter>(anchors[0]).CurrentAngle;
-            var depots = new List<int>();
-            var buyers = new List<int>();
+            Assert.AreEqual(FirstTrip.Stations.Length, anchors.Count);
             for (var i = 0; i < anchors.Count; i++)
             {
                 var orbit = manager.GetComponentData<Orbiter>(anchors[i]);
-                Assert.AreEqual(FirstTrip.RingRadius, orbit.Radius, 1e-4);
+                Assert.AreEqual(FirstTrip.Stations[i].Radius, orbit.Radius, 1e-4);
                 var pocket = manager.GetComponentData<GarbagePatch>(anchors[i]).PocketOrbit(orbit);
                 AssertAngle(FirstTrip.Pocket(i).CurrentAngle, pocket.CurrentAngle - first);
                 var station = manager.GetComponentData<GarbageSpawnControl>(anchors[i]).Station;
+                var roles = manager.HasComponent<ShipBuilder>(station) ? StationRoles.Refits : StationRoles.None;
                 if (manager.HasComponent<FuelDepot>(station))
                 {
-                    depots.Add(i);
+                    roles |= StationRoles.Refuels;
+                    Assert.AreEqual(600, manager.GetComponentData<FuelDepot>(station).Price, "What the depot charges");
                     AssertAngle(FirstTrip.Berth(i).CurrentAngle,
                         manager.GetComponentData<FuelDepot>(station).Berth(orbit).CurrentAngle - first);
                 }
                 if (manager.HasComponent<CargoBuyer>(station))
                 {
-                    buyers.Add(i);
+                    roles |= StationRoles.Buys;
                     AssertAngle(FirstTrip.Berth(i).CurrentAngle,
                         manager.GetComponentData<CargoBuyer>(station).Berth(orbit).CurrentAngle - first);
                 }
+                Assert.AreEqual(FirstTrip.Stations[i].Roles, roles, $"Station {i}");
             }
-            CollectionAssert.AreEqual(new[] { 1, 4, 7 }, depots);
-            CollectionAssert.AreEqual(new[] { 2, 5, 8 }, buyers);
         }
 
         private static void AssertAngle(double expected, double actual)

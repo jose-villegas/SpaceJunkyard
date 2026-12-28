@@ -1,10 +1,12 @@
+using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace SpaceJunkyard.World.Garbage
 {
-    // The numbers are in player saves: add new ones at the end.
+    // The numbers are in player saves: add new ones at the end. 8 is free, a phase that is no more.
     public enum CollectionPhase : byte
     {
         Idle,
@@ -15,11 +17,9 @@ namespace SpaceJunkyard.World.Garbage
         WaitingForDebris,
         FlyingToDepot,
         Refueling,
-        NoFuelRoute,
-        PausedPickup,
+        PausedPickup = 9,
         PausedRefill,
-        FlyingToBuyer,
-        NoBuyer
+        FlyingToBuyer
     }
 
     public struct ShipCargo : IComponentData
@@ -48,38 +48,85 @@ namespace SpaceJunkyard.World.Garbage
         public StationId Station;
     }
 
+    // Fuel bought from a depot. It is paid for at once and then flows in.
+    internal struct FuelPurchase
+    {
+        public Deal Deal;
+        public StationId Station;
+        // Paid for, but not in the tank yet.
+        public double Due;
+        // How long the ship worked in the step in which it asked. The answer comes at the end of that step, so this much flows
+        // in with it, and the length of a step changes nothing.
+        public double Worked;
+
+        internal void Pour(ref ShipFuel tank, double seconds, in FuelDepot depot)
+        {
+            var amount = math.min(Due, tank.Capacity * seconds / depot.FullTankSeconds);
+            tank.Add(amount);
+            Due -= amount;
+        }
+    }
+
     public struct Collector : IComponentData
     {
+        // The place of the order, from the moment it is given until it is done.
         public Entity Target;
-        internal Entity ReturnPocket;
-        internal bool Selling;
+        internal OrderAction Action;
         public float SecondsPerPiece;
         public float BurnSeconds;
         public CollectionPhase Phase;
-        internal double PickupCutoff;
-        internal double NextAction;
+        // Seconds of work until the collector can take the next cell.
+        internal double PickupIn;
         internal CargoOffer Offer;
+        internal FuelPurchase Refill;
         internal CargoSale LastSale;
         // Whether the ship was waiting in a berth at the last collection tick. Payments check again.
         internal bool Berthed;
 
         public readonly bool VisitingDepot =>
             Phase is CollectionPhase.FlyingToDepot or CollectionPhase.Refueling or CollectionPhase.PausedRefill;
+        // Its place is the station's berth rather than the pocket.
+        internal readonly bool ToBerth => Phase != CollectionPhase.Idle && Action != OrderAction.Collect;
         internal readonly bool HasPickup => Phase is CollectionPhase.Collecting or CollectionPhase.PausedPickup;
+        // It arrived and fills its hold, or waits there for more.
+        internal readonly bool AtPocket => Target != Entity.Null && (HasPickup || Phase == CollectionPhase.WaitingForDebris);
+
+        // A ship at its pocket can leave for anything else. Until it arrives there, and in a berth, it finishes its order first.
+        internal readonly bool Free => Phase == CollectionPhase.Idle || AtPocket;
+
+        internal readonly bool Takes(OrderAction action, Entity place)
+        {
+            return Phase == CollectionPhase.Idle ||
+                (AtPocket && (action != OrderAction.Collect || (place != Entity.Null && place != Target)));
+        }
 
         internal void Finish()
         {
             Phase = CollectionPhase.Idle;
-            Target = ReturnPocket = Entity.Null;
-            Selling = false;
+            Target = Entity.Null;
+            Action = default;
+            Refill.Due = 0;
+            PickupIn = 0;
+        }
+
+        internal void Begin(OrderAction action, Entity place)
+        {
+            Finish();
+            Phase = CollectionPhase.Searching;
+            Action = action;
+            Target = place;
         }
     }
 
+    // The numbers are in player saves: add new ones at the end.
     internal enum OrderAction : byte
     {
         Collect,
         Sell,
-        Refit
+        Refit,
+        Refuel,
+        // No order yet: just looking around.
+        None
     }
 
     internal enum OrderBlock : byte
@@ -87,29 +134,37 @@ namespace SpaceJunkyard.World.Garbage
         None,
         Busy,
         NoEnergy,
-        Empty
+        Empty,
+        HoldFull,
+        TankFull,
+        // It cannot fly until it is rebuilt.
+        Unfit
     }
 
     public struct CollectRequest : IComponentData
     {
         public bool Pending;
-        public bool Sell;
+        internal OrderAction Action;
+        // A station. The action tells whether its pocket or its berth is meant. Without one the ship takes the soonest.
+        internal Entity Place;
 
-        internal static OrderBlock Check(OrderAction action, CollectionPhase phase, bool powered, ShipCargo cargo,
-            bool pending, bool committed, bool empty)
+        // What is against an order whatever its place is. PlaceList has the rest. Collector.Takes tells who is free.
+        internal static OrderBlock Check(OrderAction action, bool free, bool powered, ShipCargo cargo, ShipFuel fuel,
+            bool pending, bool empty)
         {
-            if (empty && phase is not (CollectionPhase.NoBuyer or CollectionPhase.NoFuelRoute))
+            if (empty)
             {
                 return OrderBlock.NoEnergy;
             }
-            if (pending || phase != CollectionPhase.Idle || !powered || cargo.Full && committed)
+            if (pending || !free || !powered)
             {
                 return OrderBlock.Busy;
             }
             return action switch
             {
-                OrderAction.Collect when cargo.Full => OrderBlock.Busy,
+                OrderAction.Collect when cargo.Full => OrderBlock.HoldFull,
                 OrderAction.Sell when cargo.Count == 0 => OrderBlock.Empty,
+                OrderAction.Refuel when fuel.Full => OrderBlock.TankFull,
                 _ => OrderBlock.None
             };
         }

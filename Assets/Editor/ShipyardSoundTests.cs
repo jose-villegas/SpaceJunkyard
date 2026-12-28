@@ -249,10 +249,6 @@ namespace SpaceJunkyard.Tests
             }
             SetFuel(ship, 1);
             yield return Hear("a refill", "Refuel");
-            SetPhase(ship, CollectionPhase.NoBuyer);
-            yield return Hear("an order nobody can take", "Refuse");
-            SetPhase(ship, CollectionPhase.Idle);
-            yield return Hear("giving up");
 
             yield return SetCharge(ship, 0.1);
             yield return SetCharge(ship, 0);
@@ -297,7 +293,7 @@ namespace SpaceJunkyard.Tests
             yield return SceneManager.LoadSceneAsync("SampleScene");
             yield return EnterFlight();
             var ship = Ship(World);
-            PressFlight("collect");
+            OrderFlight("collect");
             PressFlight("speed-120");
             yield return TestClock.Trip(120, () => Burning(ship, 60));
             PressFlight("speed-20");
@@ -358,7 +354,7 @@ namespace SpaceJunkyard.Tests
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return FlyBetweenBurns(ship);
             // The burn takes 8 s. A step is at most 40 s long at 120x and 7 s at 20x, so neither can skip its goal.
             PressFlight("speed-120");
@@ -402,7 +398,7 @@ namespace SpaceJunkyard.Tests
             yield return EnterFlight();
             // In real time on purpose, see TestClockTests.
             yield return CollectPocket(realTime: true);
-            PressFlight("sell");
+            OrderFlight("sell");
             var ship = Ship(World);
             yield return Within(120, () => Sales(ship) == 1);
             yield return Within(5, () => Source("Burn") == null);
@@ -549,7 +545,7 @@ namespace SpaceJunkyard.Tests
             Press("launch");
             yield return EnterFlight();
             yield return CollectPocket();
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return AwaitBerth();
             Assert.Greater(Cash(World), 200);
             Assert.IsEmpty(_heard);
@@ -697,7 +693,7 @@ namespace SpaceJunkyard.Tests
         {
             var order = World.GetComponentData<Collector>(ship);
             order.Phase = phase;
-            order.NextAction = double.MaxValue;
+            order.PickupIn = double.MaxValue;
             World.SetComponentData(ship, order);
         }
 

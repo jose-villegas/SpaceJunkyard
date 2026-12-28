@@ -72,11 +72,11 @@ The remaining $200 covers one $150 upgrade: a second tank for six flights with a
 - its engines can push it forward without turning it, with tanks and hold full or empty. The yard sets how hard each one pushes, and the burn time follows from that
 - every part touches the hull or another attached part
 - the mast of each solar wing stands clear, and its panels have room to unfold and roll. That is a drum 1.15 around the line of the mast, so two wings side by side need 2.3 between them. Wings that are turned alike also roll alike and need less: 1.6 side by side, up to 1.75 at different heights
-- its fuel covers a first pickup and sale, with refills on the way
+- a full tank takes it to every pocket with enough left for the way on to a depot, and from every depot to a habitat with a full hold and to a next pocket, again with enough left for a depot
 
 ## Refit at a habitat
 
-After a sale, tap **Refit** while the ship waits in the habitat's berth. The yard opens with the ship as it flies, and the simulation stops until you leave.
+After a sale, tap **Rebuild** while the ship waits in the habitat's berth. The yard opens with the ship as it flies, and the simulation stops until you leave.
 
 - You pay only the difference. Parts you replace count towards the price, but removing them never returns cash. Moving parts and changing joins is free.
 - Cost becomes the refit cost. Cargo and flights show the old value, an arrow, then the new one.

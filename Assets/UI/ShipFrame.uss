@@ -1,0 +1,109 @@
+/* The panel of the ship in view: 50 or 28 for the head, 112 for readings or commands, 48 for the foot. In a line everything is 48 high.
+   ShipFrame.cs says what is there. PanelFrame.uss comes before it. */
+.ship-open > .frame-body {
+    padding-bottom: 48px;
+}
+.ship-line > .frame-body {
+    flex-direction: row;
+    height: 48px;
+    padding-left: 48px;
+}
+.ship-commands {
+    height: 112px;
+}
+.command-pair {
+    flex-direction: row;
+    height: 50px;
+    margin: 4px 2px 0;
+}
+.frame-body .ship-command {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 50px;
+    margin: 0 2px;
+    --kind: "none";
+    background-color: rgba(0, 0, 0, 0);
+}
+.command-face {
+    flex-grow: 1;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--round-command);
+}
+.command-face > .sign {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+}
+.command-face > .unity-label {
+    margin: 2px 0 0;
+    padding: 0;
+    white-space: nowrap;
+    font-size: 13px;
+    -unity-text-align: middle-center;
+}
+.compact.slim .command-face > .unity-label {
+    font-size: 11px;
+}
+.sign.for-refuel {
+    background-image: url("Lucide/fuel.png");
+}
+.sign.for-refit {
+    background-image: url("Lucide/pencil-ruler.png");
+}
+.sign.for-collect {
+    background-image: url("Lucide/magnet.png");
+}
+.sign.for-sell {
+    background-image: url("Lucide/coins.png");
+}
+.command-low {
+    top: 0;
+    right: 0;
+    display: none;
+}
+.low > .command-low {
+    display: flex;
+}
+
+/* Four signs side by side, each 44 wide for a finger. */
+.ship-line .ship-commands {
+    flex-direction: row;
+    height: 48px;
+}
+.ship-line .command-pair {
+    height: 48px;
+    margin: 0;
+}
+.ship-line .ship-command {
+    flex-grow: 0;
+    flex-basis: auto;
+    width: 44px;
+    height: 48px;
+    margin: 0;
+}
+.ship-line .command-face {
+    flex-grow: 0;
+    width: 42px;
+    height: 42px;
+    margin: 3px 0 0 1px;
+    border-radius: var(--round-command-line);
+}
+/* 2 from the end of the panel. */
+.ship-line .last-command > .command-face {
+    margin-left: 0;
+}
+.ship-line .command-face > .sign {
+    width: 22px;
+    height: 22px;
+}
+.ship-line .command-face > .unity-label, .compact.slim .ship-line .command-face > .unity-label {
+    display: none;
+}
+
+.ship-to-details {
+    background-image: url("Icons/ship-details.png");
+}
+.ship-to-commands {
+    background-image: url("Icons/ship-commands.png");
+}

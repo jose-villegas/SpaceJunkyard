@@ -1,0 +1,44 @@
+/* A panel with two pages beside its icon: PanelFrame.cs. Palette.uss, Signs.uss and Buttons.uss come before it. */
+.frame-body Button {
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+}
+/* Beside the icon in the corner at the bottom left. */
+.frame-switch {
+    position: absolute;
+    left: 84px;
+    bottom: 2px;
+    width: 160px;
+    height: 44px;
+    flex-direction: row;
+    border-radius: var(--round-button);
+    --kind: "groove";
+    --face: var(--groove);
+    color: var(--sign);
+}
+.compact .frame-switch {
+    left: 64px;
+}
+.compact.slim .frame-switch {
+    left: 54px;
+    width: 150px;
+}
+.frame-switch .choice-lump {
+    border-radius: var(--round-button);
+}
+.frame-body .frame-switch > Button {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 44px;
+    border-radius: var(--round-button);
+    background-size: 22px 22px;
+    --kind: "none";
+    --dent-dark: var(--groove-dent-dark);
+    --dent-light: var(--groove-dent-light);
+    -unity-background-image-tint-color: var(--sign);
+}
+.frame-body .frame-switch > Button.chosen {
+    -unity-background-image-tint-color: var(--chosen-ink);
+}

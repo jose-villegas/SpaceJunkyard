@@ -68,7 +68,7 @@ namespace SpaceJunkyard.Tests
                     System.TimeSpan.FromSeconds(60), () => Assert.Fail("Launch did not enter gameplay"));
                 yield return null;
                 var commands = GameObject.Find("Commands").GetComponent<UIDocument>().rootVisualElement;
-                Assert.AreEqual("Recolectar", commands.Q<Button>("collect").text);
+                Assert.AreEqual("Recolectar", SpaceJunkyardTests.Word(commands, "collect"));
                 Assert.AreEqual("es-419", LocalizerHost.Current.Language.Code);
                 yield return SpaceJunkyardTests.AwaitChange(() => disk.ReadAsync(AutoSlot.Name, false).Result.Status == SaveStatus.Done);
                 yield return SceneManager.LoadSceneAsync(0);

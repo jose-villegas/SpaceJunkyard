@@ -418,6 +418,43 @@ namespace SpaceJunkyard.Tests
             });
         }
 
+        // Planned anew in every frame, but traced only once, and never away from where a fresh one would be.
+        [TestCase(26, 44, 1.48, 0.02)]
+        [TestCase(26, 44, 1.48, 2)]
+        [TestCase(44, 44, 1.6, 0.02)]
+        [TestCase(44, 44, 3.2, 2)]
+        public void AWayThatIsOnlyLookedAtKeepsItsPaths(double from, double to, double gap, double step)
+        {
+            var trip = Plan(from, to, gap);
+            trip.Previewed = true;
+            var view = new TripPrediction();
+            view.Update(trip);
+            var samples = (TripPoint[])typeof(TripPath).GetField("_samples", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic).GetValue(view.ShipPath);
+            var traced = samples[100].Local;
+            // From another ring only until its window.
+            var frames = from == to ? 100 : (int)math.min(100, (trip.Flight.UntilBurn - 8) / step);
+            Assert.Greater(frames, 3);
+            for (var i = 0; i < frames; i++)
+            {
+                trip.Orbit.UpdateAngle(default, Mass, step);
+                trip.Destination.UpdateAngle(default, Mass, step);
+                trip.Flight = OrbitTransfer.Plan(trip.Orbit, trip.Destination, Mass, 8, 8);
+                view.Update(trip);
+                Assert.IsFalse(view.Changed);
+                Assert.AreEqual(trip.Flight.UntilArrival, view.UntilMeeting, "The time is of now");
+                CheckPoint(view.Ship, trip.Orbit);
+                var fresh = new TripPrediction();
+                fresh.Update(trip);
+                for (var place = 0; place < 150; place++)
+                {
+                    Assert.Less(math.distance(fresh.ShipPath[place].Local, view.ShipPath[place].Local), 0.02f, $"Frame {i}, point {place}");
+                }
+                Assert.Less(math.distance(fresh.TargetPath[0].Local, view.TargetPath[0].Local), 0.02f);
+            }
+            Assert.AreEqual(traced, samples[100].Local, "Traced once");
+        }
+
         internal static TripSnapshot Plan(double from = 26, double to = 44, double gap = 1.48, double burn = 8,
             double preparation = 8)
         {

@@ -50,7 +50,7 @@ namespace SpaceJunkyard.Tests
             // On the way out to a pocket, with the whole transfer drawn.
             Manager.SetComponentData(ship, new Orbiter(26));
             yield return null;
-            Assert.IsTrue(Bridge.RequestCollection(), "Collect");
+            Assert.IsTrue(Bridge.Request(OrderAction.Collect), "Collect");
             Bridge.RequestSpeed(120);
             var deadline = Time.realtimeSinceStartup + 60;
             yield return new WaitUntil(() => Manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0 ||

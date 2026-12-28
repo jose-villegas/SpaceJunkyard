@@ -47,14 +47,14 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual("< 0.1", Gain());
 
                 var heavy = ShipBlueprintTests.Mochi();
-                for (var i = 0; i < 10; i++)
+                for (var i = 0; i < 7; i++)
                 {
                     heavy.Parts.Add(ShipLaunchTests.Part("hold.large", new Vector3(i % 5 - 2, 1.8f, i / 5 * 3 - 1.5f)));
                 }
                 OpenDesign(heavy);
                 yield return Rolled();
                 Assert.AreEqual(0, _yard.Draft.Specs.FlightsPerRefuel);
-                Assert.IsTrue(FirstTrip.CanFinish(_yard.Draft.Specs), "It refuels on the way");
+                Assert.IsTrue(FirstTrip.CanFinish(_yard.Draft.Specs), "It refuels before the sale");
                 Assert.AreEqual("< 1", _root.Q<Label>("flights").text);
             }
             finally
@@ -127,7 +127,7 @@ namespace SpaceJunkyard.Tests
             CheckClay(design);
             Assert.AreEqual(6, World.GetBuffer<ExhaustPlume>(ship).Length);
             yield return CollectPocket();
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return AwaitBerth();
             Assert.Greater(Cash(World), 850);
             var cash = Cash(World);
@@ -201,7 +201,7 @@ namespace SpaceJunkyard.Tests
             CheckClay(design);
             yield return CollectPocket();
             var cash = Cash(World);
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return AwaitBerth();
             Assert.Greater(Cash(World), cash);
 

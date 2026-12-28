@@ -124,6 +124,8 @@ namespace SpaceJunkyard.Presentation
 
     internal sealed class LabelTaps : IDisposable
     {
+        // While a note is there a long list on a small screen leaves it the room below.
+        private const string Explains = "explains";
         private const float Narrowest = 118;
         private readonly OrbitMap _map;
         private readonly SpaceMarks _marks;
@@ -252,6 +254,7 @@ namespace SpaceJunkyard.Presentation
             _placed = Vector2.negativeInfinity;
             _tag.style.maxWidth = StyleKeyword.Null;
             Write(true);
+            _safe.AddToClassList(Explains);
             ClayTouch.Tap(_down.Face ?? _corners, touch);
             Place();
         }
@@ -281,6 +284,7 @@ namespace SpaceJunkyard.Presentation
         private void Reset(MessageEnd why)
         {
             _open = default;
+            _safe.EnableInClassList(Explains, why == MessageEnd.Replaced);
             if (!_tag.OffScreen)
             {
                 _map.Highlight(default);

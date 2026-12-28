@@ -219,6 +219,9 @@ namespace SpaceJunkyard.Tests
                         Assert.AreEqual(Mathf.Min(tiles.Count, Columns(list)), columns, where);
                         Assert.IsFalse(panel.worldBound.Overlaps(ShipOnScreen(Camera.main, tracker.TrackedEntity)), $"{where}: covers the ship in view");
                         Assert.IsFalse(panel.worldBound.Overlaps(_root.Q("selection-panel").worldBound), $"{where}: covers the ship's panel");
+                        yield return Fold(resources, "ship-toggle", PanelSize.Line);
+                        Assert.IsFalse(panel.worldBound.Overlaps(_root.Q("selection-panel").worldBound), $"{where}: covers the ship's line");
+                        yield return Fold(resources, "ship-toggle", PanelSize.Open);
                         Assert.IsFalse(panel.worldBound.Overlaps(map.worldBound), $"{where}: covers the map");
                         Assert.IsFalse(Shown(list.verticalScroller), $"{where}: a scroll bar");
                         var needed = 2 + 46 * Mathf.CeilToInt(tiles.Count / (float)Columns(list));

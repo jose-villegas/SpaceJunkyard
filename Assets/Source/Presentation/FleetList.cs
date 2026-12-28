@@ -17,11 +17,8 @@ namespace SpaceJunkyard.Presentation
         private const float IconColumn = 48;
         private const int MostColumns = 6;
         private const int LeastColumns = 3;
-        // Between this panel and that of the ship, which is so wide on a small phone, on others and on a large screen.
+        // Between this panel and that of the ship.
         private const float Gap = 4;
-        private const float SlimShip = 206;
-        private const float CompactShip = 236;
-        private const float RoomyShip = 276;
         // The ship in view is in the middle, at most this share of the screen high.
         private const float ShipShare = 0.07f;
         private const float Clear = 3;
@@ -35,8 +32,6 @@ namespace SpaceJunkyard.Presentation
         private const float Slack = 0.5f;
         // The same place comes out this much different after another layout.
         private const float Rounding = 0.05f;
-        // A list that moved this long ago was still running when the finger stopped it.
-        private const float RunningSeconds = 0.1f;
 
         // Set together with the height, which takes the time it finds. That of a class would only come after it.
         private static readonly List<TimeValue> Grows = new() { new TimeValue(0.17f, TimeUnit.Second) };
@@ -45,17 +40,13 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _panel;
         private readonly ScrollView _list;
         private readonly SafeArea _area;
+        private readonly ListTouch _touch;
         private readonly IVisualElementScheduledItem _reveal;
         private VisualElement _shown;
         // From the corner of the screen to that of the panel, and the size of the screen.
         private (Vector2 Corner, Vector2 Area) _measured;
         private int _cells = 1;
         private bool _scrolls;
-        private float _ran = float.NegativeInfinity;
-        private int _landing = -1;
-        private Vector2 _landed;
-        private float _offset;
-        private bool _stray;
 
         // Its height changed or will.
         internal event Action Changed;
@@ -65,20 +56,16 @@ namespace SpaceJunkyard.Presentation
         // Of the open panel, once it has grown.
         internal float Height { get; private set; } = Rim + Pitch;
         // Whether the last press was for the picture under it, and not to scroll or to stop the list.
-        internal bool Meant => !_stray;
+        internal bool Meant => _touch.Meant;
 
         internal FleetList(VisualElement panel)
         {
             _panel = panel;
             _list = panel.Q<ScrollView>("fleet-list");
             _area = panel.GetFirstAncestorOfType<SafeArea>();
-            // The keys bring a picture into sight, a finger on a cut row does not.
-            EdgeFades.Watch(_list, false);
+            _touch = new ListTouch(_list, () => _scrolls);
             _reveal = _list.schedule.Execute(Bring);
             _reveal.Pause();
-            _list.verticalScroller.valueChanged += Follow;
-            _list.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
-            _list.RegisterCallback<FocusInEvent>(FollowKeys);
             _area.RegisterCallback<GeometryChangedEvent>(Measure);
             _panel.RegisterCallback<GeometryChangedEvent>(Measure);
         }
@@ -86,9 +73,7 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             _reveal.Pause();
-            _list.verticalScroller.valueChanged -= Follow;
-            _list.UnregisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
-            _list.UnregisterCallback<FocusInEvent>(FollowKeys);
+            _touch.Dispose();
             _area.UnregisterCallback<GeometryChangedEvent>(Measure);
             _panel.UnregisterCallback<GeometryChangedEvent>(Measure);
         }
@@ -128,11 +113,9 @@ namespace SpaceJunkyard.Presentation
             _list.ScrollTo(_shown);
         }
 
-        // A button of this list, which hears its finger before the button does.
         internal void Watch(Button button)
         {
-            button.RegisterCallback<PointerUpEvent>(Lift, TrickleDown.TrickleDown);
-            button.RegisterCallback<NavigationSubmitEvent>(_ => _stray = false, TrickleDown.TrickleDown);
+            _touch.Watch(button);
         }
 
         // A phone has narrower margins, which the panel only has once its style sheet knows of the phone.
@@ -156,7 +139,8 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            var ship = _area.ClassListContains("slim") ? SlimShip : _area.Compact ? CompactShip : RoomyShip;
+            var ship = _area.ClassListContains("slim") ? PanelFrame.SlimWidth : _area.Compact ? PanelFrame.UsualWidth : PanelFrame.RoomyWidth;
+            ship = Mathf.Max(ship, ShipFrame.LineWidth(area));
             var room = area.x - 2 * corner.x - ship - Gap - Side - IconColumn;
             var columns = Mathf.Clamp(Mathf.FloorToInt(room / Pitch), LeastColumns, MostColumns);
             var all = Rim + Pitch * ((_cells + columns - 1) / columns);
@@ -175,34 +159,6 @@ namespace SpaceJunkyard.Presentation
         {
             var part = (height - Rim) % Pitch / Pitch;
             return part < LeastCut ? height - (part + 1 - BetterCut) * Pitch : height;
-        }
-
-        private void Follow(float offset)
-        {
-            _ran = Time.realtimeSinceStartup;
-        }
-
-        private void Land(PointerDownEvent evt)
-        {
-            _landing = Time.frameCount;
-            _landed = evt.position;
-            _offset = _list.scrollOffset.y;
-            _stray = _scrolls && Time.realtimeSinceStartup - _ran < RunningSeconds;
-        }
-
-        // As far as a press goes on feeling like one.
-        private void Lift(PointerUpEvent evt)
-        {
-            _stray |= _scrolls && (Vector2.Distance(evt.position, _landed) > ClayTouch.Soft.SlideReach ||
-                Mathf.Abs(_list.scrollOffset.y - _offset) > Slack);
-        }
-
-        private void FollowKeys(FocusInEvent evt)
-        {
-            if (_landing != Time.frameCount && evt.target is VisualElement picture && _list.contentContainer.Contains(picture))
-            {
-                _list.ScrollTo(picture);
-            }
         }
     }
 }
