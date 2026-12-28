@@ -42,6 +42,12 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             return new SavedOrbit { Radius = _radius, Start = _initialAngle, Angle = _currentAngle, Time = _currentTime };
         }
 
+        // An offset such as a berth changes the starting angle. Ordinary motion leaves it alone.
+        internal readonly bool SameOrigin(in Orbiter other)
+        {
+            return _radius == other._radius && _initialAngle == other._initialAngle;
+        }
+
         // The same orbit after this many seconds of its own time.
         internal readonly Orbiter At(double time, double mass)
         {

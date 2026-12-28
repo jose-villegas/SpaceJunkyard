@@ -73,13 +73,19 @@ namespace SpaceJunkyard.Presentation
             {
                 return new float2(-PartTable.Extent(PartTable.Hull, -direction), PartTable.Extent(PartTable.Hull, direction));
             }
-            var mount = Mount(part);
-            var middle = math.dot(mount.Center, direction);
             if (IsClay(part.Id, out var clay))
             {
                 var piece = Piece(part, clay);
+                var middle = math.dot(piece.Center, direction);
                 return new float2(middle - piece.Extent(-direction), middle + piece.Extent(direction));
             }
+            return WingSpan(Mount(part), direction);
+        }
+
+        // The same for wings on this mount.
+        internal static float2 WingSpan(in ClayPiece mount, float3 direction)
+        {
+            var middle = math.dot(mount.Center, direction);
             var local = math.rotate(math.conjugate(mount.Rotation), direction);
             var spar = 2 * math.abs(local.z) + math.dot(math.abs(local), Spar.xyz) + Spar.w;
             var pleats = PleatsCenter.z * math.abs(local.z) + math.dot(math.abs(local), Pleats.xyz) + Pleats.w;

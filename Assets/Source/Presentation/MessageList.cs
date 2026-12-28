@@ -104,9 +104,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         // For one kind of message, less important than those before it.
-        internal Line Add()
+        internal Line Add(bool receipt = false)
         {
-            var line = new Line(this);
+            var line = new Line(this, receipt);
             _lines.Add(line);
             _stack.Insert(0, line.Place);
             return line;
@@ -207,7 +207,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Arrange()
         {
-            var most = (_tight ? Row : Most) + Gap;
+            var most = _tight ? TightHeight() : Most + Gap;
             // Only the limit: the layout makes the list as high as its lines. A height taken from them here would move them by
             // a part of a pixel, which rounds their height anew and asks for another one, without end.
             _rows.style.maxHeight = most;
@@ -218,6 +218,19 @@ namespace SpaceJunkyard.Presentation
                 part.pickingMode = picking;
             }
             _scroll.ExecuteLater(0);
+        }
+
+        private float TightHeight()
+        {
+            var height = Row + Gap;
+            foreach (var line in _lines)
+            {
+                if (line.Shown)
+                {
+                    height = Mathf.Max(height, line.Footprint);
+                }
+            }
+            return height;
         }
 
         // A new line comes into sight, unless a finger or the mouse is on the list.
@@ -234,7 +247,7 @@ namespace SpaceJunkyard.Presentation
             }
             _rows.ScrollTo(_latest.Place);
             // Its place has opened all the way.
-            if (_latest.Place.layout.height >= Row + (UiMotion.Reduced ? 0 : Gap) - 0.5f)
+            if (_latest.Place.layout.height >= _latest.OpenHeight - 0.5f)
             {
                 _latest = null;
             }
@@ -244,14 +257,17 @@ namespace SpaceJunkyard.Presentation
         internal sealed class Line
         {
             private readonly MessageList _list;
-            private readonly PopUp _popUp = new(true) { OnlySideways = true, Edge = Vector2.left, Closable = PopUp.UnderAMouse };
+            private readonly PopUp _popUp;
             private readonly IVisualElementScheduledItem _over;
+            private readonly bool _receipt;
             private int _reason;
             private bool _news;
+            private bool _keepForReview;
             // It never came, because something else said it.
             private bool _owed;
             private string _words;
             private string _value;
+            private float _receiptHeight = Row;
 
             internal VisualElement Place { get; } = new() { pickingMode = PickingMode.Ignore };
             internal MessageLevel Level { get; private set; }
@@ -259,17 +275,31 @@ namespace SpaceJunkyard.Presentation
             internal bool Counts { get; private set; }
             internal bool Shown => _popUp.Shown;
             internal bool Held => _popUp.Held;
+            internal PopUp View => _popUp;
             internal double SecondsLeft => _popUp.SecondsLeft;
             internal bool Missing => Counts && !Shown;
+            internal float OpenHeight => _receipt ? _receiptHeight + Gap :
+                UiMotion.Reduced ? (_popUp.layout.height > Row ? _popUp.layout.height : Row) : Row + Gap;
+            internal float Footprint => OpenHeight + (UiMotion.Reduced && !_receipt ? Gap : 0);
 
             // Whether something else in sight says it now, for whoever has such a thing.
             internal Func<bool> Elsewhere { private get; set; }
 
-            internal Line(MessageList list)
+            internal Line(MessageList list, bool receipt)
             {
                 _list = list;
+                _receipt = receipt;
+                _popUp = new PopUp(!receipt, receipt)
+                {
+                    OnlySideways = true, Edge = Vector2.left, Closable = PopUp.UnderAMouse
+                };
                 Place.AddToClassList("message-place");
+                Place.EnableInClassList("receipt", receipt);
                 Place.Add(_popUp);
+                if (receipt)
+                {
+                    _popUp.RegisterCallback<GeometryChangedEvent>(MeasureReceipt);
+                }
                 _popUp.Left += Leave;
                 _over = list._panel.schedule.Execute(Expire);
                 _over.Pause();
@@ -305,6 +335,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 (_words, _value) = (words, value);
                 Counts = true;
+                _keepForReview = false;
                 _owed = quiet;
                 if (quiet)
                 {
@@ -356,7 +387,7 @@ namespace SpaceJunkyard.Presentation
 
             internal void Return(bool asked)
             {
-                if (Missing && (asked || !_owed && Elsewhere?.Invoke() != true))
+                if (Missing && (asked || !_keepForReview && !_owed && Elsewhere?.Invoke() != true))
                 {
                     Say();
                 }
@@ -367,14 +398,40 @@ namespace SpaceJunkyard.Presentation
                 _popUp.Leave(MessageEnd.Aside);
             }
 
+            internal bool YieldReceipt()
+            {
+                if (!_news || Level != MessageLevel.Info || !Shown)
+                {
+                    return false;
+                }
+                _keepForReview = true;
+                Fold();
+                return true;
+            }
+
             private void Say()
             {
                 _over.Pause();
-                _owed = false;
+                _owed = _keepForReview = false;
+                _popUp.Closable = PopUp.UnderAMouse && UiSize.TouchDpi <= 0;
                 _popUp.Show(Level, _words, value: _value, atOnce: _list._atOnce);
                 Place.AddToClassList("taken");
+                if (_receipt)
+                {
+                    Place.style.height = OpenHeight;
+                }
                 _list._latest = this;
                 _list.Came?.Invoke();
+            }
+
+            private void MeasureReceipt(GeometryChangedEvent evt)
+            {
+                if (Shown && evt.newRect.height > 0 && Mathf.Abs(evt.newRect.height - _receiptHeight) > 0.5f)
+                {
+                    _receiptHeight = evt.newRect.height;
+                    Place.style.height = OpenHeight;
+                    _list.Arrange();
+                }
             }
 
             private void Leave(MessageEnd why)
@@ -382,13 +439,17 @@ namespace SpaceJunkyard.Presentation
                 if (why != MessageEnd.Replaced && !_popUp.OffScreen)
                 {
                     Place.RemoveFromClassList("taken");
+                    if (_receipt)
+                    {
+                        Place.style.height = 0;
+                    }
                     Expire();
                 }
             }
 
             private void Expire()
             {
-                Counts &= !_news;
+                Counts &= !_news || _keepForReview;
                 _list.Follow();
             }
         }
