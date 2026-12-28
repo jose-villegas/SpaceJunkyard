@@ -1,10 +1,36 @@
 # Design
 
-What the game wants to be, and why each rule is the way it is.
+What the game is going to be, why each rule is the way it is, and which code it meets. What exists today is described in [Orbital salvage](../Salvage/) and [Clay workshop](../Clay/).
 
-**You run a transport company, and your cargo is trash.** You press ships together from clay, clear the debris around the stations and deliver it. Places grow from what you bring them. The company grows with them, until it is a network of ships that you designed.
+**The player runs a transport company whose cargo is trash.** Ships clear the debris around stations and deliver it. Places grow from what they receive, and the company grows with them into a network of ships the player designed.
 
 Two games stand behind it: Kerbal Space Program for building ships and flying real orbits, and [A-Train](https://en.wikipedia.org/wiki/A-Train) for a transport business that makes places grow.
+
+## Pages
+
+| Page | State | Main code it changes |
+|---|---|---|
+| [Places and fuel](Places.md): choosing where a ship goes, paid fuel, station heights | Decided | `CollectionSystem`, `CollectionRoute`, `SalvageHud` |
+| [Burns](Burns.md): flying a burn by hand | Decided | `OrbitTransfer`, `ShipEnergy` |
+| [Rescue](Rescue.md): a ship without fuel, and how it is fetched | Decided | `LedgerSystem`, `OrbitTransfer`, `ClayShipSystem` |
+| [Economy](Economy.md): how places grow and shrink, and what costs money | Direction decided, numbers open | `GarbageSpawnSystem`, `CargoBuyer`, `Economy` |
+| [What other games teach](Games.md): background on management games and the real trash trade | Ideas only | None |
+
+None of it is built yet. They build on each other: paid fuel and chosen places come first, rescue needs both, and burns by hand make rescue common.
+
+**How to read them.** *Built* means in the game on `main`. *Decided* means it will be built this way. *Open* means nothing may rely on it yet. Numbers say where they come from: **model** is a calculation outside the game, **measured** was timed or counted, **guess** is a first value to be tuned. None of the numbers has been tested with players. Code named under *Today* exists; what is only planned says so.
+
+**When a rule gets built,** the same change moves its line from *Decided* to *Built*, names the types and tests that hold it, and corrects the guide that describes today's behaviour.
+
+## What the rules have in common
+
+| Rule | Reason | What it means for code |
+|---|---|---|
+| A ship moves only on an order | Decisions belong to the player. Automation comes later, as something to earn | No system starts a trip by itself |
+| The price is shown before the order | A mistake should be the player's own, not a surprise | The button and the simulation use the same calculation |
+| Failure is possible, and only through play | A burn that cannot go wrong is not worth flying | No random breakdowns |
+| Trouble can be seen coming | The player reacts to a sign, not to a loss | State needs a warning level before its limit |
+| Looking away should cost nothing | Phone players put the game down | Nothing may be lost because real time passes. What is still open is on each page |
 
 ## Tension and release
 
@@ -16,30 +42,6 @@ flowchart TB
     Sign --> Setup
 ```
 
-Growth itself ends the calm. You see it coming, make a small change and lean back again. No timer and no bad luck breaks it. This is the goal; [Economy](Economy.md) tells how far a first model gets there.
+Growth itself ends the calm, not a timer and not bad luck. A small correction should bring it back. This is the goal; [Economy](Economy.md) tells how far a first model gets there.
 
-## What the rules have in common
-
-| Rule | Reason |
-|---|---|
-| A ship moves only when you order it | Your ship, your decision. Automation comes later, as something you earn |
-| The game shows the price before you order | A mistake should be yours, not a surprise |
-| You can fail, and it is your own doing | A burn that cannot go wrong is not worth flying |
-| Trouble can be seen coming | You react to a sign, not to a loss |
-| Looking away should cost nothing | Phone players put the game down. What is still open about it is on each page |
-
-## Pages
-
-| Page | About | Decided | Built |
-|---|---|---|---|
-| [Economy](Economy.md) | How places grow and shrink, and what costs money | The direction, not the numbers | No |
-| [Places and fuel](Places.md) | Choosing where a ship goes, paid fuel, station heights | Yes | No |
-| [Burns](Burns.md) | Flying a burn by hand | Yes | No |
-| [Rescue](Rescue.md) | A ship without fuel, and how it is fetched | Yes | No |
-| [What other games teach](Games.md) | Management games, the real trash trade, eight ideas | No, ideas only | No |
-
-**How to read them.** *Built* means in the game on `main`. *Decided* means it will be built this way. *Open* means nobody should rely on it yet. Numbers say where they come from: **model** is a calculation outside the game, **measured** was timed or counted, **guess** is a first value to be tuned. None of the numbers here has been tested with players.
-
-What the game does today is described in [Orbital salvage](../Salvage/) and [Clay workshop](../Clay/).
-
-[Showcase](../../README.md)
+[Start page](../../README.md)

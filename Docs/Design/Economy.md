@@ -11,7 +11,7 @@ flowchart TB
 
 | | |
 |---|---|
-| **Built** | Every station throws out debris at a fixed pace, up to 20 cells. A habitat pays $10 per cell. Nothing grows |
+| **Built** | Every station throws out debris at its own fixed pace, up to 20 cells. A habitat pays $10 per cell. Nothing grows |
 | **Decided** | A place grows only through deliveries. A grown place does its job better and makes more trash. Trash left lying makes it shrink. Fuel costs money |
 | **Open** | All amounts, and the list at the end |
 
@@ -47,7 +47,7 @@ A **model** of standing routes, with a player who reacts to every sign. Hours ar
 
 | | 1 ship | 2 ships | 10 ships, all places grown |
 |---|---|---|---|
-| Runs without a touch | Until you expand, then 1 to 8 min | 16 min, then mostly 5 to 13 | 6 min |
+| Runs without a touch | Until the player expands, then 1 to 8 min | 16 min, then mostly 5 to 13 | 6 min |
 | From the sign to a lost step | 5 to 7 min | 2 to 17 min | 17 min |
 | New routes alone were enough | 1 of 4 times | 3 of 11 | 0 of 2 |
 
@@ -56,6 +56,26 @@ A **model** of standing routes, with a player who reacts to every sign. Hours ar
 - **Sold trash has to build too.** When it did not, one and two ships ran for 200 hours without a break.
 - **Money is too loose.** A flight almost always earns more than it costs. Maintenance alone never led to debt. With a rent on top that rises with each further ship, 18 of 24 runs that grew in haste and ignored the sign ended in debt.
 - **It is fragile.** The balance fails with half that rent, double pay or plentiful trash.
+
+## In the code
+
+| Today | Where |
+|---|---|
+| Production | [GarbageSpawnSystem](../../Assets/Source/World/Garbage/Spawning/Systems/GarbageSpawnSystem.cs), with a `GarbageSpawnControl` and its own random numbers for each station |
+| Its pace and limit | `GarbageSpawnConfigurationAuthoring` on Earth in `WorldSubScene`: 1 or 2 cells at an interval that each station draws once, 2 to 20 seconds, up to 20 cells. One set for all stations |
+| Delivery and pay | `CollectionSystem` offers the cargo, `LedgerSystem` pays cells × `CargoBuyer.Price` and knows the station |
+| Prices and fleet size | [Economy](../../Assets/Settings/Economy.asset). The price is baked into the habitat prefab, the same for all |
+| What is saved for a place | `SavedPocket`: its cells, timers and random numbers |
+
+**Where growth would attach.** Delivered cells can be counted where the ledger settles a sale. The step of a place needs a component of its own beside `StationId` and a place in the save. Pace, price and fuel price then have to come from the station and no longer from one shared value.
+
+**What a change must respect:**
+
+- **Every cell is an entity with a mesh.** Nine full pockets are 180 of them. Piles of 150 would be 1,350, so a large pile needs a number and only some visible cells.
+- **A full pocket makes nothing**, and what it missed never comes later. A pile that counts has to grow past that limit.
+- **Production is the same at every speed,** down to the random numbers. `CollectionTests.FastForward_PreservesTheSeededBatchesAcrossStepSizes` holds it.
+- **No time passes while the game is closed.** Growth and piles follow `GameDynamics`, never the clock of the device.
+- **Tuning stays in data.** `Economy` is meant to hold every number that decides how fast a player gets on.
 
 ## Open
 

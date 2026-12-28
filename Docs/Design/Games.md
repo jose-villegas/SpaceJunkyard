@@ -1,6 +1,6 @@
 # What other games teach
 
-A look at management games, at games about real work, and at the real trash trade. December 2026.
+Background for decisions: management games, games about real work, and the real trash trade. No rule of the game stands on this page, and no code belongs to it.
 
 | | |
 |---|---|
