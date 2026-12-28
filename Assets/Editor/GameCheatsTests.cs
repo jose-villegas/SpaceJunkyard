@@ -148,7 +148,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Press("game.language", "es-419");
             Assert.AreEqual("es-419", LocalizerHost.Current.Language.Code);
-            Assert.AreEqual("Recolectar", Root("Commands").Q<Button>("collect").text);
+            Assert.AreEqual("Recolectar", SpaceJunkyardTests.Word(Root("Commands"), "collect"));
             Assert.IsFalse(store.Has("SpaceJunkyard.Language"), "The player chose no language");
             Assert.IsNull(GameLanguage.Selection.Choice);
         }
@@ -668,7 +668,7 @@ namespace SpaceJunkyard.Tests
             yield return Fly();
             yield return Settled();
             var menu = GameCheats.Menu;
-            var rests = new[] { Middle(_hud.Q("ship-name")), Middle(_hud.Q("status")) };
+            var rests = _hud.Query(className: "command-pair").ToList().Select(Middle).ToArray();
             for (var finger = 0; finger < resting; finger++)
             {
                 Touch(5 + finger, rests[finger], FingerPhase.Began);
@@ -698,7 +698,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(held, Distance, 0.001f, "One finger zoomed");
 
             yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("collect").enabledInHierarchy);
-            yield return Tap(9, Middle(_hud.Q("collect")));
+            yield return TapOrder(9);
             var ship = _tracker.TrackedEntity;
             yield return SpaceJunkyardTests.AwaitChange(() => Manager.GetComponentData<Collector>(ship).Target != Entity.Null);
         }

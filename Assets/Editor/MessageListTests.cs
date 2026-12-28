@@ -193,12 +193,13 @@ namespace SpaceJunkyard.Tests
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
                 yield return SetCharge(first, 0);
                 yield return SetCharge(second, 0);
-                yield return Within(5, () => MessageCount == "1" && Shown(MessageIcon));
-                SpaceJunkyardTests.Submit(MessageIcon);
+                yield return Within(5, () => MessageCount == "1");
                 SetSale(first);
+                yield return Within(5, () => Said() == Sold);
+                SpaceJunkyardTests.Submit(MessageIcon);
                 yield return Within(5, () => Lines().Count == 2);
                 yield return Arrive();
-                Assert.AreEqual(PanelSize.Line, SizeOf(ship), "Two lines take the room");
+                Assert.AreEqual(PanelSize.Line, SizeOf(ship), "What there is to read takes the room");
 
                 using var selection = World.CreateEntityQuery(typeof(ShipSelection));
                 selection.SetSingleton(new ShipSelection { Ship = second });
@@ -394,7 +395,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // On a small phone the list and the ship share little height: whichever came last has it.
+        // The open ship leaves no line any room on a small phone: whichever came last has it. A list of stations is never taken away.
         [UnityTest]
         public IEnumerator TheShipAndItsMessagesMakeRoomForEachOther()
         {
@@ -411,155 +412,52 @@ namespace SpaceJunkyard.Tests
             try
             {
                 yield return SetCharge(entity, 0);
-                yield return Within(5, () => MessageCount == "1" && Shown(MessageIcon));
                 UiSize.Choose(130);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                yield return Holds(() => Said() == "", "Another layout is no news");
-                SpaceJunkyardTests.Submit(MessageIcon);
-                Assert.AreEqual(Flat, Said());
-                yield return Arrive();
-                Assert.AreEqual(PanelSize.Open, SizeOf(ship), "One line always has room");
-                CheckLeftColumn(resources, rows, ship, "one line");
+                yield return Holds(() => Said() == "" && !Shown(MessageIcon), "The panel says it, so there is nothing to read");
+                Assert.AreEqual(PanelSize.Open, SizeOf(ship));
 
                 SetSale(entity);
-                yield return Within(5, () => Lines().Count == 2);
+                yield return Within(5, () => Said() == Sold);
                 yield return Arrive();
                 Assert.AreEqual(PanelSize.Line, SizeOf(ship), "It gives way");
                 Assert.IsTrue(Shown(_root.Q("collect")) && Shown(_root.Q("sell")));
+                CheckLeftColumn(resources, rows, ship, "one line");
+                SpaceJunkyardTests.Submit(MessageIcon);
+                yield return Within(5, () => Lines().Count == 2);
+                yield return Arrive();
                 CheckLeftColumn(resources, rows, ship, "two lines");
 
-                // The player wants the ship, so the messages get shorter. The worse one stays in sight, and the other scrolls.
+                // The player wants the ship, so the messages wait, and have all of their time once there is room.
                 SpaceJunkyardTests.Submit(_root.Q<Button>("ship-toggle"));
+                yield return LayoutSettles();
+                Assert.AreEqual((PanelSize.Open, "", false), (SizeOf(ship), Said(), Shown(MessageIcon)));
+                yield return Fold(resources, "ship-toggle", PanelSize.Icon);
+                Assert.AreEqual($"{Sold} | {Flat}", Said(), "They have waited");
                 yield return Arrive();
-                Assert.AreEqual(PanelSize.Open, SizeOf(ship));
-                Assert.AreEqual(52, rows.layout.height, 0.6f);
-                Assert.IsTrue(Inside(rows.worldBound, Lines()[1].worldBound), "The worse one");
-                CheckLeftColumn(resources, rows, ship, "scrolls");
-                Assert.IsFalse(Shown(rows.verticalScroller), "No scroll bar");
-                Assert.IsNull(rows.hierarchy.Children().FirstOrDefault(part => part.ClassListContains("fade")), "No box on the sky");
-
                 Release();
+                PassLines(MessageTime.Seconds(MessageLevel.Info, Sold + "+$70", false) - 1.5);
+                StringAssert.StartsWith(Sold, Said(), "With all of its time");
                 PassLines(20);
                 yield return Within(2, () => MessageCount == "1");
-                Assert.AreEqual(PanelSize.Open, SizeOf(ship));
+                Assert.AreEqual(PanelSize.Icon, SizeOf(ship), "Closed by the player it stays closed");
 
-                // Closed by the player it stays closed.
-                yield return Fold(resources, "ship-toggle", PanelSize.Icon);
-                SpaceJunkyardTests.Submit(MessageIcon);
-                yield return Arrive();
-                Assert.AreEqual(Flat, Said());
-                Assert.AreEqual(PanelSize.Icon, SizeOf(ship));
-            }
-            finally
-            {
-                commands.panelSettings.targetTexture = null;
-                Camera.main.targetTexture = null;
-                LeavePhone(saved);
-            }
-        }
-
-        // A line that opens passes every height, also the one where the list begins to scroll. The open panel of the ship gives
-        // way to the lines on it, which moves them. It folds on the smallest phone.
-        [UnityTest]
-        public IEnumerator TheOpenShipSettlesWhereItFolds()
-        {
-            yield return new EnterPlayMode();
-            yield return SweepOpenShip(Phones[0], 130);
-            Assert.IsTrue(_swept.Folds && _swept.Opens, "Both sizes");
-        }
-
-        // With more room it cuts its values first.
-        [UnityTest]
-        public IEnumerator TheOpenShipSettlesWhereItCutsItsValues()
-        {
-            yield return new EnterPlayMode();
-            yield return SweepOpenShip(Phones[2], 100);
-            Assert.IsTrue(_swept.Cuts, "Some values out of sight");
-        }
-
-        // With less motion the lines are as high as their words need. Only around the limit of the list, as the rest is the same.
-        [UnityTest]
-        public IEnumerator TheOpenShipSettlesUnderWrappedLines()
-        {
-            yield return new EnterPlayMode();
-            var reduced = UiMotion.Reduced;
-            UiMotion.Reduced = true;
-            try
-            {
-                yield return SweepOpenShip(Phones[0], 130, 2);
-                Assert.IsTrue(_swept.Wraps, "More than one row of words");
-            }
-            finally
-            {
-                UiMotion.Reduced = reduced;
-            }
-        }
-
-        private (bool Folds, bool Opens, bool Cuts, bool Wraps) _swept;
-
-        // Two lines on the ship, through every height up to the limit of the list and back, a little further between two
-        // pixels each time. Or only from so many pixels below that limit. The layout settles at once.
-        private IEnumerator SweepOpenShip((string Name, int Width, int Height, float Dpi) phone, int size, int? below = null)
-        {
-            yield return LaunchMochi();
-            _root = _flight;
-            _swept = default;
-            var entity = Ship(World);
-            HoldBattery(entity);
-            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
-            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
-            var ship = _root.Q("selection-panel");
-            var values = _root.Q<ScrollView>("ship-values");
-            var rows = _root.Q<ScrollView>("messages");
-            var lines = _root.Q("message-lines");
-            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            var heights = new List<string>();
-            try
-            {
-                UiSize.Choose(size);
-                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, phone.Width, phone.Height, phone.Dpi);
+                // A receipt that comes over an open list waits until the player is done with it.
+                yield return SetCharge(entity, 0.9);
+                yield return SetCells(entity, 5);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                yield return SetCharge(entity, 0);
-                SetSale(entity);
-                yield return Within(5, () => MessageCount == "2");
-                if (Lines().Count < 2)
-                {
-                    SpaceJunkyardTests.Submit(MessageIcon);
-                }
-                yield return Arrive();
-                Assert.AreEqual(2, Lines().Count);
-                _swept.Wraps = Lines().Select(line => line.Q<RoleText>(className: "words"))
-                    .Any(words => words.layout.height > 1.8f * words.resolvedStyle.fontSize);
-                var pixel = _root.panel.visualTree.layout.width / phone.Width;
-                var most = 0.4f * _root.Q<SafeArea>().layout.height + 4;
-                lines.RegisterCallback<GeometryChangedEvent>(evt =>
-                {
-                    heights.Add($"{evt.newRect.height} ({SizeOf(ship)} {ship.layout.height}, values {values.layout.height})");
-                    if (heights.Count == 5)
-                    {
-                        Debug.Log($"HEIGHTS {string.Join(" ", heights)}");
-                    }
-                });
-                var least = below == null ? 50 : most - below.Value * pixel;
-                var steps = Mathf.CeilToInt(3 * (most - least) / pixel) + 6;
-                for (var way = 0; way < 4; way++)
-                {
-                    ship.style.bottom = 8 + 0.25f * way * pixel;
-                    for (var step = 0; step <= steps; step++)
-                    {
-                        lines.style.height = least + (way % 2 == 0 ? step : steps - step) * pixel / 3;
-                        heights.Clear();
-                        yield return null;
-                        var where = $"way {way}, {lines.style.height.value.value} high";
-                        Assert.Less(heights.Count, 4, $"{where}: {string.Join(" ", heights)}");
-                        Assert.AreEqual(Mathf.Min(most, lines.layout.height), rows.layout.height, 1.1f * pixel, $"{where}: the list");
-                        var open = SizeOf(ship) == PanelSize.Open;
-                        _swept.Opens |= open;
-                        _swept.Folds |= !open;
-                        _swept.Cuts |= open && values.layout.height < values.Q("meters").layout.height - 1;
-                    }
-                }
+                yield return Within(5, () => _root.Q("sell").enabledSelf);
+                PressFlight("sell");
+                SetSale(entity, 2);
+                var list = _root.Q(className: "station-list");
+                yield return Holds(() => Said() == "" && Shown(list) && SizeOf(ship) == PanelSize.Open, "The list stays");
+                SpaceJunkyardTests.Submit(_root.Q<Button>(className: "station-back"));
+                yield return Within(5, () => Said() == Sold && !Shown(list));
+                Assert.AreEqual(PanelSize.Line, SizeOf(ship), "Now it gives way");
+                Release();
+                PassLines(20);
+                yield return Within(5, () => SizeOf(ship) == PanelSize.Open, "It comes back by itself");
             }
             finally
             {
@@ -873,11 +771,11 @@ namespace SpaceJunkyard.Tests
                 $"{where}: receipt at {receipt.worldBound} clips words at {words.worldBound} or amount at {amount.worldBound}");
         }
 
-        // As a line it does not show its state, so every trouble comes as a message.
+        // Closed it does not say its state, so every trouble comes as a message.
         private IEnumerator CloseShip()
         {
             _root = _flight;
-            yield return Fold(null, "ship-toggle", PanelSize.Line);
+            yield return Fold(null, "ship-toggle", PanelSize.Icon);
         }
 
         // The lines in sight, the least important first.
@@ -901,12 +799,6 @@ namespace SpaceJunkyard.Tests
         {
             var refusal = _flight.Q<PopUp>("refusal");
             return refusal.Shown ? refusal.Q<RoleText>(className: "words").Words : "";
-        }
-
-        // A line on its way out keeps its words, also while the next one already waits for its place.
-        private IEnumerator LinesAreGone()
-        {
-            yield return Within(5, () => _flight.Q("messages").Query<PopUp>().ToList().All(line => !line.Running));
         }
 
         // Every line in its place, and there to stay.

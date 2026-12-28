@@ -96,7 +96,7 @@ namespace SpaceJunkyard.Tests
             {
                 foreach (Match rule in Regex.Matches(Text(path), @"([^{}]+)\{([^{}]*)\}"))
                 {
-                    var names = Regex.IsMatch(rule.Groups[1].Value, @"\.(meter|spec|caption|value|percent)\b|#(fuel|energy|cargo)-(label|percent)\b|#cargo-count\b");
+                    var names = Regex.IsMatch(rule.Groups[1].Value, @"\.(reading|spec|caption|value)\b|#(fuel|energy|cargo)-(label|value)\b");
                     Assert.IsFalse(names && Regex.IsMatch(rule.Groups[2].Value, @"(^|[\s;])color:"), $"{Path.GetFileName(path)}: {rule.Groups[1].Value.Trim()}");
                 }
             }

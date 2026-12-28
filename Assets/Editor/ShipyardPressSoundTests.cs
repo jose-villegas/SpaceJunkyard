@@ -219,9 +219,12 @@ namespace SpaceJunkyard.Tests
             SetFuel(ship, 0);
             yield return Hear("getting ready", "Tap", "Cell");
 
-            // No place is in reach, so the ship stays. The list of places will say so before the press.
-            OrderFlight("collect");
-            yield return Hear("Collect without fuel", "Tap");
+            // No station is in reach, so there is no arrow to press.
+            PressFlight("collect");
+            Assert.IsFalse(_flight.Query<StationListRow>().ToList().Exists(row => row.Send.enabledSelf));
+            yield return Hear("the list without fuel", "Tap");
+            SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "station-back"));
+            yield return Hear("back", "Tap");
             Assert.AreEqual(CollectionPhase.Idle, World.GetComponentData<Collector>(ship).Phase);
             SetFuel(ship, 1);
             yield return Within(2, () => _flight.Q("sell").enabledSelf);
@@ -229,8 +232,7 @@ namespace SpaceJunkyard.Tests
             _heard.Clear();
             OrderFlight("sell");
             yield return Within(5, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.FlyingToBuyer);
-            yield return Within(2, () => Count("Tap") == 1);
-            Assert.AreEqual(0, Count("Refuse"));
+            yield return Hear("a command and its station", "Tap", "Tap");
         }
 
         [UnityTest]
@@ -247,7 +249,7 @@ namespace SpaceJunkyard.Tests
             var orders = world.GetExistingUnmanagedSystem<CollectionSystem>();
             world.ResolveSystemStateRef(orders).Enabled = false;
             OrderFlight("collect");
-            yield return Hear("nobody there to answer", "Tap");
+            yield return Hear("nobody there to answer", "Tap", "Tap");
             SetFuel(ship, 0);
             world.ResolveSystemStateRef(orders).Enabled = true;
             yield return Hear("the ship cannot go");
@@ -262,7 +264,7 @@ namespace SpaceJunkyard.Tests
             Time.timeScale = 0;
             yield return null;
             OrderFlight("collect");
-            yield return Hear("an order while paused", "Tap");
+            yield return Hear("an order while paused", "Tap", "Tap");
             Time.timeScale = 1;
         }
 

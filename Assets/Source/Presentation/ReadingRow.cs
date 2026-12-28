@@ -28,8 +28,8 @@ namespace SpaceJunkyard.Presentation
             Sign = Part(Caption, "icon");
             Sign.AddToClassList($"reading-{kind}");
             Caption.Add(Label);
-            // After the word, where nothing else lies.
-            var mark = Part(Panel, "reading-low");
+            // Part of what grows, so the word never slides under it.
+            var mark = Part(Caption, "reading-low");
             mark.AddToClassList("badge");
             mark.AddToClassList("warning");
             Part(mark, "badge-sign");

@@ -33,6 +33,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
+            yield return ShowPage("details");
             yield return AssertClay(_flight, "ship-toggle", "ship-state", "fuel-fill", "energy-fill", "cargo-fill");
             // Pushed in like the round button that is on. On its way it uses the picture it has. A place may be a pixel wider than
             // another, which takes one more.
@@ -522,54 +523,26 @@ namespace SpaceJunkyard.Tests
                 LeavePhone(saved);
             }
             yield return InLauncher((menu, _) => AssertLanguagesGone(menu), true);
-            yield return AssertShipValuesGone();
+            yield return AssertStationsGone();
             Assert.IsEmpty(_ends, "Steps of 255");
         }
 
-        // Messages on the open ship leave its values less room, so they scroll in a panel of another height.
-        private IEnumerator AssertShipValuesGone()
+        // The list of an order, over the panel of the ship. The time stands still, so its figures do too.
+        private IEnumerator AssertStationsGone()
         {
             yield return LaunchMochi();
             _root = _flight;
+            HoldBattery(Ship(World));
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            var entity = Ship(World);
-            HoldBattery(entity);
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
-            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
-            var ship = _root.Q("selection-panel");
-            var values = _root.Q<ScrollView>("ship-values");
-            var lines = _root.Q("message-lines");
+            World.World.GetExistingSystemManaged<SalvageHudSystem>().RequestPause(true);
             try
             {
-                // Here two messages cut the values. At the largest size they stand in one row, which is never cut.
-                UiSize.Choose(115);
+                UiSize.Choose(100);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[2].Width, Phones[2].Height, Phones[2].Dpi);
-                yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                yield return SetCharge(entity, 0);
-                SetSale(entity);
-                yield return Within(5, () => MessageCount == "2");
-                if (Lines().Count < 2)
-                {
-                    SpaceJunkyardTests.Submit(MessageIcon);
-                }
-                yield return Arrive();
-                var (heights, tried) = (new List<float>(), new List<string>());
-                for (var high = 50; high < 200 && heights.Count < 2; high += 2)
-                {
-                    lines.style.height = high;
-                    yield return Seconds(0.1f);
-                    tried.Add($"{high}: {SizeOf(ship)}, {values.layout.height:0.0} of {Reach(values.contentContainer):0.0}");
-                    // A second time only once it is clearly another height.
-                    if (SizeOf(ship) != PanelSize.Open || Reach(values.contentContainer) - values.layout.height < 8 ||
-                        heights.Any(each => Mathf.Abs(each - ship.layout.height) < 6))
-                    {
-                        continue;
-                    }
-                    heights.Add(ship.layout.height);
-                    values.scrollOffset = Vector2.zero;
-                    yield return AssertGone(values, $"ship, {ship.layout.height} high", 1.5f);
-                }
-                Assert.AreEqual(2, heights.Count, $"Heights of the ship at which its values scroll. {string.Join("; ", tried)}");
+                PressFlight("collect");
+                yield return Seconds(0.5f);
+                yield return AssertGone(_root.Q<ScrollView>(className: "station-rows"), "stations", 1.5f);
             }
             finally
             {

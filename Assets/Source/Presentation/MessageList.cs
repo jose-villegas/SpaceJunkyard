@@ -15,7 +15,7 @@ namespace SpaceJunkyard.Presentation
         private const float Gap = 4;
         private const float Below = 6;
         // What one line or the icon takes from whatever is below.
-        internal const float Room = Row + Below;
+        private const float Room = Row + Below;
         // The most of the height of the screen that the lines take.
         private const float Share = 0.4f;
         private const long FadeMilliseconds = 200;
@@ -52,6 +52,9 @@ namespace SpaceJunkyard.Presentation
         // The height it takes from the panel below with only its icon or a single line, and with all of its lines.
         internal float Least { get; private set; }
         internal float Wanted => Least > 0 ? Mathf.Max(Row, Mathf.Min(Most, Content - Gap)) + Below : 0;
+
+        // The same with only its highest line, which may have words in two rows. One that waits for room counts too.
+        internal float Fewest => TightHeight() - Gap + Below;
 
         // Only one line in sight, and the others scroll. Without news that is the most important one.
         internal bool Tight
@@ -305,7 +308,7 @@ namespace SpaceJunkyard.Presentation
             var height = Row + Gap;
             foreach (var line in _lines)
             {
-                if (line.Shown)
+                if (line.Shown || line.Waits)
                 {
                     height = Mathf.Max(height, line.Footprint);
                 }

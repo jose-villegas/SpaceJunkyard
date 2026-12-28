@@ -357,9 +357,11 @@ namespace SpaceJunkyard.Tests
                     foreach (var language in text.Set.All)
                     {
                         text.Use(language);
-                        yield return null;
-                        yield return null;
                         var where = $"{screen.Name} at {screen.Size}%, {language.Code}";
+                        // Where the message leaves the ship only a line, that has no page.
+                        yield return ShowPage("details");
+                        CheckFlightPanels(resources.rootVisualElement, camera, tracker.TrackedEntity, $"{where}, details");
+                        yield return ShowPage("commands");
                         var (ship, panels) = CheckFlightPanels(resources.rootVisualElement, camera, tracker.TrackedEntity, where);
                         if (language == text.Source)
                         {
@@ -369,7 +371,6 @@ namespace SpaceJunkyard.Tests
 
                         Assert.AreEqual(RoleText.Bare(text.Get("hud.noEnergy")), Said(), where);
                         CheckLine(Lines()[0], ship, panels, where);
-                        Assert.IsTrue(Shown(_root.Q("fuel-value")), $"{where}: the ship had to give way");
                         messages++;
                     }
                 }
@@ -385,10 +386,9 @@ namespace SpaceJunkyard.Tests
         }
 
         // On the smallest phone at the largest size, the slim ship panel still says that the hold is full or why the ship waits,
-        // in every language, readable and clear of the other panels and the ship. An empty ship in its berth shows Collect and
-        // Refit with their words whole.
+        // in every language, readable and clear of the other panels and the ship, with the words of its commands whole.
         [UnityTest]
-        public IEnumerator SlimFlightSaysWhyAndKeepsBothOrders()
+        public IEnumerator SlimFlightSaysWhyAndKeepsItsCommands()
         {
             yield return new EnterPlayMode();
             // Launched from the yard, so the ship has a berth to come back to.
@@ -436,9 +436,9 @@ namespace SpaceJunkyard.Tests
                 World.SetComponentData(ship, order);
                 yield return SetCharge(ship, 0.9);
 
-                // Sold out, the empty ship waits in its berth with Collect and Refit.
+                // Sold out, the empty ship waits in its berth, and its receipt leaves it a line.
                 yield return Sell(ship, 5);
-                Assert.IsTrue(Shown(_flight.Q("refit")), "Refit in the berth");
+                Assert.IsTrue(_flight.Q("refit").enabledSelf, "Refit in the berth");
                 yield return CheckSlimFlight(null, resources, camera, tracker, () => checks++);
             }
             finally
@@ -466,9 +466,6 @@ namespace SpaceJunkyard.Tests
             {
                 yield return Within(5, () => _flight.Q("message-panel").ClassListContains("here"));
                 Assert.AreEqual("", Said(), "The state line says it");
-                yield return LinesAreGone();
-                SpaceJunkyardTests.Submit(MessageIcon);
-                Assert.AreEqual(RoleText.Bare(text.Get(why)), Said(), "Asked for");
             }
             foreach (var language in text.Set.All)
             {
@@ -506,7 +503,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // The panels of the flight on the screen and clear of each other and of the ship it follows, with every word whole.
-        // Whatever a narrow layout folds, the ship keeps its state, its meters and its orders in sight.
+        // The ship has its state and its commands or its readings in sight, or only the commands in a line.
         private (Rect Ship, VisualElement[] Panels) CheckFlightPanels(VisualElement resources, Camera camera, Entity tracked, string where)
         {
             var screen = _root.panel.visualTree.worldBound;
@@ -524,7 +521,10 @@ namespace SpaceJunkyard.Tests
                     Assert.IsFalse(panel.worldBound.Overlaps(other.worldBound), $"{where}: {panel.name} at {panel.worldBound} covers {other.name} at {other.worldBound}");
                 }
             }
-            foreach (var name in new[] { "status", "fuel-value", "energy-value", "cargo-value", "ship-toggle", "collect" })
+            var open = SizeOf(selection) == PanelSize.Open;
+            var details = Shown(_root.Q(className: "readings"));
+            var parts = (details ? new[] { "fuel-value", "energy-value", "cargo-value" } : new[] { "refuel", "refit", "collect", "sell" }).Append("ship-toggle");
+            foreach (var name in open ? parts.Append("status") : parts)
             {
                 var item = _root.Q(name);
                 Assert.IsTrue(Shown(item), $"{where}: {name} is hidden");
@@ -533,13 +533,17 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(string.IsNullOrEmpty(_root.Q<Label>("status").text), $"{where}: the ship says nothing");
             // One width on each side, whatever is open there. The menu keeps the corner beside the money.
             var (money, map, strip) = (panels[3].worldBound, panels[1].worldBound, panels[2].worldBound);
-            Assert.AreEqual(selection.worldBound.xMax, money.xMax, 0.6f, $"{where}: the left column");
+            Assert.IsTrue(!open || Mathf.Abs(selection.worldBound.xMax - money.xMax) < 0.6f, $"{where}: the left column");
+            if (details)
+            {
+                var bars = new[] { "fuel-fill", "energy-fill", "cargo-fill" }.Select(name => _root.Q(name).parent.worldBound).ToArray();
+                Assert.IsTrue(bars.All(bar => Mathf.Abs(bar.xMin - bars[0].xMin) < 0.01f && Mathf.Abs(bar.xMax - bars[0].xMax) < 0.01f), $"{where}: the bars line up");
+            }
             Assert.GreaterOrEqual(money.xMin, selection.worldBound.xMin + 48, $"{where}: room for the menu");
             if (SizeOf(panels[1]) == PanelSize.Open && SizeOf(panels[2]) == PanelSize.Open)
             {
                 Assert.AreEqual((map.xMin, map.xMax), (strip.xMin, strip.xMax), $"{where}: the right column");
             }
-            Assert.AreNotEqual(Shown(_root.Q("sell")), Shown(_root.Q("refit")), $"{where}: Sell or Refit");
             CheckFit(selection, where);
             CheckFit(_root.Q("simulation-panel"), where);
             CheckFit(_root.Q("orbit-panel"), where);

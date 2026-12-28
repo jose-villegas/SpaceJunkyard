@@ -65,6 +65,16 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((full, line), ShipFrame.Heads(new Vector2(width, height)));
         }
 
+        // One message takes 54. Where there is less, either the panel gives way or the message waits.
+        [TestCase(451, 254, 188, 2)]
+        [TestCase(586, 330, 210, 56)]
+        [TestCase(845, 391, 210, 117)]
+        [TestCase(1600, 900, 210, 606)]
+        public void TheMessagesHaveWhatThePanelLeaves(float width, float height, float panel, float room)
+        {
+            Assert.AreEqual(room, ShipRoom.Room(new Vector2(width, height), panel));
+        }
+
         [Test]
         public void TheRocketGoesFromTheOpenPanelToALineAndToItself()
         {

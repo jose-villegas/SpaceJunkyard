@@ -69,7 +69,7 @@ namespace SpaceJunkyard.Tests
 
             // An order given to one ship goes on while the other is in view.
             OrderFlight("collect");
-            yield return Hear("an order", "Tap");
+            yield return Hear("a command and its station", "Tap", "Tap");
             yield return Within(5, () => World.GetComponentData<Collector>(second).Target != Entity.Null);
             var target = World.GetComponentData<Collector>(second).Target;
             yield return Within(5, () => Says(Sign(1), "info", "flying"));
@@ -516,7 +516,7 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // What the ship is doing stays on one line.
+        // What the ship is doing fits its hollow, in letters of 11 points if it has to. The station after it may be cut.
         [UnityTest]
         public IEnumerator EveryStateFitsItsLine()
         {
@@ -528,7 +528,7 @@ namespace SpaceJunkyard.Tests
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             var panel = _root.Q("selection-panel");
-            var status = _root.Q<Label>("status");
+            var (status, hollow) = (_root.Q<Label>("status"), _root.Q(className: "head-state"));
             var states = new[]
             {
                 "idle", "full", "search", "wait", "collecting", "matching", "depot", "refueling", "buyer", "noEnergy", "lowBattery"
@@ -552,10 +552,10 @@ namespace SpaceJunkyard.Tests
                             {
                                 status.text = RoleText.Bare(text.Get("hud." + state));
                                 yield return null;
-                                var room = status.contentRect.width;
+                                var room = hollow.resolvedStyle.maxWidth.value - 16;
                                 var wide = status.MeasureTextSize(status.text, 0, VisualElement.MeasureMode.Undefined, 0,
                                     VisualElement.MeasureMode.Undefined).x * 11 / status.resolvedStyle.fontSize;
-                                if (wide > room + 0.5f || !Inside(panel.worldBound, status.worldBound))
+                                if (wide > room + 0.5f || !Inside(panel.worldBound, hollow.worldBound))
                                 {
                                     misfits.Add($"{screen.Item1} at {size}%, {language.Code}: '{status.text}' {wide:F0} in {room:F0}");
                                 }

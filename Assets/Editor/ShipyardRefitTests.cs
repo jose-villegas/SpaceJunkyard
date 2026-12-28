@@ -40,7 +40,7 @@ namespace SpaceJunkyard.Tests
             yield return EnterFlight();
             var ship = Ship(World);
             Assert.AreEqual("", Said());
-            Assert.AreEqual(DisplayStyle.None, _flight.Q("refit").resolvedStyle.display);
+            Assert.IsFalse(_flight.Q("refit").enabledSelf, "Not in a berth");
 
             yield return CollectPocket();
             var cells = World.GetComponentData<ShipCargo>(ship).Count;
@@ -52,7 +52,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(earned, Cash(World));
             yield return Within(5, () => Amount() == $"+${cells * 10}");
             Assert.AreEqual($"Cells sold: {cells}", Said());
-            Assert.AreEqual(DisplayStyle.None, _flight.Q("sell").resolvedStyle.display);
+            Assert.IsFalse(_flight.Q("sell").enabledSelf, "Nothing left to sell");
             yield return CheckLanguages("a sale");
 
             var before = Snapshot(ship);
@@ -290,8 +290,8 @@ namespace SpaceJunkyard.Tests
             battery.Remaining = battery.Kept;
             World.SetComponentData(ship, battery);
             var energy = _flight.Q("energy");
-            yield return Within(5, () => energy.Q<Label>("energy-value").text == "5%" && !energy.ClassListContains("sunlit"));
-            Assert.AreEqual("Matching orbit", _flight.Q<Label>("status").text);
+            yield return Within(5, () => energy.Q<Label>("energy-value").text == "5%" && energy.tooltip == "Shadow");
+            StringAssert.StartsWith("Matching orbit · ", _flight.Q<Label>("status").text);
             Assert.AreEqual("", Said());
         }
 
@@ -377,8 +377,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator AwaitBerth()
         {
-            yield return TestClock.Trip(120, () => _flight.Q("refit").resolvedStyle.display == DisplayStyle.Flex &&
-                _flight.Q("refit").enabledSelf);
+            yield return TestClock.Trip(120, () => _flight.Q("refit").enabledSelf);
             PressFlight("speed-1");
             yield return Within(5, () => Clock(World).ValueRO.Speed == 1);
         }
@@ -550,17 +549,12 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 yield return null;
                 var where = $"{language.Code}, {moment}";
-                foreach (var button in panel.Query<Button>().Where(item => item.resolvedStyle.display == DisplayStyle.Flex &&
-                    item.text.Length > 0).ToList())
+                foreach (var face in panel.Query(className: "command-face").ToList())
                 {
-                    var size = button.MeasureTextSize(button.text, 0, VisualElement.MeasureMode.Undefined, 0,
-                        VisualElement.MeasureMode.Undefined);
-                    // The words of an order shrink to 11 points if they have to.
-                    Assert.LessOrEqual(size.x * 11 / 15, button.contentRect.width + 1, $"{where}: {button.text}");
-                    Assert.LessOrEqual(button.worldBound.xMax, panel.worldBound.xMax, $"{where}: {button.text}");
+                    var word = face.Q<Label>();
+                    var size = word.MeasureTextSize(word.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                    Assert.LessOrEqual(size.x, face.layout.width - 7.5f, $"{where}: {word.text}");
                 }
-                var track = panel.Q("fuel-fill").parent.worldBound;
-                Assert.AreEqual(track.xMin, panel.Q("cargo-fill").parent.worldBound.xMin, 0.01f, where);
                 // The receipt leaves by itself, perhaps in the middle of this.
                 foreach (var line in Lines())
                 {

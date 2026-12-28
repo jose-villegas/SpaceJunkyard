@@ -154,7 +154,6 @@
     --round-bar-menu: 8px;
     --round-filter-choice: 13px;
 
-    /* Room between an edge and what lies beside it. It goes with the corners above: rounder ones need more. */
-    /* Before the first ship of the fleet. */
+    /* Room before the first ship of the fleet. It goes with the corners above: rounder ones need more. */
     --room-fleet: 4px;
 }

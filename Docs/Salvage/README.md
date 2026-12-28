@@ -5,7 +5,7 @@
 Tap a panel's icon to change its size. The game remembers it, separately for phones and desktops.
 
 - **Money** (top left) shows your cash, also on its icon.
-- **Ship** (bottom left) shows the name, activity, fuel, energy, cargo and orders. It shrinks to its orders, then to its icon, whose sign tells what the ship is doing or what is wrong. Deselecting a ship leaves its cargo and current order intact.
+- **Ship** (bottom left) shows the ship's picture, its name, what it is doing and where. The switch at its foot goes between its **commands** and its **details**: fuel, energy and cargo. It shrinks to a line with the commands, then to its icon, whose sign tells what the ship is doing or what is wrong. A tap on the picture or the name brings the usual angle back with the ship in the middle. Deselecting a ship leaves its cargo and current order intact.
 - **Time** (top right) is a clock with the current speed. It opens **pause** and the three speeds, which count for every ship and station, even with no selection.
 - **Orbit** (below the clock) opens the graph, the arrival time and, where there is room, a legend. Closed, it counts down to the arrival.
 - **Fleet** (bottom right) comes with the first sale. It opens rows of pictures. The first, smaller one with a **price** builds one more like the ship in view, and asks before it buys. A plus on it means you can have it now, struck-through coins that you cannot pay it yet. While it is grey, a tap on it says why. Then comes each ship in the order you bought them, with the sign of its state. Tap one to look at that ship. The icon shows how many ships you have, and its sign the worst state among the ships out of view.
@@ -16,7 +16,9 @@ All of this works while paused and at any speed, and it never changes the simula
 
 The icons of the panels and the sun and eclipse icons roll as their state changes. Cash, cargo, fuel, energy, arrival time and orbital radii turn digit by digit. The motion keeps the same pace at every simulation speed.
 
-Tap **Collect**. Mochi chooses the earliest reachable pocket, including the launch wait and both burns. **Matching orbit** covers the approach. **Arrival** counts down in simulation minutes and seconds.
+Tap **Collect** for the list of pockets, the earliest arrival first. Each row has the time, launch wait and both burns included, and the fuel. A tap on its name shows the way there in space and on the map, a tap on its sign the figures in large. The green arrow sends Mochi, on exactly what its row shows. A grey one says why not. The clock and the pump at the foot sort by time or by fuel.
+
+**Matching orbit** covers the approach. **Arrival** counts down in simulation minutes and seconds.
 
 **Four corners** follow the pocket or station berth. They turn pale behind a planet. An arrow points to a target outside the view or behind a panel. The **ring** marks where you’ll meet. Mochi’s dashed path and the target’s solid amber path shorten as they approach the ring.
 
@@ -45,7 +47,9 @@ Mochi holds **24 cells**. Collecting goes on until the hold is full: when the po
 
 Mochi only does what you order. With a full hold it stops and keeps its load. **Hold full** means that it can take no more until you sell. At its pocket, collecting or waiting for cells, it takes any other order, which ends the pickup. On its way it finishes its order first.
 
-Messages about the ship stand on its panel: what a sale paid, or an empty battery. What the open panel already says under the ship's name brings no message. Each leaves by itself, or swipe it aside. The **speech bubble** counts what still lasts, and a tap shows it. **Can't save** stands there too, for as long as the game cannot save itself. While the messages are folded, it also comes up once in words. While the ship waits at the habitat with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat).
+Messages about the ship stand on its panel: what a sale paid, or an empty battery. What the open panel already says under the ship's name brings no message. Each leaves by itself, or swipe it aside. The **speech bubble** counts what still lasts, and a tap shows it. **Can't save** stands there too, for as long as the game cannot save itself. While the messages are folded, it also comes up once in words. On a small phone the open panel leaves them no room: it becomes a line while there is something to read, and a tap on the rocket brings it back and lets the message wait. A list of stations stays open, and a message waits until you are done with it.
+
+While the ship waits at the habitat with an empty hold, **Rebuild** opens the [yard](../Clay/README.md#refit-at-a-habitat).
 
 Fuel depots sell fuel. Habitats buy cargo. If a station closes before Mochi gets there, the order ends and Mochi keeps its load.
 
@@ -76,7 +80,7 @@ At **0%**, new commands are rejected. If power runs out during service, Mochi pa
 
 Each ship starts full. Both acceleration and braking use fuel, more for a heavier ship. Parts, fuel and cargo all weigh something, so a full hold makes the way to the buyer dearer than the way to the pocket, and every further tank adds a little less range. Heavy ships also burn longer, and more boosters shorten that. A burn lasts at most 4% of the flight, so a very heavy ship with few boosters burns shorter than its weight asks for, for the same fuel. Coasting and pickup are free. The first trip uses about a quarter of Mochi’s tank.
 
-**Collect** and **Sell** only go where enough fuel is left to reach a depot afterwards, for a pickup even with a full hold. Without such a place the ship stays where it is.
+**Collect** and **Sell** only go where enough fuel is left to reach a depot afterwards, for a pickup even with a full hold. The fuel in the list is for both ways. **Refuel** needs only the way to the depot.
 
 Mochi refuels only when you order it. Each depot has its own price, **$90** for an empty standard tank. It takes the money when the ship is in its berth, then fills the tank. **It always fills it up:** if your cash does not cover the price, your balance falls below zero, and your next sales bring it up again. What you have paid for reaches the tank even if the depot closes meanwhile. New ships and parts still need the money.
 
@@ -92,8 +96,8 @@ When a station goes offline, cells already in flight keep drifting. The station 
 
 ```mermaid
 flowchart LR
-    Order["Collect"] --> Scan["Find a pocket with fuel to spare"]
-    Refuel["Refuel"] --> Depot["Fly to a depot"]
+    Order["Collect"] --> Scan["Choose a pocket"]
+    Refuel["Refuel"] --> Depot["Choose a depot and fly there"]
     Depot --> Refill["Pay and fill the tank"]
     Scan -->|Different radius| Burn["Departure burn"]
     Burn --> Transfer["Half ellipse"]
@@ -101,7 +105,7 @@ flowchart LR
     Phase --> Match["Circularization burn"]
     Transfer --> Match
     Match --> Pickup["Recover cells until the hold is full"]
-    Sell["Sell"] --> Buyer["Fly to a habitat"]
+    Sell["Sell"] --> Buyer["Choose a habitat and fly there"]
     Buyer --> Paid["Unload and receive cash"]
 ```
 

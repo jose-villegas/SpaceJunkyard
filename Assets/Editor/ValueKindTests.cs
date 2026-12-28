@@ -131,8 +131,12 @@ namespace SpaceJunkyard.Tests
             }
             foreach (var (sign, colour) in new[]
                 {
-                    ("tank", "fuel"), ("package", "cargo"), ("sun", "sunlight"), ("eclipse", "shadow"), ("sun-icon", "sunlight"), ("shadow-icon", "shadow")
+                    ("reading-fuel", "fuel"), ("reading-cargo", "cargo"), ("reading-sun", "sunlight"), ("reading-shadow", "shadow")
                 })
+            {
+                AssertColour(PaletteTests.Named(colour), _flight.Q(className: sign).resolvedStyle.unityBackgroundImageTintColor, sign);
+            }
+            foreach (var (sign, colour) in new[] { ("sun-icon", "sunlight"), ("shadow-icon", "shadow") })
             {
                 AssertColour(PaletteTests.Named(colour), _flight.Q(sign).resolvedStyle.unityBackgroundImageTintColor, sign);
             }
@@ -147,16 +151,6 @@ namespace SpaceJunkyard.Tests
             // Closed, the orbit tells the time of arrival. Time has no colour.
             AssertColour(PaletteTests.Named("text"), _flight.Q("orbit-toggle").Q(className: "closed-face").Q(className: "fold-picture")
                 .resolvedStyle.unityBackgroundImageTintColor, "the sign of the arrival");
-
-            // In the sun and out of it, only the sign changes.
-            foreach (var sunlit in new[] { true, false })
-            {
-                _flight.Q("energy").EnableInClassList("sunlit", sunlit);
-                yield return null;
-                AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-value").resolvedStyle.color, $"sunlit {sunlit}: the number");
-                AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-label").resolvedStyle.color, $"sunlit {sunlit}: the label");
-                AssertColour(PaletteTests.Named("energy"), PaletteTests.Face(_flight.Q("energy-fill")), $"sunlit {sunlit}: the bar");
-            }
         }
 
         // Every state there is, against the badge beside it: with any charge, enough fuel or too little, at rest and on its way.

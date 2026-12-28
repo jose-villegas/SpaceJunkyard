@@ -401,7 +401,8 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Said().Contains(Flat));
             SpaceJunkyardTests.Submit(MessageIcon);
             yield return SetCharge(ship, 0.9);
-            yield return LayoutSettles();
+            // With its orders, and nothing about its state.
+            yield return Fold(null, "ship-toggle", PanelSize.Line);
             Assert.AreEqual(("", PanelSize.Icon), (Said(), SizeOf(_flight.Q("message-panel"))), "Folded");
         }
 
@@ -419,7 +420,7 @@ namespace SpaceJunkyard.Tests
             yield return NextTry(() => !Saving.Failing && Saving.Problem == null);
         }
 
-        // The most there can be to say at once, on the smallest phone at the largest size, in the language with the longest words.
+        // The most there can be to say at once, in the language with the longest words. The open ship leaves room for one of them here.
         [UnityTest]
         public IEnumerator ThreeMessagesAndTheShipMakeRoomForEachOther()
         {
@@ -438,20 +439,18 @@ namespace SpaceJunkyard.Tests
             var text = (Localizer)LocalizerHost.Current;
             try
             {
-                UiSize.Choose(130);
-                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                UiSize.Choose(100);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[2].Width, Phones[2].Height, Phones[2].Dpi);
+                yield return Fold(resources, "ship-toggle", PanelSize.Icon);
                 // A phone has no x, so the words have its room.
                 _flight.Query<PopUp>().ForEach(message => message.Closable = false);
                 yield return FailOnce(disk);
                 yield return NextTry(() => Said() == CannotSave);
                 yield return Arrive();
-                Assert.AreEqual(PanelSize.Open, SizeOf(ship), "One line always has room");
                 SetSale(entity);
                 yield return Within(5, () => Lines().Count == 2);
                 yield return Arrive();
-                Assert.IsFalse(FlightToast().YieldReceipt(), "Without the receipt there is no more room than with it");
-                // The ship's panel has given way, so it no longer says this itself.
+                // The ship's panel is closed, so it does not say this itself.
                 yield return SetCharge(entity, 0);
                 yield return Within(5, () => Lines().Count == 3);
                 yield return Arrive();
@@ -488,13 +487,11 @@ namespace SpaceJunkyard.Tests
                 yield return Arrive();
                 var where = $"three lines, {longest.Code}";
                 Assert.AreEqual(3, Lines().Count, where);
-                Assert.AreEqual(PanelSize.Line, SizeOf(ship), $"{where}: the ship gives way");
-                Assert.IsTrue(Shown(_root.Q("collect")) && Shown(_root.Q("sell")), where);
                 CheckLeftColumn(resources, rows, ship, where);
                 yield return CheckScroll(rows, where);
 
                 // The player wants the ship. One line stays, and the others scroll.
-                SpaceJunkyardTests.Submit(_root.Q<Button>("ship-toggle"));
+                yield return Fold(resources, "ship-toggle", PanelSize.Open);
                 yield return Arrive();
                 where += " beside the open ship";
                 Assert.AreEqual(PanelSize.Open, SizeOf(ship), where);

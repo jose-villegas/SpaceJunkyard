@@ -51,8 +51,9 @@ namespace SpaceJunkyard.Tests
 
     public partial class ShipyardTests
     {
+        // The state is close by while the ship is busy, so it beats first. All else is said in words at once.
         [UnityTest]
-        public IEnumerator Flight_LockedSellPulsesAndTheSecondTouchOnlyKeepsOneAnswer()
+        public IEnumerator Flight_AGreyOrderHasOneAnswerAndABusyShipBeatsItsStateFirst()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
@@ -63,51 +64,72 @@ namespace SpaceJunkyard.Tests
             var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
             var phone = FlightScreens().Single(each => each.Name == "Pixel 9 Pro" && each.Size == 100);
             var savedSize = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 100) : (int?)null;
+            var orders = World.World.Unmanaged.GetExistingUnmanagedSystem<CollectionSystem>();
             try
             {
                 yield return UseFlightScreen(phone, resources);
                 var sell = _flight.Q<Button>("sell");
                 yield return Within(5, () => Shown(sell) && !sell.enabledSelf);
                 yield return LayoutSettles();
-                var cargo = PulseOf("_cargoBeat");
                 var toast = _flight.Q<PopUp>("screen-toast");
                 var clicks = 0;
                 sell.clicked += () => clicks++;
-
-                TapRefusal(sell);
-                Assert.IsTrue(cargo.Moving);
-                Assert.IsFalse(toast.Shown, "a near cue suffices on the first tap");
-                TapRefusal(sell);
-                Assert.IsTrue(toast.Shown);
-                Assert.AreEqual("Collect cells before selling", toast.Q<RoleText>(className: "words").Words);
+                for (var tap = 0; tap < 2; tap++)
+                {
+                    TapRefusal(sell);
+                    Assert.IsTrue(toast.Shown);
+                    Assert.AreEqual("Collect cells before selling", toast.Q<RoleText>(className: "words").Words);
+                }
                 Assert.AreEqual(1, _flight.Query<PopUp>(name: "screen-toast").ToList().Count);
                 Assert.AreEqual(0, clicks);
-                Assert.IsFalse(World.GetComponentData<CollectRequest>(ship).Pending);
-                yield return Within(5, () => !cargo.Moving);
-                Assert.AreEqual(StyleKeyword.Null, _flight.Q("package").parent.style.scale.keyword);
+                Assert.IsFalse(_flight.Query(className: "station-list").Where(Shown).ToList().Any(), "It opens no list");
+                toast.Leave(MessageEnd.SentAway, true);
 
-                toast.Leave(MessageEnd.SentAway, true);
-                TapRefusal(sell);
-                toast.Leave(MessageEnd.SentAway, true);
-                var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
+                World.World.Unmanaged.ResolveSystemStateRef(orders).Enabled = false;
                 SetPhase(ship, CollectionPhase.Searching);
-                bridge.Update();
-                TapRefusal(sell);
-                Assert.IsTrue(toast.Shown, "the second tap still answers when the near cue changed");
-                Assert.AreEqual("Finishing its order first", toast.Q<RoleText>(className: "words").Words);
-                toast.Leave(MessageEnd.SentAway, true);
-                SetPhase(ship, CollectionPhase.Idle);
-                bridge.Update();
-
-                yield return Fold(resources, "ship-toggle", PanelSize.Line);
-                TapRefusal(sell);
-                Assert.IsTrue(toast.Shown, "the cargo is hidden in the line");
-                Assert.IsFalse(cargo.Moving);
+                World.World.GetExistingSystemManaged<SalvageHudSystem>().Update();
+                var beat = PulseOf("_statusBeat");
+                foreach (var (size, name) in new[] { (PanelSize.Open, "collect"), (PanelSize.Line, "refit") })
+                {
+                    yield return Fold(resources, "ship-toggle", size);
+                    yield return Within(5, () => !beat.Moving);
+                    TapRefusal(_flight.Q(name));
+                    Assert.IsTrue(beat.Moving && !toast.Shown, $"{size}: the state suffices on the first tap");
+                    TapRefusal(_flight.Q(name));
+                    Assert.IsTrue(toast.Shown, $"{size}: the second one has words");
+                    Assert.AreEqual("Finishing its order first", toast.Q<RoleText>(className: "words").Words);
+                    toast.Leave(MessageEnd.SentAway, true);
+                }
             }
             finally
             {
+                World.World.Unmanaged.ResolveSystemStateRef(orders).Enabled = true;
                 LeaveFlightScreen(settings, savedSize);
             }
+        }
+
+        // Its row knows the fuel for both ways, and so does the answer.
+        [UnityTest]
+        public IEnumerator Flight_AGreyArrowSaysHowMuchFuelTheTripTakes()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            SetFuel(ship, 0.01);
+            yield return LayoutSettles();
+            PressFlight("collect");
+            yield return LayoutSettles();
+            var row = _flight.Query<StationListRow>().Where(Shown).First();
+            Assert.IsFalse(row.Send.enabledSelf);
+            TapRefusal(row.Send);
+            var toast = _flight.Q<PopUp>("screen-toast");
+            Assert.IsTrue(toast.Shown);
+            StringAssert.IsMatch(@"^Fuel · .+: \d+%$", toast.Q<RoleText>(className: "words").Words);
+            Assert.IsTrue(Shown(_flight.Q(className: "station-list")), "The list stays");
+            SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "station-back"));
+            yield return Within(5, () => !toast.Shown);
         }
 
         [UnityTest]
@@ -182,14 +204,13 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual("The battery recharges in sunlight", toast.Q<RoleText>(className: "words").Words);
                 Assert.AreEqual(CollectionPhase.PausedPickup, World.GetComponentData<Collector>(ship).Phase);
                 Assert.IsFalse(World.GetComponentData<CollectRequest>(ship).Pending);
-                Assert.IsFalse(PulseOf("_lowEnergy").Moving);
+                Assert.IsFalse(Panel().Readings.Energy.Beat.Moving);
 
                 toast.Leave(MessageEnd.SentAway, true);
                 var order = World.GetComponentData<Collector>(ship);
                 order.Finish();
                 order.Berthed = true;
                 World.SetComponentData(ship, order);
-                // Refit takes the place of Sell once there is nothing to sell.
                 yield return SetCells(ship, 0);
                 var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
                 bridge.Update();
@@ -520,7 +541,7 @@ namespace SpaceJunkyard.Tests
                 var receipt = Lines().Single();
                 var presenter = FlightToast();
                 var message = _flight.Q<PopUp>("screen-toast");
-                yield return SecondSellTapWithReceipt(text, presenter, receipt, message);
+                yield return SellTapWithReceipt(text, presenter, receipt, message);
                 UiMotion.Reduced = true;
                 var panels = new[] { resources.Q("resources-panel"), _flight.Q("simulation-panel"), _flight.Q("orbit-panel"),
                     _flight.Q("selection-panel"), _flight.Q("message-panel"), messages, _flight.Q("fleet-panel") };
@@ -586,7 +607,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private IEnumerator SecondSellTapWithReceipt(ILocalizer text, ScreenToast presenter, PopUp receipt, PopUp message)
+        private IEnumerator SellTapWithReceipt(ILocalizer text, ScreenToast presenter, PopUp receipt, PopUp message)
         {
             var sell = _flight.Q<Button>("sell");
             yield return Within(3, () => Shown(sell) && !sell.enabledSelf);
@@ -596,9 +617,7 @@ namespace SpaceJunkyard.Tests
             try
             {
                 TapRefusal(sell);
-                Assert.IsTrue(receipt.Shown && !message.Shown && PulseOf("_cargoBeat").Moving, "the first tap pulses beside the receipt");
-                TapRefusal(sell);
-                Assert.IsFalse(receipt.Shown, "the second tap makes the receipt yield to an info toast");
+                Assert.IsFalse(receipt.Shown, "a tap makes the receipt yield to an info toast");
                 yield return Within(3, () => message.Shown);
                 Assert.AreEqual(RoleText.Bare(text.Get("hud.orderEmpty")), message.Q<RoleText>(className: "words").Words);
                 presenter.Hide();
@@ -648,7 +667,12 @@ namespace SpaceJunkyard.Tests
                 (MessageLevel.Info, text.Get("hud.orderBusy")),
                 (MessageLevel.Warning, text.Get("hud.orderBattery")),
                 (MessageLevel.Info, text.Get("hud.orderEmpty")),
-                (MessageLevel.Info, text.Get("hud.orderFull"))
+                (MessageLevel.Info, text.Get("hud.orderFull")),
+                (MessageLevel.Info, text.Get("hud.tankFull")),
+                (MessageLevel.Info, text.Get("hud.sellFirst")),
+                (MessageLevel.Error, text.Get("hud.noDepot")),
+                (MessageLevel.Error, text.Get("hud.closed")),
+                (MessageLevel.Error, $"{text.Get("hud.fuel")} · {text.Get("hud.onward")}: 100%")
             };
         }
     }

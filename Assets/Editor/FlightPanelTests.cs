@@ -22,7 +22,7 @@ namespace SpaceJunkyard.Tests
         private static readonly string[] FlightIcons = { "ship-toggle", "money-toggle", "orbit-toggle", "time-toggle", "fleet-toggle" };
 
         // On every screen: no icon moves in any size of its panel, closed there is nothing but the icon, and the corner at
-        // the top left stays empty. The orders stand in the same place in the open ship panel and in its line. Open and closed,
+        // the top left stays empty. A line of the ship has all four commands side by side, each as wide as a finger. Open and closed,
         // what an icon shows stands in its middle. So does the picture under every badge there is, clear of it. A badge added
         // later fails here until it shows. One walk for all of this, as opening and closing is what takes the time.
         [UnityTest]
@@ -43,7 +43,7 @@ namespace SpaceJunkyard.Tests
             SpaceJunkyardTests.Submit(_root.Q<Button>("pause"));
             yield return Within(5, () => new[] { "ship-state", "fleet-state", "time-stopped" }.All(badge => Shown(_root.Q(badge))));
             var panels = FlightIcons.ToDictionary(name => name, name => Icon(resources, name).parent);
-            var orders = new[] { _root.Q("collect"), _root.Q("sell") };
+            var orders = new[] { "refuel", "refit", "collect", "sell" }.Select(name => _root.Q(name)).ToArray();
             try
             {
                 foreach (var screen in FlightScreens().Concat(UiSize.Choices.Select(size => ("Desktop", 1600, 900, 96f, 0f, size))))
@@ -86,13 +86,20 @@ namespace SpaceJunkyard.Tests
                             }
                         }
                     }
-                    var line = orders.Select(order => order.worldBound).ToArray();
-                    Assert.AreEqual(48, panels["ship-toggle"].layout.height, 1, $"{where}: one line");
-                    Assert.IsFalse(Shown(_root.Q("status")) || Shown(_root.Q("fuel-value")), $"{where}: the line has no values");
+                    var line = panels["ship-toggle"].worldBound;
+                    Assert.AreEqual(48, line.height, 1, $"{where}: one line");
+                    Assert.AreEqual(ShipFrame.Heads(area.size).Line, Shown(_root.Q("status")), $"{where}: the line names its ship where it has room");
+                    Assert.IsFalse(Shown(_root.Q("fuel-value")), $"{where}: the line has no readings");
+                    for (var i = 0; i < orders.Length; i++)
+                    {
+                        Assert.IsTrue(Shown(orders[i]) && Inside(line, orders[i].worldBound), $"{where}: {orders[i].name} in the line");
+                        Assert.AreEqual(44, orders[i].layout.width, 1, $"{where}: {orders[i].name} for a finger");
+                        Assert.IsTrue(i == 0 || orders[i - 1].worldBound.xMax <= orders[i].worldBound.xMin + 0.1f, $"{where}: side by side");
+                    }
                     CheckBadge(where);
                     yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                    CollectionAssert.AreEqual(line, orders.Select(order => order.worldBound).ToArray(), $"{where}: the orders moved");
-                    Assert.AreEqual(line[0].yMin, line[1].yMin, $"{where}: side by side");
+                    Assert.AreEqual(orders[0].worldBound.yMin, orders[1].worldBound.yMin, $"{where}: two by two");
+                    Assert.AreEqual(orders[0].worldBound.xMin, orders[2].worldBound.xMin, $"{where}: two by two");
                     Assert.IsTrue(orders.All(Shown) && Shown(_root.Q("status")), where);
                     CheckBadge(where);
                     yield return CheckAllBadges(PanelSize.Open, $"{where}, open");
@@ -105,27 +112,19 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Sign above word, both whole and in one ink, in buttons as large as ever. All words of a row have one size.
+        // Sign above word, both whole and in one ink. All of them have one size.
         [UnityTest]
         public IEnumerator Flight_OrdersCarryTheirSignInEveryLanguage()
         {
             yield return new EnterPlayMode();
-            // Launched from the yard, so the ship has a berth to come back to.
-            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
-                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
-            yield return EnterYard();
-            LoadMochi();
-            Press("launch");
-            yield return EnterFlight();
+            yield return LaunchMochi();
             _root = _flight;
             HoldBattery(Ship(World));
             var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
-                yield return CheckOrders("sell", "coins");
-                yield return Sell(Ship(World), 5);
-                yield return CheckOrders("refit", "pencil-ruler");
+                yield return CheckCommands();
             }
             finally
             {
@@ -137,11 +136,11 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private IEnumerator CheckOrders(string second, string sign)
+        private IEnumerator CheckCommands()
         {
             var text = (Localizer)LocalizerHost.Current;
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
-            var orders = new[] { (Button: _root.Q<Button>("collect"), Sign: "magnet"), (Button: _root.Q<Button>(second), Sign: sign) };
+            var orders = new[] { ("refuel", "fuel"), ("refit", "pencil-ruler"), ("collect", "magnet"), ("sell", "coins") };
             var sizes = new HashSet<float>();
             foreach (var screen in FlightScreens().Concat(UiSize.Choices.SelectMany(size => new[]
                          { ("Tablet", 2360, 1640, 264f, 0f, size), ("Desktop", 1600, 900, 96f, 0f, size) })))
@@ -154,26 +153,26 @@ namespace SpaceJunkyard.Tests
                     text.Use(language);
                     yield return null;
                     yield return null;
-                    foreach (var (button, picture) in orders)
+                    foreach (var (name, picture) in orders)
                     {
-                        var where = $"{screen.Item1} at {screen.Item6}%, {language.Code}: '{button.text}'";
-                        var (look, room) = (button.resolvedStyle, button.contentRect);
-                        Assert.IsTrue(Shown(button), $"{where} is hidden");
-                        Assert.AreEqual(44, button.layout.height, 0.6f, where);
-                        Assert.AreEqual(picture, look.backgroundImage.texture?.name, where);
-                        AssertColour(look.color, look.unityBackgroundImageTintColor, $"{where}: one ink");
-                        var words = button.MeasureTextSize(button.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
-                        Assert.LessOrEqual(words.x, room.width + 0.5f, $"{where} is cut");
-                        // Scripts with tall lines have as much air above their letters.
-                        Assert.LessOrEqual(words.y, room.height + 1, $"{where} reaches into its sign");
-                        Assert.GreaterOrEqual(look.fontSize * DpPerPoint, 10.95f, where);
-                        Assert.AreEqual(orders[0].Button.resolvedStyle.fontSize, look.fontSize, $"{where}: one size");
-                        sizes.Add(look.fontSize);
+                        var button = _root.Q(name);
+                        var (face, sign, word) = (button.Q(className: "command-face"), button.Q(className: "sign"), button.Q<Label>());
+                        var where = $"{screen.Item1} at {screen.Item6}%, {language.Code}: '{word.text}'";
+                        Assert.IsTrue(Shown(sign) && Shown(word), $"{where} is hidden");
+                        Assert.GreaterOrEqual(button.layout.height, 49.4f, where);
+                        Assert.AreEqual(picture, sign.resolvedStyle.backgroundImage.texture?.name, where);
+                        AssertColour(word.resolvedStyle.color, sign.resolvedStyle.unityBackgroundImageTintColor, $"{where}: one ink");
+                        var words = word.MeasureTextSize(word.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                        Assert.LessOrEqual(words.x, face.layout.width - 7.5f, $"{where} reaches the edge of its button");
+                        Assert.LessOrEqual(sign.worldBound.yMax, word.worldBound.yMin, $"{where} reaches into its sign");
+                        Assert.IsTrue(Inside(face.worldBound, word.worldBound), $"{where} leaves its button");
+                        Assert.GreaterOrEqual(word.resolvedStyle.fontSize * DpPerPoint, 10.95f, where);
+                        sizes.Add(word.resolvedStyle.fontSize);
                     }
                 }
                 text.Use(text.Source);
             }
-            CollectionAssert.AreEquivalent(new[] { 11f, 13f, 14f }, sizes, "One size to a layout");
+            CollectionAssert.AreEquivalent(new[] { 11f, 13f }, sizes, "One size to a layout");
         }
 
         // The badge is the same for every state and pinned over the corner of the icon.
@@ -311,7 +310,12 @@ namespace SpaceJunkyard.Tests
                 // It hangs over the corner, and over nothing else there is to press.
                 foreach (var other in icon.panel.visualTree.Query<Button>().Where(button => Shown(button) && button != icon).ToList())
                 {
-                    Assert.Greater(Between(badge, other), 0, $"{at}: the badge at {badge.worldBound} is on {other.name} at {other.worldBound}");
+                    // Some have a face smaller than what a finger may hit.
+                    var seen = other.Q(className: "head-face") ?? other.Q(className: "command-face") ?? other;
+                    if (Shown(seen))
+                    {
+                        Assert.Greater(Between(badge, seen), 0, $"{at}: the badge at {badge.worldBound} is on {other.name} at {seen.worldBound}");
+                    }
                 }
                 var pictures = face.Query().Where(part => part.resolvedStyle.backgroundImage.texture != null && !badge.Contains(part) && Shown(part)).ToList();
                 Assert.IsNotEmpty(pictures, $"{at}: no picture");
@@ -422,6 +426,9 @@ namespace SpaceJunkyard.Tests
             yield return LaunchMochi();
             var ship = Ship(World);
             HoldBattery(ship);
+            _root = _flight;
+            // Closed, it has the fuel too, which the open one shows elsewhere.
+            yield return Fold(null, "ship-toggle", PanelSize.Icon);
             var badge = _flight.Q("ship-state");
             var arrival = _flight.Q("folded-clock");
             yield return Within(5, () => Says(badge, "info", "idle"));
@@ -458,8 +465,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Says(badge, "warning", "energy") && Said() == "");
             Assert.AreEqual("Low battery", _flight.Q<Label>("status").text);
             Assert.IsFalse(_flight.Q("collect").enabledSelf);
-            _root = _flight;
-            foreach (var size in new[] { PanelSize.Line, PanelSize.Icon, PanelSize.Open })
+            foreach (var size in new[] { PanelSize.Open, PanelSize.Line, PanelSize.Icon })
             {
                 yield return Fold(null, "ship-toggle", size);
                 Assert.IsTrue(Shown(badge) && Says(badge, "warning", "energy"), $"{size}: why does it stay?");
@@ -488,6 +494,48 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(hidden, Figures(arrival));
             yield return Fold(null, "orbit-toggle", PanelSize.Icon);
             yield return Within(2, () => Figures(arrival) != hidden);
+        }
+
+        // Before any order: its way in space and its time on the closed map, gone again with the list.
+        [UnityTest]
+        public IEnumerator TheListShowsTheWayToTheChosenStation()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            yield return Fold(null, "orbit-toggle", PanelSize.Icon);
+            var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
+            var way = GameObject.Find("Target orbit").GetComponent<LineRenderer>();
+            var clock = _flight.Q("folded-clock");
+            Assert.IsFalse(way.enabled || Shown(clock));
+            PressFlight("collect");
+            yield return Within(5, () => way.enabled && Shown(clock));
+            StringAssert.IsMatch(@"^\d+:\d{2}$", Figures(clock));
+            var rows = _flight.Query<StationListRow>().Where(Shown).ToList();
+            Assert.IsTrue(rows[0].ClassListContains("chosen"), "The one it reaches first");
+            foreach (var row in new[] { rows[1], rows[0] })
+            {
+                var meeting = bridge.Trip.Meeting.Local;
+                SpaceJunkyardTests.Submit(row.Preview);
+                Assert.IsTrue(row.ClassListContains("chosen"));
+                // It moves a little in every frame, and by far more to another station.
+                yield return Within(5, () => Unity.Mathematics.math.distance(meeting, bridge.Trip.Meeting.Local) > 3);
+            }
+            Assert.IsFalse(World.GetComponentData<CollectRequest>(ship).Pending, "Only a look");
+            Assert.AreEqual((CollectionPhase.Idle, 0d), (World.GetComponentData<Collector>(ship).Phase, World.GetComponentData<OrbitTransfer>(ship).Remaining));
+            SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "station-back"));
+            yield return Within(5, () => !way.enabled && !Shown(clock));
+
+            // Under way the panel says where to, by the name that the row had.
+            PressFlight("collect");
+            var chosen = _flight.Query<StationListRow>().Where(row => Shown(row) && row.Send.enabledSelf).ToList()[0];
+            var name = chosen.Q<Label>(className: "station-name").text;
+            Assert.IsNotEmpty(name);
+            SpaceJunkyardTests.Submit(chosen.Send);
+            yield return Within(5, () => _flight.Q<Label>("status").text == $"Matching orbit · {name}");
+            Assert.AreEqual(chosen.Station, World.GetComponentData<Collector>(ship).Target);
         }
 
         [UnityTest]
@@ -640,6 +688,13 @@ namespace SpaceJunkyard.Tests
             }
             yield return LayoutSettles();
             Assert.AreEqual(size, SizeOf(icon.parent), $"{name} did not stay {size}");
+        }
+
+        // The open panel of the ship has its commands or its details.
+        private IEnumerator ShowPage(string page)
+        {
+            SpaceJunkyardTests.Submit(_flight.Q<Button>(className: $"ship-to-{page}"));
+            yield return LayoutSettles();
         }
 
         private static IEnumerator LayoutSettles()

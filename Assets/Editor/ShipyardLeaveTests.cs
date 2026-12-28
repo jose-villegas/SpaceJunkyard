@@ -97,7 +97,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(24, World.GetComponentData<ShipCargo>(ship).Capacity);
             Assert.IsFalse(World.HasComponent<LastRefit>(ship));
             Assert.AreEqual("", Said());
-            Assert.AreEqual(DisplayStyle.None, _flight.Q("refit").resolvedStyle.display);
+            Assert.IsFalse(_flight.Q("refit").enabledSelf, "Not in a berth");
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
             using var requests = World.CreateEntityQuery(typeof(ShipRefit));
             Assert.IsTrue(bays.IsEmpty);

@@ -42,7 +42,7 @@ The remaining $200 covers one $150 upgrade: a second tank for six flights with a
 
 ## Refit at a habitat
 
-After a sale, tap **Refit** while the ship waits in the habitat's berth. The yard opens with the ship as it flies, and the simulation stops until you leave.
+After a sale, tap **Rebuild** while the ship waits in the habitat's berth. The yard opens with the ship as it flies, and the simulation stops until you leave.
 
 - You pay only the difference. Parts you replace count towards the price, but removing them never returns cash. Moving parts and changing joins is free.
 - Cost becomes the refit cost. Cargo and flights show the old value, an arrow, then the new one.

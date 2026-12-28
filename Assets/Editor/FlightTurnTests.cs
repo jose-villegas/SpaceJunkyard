@@ -40,7 +40,7 @@ namespace SpaceJunkyard.Tests
             var opening = _camera.transform.localRotation;
 
             // One finger turns, and a drag that begins on a panel does not.
-            yield return Stroke(1, Middle(_hud.Q("ship-name")), new Vector2(200, 100));
+            yield return Stroke(1, Middle(_hud.Q(className: "command-pair")), new Vector2(200, 100));
             Assert.Less(Turned(opening), 0.1f, "From a panel");
             yield return Stroke(1, Free(), new Vector2(100, -20));
             Assert.AreEqual(50 * Points, Angles.y, 1, "Half a degree a point");
@@ -905,7 +905,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return Fly();
             yield return Landed();
-            var label = Middle(_hud.Q("ship-name"));
+            var label = Middle(_hud.Q(className: "command-pair"));
             var toggle = Middle(_hud.Q("time-toggle"));
             var still = Distance;
             Touch(1, label, TouchPhase.Began);
@@ -957,9 +957,9 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("speed-120").worldBound.width > 0);
             yield return Settled();
             var still = Distance;
-            var label = Middle(_hud.Q("ship-name"));
+            var label = Middle(_hud.Q(className: "command-pair"));
             var fastest = Middle(_hud.Q("speed-120"));
-            var values = Middle(_hud.Q("ship-values"));
+            var values = Middle(_hud.Query(className: "command-pair").Last());
             Touch(1, label, TouchPhase.Began);
             yield return null;
             Touch(2, fastest, TouchPhase.Began);
@@ -988,8 +988,8 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return Fly();
             yield return Landed();
-            var values = _hud.Q<ScrollView>("ship-values");
-            values.style.maxHeight = 30;
+            SpaceJunkyardTests.Submit(_hud.Q<Button>("collect"));
+            var values = _hud.Q<ScrollView>(className: "station-rows");
             yield return SpaceJunkyardTests.AwaitChange(() => values.verticalScroller.highValue > 0);
             yield return Tap(3, Middle(_hud.Q("time-toggle")));
             yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("speed-120").worldBound.width > 0);
