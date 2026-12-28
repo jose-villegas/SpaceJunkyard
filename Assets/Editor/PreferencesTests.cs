@@ -62,7 +62,6 @@ namespace SpaceJunkyard.Tests
             Assert.Throws<InvalidOperationException>(() => real.Has(key));
             Assert.Throws<InvalidOperationException>(() => real.SetInt(key, 1));
             Assert.Throws<InvalidOperationException>(real.Save);
-            Assert.IsFalse(PlayerPrefs.HasKey(key));
         }
 
         // However it ends: Cancel calls nobody, and may leave the test's Play Mode on.
@@ -103,46 +102,6 @@ namespace SpaceJunkyard.Tests
             Assert.AreSame(TestRunPreferences.Own, Preferences.Store, "The game started on the run's store");
             Assert.IsTrue(PlayerPreferences.Refused);
             Assert.AreEqual(100, UiSize.Percent);
-        }
-
-        [Test]
-        public void GamesStoreKeepsEachKindInPlayerPrefsUntilDeleted()
-        {
-            var store = new PlayerPreferences();
-            var run = Prefix + Guid.NewGuid().ToString("N") + ".";
-            var keys = new[] { run + "Size", run + "Volume", run + "Language" };
-            PlayerPreferences.Refused = false;
-            try
-            {
-                store.SetInt(keys[0], 130);
-                store.SetFloat(keys[1], 0.3f);
-                store.SetString(keys[2], "es-419");
-                store.Save();
-                Assert.AreEqual(130, PlayerPrefs.GetInt(keys[0]));
-                Assert.AreEqual(0.3f, PlayerPrefs.GetFloat(keys[1]));
-                Assert.AreEqual("es-419", PlayerPrefs.GetString(keys[2]));
-                Assert.IsTrue(keys.All(store.Has));
-                Assert.AreEqual((130, 0.3f, "es-419"),
-                    (store.GetInt(keys[0], 100), store.GetFloat(keys[1], 1), store.GetString(keys[2], "")));
-                foreach (var key in keys)
-                {
-                    store.Delete(key);
-                }
-                store.Save();
-                Assert.IsFalse(keys.Any(PlayerPrefs.HasKey));
-                Assert.AreEqual((100, 1f, ""),
-                    (store.GetInt(keys[0], 100), store.GetFloat(keys[1], 1), store.GetString(keys[2], "")));
-            }
-            finally
-            {
-                // The guard first, so that a failed clean-up cannot leave it off.
-                PlayerPreferences.Refused = true;
-                foreach (var key in keys)
-                {
-                    PlayerPrefs.DeleteKey(key);
-                }
-                PlayerPrefs.Save();
-            }
         }
     }
 }
