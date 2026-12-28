@@ -799,7 +799,11 @@ namespace SpaceJunkyard.Tests
         {
             Assert.LessOrEqual(_painted, faces, $"{what}: faces painted");
             Assert.LessOrEqual(_flat, FacePictures.MostFlat, $"{what}: frames in which the plain colour was seen");
-            Assert.Greater(_laid, 0, $"{what}: faces laid in one frame");
+            // Faces that were ready before need not be laid again.
+            if (faces > 0)
+            {
+                Assert.Greater(_laid, 0, $"{what}: faces laid in one frame");
+            }
             Assert.LessOrEqual(_laid, _faces, $"{what}: faces laid in one frame, of all there are");
         }
 
