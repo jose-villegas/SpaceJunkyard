@@ -84,7 +84,7 @@ Rescue needs paid fuel and chosen places from milestone 1, and burns by hand mak
 | Stations that grow and make more trash | [Economy](Economy.md#how-a-place-grows) | Direction decided, numbers open |
 | Costs that grow with the fleet | [Economy](Economy.md#open) | Open |
 
-**Led by hand:** the player orders the trips of every ship here. Ships that repeat their trips belong to [milestone 4](#4-it-runs-by-itself). Today two things still happen without an order: a full ship flies to sell, and a trip can include a stop for fuel. Both [become orders](Places.md#orders) in milestone 1.
+**Led by hand:** the player orders the trips of every ship here. Ships that repeat their trips belong to [milestone 4](#4-it-runs-by-itself). Today three things still happen without an order: a full ship flies to sell, it returns for cells left at its pocket, and a trip can include a stop for fuel. All three end in milestone 1, when every trip [becomes an order](Places.md#orders).
 
 ## 4. It runs by itself
 
