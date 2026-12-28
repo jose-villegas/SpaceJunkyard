@@ -18,16 +18,31 @@ namespace SpaceJunkyard.Tests
         // Once the screen is there, and until the test ends.
         private void PressesTakeNoTime()
         {
+            PressesTakeTime();
             var (soft, dry) = (ClayTouch.Soft, ClayTouch.Dry);
             var before = (soft.In, soft.Out, soft.RefusedOut, dry.In, dry.Out, dry.RefusedOut);
-            _pressesTakeTime = () => (soft.In, soft.Out, soft.RefusedOut, dry.In, dry.Out, dry.RefusedOut) = before;
             (soft.In, soft.Out, soft.RefusedOut, dry.In, dry.Out, dry.RefusedOut) = (0, 0, 0, 0, 0, 0);
-            foreach (var root in Object.FindObjectsByType<UIDocument>().Select(document => document.rootVisualElement).Where(root => root != null))
+            // These events only go up, so nothing hears them on the way down.
+            EventCallback<TransitionRunEvent> began = evt => Changing.UnionWith(Changes(evt));
+            EventCallback<TransitionEndEvent> ended = evt => Changing.ExceptWith(Changes(evt));
+            EventCallback<TransitionCancelEvent> cancelled = evt => Changing.ExceptWith(Changes(evt));
+            var roots = Object.FindObjectsByType<UIDocument>().Select(document => document.rootVisualElement).Where(root => root != null).ToList();
+            foreach (var root in roots)
             {
-                root.RegisterCallback<TransitionRunEvent>(evt => Changing.UnionWith(Changes(evt)), TrickleDown.TrickleDown);
-                root.RegisterCallback<TransitionEndEvent>(evt => Changing.ExceptWith(Changes(evt)), TrickleDown.TrickleDown);
-                root.RegisterCallback<TransitionCancelEvent>(evt => Changing.ExceptWith(Changes(evt)), TrickleDown.TrickleDown);
+                root.RegisterCallback(began);
+                root.RegisterCallback(ended);
+                root.RegisterCallback(cancelled);
             }
+            _pressesTakeTime = () =>
+            {
+                (soft.In, soft.Out, soft.RefusedOut, dry.In, dry.Out, dry.RefusedOut) = before;
+                foreach (var root in roots)
+                {
+                    root.UnregisterCallback(began);
+                    root.UnregisterCallback(ended);
+                    root.UnregisterCallback(cancelled);
+                }
+            };
         }
 
         private void PressesTakeTime()

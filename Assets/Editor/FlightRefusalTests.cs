@@ -517,6 +517,8 @@ namespace SpaceJunkyard.Tests
                 var message = _flight.Q<PopUp>("screen-toast");
                 yield return SecondSellTapWithReceipt(text, presenter, receipt, message);
                 UiMotion.Reduced = true;
+                // From here on only places count, and the receipt is opened again after nearly every message.
+                PressesTakeNoTime();
                 var panels = new[] { resources.Q("resources-panel"), _flight.Q("simulation-panel"), _flight.Q("orbit-panel"),
                     _flight.Q("selection-panel"), _flight.Q("message-panel"), messages, _flight.Q("fleet-panel") };
 
@@ -527,7 +529,7 @@ namespace SpaceJunkyard.Tests
                     presenter.Hide();
                     text.Use(language);
                     yield return LayoutSettles();
-                    foreach (var (level, words) in HardestToSeat(FlightRefusalWords(text), message.Q<RoleText>(className: "words")))
+                    foreach (var (level, words) in FlightRefusalWords(text))
                     {
                         if (!presenter.Say(level, words, () => true))
                         {
@@ -634,24 +636,6 @@ namespace SpaceJunkyard.Tests
             var at = control.worldBound.center;
             Touch(0, at, TouchPhase.Began);
             Touch(0, at, TouchPhase.Ended);
-        }
-
-        // A seat goes by how wide the words are on one line, how high they are on a narrow one, and their widest word. Where the
-        // worst of each fits, the others do.
-        private static IEnumerable<(MessageLevel Level, string Words)> HardestToSeat((MessageLevel Level, string Words)[] all, Label line)
-        {
-            const float narrow = 160;
-            var measures = new System.Func<string, float>[]
-            {
-                words => RoleText.SizeOf(line, words).x,
-                words => RoleText.SizeOf(line, words, narrow).y,
-                words => RoleText.WidestWord(line, words)
-            };
-            foreach (var measure in measures)
-            {
-                Assert.Greater(measure(RoleText.Bare(all[0].Words)), 0, "Nothing to choose by");
-            }
-            return measures.Select(measure => all.OrderByDescending(each => measure(RoleText.Bare(each.Words))).First()).Distinct().ToList();
         }
 
         private static (MessageLevel Level, string Words)[] FlightRefusalWords(ILocalizer text)
