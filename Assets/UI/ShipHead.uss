@@ -1,0 +1,139 @@
+/* The top of the ship's panel, and the start of its row when the panel is small. Palette.uss, Signs.uss and Buttons.uss come before it. */
+.ship-head {
+    height: 50px;
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    --kind: "none";
+    background-color: rgba(0, 0, 0, 0);
+}
+.ship-head .unity-label {
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    -unity-text-align: middle-left;
+}
+.ship-face {
+    position: absolute;
+    left: 7px;
+    top: 7px;
+    width: 41px;
+    height: 41px;
+    overflow: hidden;
+    border-radius: var(--round-avatar);
+    --kind: "button";
+    --tone: "button";
+    --face: var(--button);
+}
+.ship-glow {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    color: var(--avatar-light);
+    -unity-background-image-tint-color: var(--avatar-light-far);
+}
+.ship-picture {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    top: 2px;
+    bottom: 2px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+.unknown > .ship-face > .ship-picture {
+    left: 10px;
+    right: 10px;
+    top: 10px;
+    bottom: 10px;
+    background-image: url("Lucide/rocket.png");
+    -unity-background-image-tint-color: var(--sign);
+}
+.ship-title {
+    position: absolute;
+    left: 55px;
+    right: 12px;
+    top: 7px;
+    height: 23px;
+    font-size: 17px;
+    color: var(--text);
+}
+/* As wide as its words, up to 67 less than the panel: 276, 236 or 206. */
+.ship-doing {
+    position: absolute;
+    left: 53px;
+    top: 30px;
+    height: 18px;
+    max-width: 209px;
+    padding: 0 8px;
+    justify-content: center;
+    border-radius: var(--round-hollow);
+    --kind: "hollow";
+    --face: var(--hollow);
+    font-size: 13px;
+    color: var(--sign);
+}
+.compact .ship-doing {
+    max-width: 169px;
+}
+.compact.slim .ship-doing {
+    max-width: 139px;
+    font-size: 12px;
+}
+.ship-doing-beat {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: var(--round-hollow);
+    --kind: "hollow";
+    --face: var(--state-beat);
+    opacity: 0;
+}
+/* What stops the ship, in the colour of its badge. */
+.ship-doing.kind-energy {
+    color: var(--energy);
+}
+
+.slim-head {
+    height: 28px;
+}
+.slim-head > .ship-face, .slim-head > .ship-title {
+    display: none;
+}
+.slim-head > .ship-doing, .compact .slim-head > .ship-doing, .compact.slim .slim-head > .ship-doing {
+    left: 12px;
+    top: 8px;
+    max-width: 252px;
+    font-size: 12px;
+}
+.compact .slim-head > .ship-doing {
+    max-width: 212px;
+}
+.compact.slim .slim-head > .ship-doing {
+    max-width: 182px;
+}
+
+.small-head {
+    width: 168px;
+    height: 48px;
+}
+.small-head > .ship-face {
+    top: 3.5px;
+}
+.small-head > .ship-title {
+    top: 5px;
+    right: 6px;
+    height: 20px;
+}
+/* Its words begin where the name does. */
+.small-head > .ship-doing, .compact .small-head > .ship-doing, .compact.slim .small-head > .ship-doing {
+    left: 47px;
+    top: 25px;
+    max-width: 121px;
+    font-size: 11px;
+}
