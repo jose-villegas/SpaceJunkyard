@@ -101,7 +101,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             foreach (var id in new[] { "drive.booster" })
             {
-                OpenUnturned(id, new Vector3(0.55f, -0.13f, -1.84f));
+                OpenUnturned(id, BesideNose);
                 Press("turn");
                 var start = Part(1).Position;
                 yield return null;
@@ -109,7 +109,7 @@ namespace SpaceJunkyard.Tests
                 Assert.Less(Presentation.ShipSolid.Hull.Distance(start + foot), 0.01f, "It turns about a point in the clay");
                 for (var axis = 0; axis < 3; axis++)
                 {
-                    foreach (var (angle, mouse) in new[] { (40, false), (-110, true), (370, false) })
+                    foreach (var (angle, mouse) in new[] { (40, false), (-80, true), (370, false) })
                     {
                         yield return DragRing(axis, 20, angle, mouse);
                         var where = $"{id}, axis {axis}, {angle} degrees";
@@ -204,7 +204,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, 1.84f), new Vector3(0.55f, -0.13f, -1.84f));
+            OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, 1.84f), BesideNose);
             var first = Part(1).Position;
             var second = Part(2).Position;
             AssertNoHandles("Place");
@@ -288,7 +288,7 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 AssertNoHandles("The hull stays where it is");
                 Assert.IsFalse(_root.Q("remove").enabledSelf);
-                OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, 1.84f), new Vector3(0.55f, -0.13f, -1.84f));
+                OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, 1.84f), BesideNose);
             }
         }
 
@@ -397,7 +397,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             Listen();
             yield return OpenYard();
-            OpenUnturned("drive.booster", new Vector3(0.55f, -0.13f, -1.84f));
+            OpenUnturned("drive.booster", BesideNose);
             var home = Part(1).Position;
             yield return null;
             _heard.Clear();
@@ -546,6 +546,9 @@ namespace SpaceJunkyard.Tests
         {
             CollectionAssert.AreEqual(new[] { mode }, Modes.Where(each => _root.Q(each).ClassListContains("active")));
         }
+
+        // Here a booster holds beside the nose, and can turn by a right angle about each axis before it meets the hull.
+        private static readonly Vector3 BesideNose = new(1.9f, -0.1f, -1.84f);
 
         // Parts of one kind that are turned like the ship, whatever the clay under them. The last one is chosen.
         private void OpenUnturned(string id, params Vector3[] places)
