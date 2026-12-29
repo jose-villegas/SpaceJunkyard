@@ -534,6 +534,34 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(HandSeat.TryCopies(ship, 1, count, out _));
         }
 
+        // In an old design the chosen one may be too deep in the cabin. The sixth would be in it, but in nothing else.
+        [Test]
+        public void TheChainPutsNoCopyIntoAPartThatIsTooDeepItself()
+        {
+            var ship = Bare();
+            ship.Parts.Add(ShipLaunchTests.Part("hold.large", new Vector3(-0.6f, 1.2f, 0.35f)));
+            Assert.IsFalse(Take(ship, 1).Stand(new Pose(ship.Parts[1].Position, ship.Parts[1].Rotation)).Check.TooDeep.IsEmpty);
+            Assert.IsFalse(HandSeat.TryCopies(ship, 1, 6, out _));
+        }
+
+        // The one on top of the cabin has no room to stand as high as the others. It goes straight into the clay, and where that is
+        // not enough, on the fin, none of them moves.
+        [Test]
+        public void OnTheClayTheEdgeOfTheBuildAreaMovesNoCopyAside()
+        {
+            var (seats, eye) = (Copies(ShipClay.Booster, 4), new Eye(new float2(0, 0)));
+            foreach (var copy in Follow(seats, seats[0].New(eye.Middle), new float3(-0.8f, -0.3f, 0) - 20 * eye.Sight, eye.Sight))
+            {
+                var off = (float3)copy.Pose.position - copy.Stance.Place;
+                Assert.IsTrue(copy.Fits);
+                Assert.Less(math.length(off - math.dot(off, copy.Stance.Normal) * copy.Stance.Normal), 0.01f);
+            }
+            var all = new Held[4];
+            all[0] = seats[0].Follow(seats[0].New(eye.Middle), new float3(1.4f, 0, 0) - 20 * eye.Sight, eye.Sight, Freed);
+            Assert.IsTrue(all[0].OnClay);
+            Assert.IsFalse(HandSeat.TryCopy(seats, all));
+        }
+
         // Four in the air, moved out past the side of the build area. All stop where the first one meets it, and slide on along it.
         [Test]
         public void AtTheEdgeOfTheBuildAreaARingKeepsItsShape()

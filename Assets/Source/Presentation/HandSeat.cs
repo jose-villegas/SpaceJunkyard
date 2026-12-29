@@ -59,8 +59,8 @@ namespace SpaceJunkyard.Presentation
         private const float Far = 60;
         // Short of the very edge of the build area, so that no rounding leads past it.
         private const float Rim = 1e-4f;
-        // On the clay the edge may move a copy this far along it. More would show in a ring.
-        private const float Aside = 0.1f;
+        // The edge may press a copy this much deeper into its clay. A booster on top of the cabin needs most of it.
+        private const float Pressed = 0.3f;
         // In the air a place this near is the same one, and needs no other look.
         private const float Same = 1e-4f;
         // Clay this far in front of the place hides it.
@@ -254,16 +254,27 @@ namespace SpaceJunkyard.Presentation
             return math.all(low <= high);
         }
 
-        // For a copy, which may not stand still at the edge alone. On top of the cabin it may be pressed deeper into its clay, as
-        // each has a depth of its own, but hardly aside.
+        // For a copy, which may not stand still at the edge alone. On top of the cabin it may be pressed straight into its clay, as
+        // each has a depth of its own, but never aside.
         private readonly bool IsInside(ref Held held)
         {
+            var (place, normal) = ((float3)held.Pose.position, held.Stance.Normal);
             if (!TryKeep(ref held))
             {
                 return false;
             }
-            var deeper = held.OnClay ? math.max(0, math.dot(held.Over, held.Stance.Normal)) * held.Stance.Normal : 0;
-            return math.length(held.Over - deeper) < (held.OnClay ? Aside : 2 * Rim);
+            var over = held.Over;
+            if (math.cmax(math.abs(over)) < 2 * Rim)
+            {
+                return true;
+            }
+            var deeper = math.cmax(math.select(0, over / normal, math.abs(over) > Rim));
+            if (!held.OnClay || math.any(math.abs(over) > Rim & over * normal <= 0) || deeper > Pressed)
+            {
+                return false;
+            }
+            held.Pose.position = place - deeper * normal;
+            return TryKeep(ref held) && math.cmax(math.abs(held.Over)) < 2 * Rim;
         }
 
         // On this ship, which may have copies of it already, with the pieces of it that reach the hull.

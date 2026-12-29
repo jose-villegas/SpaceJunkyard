@@ -188,7 +188,11 @@ namespace SpaceJunkyard.Presentation
             }
             // In the air they may still be in each other.
             Stand(seats, held.Select(each => each.Pose).ToArray(), held);
-            if (held.Skip(1).Any(copy => !copy.Check.TooDeep.IsEmpty))
+            // Too deep itself, as in an old design, this one was left out above.
+            var alone = bare;
+            alone._ground.Clay = new ClayField { Blend = seat._ground.Clay.Blend };
+            seat.Load(ref alone._ground.Clay, first.Pose);
+            if (held.Skip(1).Any(copy => !copy.Check.TooDeep.IsEmpty || !alone.Stand(copy.Pose).Check.TooDeep.IsEmpty))
             {
                 return false;
             }
