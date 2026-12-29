@@ -35,8 +35,6 @@ namespace SpaceJunkyard.Tests
         [TestCase(CollectionPhase.WaitingForBurn, false)]
         [TestCase(CollectionPhase.Transferring, false)]
         [TestCase(CollectionPhase.FlyingToDepot, false)]
-        [TestCase(CollectionPhase.NoFuelRoute, false)]
-        [TestCase(CollectionPhase.NoBuyer, false)]
         public void EnergyIsShortOnlyWhereWorkWaitsForIt(object at, bool waits)
         {
             var phase = (CollectionPhase)at;
@@ -181,10 +179,12 @@ namespace SpaceJunkyard.Tests
             HoldBattery(ship);
             _root = _flight;
             yield return Fold(null, "ship-toggle", PanelSize.Open);
-            var (tank, exposure, badge) = (_flight.Q("tank"), _flight.Q("exposure"), _flight.Q("ship-state"));
+            yield return ShowPage("details");
+            var (tank, badge) = (_flight.Q(className: "reading-fuel"), _flight.Q("ship-state"));
             var (fuel, energy) = (_flight.Q("fuel-fill"), _flight.Q("energy-fill"));
-            var (fuelCaption, energyCaption) = (tank.parent, exposure.parent);
-            var (lowFuel, lowEnergy) = (PulseOf("_lowFuel"), PulseOf("_lowEnergy"));
+            var (fuelCaption, energyCaption) = (_flight.Q("fuel").Q(className: "reading-caption"), _flight.Q("energy").Q(className: "reading-caption"));
+            var mark = fuelCaption.Q(className: "reading-low");
+            var (lowFuel, lowEnergy) = (Panel().Readings.Fuel.Beat, Panel().Readings.Energy.Beat);
             var closed = (PanelBadge)badge;
             try
             {
@@ -201,7 +201,7 @@ namespace SpaceJunkyard.Tests
                 yield return Watch(0.5f, () => { });
                 var laid = 0;
                 EventCallback<GeometryChangedEvent> count = _ => laid++;
-                var watched = new[] { fuelCaption, energyCaption, fuel.parent, energy.parent, _flight.Q("fuel-percent"), _flight.Q("energy-percent") };
+                var watched = new[] { fuelCaption, energyCaption, fuel.parent, energy.parent, _flight.Q("fuel-value"), _flight.Q("energy-value") };
                 foreach (var part in watched)
                 {
                     part.RegisterCallback(count);
@@ -213,11 +213,9 @@ namespace SpaceJunkyard.Tests
                     Assert.That(Size(fuelCaption), NUnit.Framework.Is.InRange(1, 1.281f));
                     Assert.That(fuel.parent.resolvedStyle.scale.value.y, NUnit.Framework.Is.InRange(1, 1.261f));
                     Assert.AreEqual(1, fuel.parent.resolvedStyle.scale.value.x, "Its length is the value");
-                    Assert.AreEqual(1, Size(_flight.Q("fuel-percent")), "The number stands still");
-                    if (Shown(_flight.Q("fuel-label")))
-                    {
-                        Assert.LessOrEqual(fuelCaption.worldBound.xMax, fuel.parent.worldBound.xMin - 2.5f, "Room before the bar");
-                    }
+                    Assert.AreEqual(1, Size(_flight.Q("fuel-value")), "The number stands still");
+                    Assert.LessOrEqual(fuelCaption.worldBound.xMax, fuel.parent.worldBound.xMin - 2.5f, "Room before the bar");
+                    Assert.IsTrue(Shown(mark), "Never by colour and motion alone");
                     Assert.IsTrue(Size(fuelCaption) < 1.01f || Beat(tank).resolvedStyle.opacity > 0.01f, "Colour and size go together");
                 });
                 Assert.Greater(highest, 1.1f, "It beats");
@@ -255,21 +253,33 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(lowFuel.Moving || lowEnergy.Moving || closed.Moving, "All is well");
                 Assert.AreEqual(0, Beat(tank).resolvedStyle.opacity + Beat(fuel).resolvedStyle.opacity + Beat(energy).resolvedStyle.opacity);
 
-                // With less motion a sign stands in the groove, which is nearly empty then.
+                // With less motion the sign beside the word says it alone.
                 UiMotion.Reduced = true;
                 SetFuel(ship, 0.1);
-                var mark = _flight.Q("fuel").Q(className: "low-mark");
-                yield return Within(5, () => Shown(mark) && Says(badge, "warning", "fuel", "low-still"));
+                yield return Within(5, () => Shown(mark));
                 yield return LayoutSettles();
-                var groove = fuel.parent.worldBound;
-                Assert.That(mark.worldBound.center.y, NUnit.Framework.Is.InRange(groove.yMin, groove.yMax));
-                Assert.LessOrEqual(mark.worldBound.xMax, groove.xMax + 1);
-                Assert.GreaterOrEqual(mark.worldBound.xMin, fuel.worldBound.xMax, "The value can be seen");
-                Assert.IsFalse(Shown(_flight.Q("energy").Q(className: "low-mark")), "There is enough of this");
+                Assert.LessOrEqual(mark.worldBound.xMax, fuel.parent.worldBound.xMin, "Clear of the bar");
+                Assert.GreaterOrEqual(mark.worldBound.xMin, _flight.Q("fuel-label").worldBound.xMax, "Clear of the word");
+                Assert.IsFalse(Shown(_flight.Q("energy").Q(className: "reading-low")), "There is enough of this");
                 yield return Watch(1.6f, () => Assert.AreEqual((1f, 1f), (Size(fuelCaption), Size(badge)), "Nothing moves"));
                 Assert.IsFalse(lowFuel.Moving || closed.Moving, "With less motion");
+
+                // The commands have it on the one that helps, and the closed panel on its icon.
+                var refuel = _flight.Q("refuel").Q(className: "command-low");
+                foreach (var size in new[] { PanelSize.Open, PanelSize.Line })
+                {
+                    yield return ShowPage("commands");
+                    yield return Fold(null, "ship-toggle", size);
+                    Assert.IsTrue(Shown(refuel) && !badge.ClassListContains("fuel"), $"{size}: said once");
+                }
+                yield return Fold(null, "ship-toggle", PanelSize.Icon);
+                Assert.IsTrue(Says(badge, "warning", "fuel", "low-still"));
+                yield return Fold(null, "ship-toggle", PanelSize.Open);
+                yield return ShowPage("details");
                 SetFuel(ship, 1);
                 yield return Within(5, () => !Shown(mark));
+                yield return ShowPage("commands");
+                Assert.IsFalse(Shown(refuel));
             }
             finally
             {
@@ -315,6 +325,12 @@ namespace SpaceJunkyard.Tests
             var field = typeof(SalvageHud).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.IsNotNull(field, name);
             return (Pulse)field.GetValue(GameObject.Find("Commands").GetComponent<SalvageHud>());
+        }
+
+        private static ShipFrame Panel()
+        {
+            var field = typeof(SalvageHud).GetField("_frame", BindingFlags.Instance | BindingFlags.NonPublic);
+            return (ShipFrame)field.GetValue(GameObject.Find("Commands").GetComponent<SalvageHud>());
         }
 
         private static float Size(VisualElement element)

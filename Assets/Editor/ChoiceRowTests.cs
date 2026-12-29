@@ -246,14 +246,14 @@ namespace SpaceJunkyard.Tests
             for (var time = 0; time < 2; time++)
             {
                 yield return FlyWithOrbit(false);
-                Assert.AreEqual(1, RowsListening(), "The flight's row");
+                Assert.Positive(RowsListening(), "The flight's rows");
                 yield return OpenTime();
                 var row = SpeedRow();
                 row.Choice.Choose(3);
                 Assert.IsTrue(row.Choice.Running);
                 yield return OpenMenu();
                 Assert.IsFalse(row.Choice.Running, "Gone with its flight");
-                Assert.AreEqual(1, RowsListening(), "The menu's row");
+                Assert.AreEqual(1, RowsListening(), "Only the menu's row");
             }
         }
 

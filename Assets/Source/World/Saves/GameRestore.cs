@@ -134,29 +134,31 @@ namespace SpaceJunkyard.World.Saves
             {
                 _manager.AddComponentData(ship, new LastRefit { Sale = saved.RefitSale });
             }
-            _manager.SetComponentData(ship, new CollectRequest { Pending = saved.Order.Pending, Sell = saved.Order.Sell });
+            // A tap on a place that is gone since is no order.
+            var place = _places.Find(saved.Order.Place);
+            _manager.SetComponentData(ship, new CollectRequest
+            {
+                Pending = saved.Order.Pending && !IsLost(saved.Order.Place, place), Action = saved.Order.Asked, Place = place
+            });
             RestoreOrder(ship, saved, specs.Collector, grounded);
-            RestoreLoad(ship, saved, specs, grounded);
+            RestoreLoad(ship, saved, specs);
             return ship;
         }
 
         private void RestoreOrder(Entity ship, SavedShip saved, Collector order, bool grounded)
         {
             order.Phase = saved.Order.Phase;
-            order.Selling = saved.Order.Selling;
-            order.PickupCutoff = saved.Order.PickupCutoff;
-            order.NextAction = saved.Order.NextAction;
+            order.Action = saved.Order.Action;
+            order.PickupIn = saved.Order.PickupIn;
             order.Target = _places.Find(saved.Order.Target);
-            order.ReturnPocket = _places.Find(saved.Order.ReturnPocket);
+            order.Refill.Due = saved.Order.FuelDue;
             order.LastSale = new CargoSale
             {
                 Number = saved.LastSale.Number, Cells = saved.LastSale.Cells, Paid = saved.LastSale.Paid,
                 Buyer = _places.Find(saved.LastSale.Buyer)
             };
             var flight = new OrbitTransfer(saved.Flight);
-            var lost = IsLost(saved.Order.Target, order.Target) ||
-                (!order.Selling && IsLost(saved.Order.ReturnPocket, order.ReturnPocket));
-            if (grounded || lost)
+            if (grounded || IsLost(saved.Order.Target, order.Target))
             {
                 order.Finish();
                 // Once ignited, both burns are committed.
@@ -173,8 +175,8 @@ namespace SpaceJunkyard.World.Saves
             }
         }
 
-        // Cargo beyond a smaller hold stays. Fuel and charge do not, except for the fuel that keeps the ship from stranding.
-        private void RestoreLoad(Entity ship, SavedShip saved, in ShipSpecs specs, bool grounded)
+        // Cargo beyond a smaller hold stays. Fuel and charge do not. Nothing is added: fuel has to be paid for.
+        private void RestoreLoad(Entity ship, SavedShip saved, in ShipSpecs specs)
         {
             _manager.SetComponentData(ship, new ShipCargo { Capacity = specs.CargoCapacity, Count = saved.Cells });
             var battery = specs.Energy;
@@ -187,9 +189,11 @@ namespace SpaceJunkyard.World.Saves
             _manager.SetComponentData(ship, battery);
             var fuel = specs.Fuel;
             fuel.Remaining = math.min(fuel.Capacity, saved.Fuel);
-            var needed = SafeFuel.Find(_manager, ship, grounded);
-            // The planner allowed for as much when the ship left. A little less is only rounding.
-            fuel.Remaining = needed > fuel.Remaining + 1e-8 ? needed : fuel.Remaining;
+            if (_manager.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle)
+            {
+                // Its order was dropped, but this is paid for.
+                fuel.Add(saved.Order.FuelDue);
+            }
             _manager.SetComponentData(ship, fuel);
         }
 

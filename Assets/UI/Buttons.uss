@@ -118,6 +118,27 @@
 .refused > .tile-picture, .locked > .tile-picture {
     opacity: 0.5;
 }
+/* A command of the ship has a face inside what a finger may hit. */
+.with-mouse .ship-command:hover > .command-face {
+    --face: var(--button-light);
+}
+.ship-command.locked:disabled {
+    background-color: rgba(0, 0, 0, 0);
+}
+.with-mouse .ship-command.locked:hover > .command-face, .ship-command.locked > .command-face {
+    --kind: "none";
+    background-color: var(--locked);
+    color: var(--locked-ink);
+}
+.command-face > .sign {
+    --kind: "sign";
+    --face: rgba(0, 0, 0, 0);
+    -unity-background-image-tint-color: var(--button-ink);
+}
+.ship-command.locked > .command-face > .sign {
+    --kind: "none";
+    -unity-background-image-tint-color: var(--locked-ink);
+}
 /* It is on, and stays so. */
 .choice.active.locked:disabled, .choice.chosen.locked:disabled, .choice.selected.locked:disabled, .open > .choice.locked:disabled {
     --kind: "pushed-locked";
@@ -138,6 +159,20 @@
 #parts-count.active.locked .filter-icon, #parts-filter.open.active.locked .filter-icon,
 #parts-count.open.active.locked .filter-icon {
     --kind: "none";
+    -unity-background-image-tint-color: var(--locked-ink);
+}
+/* A price that the player does not have, and that takes the balance below zero. */
+.station-figure.into-debt {
+    color: var(--take-sign);
+}
+.station-figure.into-debt > .icon {
+    -unity-background-image-tint-color: var(--take-sign);
+}
+/* A station that takes no order now is as grey as its arrow, with all its figures. */
+.station-row.off .station-name, .station-row.off .station-figure {
+    color: var(--locked-ink);
+}
+.station-row.off .icon {
     -unity-background-image-tint-color: var(--locked-ink);
 }
 /* A design that does not open lies flat. Only its bin can be pressed. */

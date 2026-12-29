@@ -4,69 +4,44 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // The height that the open ship panel shares with the messages on top of it, below the money. When it gets short, the
-    // values scroll between the name and the orders. With less than two rows of them left, whichever came last wins: a new
-    // message makes the panel a line, and a tap on the ship's icon brings it back and leaves the messages a single line.
+    // The height that the ship's panel shares with the messages on top of it, below the money. With too little for a single line,
+    // whichever came last wins: a new message makes the open panel a line until it has left, and a tap on the rocket brings the panel
+    // back and the message waits. It never takes a list of stations or a quote away, but waits until the player is done with it.
     internal sealed class ShipRoom : IDisposable
     {
-        // The row of the money at the top and the least space below it, in points.
-        private const float TopRow = 48 + 2;
-        // The second row is cut, so that one sees there is more.
-        private const float LeastRows = 1.75f;
         private const float Slack = 0.5f;
 
-        private readonly VisualElement _panel;
-        private readonly IconToggle _toggle;
         private readonly SafeArea _area;
-        private readonly ScrollView _values;
-        private readonly VisualElement _rows;
+        private readonly IconToggle _toggle;
+        private readonly ShipFrame _frame;
         private readonly MessageList _messages;
-        private readonly IVisualElementScheduledItem _later;
-        // What the open panel needs, kept while it is a line: the values in full, one row, and everything around them.
-        private float _all;
-        private float _row;
-        private float _rest;
         private bool _shipLast;
+        private bool _fitting;
 
-        internal ShipRoom(VisualElement panel, IconToggle toggle, MessageList messages)
+        // After the frame, which closes its list first when the rocket is tapped.
+        internal ShipRoom(VisualElement panel, IconToggle toggle, ShipFrame frame, MessageList messages)
         {
-            _messages = messages;
-            _panel = panel;
-            _toggle = toggle;
             _area = panel.GetFirstAncestorOfType<SafeArea>();
-            _values = panel.Q<ScrollView>("ship-values");
-            _rows = _values.Q("meters");
-            _later = panel.schedule.Execute(Fit);
-            _later.Pause();
-            EdgeFades.Watch(_values, false);
-            _area.RegisterCallback<GeometryChangedEvent>(StartOver);
-            _panel.RegisterCallback<GeometryChangedEvent>(Follow);
-            _rows.RegisterCallback<GeometryChangedEvent>(Follow);
+            _toggle = toggle;
+            _frame = frame;
+            _messages = messages;
+            _area.RegisterCallback<GeometryChangedEvent>(Measure);
             _messages.Changed += Fit;
             _messages.Came += Hear;
+            _frame.Listed += Fit;
             _toggle.Tapped += PreferShip;
         }
 
         public void Dispose()
         {
-            _later.Pause();
-            _area.UnregisterCallback<GeometryChangedEvent>(StartOver);
-            _panel.UnregisterCallback<GeometryChangedEvent>(Follow);
-            _rows.UnregisterCallback<GeometryChangedEvent>(Follow);
+            _area.UnregisterCallback<GeometryChangedEvent>(Measure);
             _messages.Changed -= Fit;
             _messages.Came -= Hear;
+            _frame.Listed -= Fit;
             _toggle.Tapped -= PreferShip;
         }
 
-        // Another screen or size of the panels. Everything is measured again, which takes the open panel.
-        private void StartOver(GeometryChangedEvent evt)
-        {
-            _all = 0;
-            _toggle.GiveWay(false);
-            _later.ExecuteLater(0);
-        }
-
-        private void Follow(GeometryChangedEvent evt)
+        private void Measure(GeometryChangedEvent evt)
         {
             Fit();
         }
@@ -74,56 +49,37 @@ namespace SpaceJunkyard.Presentation
         private void Hear()
         {
             _shipLast = false;
-            _later.ExecuteLater(0);
         }
 
         private void PreferShip()
         {
-            _shipLast = true;
-            _later.ExecuteLater(0);
+            _shipLast = _toggle.Chosen == PanelSize.Open;
+            Fit();
         }
 
         private void Fit()
         {
-            if (_toggle.Size == PanelSize.Open && _rows.layout.height > 0)
+            // What it changes tells it so.
+            if (_fitting || !(_area.layout.height > 0))
             {
-                _all = _rows.layout.height;
-                _row = _rows[0].layout.height;
-                _rest = _panel.layout.height - _values.layout.height;
-            }
-            if (_toggle.Chosen != PanelSize.Open || _all <= 0)
-            {
-                _messages.Tight = false;
                 return;
             }
-            // The panel keeps the same distance to the edge as the money. The messages hang above the
-            // panel's top. A single line takes no more than their icon, which always has its place.
-            var edge = _area.layout.height - _panel.layout.yMax;
-            var most = _area.layout.height - 2 * edge - TopRow - _rest;
-            var (least, wanted) = (_messages.Least, _messages.Wanted);
-            var crowded = wanted > least && most - wanted < Mathf.Min(_all, LeastRows * _row) - Slack;
-            _messages.Tight = crowded && _shipLast;
-            _toggle.GiveWay(crowded && !_shipLast);
-            var room = most - (crowded ? least : wanted);
-            _values.style.height = room >= _all - Slack ? _all : Cut(room);
+            _fitting = true;
+            var ordering = _frame.List.Shown;
+            var tall = ordering || _toggle.Chosen == PanelSize.Open;
+            var room = Room(_area.layout.size, ordering ? _frame.ListHeight : _frame.OpenHeight);
+            var crowded = tall && room < _messages.Fewest - Slack;
+            var gives = crowded && !ordering && !_shipLast && _messages.Speaks;
+            _toggle.GiveWay(gives);
+            _messages.Shut = crowded && !gives;
+            _messages.Tight = tall && !crowded && _messages.Wanted > room + Slack;
+            _fitting = false;
         }
 
-        // The edge runs through a row, never between two, or nothing would show that there is more.
-        private float Cut(float room)
+        // Between a panel this high and the row of the money.
+        internal static float Room(Vector2 area, float height)
         {
-            var height = 0f;
-            foreach (var row in _rows.Children())
-            {
-                if (room >= row.layout.yMin + 0.8f * row.layout.height)
-                {
-                    height = row.layout.yMin + 0.8f * row.layout.height;
-                }
-                else if (room >= row.layout.yMin + 0.3f * row.layout.height)
-                {
-                    height = room;
-                }
-            }
-            return height;
+            return area.y - 2 * PanelFrame.Room(area).Edge - PanelFrame.Icon - height;
         }
     }
 }

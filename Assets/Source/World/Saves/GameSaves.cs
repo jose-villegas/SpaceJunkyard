@@ -10,7 +10,9 @@ namespace SpaceJunkyard.World.Saves
     // What makes a saved game one that can be loaded.
     internal static class GameSaves
     {
-        internal const int Version = 1;
+        // Since 2 an order is saved as what to do and where. What version 1 stored could be taken for another order, so it is not
+        // read any more.
+        internal const int Version = 2;
 
         internal static SaveType<GameSave> Named(string name)
         {
@@ -115,7 +117,22 @@ namespace SpaceJunkyard.World.Saves
         {
             return ship.Price >= 0 && ship.Cells >= 0 && NotNegative(ship.Fuel, ship.Charge, ship.Kept, ship.OpenSeconds) &&
                 ship.Kept <= ship.Charge &&
-                ship.Order.Phase <= CollectionPhase.NoBuyer && Finite(ship.Order.PickupCutoff, ship.Order.NextAction);
+                IsSound(ship.Order);
+        }
+
+        private static bool IsSound(in SavedOrder order)
+        {
+            var known = order.Phase switch
+            {
+                CollectionPhase.Idle or CollectionPhase.Searching => true,
+                CollectionPhase.FlyingToDepot or CollectionPhase.Refueling or CollectionPhase.PausedRefill =>
+                    order.Action == OrderAction.Refuel,
+                CollectionPhase.FlyingToBuyer => order.Action == OrderAction.Sell,
+                (CollectionPhase)8 or > CollectionPhase.FlyingToBuyer => false,
+                _ => order.Action == OrderAction.Collect
+            };
+            return known && order.Action < OrderAction.None && order.Asked < OrderAction.None &&
+                NotNegative(order.FuelDue, order.PickupIn);
         }
 
         private static bool IsSound(in SavedOrbit orbit)

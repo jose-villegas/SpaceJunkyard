@@ -225,7 +225,7 @@ namespace SpaceJunkyard.Presentation
         private OrbitColors _colors;
         private Vector3 _ship;
         private Vector3 _meeting;
-        private double _until;
+        private int _route = -1;
         private bool _approaching;
         private bool _clipPending;
         private int _sample = -1;
@@ -367,9 +367,9 @@ namespace SpaceJunkyard.Presentation
             PlaceDirection();
 
             UpdateCurrent(_bridge.Exposure);
-            if (matching != _approaching || trip.Changed || _until != trip.UntilMeeting)
+            if (matching != _approaching || trip.Changed || _route != trip.Revision)
             {
-                _until = trip.UntilMeeting;
+                _route = trip.Revision;
                 _approaching = matching;
                 UpdateRoute(trip);
             }

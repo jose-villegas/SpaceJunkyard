@@ -1,0 +1,48 @@
+/* How full something is: ClayBar.cs. The panel it lies on gives it its width. Palette.uss comes before it. */
+.clay-bar {
+    height: 10px;
+    border-radius: var(--round-bar);
+    --kind: "bar";
+    --face: var(--bar);
+}
+.bar-fill {
+    height: 100%;
+    border-radius: var(--round-bar);
+    --kind: "fill";
+}
+.bar-fill > .beat {
+    border-radius: var(--round-bar);
+}
+.fill-fuel {
+    --tone: "fuel";
+    --face: var(--fuel-bar);
+}
+.fill-fuel > .beat {
+    background-color: var(--fuel-beat);
+}
+.fill-energy {
+    --tone: "energy";
+    --face: var(--energy);
+}
+.fill-energy > .beat {
+    background-color: var(--energy-beat);
+}
+.fill-cargo {
+    --tone: "cargo";
+    --face: var(--cargo);
+}
+/* The part that will be used. */
+.bar-used {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    overflow: hidden;
+    border-top-right-radius: var(--round-bar);
+    border-bottom-right-radius: var(--round-bar);
+    background-color: var(--fuel-used);
+}
+.bar-stripes {
+    flex-grow: 1;
+    color: var(--fuel-used-stripe);
+}

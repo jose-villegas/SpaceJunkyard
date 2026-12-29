@@ -301,7 +301,7 @@ namespace SpaceJunkyard.Tests
             yield return ZoomOutToMeeting();
             var tag = _root.Q<PopUp>("orbit-note");
             var clock = _root.Q<FloatingLabel>("map-clock");
-            var row = _root.Q<FloatingLabel>("pe-value");
+            var row = _root.Q<FloatingLabel>("pe");
             var point = row.worldBound.center;
             var start = MeetingView.Rotation;
             var left = bridge.Trip.UntilMeeting;
@@ -311,7 +311,12 @@ namespace SpaceJunkyard.Tests
             {
                 Touch(0, point, TouchPhase.Began);
                 Touch(0, point + Vector2.right * 7, TouchPhase.Moved);
+                var (bead, digits) = (row.Q(className: "bead"), row.Q(className: "whole"));
+                var (width, number) = (bead.worldBound.width, digits.worldBound);
                 Touch(0, point, TouchPhase.Ended);
+                yield return Within(3, () => bead.worldBound.width > width * 1.15f);
+                Assert.Less(Vector2.Distance(number.min, digits.worldBound.min) + Vector2.Distance(number.max, digits.worldBound.max), 0.1f,
+                    "Only the bead beats");
                 yield return Within(3, () => tag.Shown && tag.resolvedStyle.opacity == 1);
                 Assert.AreEqual(start, MeetingView.Rotation);
                 var heading = tag.Q<Label>(className: "heading");

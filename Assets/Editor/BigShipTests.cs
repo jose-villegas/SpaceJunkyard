@@ -609,21 +609,21 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(flights, specs.FlightsPerRefuel);
             Assert.AreEqual(cargo, specs.CargoCapacity);
             Assert.IsTrue(specs.Flightworthy);
-            Assert.IsTrue(FirstTrip.CanFinish(specs));
+            Assert.AreEqual(id != "hold.large", FirstTrip.CanFinish(specs), "A full tank has to take a full hold to a buyer");
             Assert.AreEqual(8, specs.PanelFoldSeconds);
             Assert.Greater(specs.BurnSeconds, 1);
             Assert.Greater(specs.SecondsPerPiece, 0.02f);
 
             // More engines shorten the burns, not the orbit.
             var mochi = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi());
-            for (var station = 0; station < FirstTrip.Stations; station++)
+            for (var station = 0; station < FirstTrip.Stations.Length; station++)
             {
                 var start = new Orbiter(FirstTrip.ParkingRadius);
                 var flight = OrbitTransfer.Plan(start, FirstTrip.Pocket(station), FirstTrip.Mass, specs.BurnSeconds, specs.PanelFoldSeconds);
                 var usual = OrbitTransfer.Plan(start, FirstTrip.Pocket(station), FirstTrip.Mass, mochi.BurnSeconds, mochi.PanelFoldSeconds);
                 Assert.AreEqual(usual.TotalDeltaV, flight.TotalDeltaV, 1e-9);
                 Assert.Greater(flight.Remaining, 0);
-                Assert.Less(flight.Remaining, usual.Remaining + 1.5 * new Orbiter(FirstTrip.RingRadius).Period(FirstTrip.Mass));
+                Assert.Less(flight.Remaining, usual.Remaining + 1.5 * new Orbiter(FirstTrip.Stations[station].Radius).Period(FirstTrip.Mass));
             }
         }
 

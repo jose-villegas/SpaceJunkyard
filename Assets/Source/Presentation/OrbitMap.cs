@@ -1,3 +1,4 @@
+using System.Linq;
 using Shared.Localization;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using Unity.Mathematics;
@@ -14,12 +15,11 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _tracks;
         private readonly VisualElement _arrivalRow;
         private readonly VisualElement _times;
+        private readonly VisualElement _hollow;
         private readonly Label _state;
         private readonly FloatingLabel _clock;
         private readonly FloatingLabel _folded;
         private readonly FloatingLabel _flame;
-        private readonly FloatingLabel _low;
-        private readonly FloatingLabel _high;
         private readonly FloatingLabel _pe;
         private readonly FloatingLabel _ap;
         private readonly MapReader _reader;
@@ -51,7 +51,33 @@ namespace SpaceJunkyard.Presentation
         private bool _drawn;
         private OrbitColors _colors;
         private LabelBeat _beat;
+        private bool _aside;
+        private string _place = "";
 
+        // The page of the stations is in view instead.
+        internal bool Aside
+        {
+            get => _aside;
+            set
+            {
+                _aside = value;
+                _reader.Refresh();
+            }
+        }
+        // Who flies, and to which station.
+        internal string Ship { private get; set; } = "";
+        internal string Destination
+        {
+            set
+            {
+                if (_place != value)
+                {
+                    _place = value;
+                    _clock.Word = value;
+                    _reader.ArrivalChanged();
+                }
+            }
+        }
         internal MeetingClock Meeting { get; } = new();
         internal float ShipRadius => 7 * _beat.AtShip(_trip.ToCutoff);
 
@@ -79,10 +105,12 @@ namespace SpaceJunkyard.Presentation
                 return pe.Length == 0 ? ap : ap.Length == 0 ? pe : $"{pe} · {ap}";
             }
         }
-        internal string ToggleName => _text?.Get("hud.orbit") ?? "";
-        internal string FoldedName => _seconds > 0 ? MeetingName : "";
+        internal string ToggleName => _text == null ? "" : $"{_text.Get("hud.map")}, {_text.Get(_aside ? "hud.stations" : "hud.orbit")}";
+        internal string FoldedName => _seconds > 0 ? string.Join(", ", new[] { Ship, _place, MeetingName }.Where(name => name.Length > 0)) : "";
         internal string RadiiHint => _ends.Round ? _text.Get("label.round") :
             string.Join("\n", _ends.MarkLow ? _text.Get("label.lowest") : "", _ends.MarkHigh ? _text.Get("label.highest") : "").Trim();
+        // What moves a number when it changes its size: the plot, and in front of the digits the bead moves too.
+        private VisualElement[] Seated => new[] { _tracks, _pe, _ap, _pe.First, _ap.First };
         private string MeetingName => _text.Format("map.arrival", "m", _seconds / 60, "s", _seconds % 60);
 
         internal OrbitMap(VisualElement panel)
@@ -91,41 +119,39 @@ namespace SpaceJunkyard.Presentation
             _tracks = panel.Q("tracks");
             _targetMark = new TargetMark(_tracks, map: true);
             _arrivalRow = panel.Q("arrival");
+            _hollow = panel.Q("arrival-state");
             _state = panel.Q<Label>("arrival-time");
             _folded = new FloatingLabel(panel.Q("orbit-toggle").Q(className: "closed-face"), "folded-clock", null, true);
             _times = new VisualElement { name = "map-times", pickingMode = PickingMode.Ignore };
             _arrivalRow.Add(_times);
-            _times.RegisterCallback<GeometryChangedEvent>(FitTimes);
-            _arrivalRow.RegisterCallback<GeometryChangedEvent>(FitTimes);
+            _arrivalRow.RegisterCallback<GeometryChangedEvent>(FitState);
             _flame = new FloatingLabel(_times, "map-burn", LabelSign.Flame, true);
             _flame.AddToClassList(Shared.Press.Presses.PressClass);
             _clock = new FloatingLabel(_times, "map-clock", LabelSign.Timer, true, true);
-            var radii = panel.Q("radii");
-            _low = new FloatingLabel(radii, "pe-value", LabelSign.Pe, true);
-            _high = new FloatingLabel(radii, "ap-value", LabelSign.Ap, true);
-            _pe = new FloatingLabel(_tracks, "pe", LabelSign.Pe);
-            _ap = new FloatingLabel(_tracks, "ap", LabelSign.Ap);
-            _reader = new MapReader(panel, _arrivalRow, radii, this);
-            _tracks.RegisterCallback<GeometryChangedEvent>(Resize);
-            _pe.RegisterCallback<GeometryChangedEvent>(Resize);
-            _ap.RegisterCallback<GeometryChangedEvent>(Resize);
+            _flame.AddWord(optional: true);
+            _clock.AddWord(optional: false);
+            _pe = new FloatingLabel(_tracks, "pe", LabelSign.Pe, true);
+            _ap = new FloatingLabel(_tracks, "ap", LabelSign.Ap, true);
+            _reader = new MapReader(panel, _arrivalRow, _tracks, this);
+            foreach (var part in Seated)
+            {
+                part.RegisterCallback<GeometryChangedEvent>(Resize);
+            }
             _tracks.generateVisualContent += Draw;
         }
 
         public void Dispose()
         {
             _tracks.generateVisualContent -= Draw;
-            _tracks.UnregisterCallback<GeometryChangedEvent>(Resize);
-            _pe.UnregisterCallback<GeometryChangedEvent>(Resize);
-            _ap.UnregisterCallback<GeometryChangedEvent>(Resize);
-            _times.UnregisterCallback<GeometryChangedEvent>(FitTimes);
-            _arrivalRow.UnregisterCallback<GeometryChangedEvent>(FitTimes);
+            foreach (var part in Seated)
+            {
+                part.UnregisterCallback<GeometryChangedEvent>(Resize);
+            }
+            _arrivalRow.UnregisterCallback<GeometryChangedEvent>(FitState);
             _reader.Dispose();
             _targetMark.Dispose();
             _pe.Dispose();
             _ap.Dispose();
-            _low.Dispose();
-            _high.Dispose();
             _clock.Dispose();
             _folded.Dispose();
             _flame.Dispose();
@@ -159,10 +185,8 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            hit.Offer(_low, true, _ends.Low.HasValue);
-            hit.Offer(_high, true, _ends.High.HasValue);
-            hit.Offer(_pe, true, _pe.ClassListContains("shown"));
-            hit.Offer(_ap, true, _ap.ClassListContains("shown"));
+            hit.Offer(_pe, true, _ends.Low.HasValue);
+            hit.Offer(_ap, true, _ends.High.HasValue);
             hit.Offer(_flame, true, _burnTime > 0);
             hit.Offer(_clock, true, _seconds > 0);
             if (_trip.Active && _scale > 0)
@@ -189,14 +213,15 @@ namespace SpaceJunkyard.Presentation
         {
             if (_beat.Sign == sign || beat.Sign == sign)
             {
-                label.style.scale = beat.Scale(sign) == 1 ? StyleKeyword.Null : new Scale(Vector2.one * beat.Scale(sign));
+                label.Beat(beat.Scale(sign));
             }
         }
 
         internal void Folded(TripPrediction trip, bool justFolded)
         {
             Follow(trip);
-            var seconds = trip.MeetingSeconds;
+            // Only a trip that is under way. One that is just looked at belongs to the open map.
+            var seconds = trip.Previewed ? 0 : trip.MeetingSeconds;
             Meeting.Publish(trip, _folded, justFolded);
             if (seconds == _seconds && !justFolded)
             {
@@ -271,18 +296,17 @@ namespace SpaceJunkyard.Presentation
             }
             _resizeRadii = false;
             var separator = _text.Language.Culture.NumberFormat.NumberDecimalSeparator;
-            ShowEnd(_low, ref _lowPlaces, ends.Low, separator, snap || !_ends.Low.HasValue);
-            ShowEnd(_high, ref _highPlaces, ends.High, separator, snap || !_ends.High.HasValue);
+            ShowEnd(_pe, ref _lowPlaces, ends.Low, separator, snap || !_ends.Low.HasValue);
+            ShowEnd(_ap, ref _highPlaces, ends.High, separator, snap || !_ends.High.HasValue);
             _ends = ends;
             _reader.RadiiChanged();
         }
 
-        private static void ShowEnd(FloatingLabel row, ref int places, int? number, string separator, bool snap)
+        private static void ShowEnd(FloatingLabel end, ref int places, int? number, string separator, bool snap)
         {
-            row.EnableInClassList("absent", !number.HasValue);
             if (number.HasValue)
             {
-                row.Show(number.Value, LabelNumber.Tenths, ref places, snap, separator);
+                end.Show(number.Value, LabelNumber.Tenths, ref places, snap, separator);
             }
         }
 
@@ -307,6 +331,7 @@ namespace SpaceJunkyard.Presentation
             else
             {
                 _state.text = _text.Get(seconds == 0 ? "map.matched" : "hud.orbit");
+                FitState();
             }
             _reader.ArrivalChanged();
         }
@@ -324,6 +349,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (seconds > 0)
             {
+                _flame.Word = _text.Get(trip.UntilBurn > 0 ? "hud.ignition" : "yard.burn");
                 _flame.Show(seconds, LabelNumber.Seconds, ref _burnPlaces, _burnTime <= 0 || trip.Changed || trip.FastClock);
             }
             else
@@ -331,18 +357,22 @@ namespace SpaceJunkyard.Presentation
                 _burnPlaces = 0;
             }
             _burnTime = seconds;
-            _times.EnableInClassList("long-wait", seconds > 0 && Meeting.Places + _burnPlaces >= 10);
             _reader.ArrivalChanged();
         }
 
-        // Two long waits share the space to the left of the toggle. Preserve the digit columns.
-        private void FitTimes(GeometryChangedEvent evt)
+        private void FitState(GeometryChangedEvent evt)
         {
-            var width = _times.layout.width;
-            var room = _arrivalRow.contentRect.width;
-            if (_times.panel != null && width > 0 && room > 0)
+            FitState();
+        }
+
+        // In its hollow it has the whole row, and wraps only if even small letters are too wide.
+        private void FitState()
+        {
+            var frame = _hollow.resolvedStyle;
+            var room = _arrivalRow.contentRect.width - frame.paddingLeft - frame.paddingRight;
+            if (room > 0)
             {
-                _times.style.scale = new Scale(new Vector2(Mathf.Min(1, room / width), 1));
+                _hollow.EnableInClassList("wraps", !PanelHead.FitWords(_state, frame.fontSize, room));
             }
         }
 
@@ -359,7 +389,8 @@ namespace SpaceJunkyard.Presentation
         private void Place()
         {
             _center = _tracks.contentRect.center;
-            _extent = Mathf.Min(_center.x, _center.y) - 13;
+            // The padding of the plot is the room that the largest orbit leaves above and below.
+            _extent = Mathf.Min(_tracks.contentRect.width, _tracks.contentRect.height) / 2;
             // Folding or covering the map leaves the signs as they were. Only a change in flight fades.
             if (!(_extent > 0))
             {
@@ -369,28 +400,47 @@ namespace SpaceJunkyard.Presentation
             }
             _tracks.EnableInClassList("live", _drawn);
             _scale = _shape.High > 0 ? _extent / (float)math.max(_radius, _shape.High) : 0;
-            _pe.EnableInClassList("shown", _scale > 0 && _ends.MarkLow);
-            _ap.EnableInClassList("shown", _scale > 0 && _ends.MarkHigh);
-            if (_scale <= 0 || !_ends.MarkLow && !_ends.MarkHigh)
+            _pe.EnableInClassList("shown", _ends.Low.HasValue);
+            _ap.EnableInClassList("shown", _ends.High.HasValue);
+            // Neither end is one of its own then, so the numbers stand there without their beads.
+            _tracks.EnableInClassList("round", _ends.Round);
+            if (_scale <= 0)
             {
-                _near = _far = default;
+                // Without an outer end there is nothing to draw to scale, only the one number.
+                Centre(_pe);
+                Centre(_ap);
                 return;
             }
             var (low, high) = MapApsis.Ends(_shape);
-            PlaceEnd(_pe, ref _near, low, _ends.MarkLow);
-            PlaceEnd(_ap, ref _far, high, _ends.MarkHigh);
+            PlaceEnd(_pe, ref _near, low, new float2(-1, 0), _far.Side);
+            PlaceEnd(_ap, ref _far, high, new float2(1, 0), _near.Side);
         }
 
-        private void PlaceEnd(FloatingLabel sign, ref MapApsis seat, float2 point, bool marked)
+        private void PlaceEnd(FloatingLabel end, ref MapApsis seat, float2 point, float2 level, int other)
         {
-            if (!marked)
+            var bead = (float2)end.First.layout.size * 0.5f;
+            if (!end.ClassListContains("shown") || !(bead.x > 0 && bead.y > 0))
             {
-                seat = default;
+                return;
             }
-            else if (sign.layout.width > 0 && sign.layout.height > 0)
+            var half = _tracks.layout.height / 2;
+            if (_ends.Round)
             {
-                seat.Place(point * _scale, _center.y, _extent, (float2)sign.layout.size * 0.5f);
-                sign.Move(_center + (Vector2)seat.Seat);
+                seat.Stay(level, half, _extent, bead);
+            }
+            else
+            {
+                seat.Place(point * _scale, half, _extent, bead, other);
+            }
+            end.Lean(seat.Seat.x < 0);
+            end.Seat(_center + (Vector2)seat.Seat, seat.Seat.y);
+        }
+
+        private void Centre(FloatingLabel end)
+        {
+            if (end.layout.width > 0)
+            {
+                end.Move(_center);
             }
         }
 

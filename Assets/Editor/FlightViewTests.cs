@@ -257,7 +257,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(orbit.CurrentAngle, Manager.GetComponentData<Orbiter>(ship).CurrentAngle);
 
             // Both fingers start on the controls: one holds Collect, the other drags out of the panel into space.
-            var label = Middle(_hud.Q("ship-name"));
+            var label = Middle(_hud.Q(className: "command-pair"));
             foreach (var collectFirst in new[] { true, false })
             {
                 var held = Distance;
@@ -339,12 +339,12 @@ namespace SpaceJunkyard.Tests
             yield return Settled();
             Assert.Less(Distance, zoomed, "The wheel at 120x");
             _sounds = 0;
-            yield return Tap(4, collect);
+            yield return TapOrder(4);
             yield return SpaceJunkyardTests.AwaitChange(() => Manager.GetComponentData<Collector>(ship).Target != Entity.Null);
             Assert.Greater(_sounds, 0, "Collect answers as before");
 
             // A finger resting on a label leaves a tap elsewhere on the controls alone while the two hardly move apart.
-            var rest = Middle(_hud.Q("ship-name"));
+            var rest = Middle(_hud.Q(className: "command-pair"));
             var twenty = Middle(_hud.Q("speed-20"));
             _sounds = 0;
             var still = Distance;
@@ -423,7 +423,7 @@ namespace SpaceJunkyard.Tests
             yield return Fly();
             var hud = Object.FindAnyObjectByType<SalvageHud>();
             var enable = typeof(SalvageHud).GetMethod("SetFlightEnabled", BindingFlags.Instance | BindingFlags.NonPublic);
-            var rest = Middle(_hud.Q("ship-name"));
+            var rest = Middle(_hud.Q(className: "command-pair"));
             Touch(5, rest, TouchPhase.Began);
             yield return null;
             // With no frame in between, as the flight does not look at its fingers while the yard is open.
@@ -524,6 +524,19 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Touch(finger, position, TouchPhase.Ended);
             yield return null;
+        }
+
+        // Collect, and then the arrow of the first station in reach.
+        private IEnumerator TapOrder(int finger)
+        {
+            yield return Tap(finger, Middle(_hud.Q("collect")));
+            Button arrow = null;
+            yield return SpaceJunkyardTests.AwaitChange(() =>
+            {
+                arrow = _hud.Query<StationListRow>().ToList().Find(row => row.Send.enabledInHierarchy)?.Send;
+                return arrow?.worldBound.width > 0;
+            });
+            yield return Tap(finger, Middle(arrow));
         }
 
         private void Touch(int finger, Vector2 position, TouchPhase phase)

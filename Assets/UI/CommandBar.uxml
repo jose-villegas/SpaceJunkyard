@@ -3,70 +3,17 @@
     <Style src="Signs.uss" />
     <Style src="Buttons.uss" />
     <Style src="Salvage.uss" />
+    <Style src="Bars.uss" />
+    <Style src="Readings.uss" />
+    <Style src="PanelHead.uss" />
+    <Style src="PanelFrame.uss" />
+    <Style src="ShipFrame.uss" />
+    <Style src="StationList.uss" />
+    <Style src="MapFrame.uss" />
     <ui:VisualElement name="space" />
     <SpaceJunkyard.Presentation.SafeArea>
         <ui:VisualElement name="selection-panel" class="panel fold left low">
-            <ui:VisualElement name="ship-details" class="fold-body fold-details">
-                <ui:VisualElement name="ship-heading" class="row">
-                    <ui:VisualElement name="ship-words">
-                        <ui:Label name="ship-name" />
-                        <ui:VisualElement name="status-cue">
-                            <ui:VisualElement name="status-beat" picking-mode="Ignore" />
-                            <ui:Label name="status" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                </ui:VisualElement>
-                <ui:ScrollView name="ship-values" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped">
-                    <ui:VisualElement name="meters">
-                        <ui:VisualElement name="fuel" class="row meter kind-fuel">
-                            <ui:VisualElement class="meter-caption row" usage-hints="DynamicTransform">
-                                <ui:VisualElement name="tank" class="icon" />
-                                <ui:Label name="fuel-label" />
-                            </ui:VisualElement>
-                            <ui:VisualElement class="gauge" usage-hints="DynamicTransform">
-                                <ui:VisualElement name="fuel-fill" class="fill" usage-hints="DynamicTransform" />
-                            </ui:VisualElement>
-                            <ui:Label name="fuel-percent" class="percent" />
-                            <!-- With less motion, in place of the beat. -->
-                            <ui:VisualElement class="badge warning low-mark" picking-mode="Ignore">
-                                <ui:VisualElement class="badge-sign" picking-mode="Ignore" />
-                            </ui:VisualElement>
-                        </ui:VisualElement>
-                        <ui:VisualElement name="energy" class="row meter kind-energy">
-                            <ui:VisualElement class="meter-caption row" usage-hints="DynamicTransform">
-                                <ui:VisualElement name="exposure" class="icon drum">
-                                    <ui:VisualElement name="eclipse" class="face" picking-mode="Ignore" />
-                                    <ui:VisualElement name="sun" class="face" picking-mode="Ignore" />
-                                </ui:VisualElement>
-                                <ui:Label name="energy-label" />
-                            </ui:VisualElement>
-                            <ui:VisualElement class="gauge" usage-hints="DynamicTransform">
-                                <ui:VisualElement name="energy-fill" class="fill" usage-hints="DynamicTransform" />
-                            </ui:VisualElement>
-                            <ui:Label name="energy-percent" class="percent" />
-                            <!-- With less motion, in place of the beat. -->
-                            <ui:VisualElement class="badge warning low-mark" picking-mode="Ignore">
-                                <ui:VisualElement class="badge-sign" picking-mode="Ignore" />
-                            </ui:VisualElement>
-                        </ui:VisualElement>
-                        <ui:VisualElement name="cargo" class="row meter kind-cargo">
-                            <ui:VisualElement class="meter-caption row" usage-hints="DynamicTransform">
-                                <ui:VisualElement name="package" class="icon" />
-                                <ui:Label name="cargo-label" />
-                            </ui:VisualElement>
-                            <ui:VisualElement class="gauge" usage-hints="DynamicTransform">
-                                <ui:VisualElement name="cargo-fill" class="fill" />
-                            </ui:VisualElement>
-                            <ui:Label name="cargo-count" class="percent" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                </ui:ScrollView>
-            </ui:VisualElement>
-            <ui:VisualElement name="orders" class="row fold-body">
-                <ui:Button name="collect" class="does-go sign-above" />
-                <ui:Button name="sell" class="does-trade sign-above" />
-                <ui:Button name="refit" class="plain sign-above" />
-            </ui:VisualElement>
+            <!-- ShipFrame.cs puts the rest here, below the rocket. -->
             <ui:Button name="ship-toggle" class="choice fold-icon drum">
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
@@ -93,37 +40,15 @@
                 <SpaceJunkyard.Presentation.PanelBadge name="message-state" />
             </ui:VisualElement>
         </ui:VisualElement>
-        <ui:VisualElement name="fleet-panel" class="panel fold low">
-            <!-- The one more, then a tile for each ship. -->
-            <ui:ScrollView name="fleet-list" class="fold-body" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped">
-                <ui:VisualElement name="fleet-row" class="row">
-                    <ui:Button name="again" class="does-trade tile">
-                        <ui:VisualElement name="again-picture" class="tile-picture" picking-mode="Ignore" />
-                        <ui:Label name="again-price" picking-mode="Ignore" />
-                        <SpaceJunkyard.Presentation.WaitingDots name="again-buying" />
-                        <SpaceJunkyard.Presentation.PanelBadge name="again-state" />
-                    </ui:Button>
-                </ui:VisualElement>
-            </ui:ScrollView>
-            <ui:Button name="fleet-toggle" class="choice fold-icon drum">
-                <ui:VisualElement class="face closed-face" picking-mode="Ignore">
-                    <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
-                    <ui:Label class="fold-value" picking-mode="Ignore" />
-                </ui:VisualElement>
-                <ui:VisualElement class="face open-face" picking-mode="Ignore">
-                    <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
-                    <ui:Label class="fold-value" picking-mode="Ignore" />
-                </ui:VisualElement>
-            </ui:Button>
-            <SpaceJunkyard.Presentation.PanelBadge name="fleet-state" />
-        </ui:VisualElement>
         <ui:VisualElement name="orbit-panel" class="panel fold" picking-mode="Ignore">
-            <ui:VisualElement class="fold-body" picking-mode="Ignore">
+            <!-- MapFrame.cs puts the stations and the switch beside this page. -->
+            <ui:VisualElement name="orbit-page" class="fold-body" picking-mode="Ignore">
                 <ui:VisualElement name="arrival" class="row" picking-mode="Ignore">
-                    <ui:Label name="arrival-time" picking-mode="Ignore" />
+                    <ui:VisualElement name="arrival-state" picking-mode="Ignore">
+                        <ui:Label name="arrival-time" picking-mode="Ignore" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement name="tracks" picking-mode="Ignore" />
-                <ui:VisualElement name="radii" class="row" picking-mode="Ignore" />
                 <ui:VisualElement name="orbit-key" class="row">
                     <ui:Label name="current" />
                     <ui:VisualElement name="target-key" class="row">
@@ -146,6 +71,32 @@
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
                 </ui:VisualElement>
             </ui:Button>
+        </ui:VisualElement>
+        <ui:VisualElement name="fleet-panel" class="panel fold low">
+            <!-- The one more, then a tile for each ship. -->
+            <ui:ScrollView name="fleet-list" class="fold-body" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped">
+                <ui:VisualElement name="fleet-row" class="row">
+                    <ui:Button name="again" class="does-trade tile">
+                        <ui:VisualElement name="again-picture" class="tile-picture" picking-mode="Ignore" />
+                        <ui:Label name="again-price" picking-mode="Ignore" />
+                        <SpaceJunkyard.Presentation.WaitingDots name="again-buying" />
+                        <SpaceJunkyard.Presentation.PanelBadge name="again-state" />
+                    </ui:Button>
+                </ui:VisualElement>
+            </ui:ScrollView>
+            <ui:Button name="fleet-toggle" class="choice fold-icon drum">
+                <!-- Below the badge, which reaches over the icon. A tap there is the icon's too, as the map may lie behind it. -->
+                <ui:VisualElement class="badge-area" />
+                <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                    <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                    <ui:Label class="fold-value" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                    <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                    <ui:Label class="fold-value" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:Button>
+            <SpaceJunkyard.Presentation.PanelBadge name="fleet-state" />
         </ui:VisualElement>
         <ui:VisualElement name="simulation-panel" class="panel fold">
             <ui:Button name="time-toggle" class="choice fold-icon drum">

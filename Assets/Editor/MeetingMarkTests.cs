@@ -258,8 +258,8 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator PauseOnTheWay(SalvageHudSystem bridge)
         {
-            yield return TestClock.Trip(60, () => bridge.CanCollect);
-            Assert.IsTrue(bridge.RequestCollection());
+            yield return TestClock.Trip(60, () => bridge.Can(OrderAction.Collect));
+            Assert.IsTrue(bridge.Request(OrderAction.Collect));
             yield return TestClock.Trip(10, () => bridge.Trip.Approaching);
             bridge.RequestPause(true);
             yield return TestClock.Trip(5, () => bridge.Paused && Shown(_root.Q("map-clock")));

@@ -53,7 +53,7 @@ namespace SpaceJunkyard.Presentation
             _cues.Add(new Cue(reason, element, pulse, says));
         }
 
-        internal void Explain(VisualElement button, T reason, MessageLevel level, string words, Func<bool> stillTrue)
+        internal void Explain(VisualElement button, T reason, MessageLevel level, string words, Func<bool> stillTrue, object owner = null)
         {
             var now = Time.realtimeSinceStartupAsDouble;
             var repeat = _lastTap.TryGetValue(button, out var last) && Repeated(now, last);
@@ -67,7 +67,7 @@ namespace SpaceJunkyard.Presentation
 
             if (!near || repeat)
             {
-                _toast.Say(level, words, stillTrue);
+                _toast.Say(level, words, stillTrue, owner);
             }
             else
             {
