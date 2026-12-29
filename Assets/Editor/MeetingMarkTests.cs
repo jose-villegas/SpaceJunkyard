@@ -74,6 +74,9 @@ namespace SpaceJunkyard.Tests
             yield return FlyWithOrbit();
             var bridge = FlightBridge;
             yield return PauseOnTheWay(bridge);
+            // The refusal hangs on this panel.
+            SetSale(bridge.Selected);
+            yield return TestClock.Trip(5, () => Shown(_root.Q("fleet-panel")));
             var view = MeetingView;
             view.Turn(Vector2.up * ((75 - view.Tilt) / ViewHands.DegreesPerPoint));
             yield return ZoomOutToMeeting();

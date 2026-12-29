@@ -117,15 +117,17 @@ namespace SpaceJunkyard.Tests
         [TestCase(1)]
         public void AnOrbitRunsThroughTheRing(float height)
         {
-            using var stage = new Stage("Mobile");
+            // As narrow as the ring is seen in flight, so that both of its sides are as good as equally far.
+            using var stage = new Stage("Mobile", 6);
             var angle = height * Mathf.Deg2Rad;
             var up = new Vector3(0, Mathf.Cos(angle), -Mathf.Sin(angle));
-            // 1.5 pixels of the picture for each point, and so far away that both sides of the ring are as good as equally far.
+            // 1.5 pixels of the picture for each point.
             var place = new Vector3(0, 0, 400);
-            var ring = new[] { false, true }.Select(near => stage.Roll(near, place, up, 11)).ToArray();
+            const float point = 0.9826f;
+            var ring = new[] { false, true }.Select(near => stage.Roll(near, place, up, point)).ToArray();
             var line = stage.Line(Quaternion.LookRotation(up, Vector3.right));
             line.transform.position = place;
-            line.transform.localScale = new Vector3(1200, 30, 1);
+            line.transform.localScale = new Vector3(58.6f * point, 2.8f * point, 1);
             var properties = new MaterialPropertyBlock();
             properties.SetColor("_Tint", Color.blue);
             line.SetPropertyBlock(properties);
@@ -252,7 +254,7 @@ namespace SpaceJunkyard.Tests
             private readonly Camera _camera;
             private readonly RenderTexture _target;
 
-            internal Stage(string quality)
+            internal Stage(string quality, float height = 60)
             {
                 ShaderUtil.allowAsyncCompilation = false;
                 QualitySettings.SetQualityLevel(Array.IndexOf(QualitySettings.names, quality), false);
@@ -261,6 +263,7 @@ namespace SpaceJunkyard.Tests
                 _target = RenderTexture.GetTemporary(Size, Size, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
                 _root = new GameObject("Eye", typeof(Camera), typeof(UniversalAdditionalCameraData));
                 _camera = _root.GetComponent<Camera>();
+                _camera.fieldOfView = height;
                 _camera.clearFlags = CameraClearFlags.SolidColor;
                 _camera.backgroundColor = Color.black;
                 _camera.cullingMask = 1 << Layer;
