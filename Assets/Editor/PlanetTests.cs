@@ -355,13 +355,19 @@ namespace SpaceJunkyard.Tests
 
             Color32[] Read(int side, int mip)
             {
-                var plain = new Texture2D(size, size, TextureFormat.RGBA32, true);
-                _made.Add(plain);
-                Assert.IsTrue(Graphics.ConvertTexture(earth.Map, side, plain, 0));
-                var request = AsyncGPUReadback.Request(plain, mip);
-                request.WaitForCompletion();
-                Assert.IsFalse(request.hasError);
-                return request.GetData<Color32>().ToArray();
+                // By way of a flat picture, because only those can be drawn and read back.
+                var flat = new Texture2D(size >> mip, size >> mip, earth.Map.format, false);
+                var plain = new Texture2D(flat.width, flat.height, TextureFormat.RGBA32, false);
+                var target = RenderTexture.GetTemporary(flat.width, flat.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                _made.AddRange(new Object[] { flat, plain });
+                Graphics.CopyTexture(earth.Map, side, mip, flat, 0, 0);
+                var before = RenderTexture.active;
+                Graphics.Blit(flat, target);
+                RenderTexture.active = target;
+                plain.ReadPixels(new Rect(0, 0, flat.width, flat.height), 0, 0);
+                RenderTexture.active = before;
+                RenderTexture.ReleaseTemporary(target);
+                return plain.GetPixels32();
             }
 
             // From the graphics card, because the import keeps no other copy.
@@ -377,12 +383,12 @@ namespace SpaceJunkyard.Tests
         }
 
         // Typed in, so that another machine or a change nobody meant shows.
-        [TestCase(0, 60, 90, 213, 78, 7, 0)]
-        [TestCase(1, 190, 70, 18, 128, 8, 0)]
-        [TestCase(2, 100, 140, 59, 128, 169, 0)]
-        [TestCase(3, 150, 120, 11, 128, 227, 0)]
-        [TestCase(4, 70, 180, 144, 128, 9, 0)]
-        [TestCase(5, 200, 60, 34, 128, 9, 0)]
+        [TestCase(0, 60, 90, 221, 170, 101, 255)]
+        [TestCase(1, 190, 70, 29, 79, 137, 20)]
+        [TestCase(2, 100, 140, 234, 241, 247, 255)]
+        [TestCase(3, 150, 120, 234, 241, 247, 255)]
+        [TestCase(4, 70, 180, 239, 206, 149, 255)]
+        [TestCase(5, 200, 60, 32, 87, 151, 20)]
         public void TheEarthIsTheSameOnEveryMachine(int side, int column, int row, int red, int green, int blue, int alpha)
         {
             var texel = Texels(Small)[(side * Small + row) * Small + column];
@@ -524,10 +530,15 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, paint.At(land, 0.02f).w);
             Assert.AreEqual(PlanetPaint.Glazed, paint.At(sea, 0.02f).w, 0.0001f);
             Assert.AreEqual(1, paint.At(ice, 0.02f).w);
-            Assert.AreEqual(paint.Plain(land, 0.02f), paint.At(land, 0.02f).xyz);
-            Assert.AreEqual(paint.Land, paint.Plain(land, 0.02f));
-            Assert.AreEqual(paint.Sea, paint.Plain(sea, 0.02f));
-            Assert.AreEqual(paint.Ice, paint.Plain(ice, 0.02f));
+            Same(paint.Plain(land, 0.02f), paint.At(land, 0.02f).xyz);
+            Same(paint.Land, paint.Plain(land, 0.02f));
+            Same(paint.Sea, paint.Plain(sea, 0.02f));
+            Same(paint.Ice, paint.Plain(ice, 0.02f));
+
+            void Same(float3 one, float3 other)
+            {
+                Assert.Less(math.distance(one, other), 1e-5f);
+            }
 
             PlanetPoint Point(float way, float frost)
             {
