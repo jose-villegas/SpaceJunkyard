@@ -97,7 +97,8 @@ namespace SpaceJunkyard.Tests
             UiSize.Scale = ui.Scale;
             foreach (var (panel, target) in _targets)
             {
-                if (panel != null && panel.targetTexture != target)
+                // A destroyed texture compares equal to null but can still be assigned to the asset.
+                if (panel != null && !ReferenceEquals(panel.targetTexture, target))
                 {
                     panel.targetTexture = target;
                 }
