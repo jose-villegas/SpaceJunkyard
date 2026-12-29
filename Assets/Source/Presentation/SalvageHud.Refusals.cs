@@ -27,14 +27,22 @@ namespace SpaceJunkyard.Presentation
             };
             _messages.Toast = _toast;
             _why = new ReasonLink<FlightRefusal>(_toast);
+            _frame.List.Closed += LeaveReasons;
 
             _statusBeat = new Pulse(_frame.Head.State).AddPlate(_frame.Head.Plate);
 
             _why.Speaks(FlightRefusal.Busy, _frame.Head.State, () => BeatStatus(FlightRefusal.Busy), SaysBusy);
         }
 
+        // What it said was about a row that is gone.
+        private void LeaveReasons(bool sent)
+        {
+            _why.Clear();
+        }
+
         private void DisposeRefusals()
         {
+            _frame.List.Closed -= LeaveReasons;
             _toast.Dispose();
             _statusBeat.Dispose();
         }

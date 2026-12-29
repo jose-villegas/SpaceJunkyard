@@ -118,12 +118,12 @@ namespace SpaceJunkyard.Tests
             }
 
             // With all of them in sight there is nothing to scroll, so up and down on a line is for the game.
-            var at = Lines()[2].worldBound.center;
+            var at = Lines()[^1].worldBound.center;
             Touch(0, at, TouchPhase.Began);
             Touch(0, at + new Vector2(0, 12), TouchPhase.Moved);
             Assert.IsTrue(_flight.Q("space").HasPointerCapture(PointerId.touchPointerIdBase), "The game gets the finger");
             Touch(0, at + new Vector2(0, 12), TouchPhase.Ended);
-            Assert.AreEqual(3, Lines().Count);
+            Assert.AreEqual(2, Lines().Count);
         }
 
         // The state line on the open panel says it, so the same words do not also come as a message.
@@ -459,6 +459,7 @@ namespace SpaceJunkyard.Tests
                 PressFlight("sell");
                 SetSale(entity, 2);
                 var list = _root.Q(className: "station-list");
+                yield return Within(1, () => Shown(list));
                 yield return Holds(() => Said() == "" && Shown(list) && SizeOf(ship) == PanelSize.Open, "The list stays");
                 SpaceJunkyardTests.Submit(_root.Q<Button>(className: "station-back"));
                 yield return Within(5, () => Said() == Sold && !Shown(list));

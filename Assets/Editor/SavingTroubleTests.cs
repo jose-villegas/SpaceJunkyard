@@ -425,8 +425,8 @@ namespace SpaceJunkyard.Tests
             yield return NextTry(() => !Saving.Failing && Saving.Problem == null);
         }
 
-        // The most there can be to say at once, in the language with the longest words. The open ship leaves room for one of the
-        // three lines here, and the others scroll.
+        // The most there can be to say at once, in the language with the longest words. At this size the open ship leaves room for
+        // exactly one line, so that even two of them scroll.
         private IEnumerator Crowd(bool beside,
             System.Func<Entity, GameAutoSaveTests.StubbornBackend, ScrollView, IEnumerator> check)
         {
@@ -443,7 +443,7 @@ namespace SpaceJunkyard.Tests
             var text = (Localizer)LocalizerHost.Current;
             try
             {
-                UiSize.Choose(100);
+                UiSize.Choose(115);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[2].Width, Phones[2].Height, Phones[2].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Icon);
                 // A phone has no x, so the words have its room.
@@ -671,7 +671,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator AFingerPushesPastTheEndsOfTheListAndSwipesWithADrift()
         {
             yield return new EnterPlayMode();
-            yield return Crowd(false, PushAndSwipe);
+            yield return Crowd(true, PushAndSwipe);
         }
 
         private IEnumerator PushAndSwipe(Entity entity, GameAutoSaveTests.StubbornBackend disk, ScrollView rows)

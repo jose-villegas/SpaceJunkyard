@@ -463,6 +463,9 @@ namespace SpaceJunkyard.Tests
             // Both cheats and sales are for the ship in view.
             var other = World.GetComponentData<ShipCargo>(first).Count;
             FlightCheats.SetCargo(World, second, true);
+            // In its berth it still sells only when told to.
+            var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
+            yield return Within(5, () => bridge.Request(OrderAction.Sell));
             yield return TestClock.Trip(20, () => Sales(second) > 0);
             Assert.AreEqual(other, World.GetComponentData<ShipCargo>(first).Count);
             var paid = World.GetComponentData<Collector>(second).LastSale.Paid;

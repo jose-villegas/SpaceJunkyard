@@ -534,6 +534,7 @@ namespace SpaceJunkyard.Tests
 
             // Under way the panel says where to, by the name that the row had.
             PressFlight("collect");
+            yield return LayoutSettles();
             var chosen = _flight.Query<StationListRow>().Where(row => Shown(row) && row.Send.enabledSelf).ToList()[0];
             var name = chosen.Q<Label>(className: "station-name").text;
             Assert.IsNotEmpty(name);
