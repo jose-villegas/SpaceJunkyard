@@ -312,14 +312,16 @@ namespace SpaceJunkyard.Tests
                         $"{Part(i).Position} is hidden at {spot}, outside {left}-{right}, {top}-{bottom}");
                 }
                 // The topmost and the lowest, with one finger each time.
+                var followed = 0;
                 foreach (var index in new[] { 4, 9 })
                 {
                     var from = Part(index).Position;
                     Touch(0, At(from), TouchPhase.Began);
                     Touch(0, At(from), TouchPhase.Ended);
                     Assert.IsTrue(_root.Q("remove").enabledSelf);
-                    CarryAndPutBack(index, new Vector3(0.2f, 0, 0));
+                    followed += CarryAndPutBack(index, new Vector3(0.2f, 0, 0)) ? 1 : 0;
                 }
+                Assert.Greater(followed, 0, "Every part waited");
 
                 // Looking around and zooming keep working, and a tall part still goes back on the tray.
                 var empty = new Vector2((left + right) / 2, bottom - 4);
