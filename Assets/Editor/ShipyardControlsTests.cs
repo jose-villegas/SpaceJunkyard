@@ -251,8 +251,10 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 yield return null;
                 from = mode == "offset" ? Arrow(1) : Ring(1, 20);
+                to = mode == "offset" ? from + new Vector2(30, -50) : Ring(1, 60);
                 Touch(0, from, TouchPhase.Began);
-                Touch(0, from + new Vector2(30, -50), TouchPhase.Moved);
+                Touch(0, to, TouchPhase.Moved);
+                Assert.IsTrue(Part(2).Position != second || Part(2).Rotation != Quaternion.identity, $"The handle works again: {mode}");
                 TapButton("remove", 1);
                 Assert.AreEqual(2, Count());
                 FinishFirstFinger(second);
