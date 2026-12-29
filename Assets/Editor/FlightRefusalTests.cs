@@ -121,15 +121,25 @@ namespace SpaceJunkyard.Tests
             yield return LayoutSettles();
             PressFlight("collect");
             yield return LayoutSettles();
-            var row = _flight.Query<StationListRow>().Where(Shown).First();
-            Assert.IsFalse(row.Send.enabledSelf);
-            TapRefusal(row.Send);
+            var rows = _flight.Query<StationListRow>().Where(Shown).ToList();
+            Assert.IsFalse(rows[0].Send.enabledSelf || rows[1].Send.enabledSelf);
+            TapRefusal(rows[0].Send);
             var toast = _flight.Q<PopUp>("screen-toast");
             Assert.IsTrue(toast.Shown);
             StringAssert.IsMatch(@"^Fuel · .+: \d+%$", toast.Q<RoleText>(className: "words").Words);
             Assert.IsTrue(Shown(_flight.Q(className: "station-list")), "The list stays");
+            // In a smaller tank the same way takes a larger share, so the next arrow has other words. They do not cut off the first ones,
+            // and Back takes away what is there.
+            var said = toast.Q<RoleText>(className: "words").Words;
+            toast.Kept = true;
+            var need = rows[1].Query<Label>().ToList().Select(label => label.text).ToArray();
+            World.SetComponentData(ship, new ShipFuel(World.GetComponentData<ShipFuel>(ship).Capacity / 2) { Remaining = 0.01 });
+            yield return Within(3, () => !rows[1].Query<Label>().ToList().Select(label => label.text).SequenceEqual(need));
+            TapRefusal(rows[1].Send);
+            Assert.AreEqual((true, said), (toast.Shown, toast.Q<RoleText>(className: "words").Words), "The first one is still there");
             SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "station-back"));
-            yield return Within(5, () => !toast.Shown && !toast.Running);
+            Assert.IsFalse(toast.Shown, "Back leaves what an arrow said");
+            yield return Within(5, () => !toast.Running);
 
             // What the game says itself is not about a row, though a grey arrow was tapped here too.
             PressFlight("collect");
