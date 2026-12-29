@@ -327,7 +327,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void PaleCornersKeepTheSameLightWithOnlyAThinContour()
+        public void CoveredCornersKeepTheSameLightWithOnlyAThinContour()
         {
             var face = PaletteTests.Named("bead-tip");
             var ghost = new FacePaint(Skin.Find("corner-ghost"), null, face, Color.clear, 34 * Vector2.one, 1f / 3);

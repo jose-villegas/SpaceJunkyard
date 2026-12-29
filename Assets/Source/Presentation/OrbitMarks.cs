@@ -27,8 +27,8 @@ namespace SpaceJunkyard.Presentation
     // Marks are centred on the physical points even where the labels have had to move aside.
     internal static class OrbitMarks
     {
-        // Whatever something solid covers is a dark fill of its own colour that lets a little through. In linear light this looks like
-        // 0.72 in the sRGB of a drawing. The lines have theirs in OrbitGuide.mat.
+        // Whatever something solid covers, marks and lines alike, is a dark fill of its own colour that lets a little through. In
+        // linear light this looks like 0.72 in the sRGB of a drawing.
         private const float CoveredLight = 0.3f;
         private const float CoveredStrength = 0.88f;
 

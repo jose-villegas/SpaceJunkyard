@@ -10,7 +10,7 @@ Shader "SpaceJunkyard/Orbit Guide"
         _Exposure ("Orbit sunlight", 2D) = "white" {}
         _ShadowTint ("Shadow", Color) = (0.63,0.69,1,1)
         _DashCount ("Dashes", Float) = 1
-        _Covered ("Fill over a planet", Color) = (0.3,0.3,0.3,0.88)
+        _Covered ("Fill over a planet", Color) = (1,1,1,1)
     }
 
     SubShader
@@ -41,16 +41,28 @@ Shader "SpaceJunkyard/Orbit Guide"
             {
                 float4 position : SV_POSITION;
                 float2 uv : TEXCOORD0;
-                float3 fromMeeting : TEXCOORD1;
+                // From the camera.
+                float3 seen : TEXCOORD1;
+                nointerpolation float3 meeting : TEXCOORD2;
             };
 
             Output Vertex(float3 position : POSITION, float2 uv : TEXCOORD0)
             {
                 Output o;
-                o.position = TransformObjectToHClip(position);
-                o.fromMeeting = position - _Hole.xyz;
+                float3 world = TransformObjectToWorld(position);
+                o.position = TransformWorldToHClip(world);
+                o.seen = TransformWorldToView(world);
+                o.meeting = TransformWorldToView(TransformObjectToWorld(_Hole.xyz));
                 o.uv = uv;
                 return o;
+            }
+
+            // The ring faces the camera, so its gap is round across the view, at the depth of the meeting point. A line that passes much
+            // nearer or farther stays whole.
+            void LeaveRing(Output i)
+            {
+                float2 beside = i.seen.xy * (i.meeting.z / i.seen.z) - i.meeting.xy;
+                clip(max(dot(beside, beside) - _Hole.w * _Hole.w, abs(i.seen.z - i.meeting.z) - 10 * _Hole.w));
             }
 
             // The colour, and how much of the pixel lies on the line and on one of its dashes.
@@ -60,7 +72,7 @@ Shader "SpaceJunkyard/Orbit Guide"
                 float2 aa = max(fwidth(float2(dash, i.uv.y)), 0.001);
                 float edge = abs(i.uv.y - 0.5);
                 cover = saturate((0.32 - edge) / aa.y + 0.5);
-                clip(dot(i.fromMeeting, i.fromMeeting) - _Hole.w * _Hole.w);
+                LeaveRing(i);
                 if (_Dashed > 0)
                 {
                     // Texel zero sits on vertex zero. Wrap around the closing segment.
@@ -91,8 +103,9 @@ Shader "SpaceJunkyard/Orbit Guide"
             ENDHLSL
         }
 
-        // The far side, where a planet covers it and never over a ship. A dark fill that lets a little through: a light one would make
-        // the planet look like glass. Faint orbits stay fainter, but not as much as in the open.
+        // The far side, where a planet covers it and never over a ship: the shader of a planet marks its pixels, see Docs/Clay. A dark
+        // fill that lets a little through: a light one would make the planet look like glass. Faint orbits stay fainter, but not as
+        // much as in the open.
         Pass
         {
             Name "Behind a planet"

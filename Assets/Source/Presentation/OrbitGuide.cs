@@ -200,6 +200,7 @@ namespace SpaceJunkyard.Presentation
         private static readonly int Exposure = Shader.PropertyToID("_Exposure");
         private static readonly int ShadowTint = Shader.PropertyToID("_ShadowTint");
         private static readonly int DashCount = Shader.PropertyToID("_DashCount");
+        private static readonly int Covered = Shader.PropertyToID("_Covered");
         [SerializeField] private Material _material;
         private readonly Vector3[] _points = new Vector3[OrbitExposure.Samples];
         private MaterialPropertyBlock _properties;
@@ -294,6 +295,7 @@ namespace SpaceJunkyard.Presentation
             _properties.Clear();
             _properties.SetFloat(Dashed, dashed ? 1 : 0);
             _properties.SetFloat(Route, route ? 1 : 0);
+            _properties.SetColor(Covered, OrbitMarks.CoveredTint);
             if (dashed)
             {
                 _properties.SetTexture(Exposure, route ? _planned : _exposure);
