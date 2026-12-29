@@ -132,6 +132,21 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(OwnSaveResult.Full, Save(own, Take(Flying())), "The others count");
         }
 
+        // Its last state is damaged, and the one before it is of a later version or held by another program.
+        [Test]
+        public void ADamagedSaveKeepsItsPlaceWhileTheOneBeforeItMayBeGood([Values] bool later)
+        {
+            for (var number = 1; number <= OwnSaves.Most; number++)
+            {
+                StoreOwn(number, Take(Flying()), GameSaves.Version + (later && number == 1 ? 1 : 0));
+            }
+            Damage("save-1");
+            _disk.OlderLocked = !later;
+            var bytes = OwnNames().Select(Read).ToArray();
+            Assert.AreEqual(OwnSaveResult.Full, Save(new OwnSaves(_disk), Take(Flying())));
+            CollectionAssert.AreEqual(bytes, OwnNames().Select(Read));
+        }
+
         [Test]
         public void OnlyWhatThePlayerWouldMissCountsAsNotSaved()
         {

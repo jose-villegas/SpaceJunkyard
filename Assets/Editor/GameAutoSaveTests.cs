@@ -212,6 +212,35 @@ namespace SpaceJunkyard.Tests
             CheckStays(slot, bytes);
         }
 
+        // Its last state is damaged, and the one before it is of a later version or held by another program.
+        [Test]
+        public void ADamagedGameStaysWhileTheOneBeforeItMayBeGood([Values] bool later)
+        {
+            Store(Take(Flying()), GameSaves.Version + (later ? 1 : 0));
+            Damage(AutoSlot.Name);
+            _disk.OlderLocked = !later;
+            var bytes = Read(AutoSlot.Name);
+            var slot = new AutoSlot(_disk);
+            Assert.AreEqual(later ? StoredState.Newer : StoredState.Unknown, Load(slot).State);
+            CheckStays(slot, bytes);
+        }
+
+        // The answer to a save comes after the player was offered what is stored by then.
+        [Test]
+        public void ALateAnswerDoesNotTakeBackWhatThePlayerWasOffered()
+        {
+            _disk.Slow = true;
+            var slot = new AutoSlot(_disk);
+            Load(slot);
+            _disk.Slow = false;
+            Store(Take(Flying()), GameSaves.Version);
+            _disk.Slow = true;
+            var late = slot.SaveAsync(Take(Flying()));
+            Assert.AreEqual((StoredState.Ready, true), (Load(slot).State, slot.IsFree));
+            Assert.IsNotNull(Done(late));
+            Assert.IsTrue(slot.IsFree);
+        }
+
         // The app may be left while the disk still writes the first save.
         [Test]
         public void TwoSavesAtOnceTakeThePlaceOfADamagedGame()
@@ -715,6 +744,8 @@ namespace SpaceJunkyard.Tests
             internal int Refused { get; private set; }
             // As a file that another program holds.
             internal bool Locked { get; set; }
+            // Only the state before the last one.
+            internal bool OlderLocked { get; set; }
             internal bool Breaks { get; set; }
             // As a real disk, which a worker writes to. Counts for what is opened from then on.
             internal bool Slow { get; set; }
@@ -726,7 +757,9 @@ namespace SpaceJunkyard.Tests
 
             public Task<BackendAnswer> ReadAsync(string name, bool older)
             {
-                return Locked ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked.")) : _memory.ReadAsync(name, older);
+                return Locked || (older && OlderLocked)
+                    ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked."))
+                    : _memory.ReadAsync(name, older);
             }
 
             public Task<BackendAnswer> WriteAsync(string name, byte[] bytes, string expected)

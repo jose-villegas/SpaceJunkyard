@@ -69,13 +69,15 @@ namespace SpaceJunkyard.World.Saves
             {
                 throw new InvalidOperationException("The automatic slot is not free.");
             }
+            var seen = _seen;
             var answer = await _document.SaveAsync(save);
             if (answer.Status == SaveStatus.Done)
             {
                 return null;
             }
-            // A full disk or a file that someone holds changes nothing. Else somebody stored something there.
-            IsFree &= answer.Status is SaveStatus.Failed or SaveStatus.NoAnswer;
+            // A full disk or a file that someone holds changes nothing. Else somebody stored something there, unless the player
+            // has seen that by now.
+            IsFree &= seen != _seen || answer.Status is SaveStatus.Failed or SaveStatus.NoAnswer;
             return $"{answer.Status}: {answer.Detail}";
         }
 
