@@ -22,7 +22,7 @@ namespace SpaceJunkyard.Tests
             var level = QualitySettings.GetQualityLevel();
             var async = ShaderUtil.allowAsyncCompilation;
             ShaderUtil.allowAsyncCompilation = false;
-            var target = RenderTexture.GetTemporary(Size, Size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var target = RenderTexture.GetTemporary(Size, Size, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
             var eye = new GameObject("Eye", typeof(Camera), typeof(UniversalAdditionalCameraData)) { layer = Layer };
             var mark = GameObject.CreatePrimitive(PrimitiveType.Quad);
             var solid = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -79,7 +79,7 @@ namespace SpaceJunkyard.Tests
             var level = QualitySettings.GetQualityLevel();
             var async = ShaderUtil.allowAsyncCompilation;
             ShaderUtil.allowAsyncCompilation = false;
-            var target = RenderTexture.GetTemporary(Size, Size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var target = RenderTexture.GetTemporary(Size, Size, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
             var eye = new GameObject("Eye", typeof(Camera), typeof(UniversalAdditionalCameraData)) { layer = Layer };
             var line = GameObject.CreatePrimitive(PrimitiveType.Quad);
             var planet = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -171,23 +171,26 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Of 255. Near the middle the vignette is weak.
+        // Of 255. Near the middle the vignette is weak. A camera takes over the format of its target, and only on the screen it is always
+        // one that keeps light above 1, which the marks need.
         private static (int Left, int Right) Sides(Camera camera)
         {
             camera.Render();
-            var picture = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
+            var picture = new Texture2D(Size, Size, TextureFormat.RGBAHalf, false, true);
             var previous = RenderTexture.active;
             try
             {
                 RenderTexture.active = camera.targetTexture;
                 picture.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
-                return (((Color32)picture.GetPixel(Size / 2 - 8, Size / 2)).g, ((Color32)picture.GetPixel(Size / 2 + 8, Size / 2)).g);
+                return (Green(Size / 2 - 8), Green(Size / 2 + 8));
             }
             finally
             {
                 RenderTexture.active = previous;
                 Object.DestroyImmediate(picture);
             }
+
+            int Green(int x) => ((Color32)picture.GetPixel(x, Size / 2).gamma).g;
         }
     }
 }

@@ -315,7 +315,8 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.AreEqual(255, At(way * middle) >> 24, $"Solid at {way}");
                 Assert.AreEqual(255, At(way * (edge - 0.3f)) >> 24, $"Solid to its edge at {way}");
-                Assert.Less(At(way * (edge + 0.3f)) >> 24, 200, $"Ends at {way}");
+                // Its dark shadow begins right there.
+                Assert.Less(At(way * (edge + 0.3f)) & 255, 40, $"Ends at {way}");
             }
             Assert.Greater(At(new Vector2(0, middle + side)) & 255, At(new Vector2(0, -middle - side)) & 255, "Light above");
             Assert.Greater(At(new Vector2(-middle - side, 0)) & 255, At(new Vector2(middle + side, 0)) & 255, "Light at the left");
