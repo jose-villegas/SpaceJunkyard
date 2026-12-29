@@ -36,6 +36,7 @@ namespace SpaceJunkyard.Presentation
         private Line _latest;
         private bool _tight;
         private bool _shut;
+        private bool _lends;
         private bool _closed;
         // A finger or the wheel scrolled the list. Only a new warning or error moves it again, and no receipt.
         private bool _byHand;
@@ -98,8 +99,22 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // A line made room for the answer to a tap, so nothing else may take that room yet.
+        internal bool Lends
+        {
+            get => _lends;
+            set
+            {
+                if (_lends != value)
+                {
+                    _lends = value;
+                    Changed?.Invoke();
+                }
+            }
+        }
+
         // There is something to read now, or there would be with some room.
-        internal bool Speaks => _lines.Exists(line => line.Shown || line.Waits);
+        internal bool Speaks => _lends || _lines.Exists(line => line.Shown || line.Waits);
 
         private float Most => Mathf.Max(Row, Share * _area.layout.height);
         private float Content => _stack.layout.height;

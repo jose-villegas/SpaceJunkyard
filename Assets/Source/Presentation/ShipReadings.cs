@@ -11,10 +11,11 @@ namespace SpaceJunkyard.Presentation
     // a third. A long number takes its room from its own bar, so none of the three lines moves.
     internal sealed class ShipReadings : IDisposable
     {
-        // A bar and the number after it, in points: on a small phone, and everywhere else.
-        private const float SlimBar = 43;
+        // A bar and the number after it, in points: on a small phone, and everywhere else. The longest word for fuel keeps clear of the bar
+        // with its low mark.
+        private const float SlimBar = 37;
         private const float SlimValue = 35;
-        private const float UsualBar = 50;
+        private const float UsualBar = 46;
         private const float UsualValue = 42;
         // A shorter bar no longer shows how full the hold is.
         private const float LeastBar = 16;

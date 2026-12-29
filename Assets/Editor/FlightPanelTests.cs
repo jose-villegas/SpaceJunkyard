@@ -92,11 +92,13 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(48, line.height, 1, $"{where}: one line");
                     Assert.AreEqual(ShipFrame.Heads(area.size).Line, Shown(_root.Q("status")), $"{where}: the line names its ship where it has room");
                     Assert.IsFalse(Shown(_root.Q("fuel-value")), $"{where}: the line has no readings");
+                    var pixel = _root.panel.visualTree.layout.height / _screen.height;
                     for (var i = 0; i < orders.Length; i++)
                     {
                         Assert.IsTrue(Shown(orders[i]) && Inside(line, orders[i].worldBound), $"{where}: {orders[i].name} in the line");
                         Assert.AreEqual(44, orders[i].layout.width, 1, $"{where}: {orders[i].name} for a finger");
-                        Assert.IsTrue(i == 0 || orders[i - 1].worldBound.xMax <= orders[i].worldBound.xMin + 0.1f, $"{where}: side by side");
+                        // Each is rounded to whole pixels by itself.
+                        Assert.LessOrEqual(i == 0 ? 0 : orders[i - 1].worldBound.xMax - orders[i].worldBound.xMin, pixel + 0.01f, $"{where}: side by side, {orders[i].name}");
                     }
                     CheckBadge(where);
                     yield return Fold(resources, "ship-toggle", PanelSize.Open);
@@ -161,7 +163,9 @@ namespace SpaceJunkyard.Tests
                         var (face, sign, word) = (button.Q(className: "command-face"), button.Q(className: "sign"), button.Q<Label>());
                         var where = $"{screen.Item1} at {screen.Item6}%, {language.Code}: '{word.text}'";
                         Assert.IsTrue(Shown(sign) && Shown(word), $"{where} is hidden");
-                        Assert.GreaterOrEqual(button.layout.height, 49.4f, where);
+                        // Lower only where the whole panel has to be.
+                        var least = ShipFrame.Height(_root.Q<SafeArea>().layout.size) < 188 ? 44.4f : 49.4f;
+                        Assert.GreaterOrEqual(button.layout.height, least, where);
                         Assert.AreEqual(picture, sign.resolvedStyle.backgroundImage.texture?.name, where);
                         AssertColour(word.resolvedStyle.color, sign.resolvedStyle.unityBackgroundImageTintColor, $"{where}: one ink");
                         var words = word.MeasureTextSize(word.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
@@ -288,7 +292,7 @@ namespace SpaceJunkyard.Tests
             badge.RemoveFromHierarchy();
         }
 
-        private static void CheckBadges(PanelSize size, string where)
+        private void CheckBadges(PanelSize size, string where)
         {
             var badges = Object.FindObjectsByType<UIDocument>().Where(document => document.rootVisualElement != null)
                 .SelectMany(document => document.rootVisualElement.Query<PanelBadge>().ToList()).ToList();
@@ -301,7 +305,9 @@ namespace SpaceJunkyard.Tests
                 var own = holder.name == "message-panel" ? SizeOf(holder) : size;
                 if (!Shown(badge))
                 {
-                    Assert.AreEqual(PanelSize.Icon, size, $"{at}: a badge that this test never sees");
+                    // Messages without any room beside the open ship wait, with their icon.
+                    var waits = holder.name == "message-panel" && ShipRoom.Room(_root.Q<SafeArea>().layout.size, _root.Q("selection-panel").layout.height) < 54;
+                    Assert.IsTrue(size == PanelSize.Icon || waits, $"{at}: a badge that this test never sees");
                     continue;
                 }
                 // A panel has its badge on its icon, of which one face shows.
@@ -536,6 +542,7 @@ namespace SpaceJunkyard.Tests
 
             // Under way the panel says where to, by the name that the row had.
             PressFlight("collect");
+            yield return LayoutSettles();
             var chosen = _flight.Query<StationListRow>().Where(row => Shown(row) && row.Send.enabledSelf).ToList()[0];
             var name = chosen.Q<Label>(className: "station-name").text;
             Assert.IsNotEmpty(name);

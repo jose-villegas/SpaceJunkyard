@@ -245,6 +245,9 @@ namespace SpaceJunkyard.Tests
                 yield return OpenCrowdedReceipt(resources);
                 var receipt = Lines().Single();
                 var place = receipt.parent;
+                var (safe, free) = (_flight.Q<SafeArea>(), FlightToast().SideRoom);
+                // The followed ship is everywhere, so only the receipt can make room.
+                FlightToast().SideRoom = () => receipt.Shown ? (default, safe.worldBound, true) : free();
                 var closing = 0;
                 place.RegisterCallback<TransitionStartEvent>(evt =>
                 {
@@ -448,7 +451,7 @@ namespace SpaceJunkyard.Tests
             {
                 UiMotion.Reduced = true;
                 SetPhase(ship, CollectionPhase.Searching);
-                yield return OpenCrowdedReceipt(resources);
+                yield return OpenCrowdedReceipt(resources, PanelSize.Line);
                 var receipt = Lines().Single();
                 var presenter = FlightToast();
                 var room = presenter.SideRoom;
@@ -456,7 +459,7 @@ namespace SpaceJunkyard.Tests
                 presenter.SideRoom = () => receipt.Shown ? (default, safe.worldBound, true) : room();
                 var message = _flight.Q<PopUp>("screen-toast");
                 var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
-                var collect = _flight.Q<Button>("collect");
+                var sell = _flight.Q<Button>("sell");
                 var energy = World.GetComponentData<ShipEnergy>(ship);
                 var empty = energy;
                 empty.Remaining = 0;
@@ -486,8 +489,9 @@ namespace SpaceJunkyard.Tests
                     Assert.IsTrue(receipt.Shown);
                     if (scenario == 0)
                     {
+                        Assert.IsFalse(sell.enabledSelf, "nothing to sell while it searches");
                         World.SetComponentData(ship, empty);
-                        TapRefusal(collect);
+                        TapRefusal(sell);
                     }
                     else
                     {
@@ -631,10 +635,11 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private IEnumerator OpenCrowdedReceipt(VisualElement resources)
+        private IEnumerator OpenCrowdedReceipt(VisualElement resources, PanelSize panel = PanelSize.Open)
         {
             var screen = FlightScreens().Single(each => each.Name == "iPhone SE" && each.Size == 130);
             yield return UseFlightScreen(screen, resources);
+            yield return Fold(resources, "ship-toggle", panel);
             yield return Fold(resources, "orbit-toggle", PanelSize.Open);
             yield return OpenTime();
             var ship = Ship(World);

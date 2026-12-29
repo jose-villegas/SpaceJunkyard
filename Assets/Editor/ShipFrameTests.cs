@@ -49,6 +49,18 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((full, line), ShipFrame.Heads(new Vector2(width, height)));
         }
 
+        // The iPhone 13 mini at 130 % is the lowest screen there is.
+        [TestCase(483, 241, 175)]
+        [TestCase(451, 254, 188)]
+        [TestCase(650, 273, 188)]
+        [TestCase(650, 274, 210)]
+        public void TheOpenPanelEndsBelowTheMoney(float width, float height, float panel)
+        {
+            var area = new Vector2(width, height);
+            Assert.AreEqual(panel, ShipFrame.Height(area));
+            Assert.GreaterOrEqual(ShipRoom.Room(area, panel), 0);
+        }
+
         // One message takes 54. Where there is less, either the panel gives way or the message waits.
         [TestCase(451, 254, 188, 2)]
         [TestCase(586, 330, 210, 56)]

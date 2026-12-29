@@ -31,6 +31,8 @@ namespace SpaceJunkyard.Tests
         public IEnumerator TheThreeLineUpInEveryLanguage([Values(236, 206, 276)] int wide)
         {
             yield return new EnterPlayMode();
+            // It knows the fonts from the first screen on that asks for its words.
+            using var words = GameLanguage.Watch(_ => { });
             var settings = ScriptableObject.CreateInstance<PanelSettings>();
             settings.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(
                 AssetDatabase.GUIDToAssetPath(AssetDatabase.FindAssets("t:ThemeStyleSheet", new[] { "Assets" }).First()));
@@ -64,8 +66,8 @@ namespace SpaceJunkyard.Tests
                 GameLanguage.ApplyFont(root, language);
                 foreach (var (label, key) in new[] { (readings.Fuel.Label, "hud.fuel"), (readings.Energy.Label, "hud.energy"), (readings.Cargo.Label, "hud.cargo") })
                 {
-                    Assert.IsTrue(language.Table.TryGet(key, out var words), $"{language.Code}: {key}");
-                    label.text = words;
+                    Assert.IsTrue(language.Table.TryGet(key, out var said), $"{language.Code}: {key}");
+                    label.text = said;
                 }
                 foreach (var (count, capacity) in Loads)
                 {

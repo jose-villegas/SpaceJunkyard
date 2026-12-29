@@ -59,7 +59,8 @@
     margin-left: 2px;
     display: none;
 }
-.low .reading-low {
+/* Of its own row: a panel in a lower corner is called low as well. */
+.reading.low > .reading-caption > .reading-low {
     display: flex;
 }
 .reading-bar {

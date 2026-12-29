@@ -19,8 +19,11 @@ namespace SpaceJunkyard.Presentation
         // In points, as in the sheets.
         private const float FullHeight = 210;
         private const float SlimHeight = 188;
+        // With lower commands and readings, on the lowest screens.
+        private const float TightHeight = 175;
         // At most: its head, the rows and the foot.
-        internal const float ListHeight = 186;
+        private const float FullList = 186;
+        private const float TightList = 175;
         private const float LineHead = 168;
         private const float LineCommands = 4 * 44;
         // Between the line and the open fleet.
@@ -41,7 +44,8 @@ namespace SpaceJunkyard.Presentation
         internal bool ReadingsShown => _frame.Size == PanelSize.Open && _frame.Page == Details && !List.Shown;
         internal bool StateShown => !List.Shown && (_frame.Size == PanelSize.Open || _frame.Size == PanelSize.Line && _heads.Line);
 
-        internal float OpenHeight => _heads.Full ? FullHeight : SlimHeight;
+        internal float OpenHeight { get; private set; } = FullHeight;
+        internal float ListHeight => OpenHeight < SlimHeight ? TightList : FullList;
 
         // The list came or went.
         internal event Action Listed;
@@ -94,8 +98,15 @@ namespace SpaceJunkyard.Presentation
         internal static (bool Full, bool Line) Heads(Vector2 area)
         {
             var (edge, fleet) = PanelFrame.Room(area);
-            return (area.y - 2 * edge - PanelFrame.Icon >= FullHeight,
+            return (Height(area) >= FullHeight,
                 area.x - 2 * edge - fleet >= PanelFrame.Icon + LineHead + LineCommands + Gap);
+        }
+
+        // How high it is open, so that it ends below the money.
+        internal static float Height(Vector2 area)
+        {
+            var room = area.y - 2 * PanelFrame.Room(area).Edge - PanelFrame.Icon;
+            return room >= FullHeight ? FullHeight : room >= SlimHeight ? SlimHeight : TightHeight;
         }
 
         // How wide it gets in a line, which is more than the open panel takes. The fleet beside it keeps clear of that.
@@ -121,6 +132,7 @@ namespace SpaceJunkyard.Presentation
             if (_frame.Area.x > 0)
             {
                 _heads = Heads(_frame.Area);
+                OpenHeight = Height(_frame.Area);
             }
             var open = !List.Shown && _frame.Size == PanelSize.Open;
             var line = !List.Shown && _frame.Size == PanelSize.Line;
@@ -131,6 +143,7 @@ namespace SpaceJunkyard.Presentation
             Set(_switch, open);
             _panel.EnableInClassList("ship-open", open);
             _panel.EnableInClassList("ship-line", line);
+            _panel.EnableInClassList("ship-tight", OpenHeight < SlimHeight);
             // The sheet knows the widths of the open panel and of the list.
             _panel.style.width = line ? PanelFrame.Icon + LineCommands + (_heads.Line ? LineHead : 0) : StyleKeyword.Null;
         }
