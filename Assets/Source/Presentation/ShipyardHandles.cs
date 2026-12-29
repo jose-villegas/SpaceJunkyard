@@ -179,7 +179,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // By an arrow, a ring, a key or the wheel, whether it holds there or not. It stops where it would be too deep in other
-        // clay, but one that is already may go anywhere. False if it stays where it is.
+        // clay. One that is already may go farther out, but no deeper than it was taken. False if it stays where it is.
         private bool MoveTo(Vector3 place, Quaternion turn)
         {
             if (!Load().TryKeep(place, turn, out var kept))

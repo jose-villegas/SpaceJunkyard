@@ -108,6 +108,33 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(ShipAttachment.Loose(ship).IsEmpty);
         }
 
+        // By small steps too, which must not add up. The hull is above it.
+        [Test]
+        public void TooDeepAlreadyAPartOnlyComesOut()
+        {
+            var ship = ShipBlueprintTests.FirstMochi();
+            var tank = ship.Parts.FindIndex(part => part.Id == ShipClay.Tank);
+            var seat = Take(ship, tank);
+            var start = seat.Stand(new Pose(ship.Parts[tank].Position, ship.Parts[tank].Rotation));
+            Assert.IsFalse(start.Stops(start));
+            var held = start;
+            for (var i = 0; i < 50; i++)
+            {
+                var next = seat.Stand(new Pose(held.Pose.position + 0.002f * Vector3.up, held.Pose.rotation));
+                held = next.Stops(held) ? seat.Push(held, next.Pose) : next;
+            }
+            Assert.Less(held.Pose.position.y, start.Pose.position.y + 0.005f);
+            held = start;
+            for (var i = 0; i < 30; i++)
+            {
+                var next = seat.Stand(new Pose(held.Pose.position + 0.01f * Vector3.down, held.Pose.rotation));
+                Assert.IsFalse(next.Stops(held), $"Step {i} outwards");
+                held = next;
+            }
+            Assert.IsFalse(held.Blocked);
+            Assert.IsTrue(start.Stops(held), "Once it fits it may not go back in");
+        }
+
         // Pushed on, it does not creep.
         [Test]
         public void PushedIntoTheHullAPartStopsAsDeepAsItMayGo()

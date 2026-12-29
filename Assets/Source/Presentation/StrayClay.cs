@@ -16,7 +16,8 @@ namespace SpaceJunkyard.Presentation
         private HandClay _clay;
         private HandClay _coming;
         private PartSet _shown;
-        // The length of the list that these places are in.
+        // The design that these places are in, and how many parts it had.
+        private ShipBlueprint _ship;
         private int _count;
 
         internal IEnumerable<GameObject> Roots => new[] { _clay.Root, _coming.Root };
@@ -44,18 +45,23 @@ namespace SpaceJunkyard.Presentation
         // The parts of this design that show here. One that was moved is still the same one, as long as none came or went.
         internal PartSet Shown(ShipBlueprint ship)
         {
-            if (_count != ship.Parts.Count)
+            if (_ship == ship && _count == ship.Parts.Count)
             {
-                (_count, _shown) = (ship.Parts.Count, default);
-                for (var i = 0; i < _count && _parts.Count > 0; i++)
+                return _shown;
+            }
+            var (found, count) = (new PartSet(), 0);
+            for (var i = 0; i < ship.Parts.Count && _parts.Count > 0; i++)
+            {
+                var part = ship.Parts[i];
+                if (_parts.Exists(other => other.StandsLike(part)))
                 {
-                    var part = ship.Parts[i];
-                    if (_parts.Exists(other => other.StandsLike(part)))
-                    {
-                        _shown.Add(i);
-                    }
+                    found.Add(i);
+                    count++;
                 }
             }
+            // Another design may have the same parts in another order. An undone move also makes a new one, but in the same.
+            _shown = _count != ship.Parts.Count || count == _parts.Count ? found : _shown;
+            (_ship, _count) = (ship, ship.Parts.Count);
             return _shown;
         }
 
@@ -99,7 +105,7 @@ namespace SpaceJunkyard.Presentation
             }
             _parts.Clear();
             _parts.AddRange(_next);
-            (_count, _shown, Waits) = (ship.Parts.Count, default, false);
+            (_ship, _count, _shown, Waits) = (ship, ship.Parts.Count, default, false);
             foreach (var index in _wanted)
             {
                 _shown.Add(index);

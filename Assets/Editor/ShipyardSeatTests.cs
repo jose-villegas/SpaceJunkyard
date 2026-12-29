@@ -139,10 +139,17 @@ namespace SpaceJunkyard.Tests
             _root.Q("space").Focus();
             AssertStray();
             Assert.AreEqual("All systems fitted", Status());
-            // Too deep already, it may go any way, also farther in.
-            var place = Part(tank).Position;
-            Key(YardView.IsShallow(Eye.forward) ? KeyCode.UpArrow : KeyCode.PageUp);
-            Assert.Greater(Part(tank).Position.y, place.y + 0.01f);
+            // Too deep already, it may come out of the hull above it, but not go farther in.
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
+            var (place, revision) = (Part(tank).Position, _yard.Draft.Revision);
+            var shallow = YardView.IsShallow(Eye.forward);
+            Key(shallow ? KeyCode.UpArrow : KeyCode.PageUp);
+            Assert.AreEqual((place, revision), (Part(tank).Position, _yard.Draft.Revision));
+            Assert.AreEqual(1, Thuds(motor));
+            Key(shallow ? KeyCode.DownArrow : KeyCode.PageDown);
+            Assert.Less(Part(tank).Position.y, place.y - 0.01f);
+            Assert.AreEqual(1, Thuds(motor));
             Press("undo");
             Assert.AreEqual(place, Part(tank).Position);
             yield return Settle();
@@ -176,6 +183,25 @@ namespace SpaceJunkyard.Tests
             CarryUntil(() => true);
             Assert.AreEqual(arm.magnitude, Vector3.Distance(Part(1).Position, Part(2).Position), 0.001f);
             Touch(0, Bench().center, TouchPhase.Canceled);
+        }
+
+        // The same parts in another order need no new clay, but the clay that is there belongs to another place in the list.
+        [UnityTest]
+        public IEnumerator InADesignOfAnotherOrderTheSamePartStrays()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var on = ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, -1.62f));
+            var off = ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, 4));
+            foreach (var (parts, stray) in new[] { (new[] { on, off }, 2), (new[] { off, on }, 1), (new[] { on, off }, 2) })
+            {
+                var design = Bare();
+                design.Parts.AddRange(parts);
+                OpenDesign(design);
+                yield return Settle();
+                AssertStray(stray);
+                Assert.AreEqual((float3)on.Position, Hidden<ClayField>("_drawn").Pieces[0].Center);
+            }
         }
 
         private static int Thuds(ClayTouchTests.Motor motor)

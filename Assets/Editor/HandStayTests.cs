@@ -66,6 +66,9 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(burning.Stops(burning));
             Assert.IsTrue(Deep(1).Stops(burning));
             Assert.IsFalse(Deep(1).Stops(Deep(0)));
+            var deeper = Deep(1);
+            deeper.Deeper = true;
+            Assert.IsTrue(deeper.Stops(Deep(0)));
             Assert.IsFalse(Air(1).Stops(Fits(0)));
         }
 
