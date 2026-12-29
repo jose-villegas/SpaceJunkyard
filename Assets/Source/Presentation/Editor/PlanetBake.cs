@@ -16,17 +16,18 @@ namespace SpaceJunkyard.Presentation.Editor
     // cannot make with a FormatException that says why.
     internal static class PlanetBake
     {
-        internal const int MapSize = 256;
+        internal const int MapSize = 1024;
         // Squares along one side of the cube. 12,288 triangles, as many as the planet before had.
         internal const int Cells = 32;
-        // How far a wood starts inside its edge in the map, so that the zero between wood and dry land has some width.
-        internal const float Edge = 0.15f;
+        // How wide the edges between colours are to each side: in the map less than a texel, at the corners as much as needed.
+        private const float MapEdge = 0.02f;
+        private const float CornerEdge = 0.05f;
         internal const float MostMountain = 2;
         // In radii, 18.85 for a Ball of 34. The camera keeps farther away, see FlightLook.Clearance.
         internal const float MostHigh = 1.1088f;
         private const int Batch = 64;
 
-        internal static BakedPlanet Bake(PlanetDefinition definition)
+        internal static BakedPlanet Bake(PlanetDefinition definition, int mapSize = MapSize)
         {
             Expect(!string.IsNullOrEmpty(definition.Id), "A planet needs an Id.");
             var radius = Within(definition.Ball, 10, 100, "Ball") / 2;
@@ -48,16 +49,17 @@ namespace SpaceJunkyard.Presentation.Editor
             using var ices = Forms("ice");
             using var mountains = Forms("mountain");
             (height.Continents, height.Woods, height.DryLands, height.Ices, height.Mountains) = (continents, woods, dryLands, ices, mountains);
-            var ground = Ground(height);
+            var paint = PlanetPaint.From(definition.Colors);
+            var ground = Ground(height, paint);
             var clouds = PlanetClouds.Make(lumps);
-            var (texels, highest) = Texels(height);
+            var (texels, highest) = Texels(height, paint, mapSize);
             highest = math.max(radius + highest, ground.Points.Concat(clouds.Points).Max(math.length));
             Expect(highest <= MostHigh * radius,
                 FormattableString.Invariant($"The planet reaches {highest:0.####} from its middle. {MostHigh * radius:0.####} is the most, or the camera could get into it."));
             // Only now, because nobody would throw away the assets of a definition that was refused.
             var planet = ScriptableObject.CreateInstance<BakedPlanet>();
             (planet.Radius, planet.Highest) = (radius, highest);
-            planet.Map = Map(texels);
+            planet.Map = Map(texels, mapSize);
             planet.Ground = Shape("Ground", radius, ground.Points, ground.Normals, ground.Corners);
             planet.Ground.SetColors(ground.Colors);
             planet.Clouds = Shape("Clouds", radius, clouds.Points, clouds.Normals, clouds.Corners);
@@ -67,14 +69,6 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 return new NativeArray<PlanetForm>(shapes[tag].ToArray(), Allocator.TempJob);
             }
-        }
-
-        // Fine near an edge and coarse far from it, so that a byte is enough. The way back is x / (1 - |x|) for x from -1 to 1.
-        internal static float4 Pack(PlanetPoint point)
-        {
-            var plants = math.max(0, point.Wood + Edge) - math.max(0, point.Dry + Edge);
-            var ways = new float3(point.Land, plants, point.Ice);
-            return new float4(0.5f + 0.5f * ways / (1 + math.abs(ways)), math.saturate(point.Mountain / MostMountain));
         }
 
         internal static PlanetHeight Height(PlanetLook look, float radius)
@@ -142,37 +136,43 @@ namespace SpaceJunkyard.Presentation.Editor
             };
         }
 
-        private static Cubemap Map(Color32[] texels)
+        // Not compressed yet: the import does that for its platform.
+        private static Cubemap Map(Color32[] texels, int size)
         {
-            // Not compressed: the same for every platform, and four values that have nothing to do with each other compress badly.
-            var map = new Cubemap(MapSize, GraphicsFormat.R8G8B8A8_UNorm, TextureCreationFlags.MipChain)
+            var map = new Cubemap(size, GraphicsFormat.R8G8B8A8_SRGB, TextureCreationFlags.MipChain)
             {
                 name = "Map", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear
             };
             for (var side = 0; side < 6; side++)
             {
-                map.SetPixelData(texels, 0, (CubemapFace)side, side * MapSize * MapSize);
+                map.SetPixelData(texels, 0, (CubemapFace)side, side * size * size);
             }
             map.Apply(true, false);
             return map;
         }
 
         // Side after side, row after row from the top.
-        internal static (Color32[] Texels, float Highest) Texels(PlanetHeight height)
+        internal static (Color32[] Texels, float Highest) Texels(PlanetHeight height, PlanetPaint paint, int size)
         {
-            using var texels = new NativeArray<Color32>(6 * MapSize * MapSize, Allocator.TempJob);
+            using var texels = new NativeArray<Color32>(6 * size * size, Allocator.TempJob);
             using var heights = new NativeArray<float>(texels.Length, Allocator.TempJob);
-            new MapJob { Height = height, Texels = texels, Heights = heights }.Schedule(texels.Length, Batch).Complete();
+            new MapJob { Height = height, Paint = paint, Size = size, Texels = texels, Heights = heights }.Schedule(texels.Length, Batch).Complete();
             return (texels.ToArray(), heights.Max());
         }
 
-        private static (float3[] Points, float3[] Normals, int[] Corners, Color32[] Colors) Ground(PlanetHeight height)
+        private static Color32 Bytes(float3 color, float last)
+        {
+            var bytes = (int4)math.round(255 * new float4(color, last));
+            return new Color32((byte)bytes.x, (byte)bytes.y, (byte)bytes.z, (byte)bytes.w);
+        }
+
+        private static (float3[] Points, float3[] Normals, int[] Corners, Color32[] Colors) Ground(PlanetHeight height, PlanetPaint paint)
         {
             var (directions, squares) = PlanetGrid.Make(Cells);
             using var places = new NativeArray<float3>(directions, Allocator.TempJob);
             using var corners = new NativeArray<GroundCorner>(directions.Length, Allocator.TempJob);
             using var still = new NativeArray<bool>(directions.Length, Allocator.TempJob);
-            var job = new GroundJob { Height = height, Directions = places, Still = still, Corners = corners, Cell = 0.5f * math.PI * height.Radius / Cells };
+            var job = new GroundJob { Height = height, Paint = paint, Directions = places, Still = still, Corners = corners, Cell = 0.5f * math.PI * height.Radius / Cells };
             job.Schedule(corners.Length, Batch).Complete();
             var made = corners.ToArray();
             var triangles = squares.SelectMany(Halves).ToArray();
@@ -189,7 +189,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 triangles = squares.SelectMany(Halves).ToArray();
             }
             return (made.Select(corner => corner.Place).ToArray(), made.Select(corner => corner.Normal).ToArray(), triangles,
-                made.Select(corner => new Color32((byte)math.round(255 * corner.Open), 0, 0, 255)).ToArray());
+                made.Select(corner => corner.Color).ToArray());
 
             IEnumerable<int> Folded()
             {
@@ -261,22 +261,24 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             public float3 Place;
             public float3 Normal;
-            public float Open;
+            public Color32 Color;
         }
 
         [BurstCompile(FloatMode = FloatMode.Strict, CompileSynchronously = true)]
         private struct MapJob : IJobParallelFor
         {
             public PlanetHeight Height;
+            public PlanetPaint Paint;
+            public int Size;
             [WriteOnly] public NativeArray<Color32> Texels;
             [WriteOnly] public NativeArray<float> Heights;
 
             public void Execute(int index)
             {
-                var inSide = index % (MapSize * MapSize);
-                var point = Height.At(PlanetGrid.Texel(index / (MapSize * MapSize), inSide % MapSize, inSide / MapSize, MapSize));
-                var packed = (int4)math.round(255 * Pack(point));
-                Texels[index] = new Color32((byte)packed.x, (byte)packed.y, (byte)packed.z, (byte)packed.w);
+                var inSide = index % (Size * Size);
+                var point = Height.At(PlanetGrid.Texel(index / (Size * Size), inSide % Size, inSide / Size, Size));
+                var paint = Paint.At(point, MapEdge);
+                Texels[index] = Bytes(PlanetPaint.Stored(paint.xyz), paint.w);
                 Heights[index] = point.Height;
             }
         }
@@ -292,6 +294,7 @@ namespace SpaceJunkyard.Presentation.Editor
             private const float MostMove = 0.35f;
 
             public PlanetHeight Height;
+            public PlanetPaint Paint;
             [ReadOnly] public NativeArray<float3> Directions;
             // Corners that may not move onto a coast.
             [ReadOnly] public NativeArray<bool> Still;
@@ -303,10 +306,16 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 var direction = Still[index] ? Directions[index] : Snap(Directions[index]);
                 var (x, y) = Across(direction);
-                var height = Height.At(direction).Height;
+                var point = Height.At(direction);
                 var step = Nudge / Height.Radius;
                 var normal = math.cross(Place(direction + x * step) - Place(direction - x * step), Place(direction + y * step) - Place(direction - y * step));
-                Corners[index] = new GroundCorner { Place = direction * (Height.Radius + height), Normal = math.normalize(normal), Open = Open(direction, x, y, height) };
+                Corners[index] = new GroundCorner
+                {
+                    Place = direction * (Height.Radius + point.Height),
+                    Normal = math.normalize(normal),
+                    // Roots lose less of a dark colour in a byte.
+                    Color = Bytes(math.sqrt(Paint.Plain(point, CornerEdge)), Open(direction, x, y, point.Height))
+                };
             }
 
             // Corners close to a coast or to the edge of the ice move onto it. Between them the edge would be a saw.

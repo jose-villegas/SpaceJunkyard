@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
-    // The materials of a planet, with the colours of its definition.
+    // The materials of a planet, with the colours of its definition that are not in its map.
     internal static class PlanetMaterials
     {
         internal const string ShaderPath = "Assets/Art/Clay/Planet.shader";
@@ -38,15 +38,6 @@ namespace SpaceJunkyard.Presentation.Editor
                     return material;
                 }
                 material.SetTexture("_Map", planet.Map);
-                Set("_Sea", colors.Sea);
-                Set("_Shallow", colors.Shallow);
-                Set("_Sand", colors.Sand);
-                Set("_Land", colors.Land);
-                Set("_Wood", colors.Wood);
-                Set("_Dry", colors.Dry);
-                Set("_Rock", colors.Rock);
-                Set("_Snow", colors.Snow);
-                Set("_Ice", colors.Ice);
                 Set("_DayLine", colors.DayLine);
                 return material;
 

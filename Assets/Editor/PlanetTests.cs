@@ -22,6 +22,8 @@ namespace SpaceJunkyard.Tests
     public class PlanetTests
     {
         private const string Earth = "Assets/Planets/planet.earth.planet";
+        // Of the map, where its size does not matter.
+        private const int Small = 256;
         private const string Land = "{\"Tag\":\"continent\",\"Place\":[0,0],\"Size\":9}";
         private const string Cloud = "{\"Bank\":1,\"Place\":[0,0],\"Size\":2,\"Up\":1}";
 
@@ -99,7 +101,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(material.HasProperty("_SolarLight"), "The sun is given to materials that ask for it");
             }
             Assert.AreSame(earth.Map, earth.GroundMaterial.GetTexture("_Map"));
-            Assert.AreEqual(Definition().Colors.Land[1], earth.GroundMaterial.GetVector("_Land").y, 0.0001f);
+            Assert.AreEqual(Definition().Colors.Air[1], earth.GroundMaterial.GetVector("_Air").y, 0.0001f);
             Assert.IsFalse(earth.GroundMaterial.IsKeywordEnabled("_CLOUDS"));
             Assert.IsTrue(earth.CloudsMaterial.IsKeywordEnabled("_CLOUDS"));
         }
@@ -142,8 +144,8 @@ namespace SpaceJunkyard.Tests
             var before = Count();
             for (var i = 0; i < 3; i++)
             {
-                StringAssert.Contains("shader", Assert.Throws<FormatException>(() => PlanetImporter.Make(Definition(), null, null)).Message);
-                StringAssert.Contains("fingerprints", Assert.Throws<FormatException>(() => PlanetImporter.Make(Definition(), shader, null)).Message);
+                StringAssert.Contains("shader", Assert.Throws<FormatException>(() => PlanetImporter.Make(Definition(), null, null, BuildTarget.Android)).Message);
+                StringAssert.Contains("fingerprints", Assert.Throws<FormatException>(() => PlanetImporter.Make(Definition(), shader, null, BuildTarget.Android)).Message);
             }
             Assert.AreEqual(before, Count());
 
@@ -183,9 +185,7 @@ namespace SpaceJunkyard.Tests
             var sea = view.Pixel(25, -42);
             var map = Without((ref PlanetEffects effects) => effects.Map = false);
             Assert.Greater(Changed(all, map), 100, "Coasts");
-            var water = Without((ref PlanetEffects effects) => effects.Water = false);
-            Assert.Greater(Off(all[sea], water[sea]), 0.02f, "Water changes the sea");
-            Assert.Less(Off(all[land], water[land]), 0.01f, "Water leaves the land alone");
+            Assert.Greater(Off(all[sea], map[sea]), 0.02f, "The water is glazed in the map alone");
             var air = Without((ref PlanetEffects effects) => effects.Air = false);
             Assert.Greater(Changed(all, air), 100, "Air");
             Assert.Less(Off(all[land], air[land]), 0.03f, "Air is thin in the middle");
@@ -213,7 +213,6 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(atlantic.b, atlantic.r + 0.1f, $"The Atlantic {atlantic}");
             Assert.Greater(congo.g, congo.b, $"The Congo {congo}");
             Assert.Greater(Changed(none, Only(new PlanetEffects { Map = true })), 100, "The map alone");
-            Assert.Greater(Changed(none, Only(new PlanetEffects { Water = true })), 100, "Water alone");
             Assert.Greater(Changed(none, Only(new PlanetEffects { Air = true })), 100, "Air alone");
 
             Color[] Only(PlanetEffects effects)
@@ -230,9 +229,29 @@ namespace SpaceJunkyard.Tests
             using var view = new View();
             var lit = view.Draw(10, -20);
             var dark = view.Draw(10, -20, 40);
-            PlanetEffects.Current = new PlanetEffects { Map = true, Water = true };
+            PlanetEffects.Current = new PlanetEffects { Map = true };
             Assert.Greater(Changed(lit, view.Draw(10, -20)), 100);
             Assert.AreEqual(0, Changed(dark, view.Draw(10, -20, 40)));
+        }
+
+        // The far side of an orbit is drawn where these marks are. A sheet before all of it shows them.
+        [Test]
+        public void ThePlanetMarksItsPixelsAndNoOthers()
+        {
+            using var view = new View();
+            foreach (var effects in new[] { PlanetEffects.All, default })
+            {
+                PlanetEffects.Current = effects;
+                var ground = view.Draw(10, -20);
+                var marked = view.Draw(10, -20, sheet: true);
+                var (middle, inside, outside) = (view.Pixel(10, -20), view.Pixel(10, 40), 0);
+                Assert.Less(ground[middle].r, 0.9f, "The sheet would not show");
+                Assert.Greater(marked[middle].r, 0.98f, "The middle");
+                Assert.Greater(marked[inside].r, 0.98f, "Near the edge");
+                Assert.AreEqual(ground[outside], marked[outside], "Space");
+                var (planet, sheet) = (ground.Count(color => color.maxColorComponent > 0.05f), marked.Count(color => color.r > 0.98f));
+                Assert.AreEqual(planet, sheet, 0.05f * planet, "The whole planet");
+            }
         }
 
         [Test]
@@ -282,7 +301,8 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(one.Ground.normals, other.Ground.normals);
             CollectionAssert.AreEqual(one.Ground.triangles, other.Ground.triangles);
             CollectionAssert.AreEqual(one.Clouds.vertices, other.Clouds.vertices);
-            CollectionAssert.AreEqual(PlanetBake.Texels(EarthHeight()).Texels, PlanetBake.Texels(EarthHeight()).Texels);
+            CollectionAssert.AreEqual(one.Ground.colors32, other.Ground.colors32);
+            CollectionAssert.AreEqual(Texels(Small), Texels(Small));
         }
 
         [Test]
@@ -297,41 +317,51 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual(PlanetBake.MapSize, earth.Map.width);
             Assert.Greater(earth.Map.mipmapCount, 1);
+            Assert.AreEqual(PlanetImporter.Format(EditorUserBuildSettings.activeBuildTarget), earth.Map.format);
+            Assert.IsTrue(earth.Map.isDataSRGB);
             Assert.IsFalse(earth.Map.isReadable || earth.Ground.isReadable || earth.Clouds.isReadable, "They would be in memory twice");
+        }
+
+        [TestCase(BuildTarget.Android, TextureFormat.ASTC_6x6)]
+        [TestCase(BuildTarget.iOS, TextureFormat.ASTC_6x6)]
+        [TestCase(BuildTarget.StandaloneWindows64, TextureFormat.BC7)]
+        public void TheMapIsCompressedAsThePlatformReadsIt(BuildTarget platform, TextureFormat format)
+        {
+            Assert.AreEqual(format, PlanetImporter.Format(platform));
         }
 
         // When this fails after a change of the bake, the version of the importer has to go up.
         [Test]
         public void WhatWasImportedIsWhatTheBakeMakesNow()
         {
-            var (earth, fresh) = (AssetDatabase.LoadAssetAtPath<BakedPlanet>(Earth), Bake());
+            var (earth, fresh) = (AssetDatabase.LoadAssetAtPath<BakedPlanet>(Earth), Bake(size: PlanetBake.MapSize));
             Assert.AreEqual(fresh.Highest, earth.Highest);
             CollectionAssert.AreEqual(Drawn(fresh.Ground), Drawn(earth.Ground));
             CollectionAssert.AreEqual(Drawn(fresh.Clouds), Drawn(earth.Clouds));
-            var (texels, _) = PlanetBake.Texels(EarthHeight());
             const int size = PlanetBake.MapSize;
-            const int step = 16;
-            var full = Read(earth.Map, 0);
-            var small = Read(earth.Map, 4);
+            const int level = 4;
             for (var side = 0; side < 6; side++)
             {
-                var baked = texels.Skip(side * size * size).Take(size * size).ToArray();
-                Assert.IsTrue(baked.SequenceEqual(full[side]), $"Side {side}");
-                Assert.Greater(small[side].Distinct().Count(), 16, $"The small side {side} is empty");
-                foreach (var (column, row) in new[] { (4, 5), (11, 3), (6, 12) })
-                {
-                    var block = Enumerable.Range(0, step * step).Select(i => baked[(row * step + i / step) * size + column * step + i % step]);
-                    Assert.AreEqual(block.Average(texel => texel.r), small[side][row * size / step + column].r, 12, $"Side {side}, {column} {row}");
-                }
+                // Compressed, so nearly the same.
+                Assert.Less(Apart(fresh.Map.GetPixelData<Color32>(0, (CubemapFace)side).ToArray(), Read(side, 0)), 2, $"Side {side}");
+                Assert.Less(Apart(fresh.Map.GetPixelData<Color32>(level, (CubemapFace)side).ToArray(), Read(side, level)), 3, $"The small side {side}");
             }
 
-            Color32[][] Read(Cubemap map, int level)
+            float Apart(Color32[] baked, Color32[] imported)
             {
-                var request = AsyncGPUReadback.Request(map, level);
+                Assert.AreEqual(baked.Length, imported.Length);
+                return (float)baked.Zip(imported, (a, b) => math.abs(a.r - b.r) + math.abs(a.g - b.g) + math.abs(a.b - b.b) + math.abs(a.a - b.a)).Average() / 4;
+            }
+
+            Color32[] Read(int side, int mip)
+            {
+                var plain = new Texture2D(size, size, TextureFormat.RGBA32, true);
+                _made.Add(plain);
+                Assert.IsTrue(Graphics.ConvertTexture(earth.Map, side, plain, 0));
+                var request = AsyncGPUReadback.Request(plain, mip);
                 request.WaitForCompletion();
                 Assert.IsFalse(request.hasError);
-                Assert.AreEqual(6, request.layerCount);
-                return Enumerable.Range(0, 6).Select(side => request.GetData<Color32>(side).ToArray()).ToArray();
+                return request.GetData<Color32>().ToArray();
             }
 
             // From the graphics card, because the import keeps no other copy.
@@ -355,7 +385,7 @@ namespace SpaceJunkyard.Tests
         [TestCase(5, 200, 60, 34, 128, 9, 0)]
         public void TheEarthIsTheSameOnEveryMachine(int side, int column, int row, int red, int green, int blue, int alpha)
         {
-            var texel = PlanetBake.Texels(EarthHeight()).Texels[(side * PlanetBake.MapSize + row) * PlanetBake.MapSize + column];
+            var texel = Texels(Small)[(side * Small + row) * Small + column];
             Assert.AreEqual((red, green, blue, alpha), ((int)texel.r, (int)texel.g, (int)texel.b, (int)texel.a));
         }
 
@@ -417,7 +447,7 @@ namespace SpaceJunkyard.Tests
         {
             var definition = Definition();
             definition.Look.LandHigh = 1;
-            StringAssert.Contains("or the camera could get into it", Assert.Throws<FormatException>(() => PlanetBake.Bake(definition)).Message);
+            StringAssert.Contains("or the camera could get into it", Assert.Throws<FormatException>(() => PlanetBake.Bake(definition, Small)).Message);
         }
 
         // On some of these balls a corner that moves onto a coast would fold a triangle over.
@@ -464,19 +494,44 @@ namespace SpaceJunkyard.Tests
         [TestCase(5, 'B', 3, 'B', true)]
         public void TheMapHasNoSeam(int side, char edge, int other, char otherEdge, bool turned)
         {
-            const int last = PlanetBake.MapSize - 1;
-            var (texels, _) = PlanetBake.Texels(EarthHeight());
+            const int last = Small - 1;
             for (var i = 0; i <= last; i++)
             {
-                var (one, two) = (Texel(side, edge, i), Texel(other, otherEdge, turned ? last - i : i));
-                Assert.Less(math.abs(one.r - two.r), 32, $"Land at {i}");
-                Assert.Less(math.abs(one.b - two.b), 32, $"Ice at {i}");
+                Assert.Less(math.distance(Texel(side, edge, i), Texel(other, otherEdge, turned ? last - i : i)), 2.1f / Small, $"At {i}");
             }
 
-            Color32 Texel(int face, char rim, int at)
+            float3 Texel(int face, char rim, int at)
             {
                 var (column, row) = rim switch { 'L' => (0, at), 'R' => (last, at), 'T' => (at, 0), _ => (at, last) };
-                return texels[(face * PlanetBake.MapSize + row) * PlanetBake.MapSize + column];
+                return PlanetGrid.Texel(face, column, row, Small);
+            }
+        }
+
+        [Test]
+        public void ColoursAreStoredAsPicturesStoreThem()
+        {
+            for (var i = 0; i <= 1000; i++)
+            {
+                Assert.AreEqual(Mathf.LinearToGammaSpace(i / 1000f), PlanetPaint.Stored(i / 1000f).x, 0.0005f, $"{i / 1000f}");
+            }
+        }
+
+        [Test]
+        public void OnlyOpenWaterIsGlazed()
+        {
+            var paint = PlanetPaint.From(Definition().Colors);
+            var (land, sea, ice) = (Point(2, -5), Point(-2, -5), Point(-2, 1));
+            Assert.AreEqual(1, paint.At(land, 0.02f).w);
+            Assert.AreEqual(PlanetPaint.Glazed, paint.At(sea, 0.02f).w, 0.0001f);
+            Assert.AreEqual(1, paint.At(ice, 0.02f).w);
+            Assert.AreEqual(paint.Plain(land, 0.02f), paint.At(land, 0.02f).xyz);
+            Assert.AreEqual(paint.Land, paint.Plain(land, 0.02f));
+            Assert.AreEqual(paint.Sea, paint.Plain(sea, 0.02f));
+            Assert.AreEqual(paint.Ice, paint.Plain(ice, 0.02f));
+
+            PlanetPoint Point(float way, float frost)
+            {
+                return new PlanetPoint { Land = way, Ice = frost, Wood = -5, Dry = -5 };
             }
         }
 
@@ -512,11 +567,16 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(corners.All(corner => corner < points.Length));
         }
 
-        private BakedPlanet Bake(PlanetDefinition definition = null)
+        private BakedPlanet Bake(PlanetDefinition definition = null, int size = Small)
         {
-            var planet = PlanetBake.Bake(definition ?? Definition());
+            var planet = PlanetBake.Bake(definition ?? Definition(), size);
             _made.AddRange(new Object[] { planet, planet.Ground, planet.Clouds, planet.Map });
             return planet;
+        }
+
+        private Color32[] Texels(int size)
+        {
+            return PlanetBake.Texels(EarthHeight(), PlanetPaint.From(Definition().Colors), size).Texels;
         }
 
         private PlanetPoint At(double latitude, double longitude)
@@ -565,6 +625,8 @@ namespace SpaceJunkyard.Tests
             private readonly Light _sun;
             private readonly MaterialPropertyBlock _light = new();
             private readonly MeshRenderer _ground;
+            private readonly MeshRenderer _sheet;
+            private readonly Material _marked = new(Shader.Find("UI/Default"));
             private Color[] _drawn;
 
             public View()
@@ -579,6 +641,13 @@ namespace SpaceJunkyard.Tests
                 _ground.sharedMaterial = earth.GroundMaterial;
                 _ground.gameObject.AddComponent<MeshFilter>().sharedMesh = earth.Ground;
                 _ground.transform.localScale = 34 * Vector3.one;
+                _marked.SetFloat("_Stencil", 1);
+                _marked.SetFloat("_StencilReadMask", 1);
+                _marked.SetFloat("_StencilComp", (float)CompareFunction.Equal);
+                _sheet = Stand<MeshRenderer>();
+                _sheet.sharedMaterial = _marked;
+                _sheet.gameObject.AddComponent<MeshFilter>().sharedMesh = UnityEngine.Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+                _sheet.transform.localScale = 100 * Vector3.one;
             }
 
             public void Dispose()
@@ -587,13 +656,16 @@ namespace SpaceJunkyard.Tests
                 EditorSceneManager.ClosePreviewScene(_stage);
                 Object.DestroyImmediate(_target);
                 Object.DestroyImmediate(_picture);
+                Object.DestroyImmediate(_marked);
             }
 
             // Seen from above this place.
-            internal Color[] Draw(double latitude, double longitude, float shadow = 0)
+            internal Color[] Draw(double latitude, double longitude, float shadow = 0, bool sheet = false)
             {
                 var toward = Toward(latitude, longitude);
                 _eye.transform.SetPositionAndRotation(60 * toward, Quaternion.LookRotation(-toward));
+                _sheet.enabled = sheet;
+                _sheet.transform.SetPositionAndRotation(25 * toward, Quaternion.LookRotation(-toward));
                 _sun.transform.rotation = Quaternion.LookRotation(-toward);
                 Vector4 sun = 600 * toward;
                 sun.w = 2;

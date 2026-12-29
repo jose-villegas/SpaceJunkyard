@@ -154,7 +154,7 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => manager.GetComponentData<ClaySunlight>(cloud).Value.w == 2);
             using var drawn = manager.CreateEntityQuery(typeof(ClaySunlight), typeof(LocalToWorld), typeof(MaterialMeshInfo));
             Assert.AreEqual(2, AtPlanet(), "Ground and clouds");
-            PlanetEffects.Current = new PlanetEffects { Map = true, Water = true, Air = true };
+            PlanetEffects.Current = new PlanetEffects { Map = true, Air = true };
             try
             {
                 yield return AwaitChange(() => !manager.IsComponentEnabled<MaterialMeshInfo>(cloud));

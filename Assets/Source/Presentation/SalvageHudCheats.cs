@@ -36,8 +36,7 @@ namespace SpaceJunkyard.Presentation
                     .Buttons(new[] { "Nearest", "All" }, n => FlightCheats.FillPockets(Manager, _bridge.Selected, n == 1)),
                 new CheatRow("flight.buyer", "World", "Go to the buyer's berth", "ship")
                     .Button(() => FlightCheats.GoToBuyer(Manager, _bridge.Selected)),
-                Effect("map", "Sharp coasts", effects => effects.Map, (ref PlanetEffects effects, bool on) => effects.Map = on),
-                Effect("water", "Water", effects => effects.Water, (ref PlanetEffects effects, bool on) => effects.Water = on),
+                Effect("map", "Coasts and water", effects => effects.Map, (ref PlanetEffects effects, bool on) => effects.Map = on),
                 Effect("air", "Air", effects => effects.Air, (ref PlanetEffects effects, bool on) => effects.Air = on),
                 Effect("clouds", "Clouds", effects => effects.Clouds, (ref PlanetEffects effects, bool on) => effects.Clouds = on),
                 Diagnostic.Reading("flight.phase", "Ship", "Doing", () => _bridge.Phase.ToString()),
