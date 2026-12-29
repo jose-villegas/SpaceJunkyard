@@ -210,7 +210,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // By an arrow, a ring, a key or the wheel, whether it holds there or not. It stops where it would be too deep in other
-        // clay, but one that is already may go anywhere. False if it stays where it is.
+        // clay. One that is already may go farther out, but no deeper than it was taken. False if it stays where it is.
         private bool MoveTo(Vector3 place, Quaternion turn)
         {
             // One alone goes on along the edge of the build area. Of copies none does, or they would no longer be alike.
@@ -218,7 +218,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return false;
             }
-            var stops = HandStay.IsBlocked(next) && !_stay.Blocked;
+            var stops = HandStay.Stops(next, _stay.All);
             var held = First.Held.Pose;
             // A key has no finger, so there the way of the part counts, and by a point beside its middle also a turn.
             Tell(stops, _holding ? _finger : (held.position + held.rotation * (0.5f * Vector3.one)) / PerPoint());

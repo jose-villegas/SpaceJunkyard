@@ -92,7 +92,8 @@ namespace SpaceJunkyard.Tests
                             Touch(0, spot, TouchPhase.Moved);
                             var held = FirstHand.Held;
                             Touch(0, spot, TouchPhase.Ended);
-                            Assert.AreEqual(2, Count(), where);
+                            // Too deep all the way, it goes back to the list.
+                            Assert.AreEqual(held.Blocked ? 1 : 2, Count(), where);
                             if (!held.Fits)
                             {
                                 // On the nose an engine would burn the hull.

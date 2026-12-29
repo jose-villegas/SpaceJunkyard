@@ -33,10 +33,22 @@ namespace SpaceJunkyard.Presentation
         // Turns what the finger does into what this one does, for copies.
         internal float3x3 Image;
         internal SeatCheck Check;
+        // The check is about just this place, beside the clay.
+        internal bool Judged;
+        // By a handle, deeper in other clay than when it was taken, and too deep.
+        internal bool Deeper;
 
+        // On to the ship. Only what does not is see-through, as launch asks for no more.
+        internal readonly bool Holds => Check.Apart.IsEmpty;
         internal readonly bool Fits => !Burns && Check.Valid;
         // Too deep in other clay, or an engine that stands on it and would burn it.
-        internal readonly bool Blocked => !Check.TooDeep.IsEmpty || Burns && Check.Apart.IsEmpty;
+        internal readonly bool Blocked => !Check.TooDeep.IsEmpty || Burns && Holds;
+
+        // Whether a handle has to stop short of here. One that was blocked already may stay so, but not get worse.
+        internal readonly bool Stops(in Held before)
+        {
+            return Deeper || Blocked && !before.Blocked || !Check.TooDeep.IsEmpty && before.Check.TooDeep.IsEmpty;
+        }
     }
 
     // Seats a part in hand and all that hangs on it on the rest of the ship, wherever the finger points. The same finger on
@@ -47,6 +59,8 @@ namespace SpaceJunkyard.Presentation
         private const float Far = 60;
         // Short of the very edge of the build area, so that no rounding leads past it.
         private const float Rim = 1e-4f;
+        // In the air a place this near is the same one, and needs no other look.
+        private const float Same = 1e-4f;
         // Clay this far in front of the place hides it.
         private const float Room = 0.02f;
         // How often the way to where a part is blocked is halved, and what is too short to go on for.
@@ -142,7 +156,7 @@ namespace SpaceJunkyard.Presentation
             return result.Value;
         }
 
-        // As far as a part that is free here can be pushed towards where it is blocked.
+        // As far as a part that may be here can be pushed towards where it has to stop.
         internal readonly Held Push(in Held free, Pose blocked)
         {
             var seat = this;
@@ -157,7 +171,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var half = (best[0].Pose.position + end) / 2;
                 var next = stand(new Pose(half, blocked.rotation));
-                (best, end) = next == null || HandStay.IsBlocked(next) ? (best, half) : (next, end);
+                (best, end) = next == null || HandStay.Stops(next, best) ? (best, half) : (next, end);
             }
             return Vector3.Distance(best[0].Pose.position, free[0].Pose.position) > Short ? best : free;
         }
@@ -187,8 +201,13 @@ namespace SpaceJunkyard.Presentation
                 {
                     return last;
                 }
+                if (last.Judged && Vector3.Distance(held.Pose.position, last.Pose.position) < Same)
+                {
+                    return last;
+                }
                 // Clay beside the finger can still be in the way of the part.
                 Judge(ref held, _ground.Clay, _attached);
+                held.Judged = true;
                 return held;
             }
             var spot = from + at * sight;
@@ -199,6 +218,7 @@ namespace SpaceJunkyard.Presentation
                 return last;
             }
             Settle(ref held, _ground.Clay, _attached);
+            held.Judged = false;
             return held;
         }
 
@@ -228,7 +248,8 @@ namespace SpaceJunkyard.Presentation
             held.Off = place.Center - (float3)held.Pose.position;
             held.Pose.position = place.Center;
             held.Check = place.Check;
-            held.Burns = _ground.Burns(held.Pose, _stand);
+            // The clay that the finger set it on, however it had to make way there.
+            held.Burns = _stand.Burns(held.Pose.rotation, held.Stance.Normal);
             Bridge(ref held, ship, attached);
         }
 
@@ -241,6 +262,19 @@ namespace SpaceJunkyard.Presentation
             held.Check = new SeatSearch(loaded, attached).Check(bodies);
             held.Burns = _ground.Burns(held.Pose, _stand);
             Bridge(ref held, ship, attached);
+        }
+
+        // Compared with each piece of the ship on its own, so that the way out of one never leads into another. Before is the ship
+        // as it was when this was taken, with the copies that are on it now where they were then.
+        private readonly bool IsDeeper(in Held held, ClayField before, ClayField ship, in PartSet attached)
+        {
+            if (held.Check.TooDeep.IsEmpty)
+            {
+                return false;
+            }
+            Load(ref before, Home());
+            var along = Load(ref ship, held.Pose);
+            return new SeatSearch(ship, attached).IsDeeper(new SeatSearch(before, attached), along, held.Check.TooDeep);
         }
 
         // Soft clay also holds across a small gap. What launch lets fly may not look loose in the hand.
@@ -256,6 +290,12 @@ namespace SpaceJunkyard.Presentation
             {
                 held.Check.Apart = default;
             }
+        }
+
+        // Where the part was picked up.
+        private readonly Pose Home()
+        {
+            return new Pose(_load.Pieces[0].Center, _load.Pieces[0].Rotation);
         }
 
         // The clay of the ship with the load on it, the part in hand here.
@@ -293,6 +333,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var held = new Held { Pose = Pose, OnClay = true, Image = float3x3.identity };
                 Seat.Judge(ref held, Seat._ground.Clay, Seat._attached);
+                held.Deeper = Seat.IsDeeper(held, Seat._ground.Clay, Seat._ground.Clay, Seat._attached);
                 Result.Value = held;
             }
         }

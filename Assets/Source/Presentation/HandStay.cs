@@ -34,6 +34,19 @@ namespace SpaceJunkyard.Presentation
             return Array.Exists(held, each => each.Blocked);
         }
 
+        // Whether a handle has to stop all of them short of here, as one gets worse than it was there.
+        internal static bool Stops(Held[] held, Held[] before)
+        {
+            for (var i = 0; i < held.Length; i++)
+            {
+                if (held[i].Stops(before[i]))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         internal void Follow(params Held[] held)
         {
             Blocked = IsBlocked(held);

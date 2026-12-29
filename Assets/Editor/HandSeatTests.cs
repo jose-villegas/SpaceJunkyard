@@ -85,10 +85,11 @@ namespace SpaceJunkyard.Tests
             var (seat, eye) = (Take(ship, Add(ship, id)), new Eye(view));
             for (var up = -1.5f; up < 1.6f; up += 0.5f)
             {
-                var held = seat.Follow(seat.New(eye.Middle), eye.At(-3.5f, up), eye.Sight, Caught);
+                // From the list a part comes in far from the ship.
+                var held = seat.Follow(seat.New(eye.Middle), eye.At(-5.4f, up), eye.Sight, Caught);
                 Assert.IsFalse(held.OnClay);
                 var stay = HandStay.New(held);
-                for (var across = -3.5f; across < 3.5f; across += 2 * Point)
+                for (var across = -5.4f; across < 3.5f; across += 2 * Point)
                 {
                     held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
                     stay.Follow(held);
@@ -96,6 +97,43 @@ namespace SpaceJunkyard.Tests
                     Assert.IsTrue(held.Blocked || stay.Shown.Pose == held.Pose, $"{across}, {up}: under the finger again at once");
                 }
             }
+        }
+
+        [Test]
+        public void OnTheFirstMochiPartsAreTooDeepButHold()
+        {
+            var ship = ShipBlueprintTests.FirstMochi();
+            var tank = ship.Parts.FindIndex(part => part.Id == ShipClay.Tank);
+            var held = Take(ship, tank).Stand(new Pose(ship.Parts[tank].Position, ship.Parts[tank].Rotation));
+            Assert.AreEqual((true, true), (held.Blocked, held.Holds), "So it is not see-through in the hand");
+            Assert.IsTrue(ShipAttachment.Loose(ship).IsEmpty);
+        }
+
+        // By small steps too, which must not add up. The hull is above it.
+        [Test]
+        public void TooDeepAlreadyAPartOnlyComesOut()
+        {
+            var ship = ShipBlueprintTests.FirstMochi();
+            var tank = ship.Parts.FindIndex(part => part.Id == ShipClay.Tank);
+            var seat = Take(ship, tank);
+            var start = seat.Stand(new Pose(ship.Parts[tank].Position, ship.Parts[tank].Rotation));
+            Assert.IsFalse(start.Stops(start));
+            var held = start;
+            for (var i = 0; i < 50; i++)
+            {
+                var next = seat.Stand(new Pose(held.Pose.position + 0.002f * Vector3.up, held.Pose.rotation));
+                held = next.Stops(held) ? seat.Push(held, next.Pose) : next;
+            }
+            Assert.Less(held.Pose.position.y, start.Pose.position.y + 0.005f);
+            held = start;
+            for (var i = 0; i < 30; i++)
+            {
+                var next = seat.Stand(new Pose(held.Pose.position + 0.01f * Vector3.down, held.Pose.rotation));
+                Assert.IsFalse(next.Stops(held), $"Step {i} outwards");
+                held = next;
+            }
+            Assert.IsFalse(held.Blocked);
+            Assert.IsTrue(start.Stops(held), "Once it fits it may not go back in");
         }
 
         // Pushed on, it does not creep.
@@ -440,6 +478,25 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(held[0].OnClay);
             Assert.AreEqual(held[0].Pose.position, held[1].Pose.position);
             Assert.IsFalse(HandStay.IsBlocked(held));
+        }
+
+        // Let go there, too deep in each other, they may go along together or apart, but not farther into each other.
+        [Test]
+        public void TooDeepInEachOtherAPairStillMovesByAHandle()
+        {
+            var (ship, copies, home) = (Bare(), new PartSet(), new Vector3(4, 0, 0.18f));
+            foreach (var side in new[] { 1, -1 })
+            {
+                copies.Add(ship.Parts.Count);
+                ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Tank, new Vector3(home.x, home.y, side * home.z)));
+            }
+            var seats = new[] { 1, 2 }.Select(part => HandSeat.Of(ship, new[] { part }, default, true, copies)).ToArray();
+            Held[] At(Vector3 one) => HandSeat.Stand(seats, new[] { new Pose(one, Quaternion.identity), new Pose(Vector3.Scale(one, new Vector3(1, 1, -1)), Quaternion.identity) });
+            var start = At(home);
+            Assert.IsTrue(HandStay.IsBlocked(start));
+            Assert.IsFalse(HandStay.Stops(At(home + 0.3f * Vector3.right), start), "Along");
+            Assert.IsFalse(HandStay.Stops(At(home + 0.1f * Vector3.forward), start), "Apart");
+            Assert.IsTrue(HandStay.Stops(At(home + 0.08f * Vector3.back), start), "Into each other");
         }
 
         // Beside the ship, where there is only the other one to run into.

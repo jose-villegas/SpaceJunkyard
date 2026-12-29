@@ -29,7 +29,8 @@ namespace SpaceJunkyard.Presentation
         private const float Better = 0.1f;
         // Covering what one can press counts more than covering the part.
         private const float Pressable = 4;
-        // Covering another part counts less, and as much as being away in a corner of the bench.
+        // Covering another part counts less. At most as much as being away in a corner of the bench, or on its own part to keep
+        // off another.
         private const float Other = 0.2f;
 
         // What the spot was chosen for. Anything else here asks for a new choice.
@@ -127,7 +128,9 @@ namespace SpaceJunkyard.Presentation
             {
                 spots[i] = Vector2.Max(low, Vector2.Min(high, spots[i]));
                 var name = new Rect(spots[i] - size / 2, size);
-                var covered = Covered(name, around) + Other * (i < near ? Foreign(name, around.Others) : around.Others != null ? size.x * size.y : 0);
+                var astray = i >= near || SafeArea.Overlap(name, part) > 0;
+                var others = around.Others == null ? 0 : astray ? size.x * size.y : Foreign(name, around.Others);
+                var covered = Covered(name, around) + Other * others;
                 kept = i == last ? covered : kept;
                 if (covered < least)
                 {

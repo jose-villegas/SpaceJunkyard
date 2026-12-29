@@ -425,6 +425,12 @@ namespace SpaceJunkyard.Presentation
             if (Symmetry.Count == 2 || !copy.OnClay)
             {
                 Judge(ref copy, ship, attached);
+                if (copy.OnClay)
+                {
+                    // As for the first one, the clay that it was set on counts.
+                    var spot = copy.Stance.Place;
+                    copy.Burns = _stand.Burns(copy.Pose.rotation, _ground.Surface(ref spot, copy.Stance.Normal, _stand));
+                }
             }
             else
             {
@@ -464,11 +470,18 @@ namespace SpaceJunkyard.Presentation
             public void Execute()
             {
                 var (ship, attached) = (Seats[0]._ground.Clay, Seats[0]._attached);
+                var before = ship;
                 for (var i = 0; i < Seats.Length; i++)
                 {
                     var (seat, held) = (Seats[i], Held[i]);
                     seat.Judge(ref held, ship, attached);
+                    held.Deeper = seat.IsDeeper(held, before, ship, attached);
+                    var count = ship.Pieces.Length;
                     seat.Keep(held, ref ship, ref attached);
+                    if (ship.Pieces.Length > count)
+                    {
+                        seat.Load(ref before, seat.Home());
+                    }
                     Held[i] = held;
                 }
             }
