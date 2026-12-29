@@ -68,7 +68,13 @@ namespace SpaceJunkyard.Presentation
         // How often the way to where a part is blocked is halved, and what is too short to go on for.
         private const int Halves = 6;
         private const float Short = 0.002f;
+        // By how much more of it may be hidden before a part that is too deep already counts as deeper: on a straight way, and
+        // turned, which the points of a part count less evenly.
+        private const float MoveSlack = 0.001f;
+        private const float TurnSlack = 0.02f;
 
+        // How much of each piece of the ground is hidden without the load. It stands still for as long as that is in hand.
+        internal FixedList512Bytes<float> Cover;
         private Footing _ground;
         // The pieces of the ground that reach the hull.
         private PartSet _attached;
@@ -76,10 +82,13 @@ namespace SpaceJunkyard.Presentation
         private ClayField _load;
         private PartStand _stand;
         private bool _loose;
+        // What a turn may have left more of it hidden. It goes on from there, and is not pulled out of the clay.
+        private float _room;
 
         // Attached are the pieces of the whole ship that reach the hull without the load. Loose is a load that did not. The others
-        // are in hand too, and not on the ship.
-        internal static HandSeat Of(ShipBlueprint ship, IReadOnlyList<int> load, in PartSet attached, bool loose, in PartSet others = default)
+        // are in hand too, and not on the ship. The rest of it is the same for each of them, so it is counted only for the first.
+        internal static HandSeat Of(ShipBlueprint ship, IReadOnlyList<int> load, in PartSet attached, bool loose, in PartSet others = default,
+            in FixedList512Bytes<float> cover = default)
         {
             var field = ShipClay.Build(ship);
             var hand = new HandSeat { _ground = new Footing { Clay = new ClayField { Blend = field.Blend } }, _loose = loose };
@@ -111,7 +120,16 @@ namespace SpaceJunkyard.Presentation
                 }
                 hand._ground.Clay.Pieces.Add(field.Pieces[i]);
             }
+            hand.Cover = cover.Length > 0 ? cover : Count(hand._ground.Clay);
+            hand.Rest(hand.Home());
             return hand;
+        }
+
+        private static FixedList512Bytes<float> Count(in ClayField ground)
+        {
+            using var result = new NativeReference<FixedList512Bytes<float>>(Allocator.TempJob);
+            new CoverJob { Search = new SeatSearch(ground, default), Result = result }.Run();
+            return result.Value;
         }
 
         // A part on the ship, just as it stands there, seen this way. One that holds on to nothing is not on the clay, however
@@ -151,11 +169,22 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Just where it was put, by an arrow, a ring or the wheel.
-        internal readonly Held Stand(Pose pose)
+        internal readonly Held Stand(Pose pose, bool turns = false)
         {
             using var result = new NativeReference<Held>(Allocator.TempJob);
-            new StandJob { Seat = this, Pose = pose, Result = result }.Run();
+            new StandJob { Seat = this, Pose = pose, Turns = turns, Result = result }.Run();
             return result.Value;
+        }
+
+        // From now on it counts as picked up here.
+        internal void Rest(Pose pose)
+        {
+            var clay = new ClayField();
+            Load(ref clay, pose);
+            _load.Pieces = clay.Pieces;
+            using var result = new NativeReference<float>(Allocator.TempJob);
+            new RestJob { Seat = this, Result = result }.Run();
+            _room = result.Value;
         }
 
         // As far as a part that may be here can be pushed towards where it has to stop.
@@ -282,7 +311,7 @@ namespace SpaceJunkyard.Presentation
         {
             var loaded = ship;
             var along = Load(ref loaded, held.Pose);
-            var place = new SeatSearch(loaded, attached).Settle(along, ship.Pieces.Length, held.Stance.Normal, held.Off);
+            var place = new SeatSearch(loaded, attached, _room, Cover).Settle(along, ship.Pieces.Length, held.Stance.Normal, held.Off);
             held.Off = place.Center - (float3)held.Pose.position;
             held.Pose.position = place.Center;
             held.Check = place.Check;
@@ -297,14 +326,13 @@ namespace SpaceJunkyard.Presentation
             var loaded = ship;
             var bodies = new FixedList512Bytes<PartSet>();
             bodies.Add(Load(ref loaded, held.Pose));
-            held.Check = new SeatSearch(loaded, attached).Check(bodies);
+            held.Check = new SeatSearch(loaded, attached, _room, Cover).Check(bodies);
             held.Burns = _ground.Burns(held.Pose, _stand);
             Bridge(ref held, ship, attached);
         }
 
-        // Compared with each piece of the ship on its own, so that the way out of one never leads into another. Before is the ship
-        // as it was when this was taken, with the copies that are on it now where they were then.
-        private readonly bool IsDeeper(in Held held, ClayField before, ClayField ship, in PartSet attached)
+        // Before is the ship as it was when this was taken, with the copies that are on it now where they were then.
+        private readonly bool IsDeeper(in Held held, ClayField before, ClayField ship, in PartSet attached, bool turns)
         {
             if (held.Check.TooDeep.IsEmpty)
             {
@@ -312,7 +340,23 @@ namespace SpaceJunkyard.Presentation
             }
             Load(ref before, Home());
             var along = Load(ref ship, held.Pose);
-            return new SeatSearch(ship, attached).IsDeeper(new SeatSearch(before, attached), along, held.Check.TooDeep);
+            return new SeatSearch(ship, attached, _room).IsDeeper(new SeatSearch(before, attached), along, held.Check.TooDeep,
+                turns ? TurnSlack : MoveSlack);
+        }
+
+        // The room that it needs where it was picked up. One that is deeper still, as in an old design, gets none.
+        private readonly float RoomAtHome()
+        {
+            var ship = Loaded(Home(), out var along);
+            var deep = !new SeatSearch(ship, _attached, 0, Cover).TooDeep(along).IsEmpty;
+            return deep && new SeatSearch(ship, _attached, Seat.Room, Cover).TooDeep(along).IsEmpty ? Seat.Room : 0;
+        }
+
+        private readonly HandSeat For(bool turns)
+        {
+            var seat = this;
+            seat._room = turns ? Seat.Room : _room;
+            return seat;
         }
 
         // Soft clay also holds across a small gap. What launch lets fly may not look loose in the hand.
@@ -365,14 +409,40 @@ namespace SpaceJunkyard.Presentation
         {
             internal HandSeat Seat;
             internal Pose Pose;
+            internal bool Turns;
             internal NativeReference<Held> Result;
 
             public void Execute()
             {
                 var held = new Held { Pose = Pose, OnClay = true, Image = float3x3.identity };
-                Seat.Judge(ref held, Seat._ground.Clay, Seat._attached);
-                held.Deeper = Seat.IsDeeper(held, Seat._ground.Clay, Seat._ground.Clay, Seat._attached);
+                var seat = Seat.For(Turns);
+                seat.Judge(ref held, seat._ground.Clay, seat._attached);
+                held.Deeper = seat.IsDeeper(held, seat._ground.Clay, seat._ground.Clay, seat._attached, Turns);
                 Result.Value = held;
+            }
+        }
+
+        [BurstCompile]
+        private struct CoverJob : IJob
+        {
+            internal SeatSearch Search;
+            internal NativeReference<FixedList512Bytes<float>> Result;
+
+            public void Execute()
+            {
+                Result.Value = Search.Cover();
+            }
+        }
+
+        [BurstCompile]
+        private struct RestJob : IJob
+        {
+            internal HandSeat Seat;
+            internal NativeReference<float> Result;
+
+            public void Execute()
+            {
+                Result.Value = Seat.RoomAtHome();
             }
         }
 

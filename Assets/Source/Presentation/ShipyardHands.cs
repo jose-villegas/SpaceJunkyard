@@ -378,26 +378,6 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The clay without a part and what hangs on it.
-        private Footing Ground(IReadOnlyList<int> without)
-        {
-            var footing = new Footing { Clay = new ClayField { Blend = _field.Blend } };
-            var piece = 0;
-            for (var i = 0; i < _draft.Blueprint.Parts.Count; i++)
-            {
-                if (!ShipClay.IsPiece(_draft.Blueprint.Parts[i]))
-                {
-                    continue;
-                }
-                if (piece < _field.Pieces.Length && !without.Contains(i))
-                {
-                    footing.Clay.Pieces.Add(_field.Pieces[piece]);
-                }
-                piece++;
-            }
-            return footing;
-        }
-
         private void Release(PointerUpEvent evt)
         {
             if (evt.pointerId == _panner)
@@ -524,6 +504,11 @@ namespace SpaceJunkyard.Presentation
                 }
                 var part = _draft.Blueprint.Parts[_selected];
                 Load();
+                // A ring may have turned it deeper than it was taken.
+                for (var i = 0; i < _inHand; i++)
+                {
+                    _seats[i].Rest(_stay.All[i].Pose);
+                }
                 var lifted = MoveTo(part.Position + Vector3.down * (0.1f * step), part.Rotation);
                 _moved = true;
                 Restart(evt.mousePosition);
@@ -739,7 +724,7 @@ namespace SpaceJunkyard.Presentation
             (_symmetry.Joins, _symmetry.Core) = (Array.TrueForAll(_loads, load => load.Parts.Count == 1), CoreLine.Ship);
             for (var i = 0; i < _inHand; i++)
             {
-                _seats[i] = _hands[i].Sit(_draft.Blueprint, taken, _symmetry);
+                _seats[i] = _hands[i].Sit(_draft.Blueprint, taken, _symmetry, i > 0 ? _seats[0] : default);
                 if (_holding)
                 {
                     _hands[i].TakeLook(_draft.Blueprint, _loose);

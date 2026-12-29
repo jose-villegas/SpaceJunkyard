@@ -10,6 +10,7 @@ namespace SpaceJunkyard.Presentation
     internal struct SeatCheck
     {
         internal PartSet Outside;
+        // Too much of them is hidden in other clay. One that did not move can be among them, if another went over it.
         internal PartSet TooDeep;
         internal PartSet Apart;
         // Searches that came to no end. Each counts as clay that is not shared, so past zero the answer may be wrong.
@@ -36,10 +37,13 @@ namespace SpaceJunkyard.Presentation
     {
         // Clay that two pieces share at least, or they do not hold.
         internal const float Least = 0.03f;
-        // The most of its thickness that the thinner of two pieces may sit in the other, and what rounding may add.
-        internal const float Most = 0.65f;
+        // The most of its clay that a piece may have in other clay, so that a third of it stays in sight, and what rounding may add.
+        internal const float Most = 2 / 3f;
         internal const float Tolerance = 0.005f;
-        // How deep a part from the list goes in, as a share of the same thickness.
+        // A turn may hide this much more. A part right at the limit would get stuck otherwise, as turned it is hidden a little
+        // more or less, and points do not count exactly.
+        internal const float Room = 0.05f;
+        // How deep a part from the list goes in, as a share of the thickness of the thinner of the two pieces.
         internal const float Usual = 0.25f;
 
         // Brings a piece in from a start in the open until it sits this share deep, and with it all that moves along. Where
@@ -80,14 +84,6 @@ namespace SpaceJunkyard.Presentation
             return depth;
         }
 
-        // The middle of the thickest clay that a piece shares with the ship, or null if it does not hold anywhere.
-        internal static float3? Shared(in ClayField ship, in ClayPiece piece)
-        {
-            using var result = new NativeReference<float4>(Allocator.TempJob);
-            new SharedJob { Search = new SeatSearch(ship, default), Piece = piece, Result = result }.Run();
-            return result.Value.w > 0 ? result.Value.xyz : null;
-        }
-
         [BurstCompile]
         private struct FromJob : IJob
         {
@@ -102,19 +98,6 @@ namespace SpaceJunkyard.Presentation
             public void Execute()
             {
                 Result.Value = Search.From(Along, Piece, Start, Direction, Share);
-            }
-        }
-
-        [BurstCompile]
-        private struct SharedJob : IJob
-        {
-            internal SeatSearch Search;
-            internal ClayPiece Piece;
-            internal NativeReference<float4> Result;
-
-            public void Execute()
-            {
-                Result.Value = Search.Shared(new ShipSolid { Piece = Piece });
             }
         }
 

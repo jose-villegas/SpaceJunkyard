@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
@@ -110,6 +111,25 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Check(Field(tank), default, Set(0)).TooDeep.Contains(0));
         }
 
+        // The points of a part against a count of many more.
+        [Test]
+        public void HowMuchIsHiddenIsWhatASlowCountFinds()
+        {
+            var random = new Unity.Mathematics.Random(8);
+            var (seen, worst) = (0, 0f);
+            for (var n = 0; n < 30; n++)
+            {
+                var way = random.NextFloat3Direction() * new float3(2.1f, 1.1f, 1.4f) * random.NextFloat(0.6f, 1.2f);
+                var part = Part(Ids[n % Ids.Length], way.x - 0.12f, way.y - 0.14f, way.z, random.NextQuaternionRotation());
+                var counted = CountHidden(Solid(part));
+                var hidden = new SeatSearch(Field(part), default).Hidden(0, Set(0), default).x;
+                worst = math.max(worst, math.abs(counted - hidden));
+                seen += counted is > 0.05f and < 0.95f ? 1 : 0;
+            }
+            Assert.Greater(seen, 12);
+            Assert.Less(worst, 0.04f);
+        }
+
         // Straight through each other they share all of their thickness, but most of both stays in sight.
         [Test]
         public void BeamsMayCross()
@@ -156,7 +176,8 @@ namespace SpaceJunkyard.Tests
             var place = Seat.From(field, Set(0), Set(1), 1, new float3(0, 9, 2.4f), new float3(0, -1, 0));
             Assert.IsTrue(place.Valid);
             Assert.LessOrEqual(place.Center.y, reach);
-            // On its way out there is nowhere to go on to.
+            // Straight above one like it, it would go on into that.
+            field = Field(Part(Tank, 0, reach + 0.1f, 1.4f), Part(Tank, 9, 9, 9));
             Assert.IsFalse(Seat.From(field, Set(0), Set(1), 1, new float3(0, 9, 1.4f), new float3(0, -1, 0)).Valid);
         }
 
@@ -324,28 +345,62 @@ namespace SpaceJunkyard.Tests
             {
                 var field = ShipClay.Build(ship);
                 var carried = new PartSet();
-                var copies = new FixedList512Bytes<PartSet>();
+                var copies = new PartSet();
                 for (var i = 0; i < 61; i++)
                 {
                     carried.Add(i);
                 }
-                for (var i = 0; i < 6; i++)
+                // The hull is the first of the parts.
+                var six = Enumerable.Range(0, 6).Select(i => 10 * i + 1).ToArray();
+                foreach (var part in six)
                 {
-                    copies.Add(Set(10 * i));
+                    copies.Add(part);
                 }
+                var seats = six.Select(part => HandSeat.Of(ship, new[] { part }, ~default(PartSet), false, copies)).ToArray();
+                var poses = six.Select(part => new Pose(ship.Parts[part].Position, ship.Parts[part].Rotation)).ToArray();
+                var held = new Held[6];
                 var all = ~default(PartSet);
                 var one = Measure(field, (piece, start, direction) => Seat.From(field, all, Set(piece), piece, start, direction).Check.Steps);
                 var many = Measure(field, (_, start, direction) => Seat.From(field, all, carried, 0, start, direction).Check.Steps);
-                var six = Measure(field, (_, _, _) => Seat.Check(field, all, copies).Steps);
-                TestContext.WriteLine($"{name}, {field.Pieces.Length} pieces, median, 95 % and longest in ms: one {one.Times}, with 60 {many.Times}, check of six {six.Times}");
-                TestContext.WriteLine($"{name}, median and most steps: one {one.Steps}, with 60 {many.Steps}, check of six {six.Steps}");
-                foreach (var (what, most, seen) in new[] { ("one", 0.2, one), ("with 60", 0.8, many), ("check of six", 0.5, six) })
+                var ring = Measure(field, (_, _, _) =>
+                {
+                    HandSeat.Stand(seats, poses, held);
+                    return held.Sum(each => each.Check.Steps);
+                });
+                TestContext.WriteLine($"{name}, {field.Pieces.Length} pieces, median, 95 % and longest in ms: one {one.Times}, with 60 {many.Times}, check of six {ring.Times}");
+                TestContext.WriteLine($"{name}, median and most steps: one {one.Steps}, with 60 {many.Steps}, check of six {ring.Steps}");
+                foreach (var (what, most, seen) in new[] { ("one", 0.2, one), ("with 60", 0.8, many), ("check of six", 0.5, ring) })
                 {
                     Assert.Greater(seen.Steps.x, 0, $"{name}, {what}: steps");
                     Assert.Less(seen.Steps.x, most * StepsInAMillisecond, $"{name}, {what}: steps");
                     MachineTime.Under(most, seen.Times.x, $"{name}, {what}");
                 }
             }
+        }
+
+        // The share of its clay that is in the hull, the deck or the fin.
+        private static float CountHidden(in ShipSolid solid)
+        {
+            const float step = 0.05f;
+            var half = PartTable.Row(solid.Piece.Part).Size;
+            var (all, hidden) = (0, 0);
+            for (var at = -half; at.x < half.x; at.x += step)
+            {
+                for (at.y = -half.y; at.y < half.y; at.y += step)
+                {
+                    for (at.z = -half.z; at.z < half.z; at.z += step)
+                    {
+                        if (PartTable.Distance(solid.Piece.Part, at) > 0)
+                        {
+                            continue;
+                        }
+                        all++;
+                        var point = solid.Piece.Center + math.rotate(solid.Piece.Rotation, at);
+                        hidden += ShipSolid.Hull.Distance(point) <= 0 || ShipSolid.Deck.Distance(point) <= 0 || ShipSolid.Fin.Distance(point) <= 0 ? 1 : 0;
+                    }
+                }
+            }
+            return (float)hidden / all;
         }
 
         // Turns in steps of 15 degrees and places in steps of 0.05.

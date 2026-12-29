@@ -52,11 +52,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Where the copy with this number goes from here as the first one goes from there to there, turning about this point of
-        // the part: the same way, mirrored or turned around the ship.
-        internal readonly Pose Move(Pose first, Pose to, Pose copy, int number, float3 foot)
+        // the part, its centre of mass: the same way, mirrored or turned around the ship.
+        internal readonly Pose Move(Pose first, Pose to, Pose copy, int number, float3 mass)
         {
             var turn = math.normalize(math.mul(to.rotation, math.conjugate(first.rotation)));
-            var arm = math.rotate(first.rotation, foot);
+            var arm = math.rotate(first.rotation, mass);
             var way = (float3)(to.position - first.position) - arm + math.rotate(turn, arm);
             if (Count == 2)
             {
@@ -68,7 +68,7 @@ namespace SpaceJunkyard.Presentation
                 var round = Round(Core.At(first.position), number);
                 way = math.rotate(round, way);
                 turn = math.mul(math.mul(round, turn), math.conjugate(round));
-                arm = math.rotate(copy.rotation, foot);
+                arm = math.rotate(copy.rotation, mass);
             }
             return new Pose((float3)copy.position + way + arm - math.rotate(turn, arm), math.normalize(math.mul(turn, copy.rotation)));
         }
@@ -138,11 +138,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Just where they were put, one after the other as they are kept, so that two copies cannot be too deep in each other.
-        internal static void Stand(HandSeat[] seats, Pose[] poses, Held[] held)
+        internal static void Stand(HandSeat[] seats, Pose[] poses, Held[] held, bool turns = false)
         {
             using var hands = new NativeArray<HandSeat>(seats, Allocator.TempJob);
             using var places = new NativeArray<Held>(poses.Length, Allocator.TempJob);
-            var job = new StandAllJob { Seats = hands, Held = places };
+            var job = new StandAllJob { Seats = hands, Held = places, Turns = turns };
             for (var i = 0; i < poses.Length; i++)
             {
                 job.Held[i] = new Held { Pose = poses[i], OnClay = true, Image = float3x3.identity };
@@ -190,7 +190,7 @@ namespace SpaceJunkyard.Presentation
             Stand(seats, held.Select(each => each.Pose).ToArray(), held);
             // Too deep itself, as in an old design, this one was left out above.
             var alone = bare;
-            alone._ground.Clay = new ClayField { Blend = seat._ground.Clay.Blend };
+            (alone._ground.Clay, alone.Cover) = (new ClayField { Blend = seat._ground.Clay.Blend }, default);
             seat.Load(ref alone._ground.Clay, first.Pose);
             if (held.Skip(1).Any(copy => !copy.Check.TooDeep.IsEmpty || !alone.Stand(copy.Pose).Check.TooDeep.IsEmpty))
             {
@@ -475,6 +475,7 @@ namespace SpaceJunkyard.Presentation
         {
             [ReadOnly] internal NativeArray<HandSeat> Seats;
             internal NativeArray<Held> Held;
+            internal bool Turns;
 
             public void Execute()
             {
@@ -482,9 +483,9 @@ namespace SpaceJunkyard.Presentation
                 var before = ship;
                 for (var i = 0; i < Seats.Length; i++)
                 {
-                    var (seat, held) = (Seats[i], Held[i]);
+                    var (seat, held) = (Seats[i].For(Turns), Held[i]);
                     seat.Judge(ref held, ship, attached);
-                    held.Deeper = seat.IsDeeper(held, before, ship, attached);
+                    held.Deeper = seat.IsDeeper(held, before, ship, attached, Turns);
                     var count = ship.Pieces.Length;
                     seat.Keep(held, ref ship, ref attached);
                     if (ship.Pieces.Length > count)

@@ -86,6 +86,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 part.Thickness = math.max(part.Thickness, Across(solid) + solid.Radius);
             }
             part.Bound = math.length(part.Size);
+            part.Mass = PartTable.Mass(part);
             return part;
         }
 

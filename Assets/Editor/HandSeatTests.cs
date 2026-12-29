@@ -71,7 +71,9 @@ namespace SpaceJunkyard.Tests
                     var bodies = new FixedList512Bytes<PartSet>();
                     bodies.Add(moved);
                     var check = Seat.Check(field, ~moved, bodies);
-                    Assert.IsTrue((check.Outside | check.TooDeep).IsEmpty, $"{across}, {up}");
+                    var deep = check.TooDeep.Next(-1);
+                    Assert.IsTrue((check.Outside | check.TooDeep).IsEmpty, $"{across}, {up}: {deep} of {field.Pieces.Length}, " +
+                        $"{(check.TooDeep.IsEmpty ? default : new SeatSearch(field, ~moved).Hidden(deep, moved, default))} hidden");
                 }
             }
             Assert.Greater(on, 100);
@@ -155,6 +157,113 @@ namespace SpaceJunkyard.Tests
             deeper.position += 0.04f * Vector3.up;
             var again = seat.Push(deepest, deeper);
             Assert.AreEqual(again.Pose, seat.Push(again, deeper).Pose);
+        }
+
+        // Lying flat, the other end always comes out. On one end, most of it follows into the hull.
+        [TestCase(ShipClay.Tank, 0, false)]
+        [TestCase("hold.large", 90, true)]
+        public void AtTheLimitATurnGoesOnWhileAThirdStaysInSight(string id, float upright, bool stops)
+        {
+            var ship = Bare();
+            var start = new Pose(new Vector3(0, -0.14f, 2.4f), Quaternion.Euler(0, upright, 0));
+            ship.Parts.Add(ShipLaunchTests.Part(id, start.position, start.rotation));
+            var seat = Take(ship, 1);
+            var held = seat.Push(seat.Stand(start), new Pose(new Vector3(0, -0.14f, 0), start.rotation));
+            // Closer, as an arrow comes by small steps.
+            held = seat.Push(held, new Pose(held.Pose.position + 0.1f * Vector3.back, start.rotation));
+            Assert.AreEqual(Seat.Most, Hidden(ship, held.Pose), 0.01f);
+            (ship.Parts[1].Position, ship.Parts[1].Rotation) = (held.Pose.position, held.Pose.rotation);
+            seat = Take(ship, 1);
+            var angle = 0;
+            for (; angle < 180; angle++)
+            {
+                var next = seat.Stand(About(ship.Parts[1], Quaternion.AngleAxis(angle + 1, Vector3.up)), true);
+                if (next.Stops(held))
+                {
+                    break;
+                }
+                held = next;
+                Assert.Less(Hidden(ship, held.Pose), Seat.Most + Seat.Room + 2 * Seat.Tolerance, $"{angle}");
+            }
+            Assert.AreEqual(stops, angle < 180, $"{angle}");
+            Assert.Greater(angle, 20, "It does not get stuck at once");
+        }
+
+        // The hull is above it.
+        [Test]
+        public void TooDeepAlreadyAPartTurnsButGoesNoDeeper()
+        {
+            var ship = ShipBlueprintTests.FirstMochi();
+            var tank = ship.Parts.FindIndex(part => part.Id == ShipClay.Tank);
+            var seat = Take(ship, tank);
+            var held = seat.Stand(new Pose(ship.Parts[tank].Position, ship.Parts[tank].Rotation));
+            Assert.IsTrue(held.Blocked);
+            for (var angle = 15; angle <= 180; angle += 15)
+            {
+                var next = seat.Stand(About(ship.Parts[tank], Quaternion.AngleAxis(angle, Vector3.up)), true);
+                Assert.IsFalse(next.Stops(held), $"{angle}");
+                held = next;
+            }
+            seat.Rest(held.Pose);
+            Assert.IsTrue(seat.Stand(new Pose(held.Pose.position + 0.05f * Vector3.up, held.Pose.rotation)).Stops(held));
+            Assert.IsFalse(seat.Stand(new Pose(held.Pose.position + 0.05f * Vector3.down, held.Pose.rotation)).Stops(held));
+        }
+
+        // Hardly any of the hold is hidden, but the beam would be.
+        [Test]
+        public void ALargePartLeavesAThirdOfASmallOneInSight()
+        {
+            var ship = Bare();
+            ship.Parts.Add(ShipLaunchTests.Part("frame.beam", new Vector3(0, -0.14f, 1.42f)));
+            ship.Parts.Add(ShipLaunchTests.Part("hold.large", new Vector3(0, -0.14f, 2.9f)));
+            var (seat, beam) = (Take(ship, 2), new PartSet());
+            beam.Add(0);
+            var start = new Pose(ship.Parts[2].Position, Quaternion.identity);
+            var held = seat.Push(seat.Stand(start), new Pose(new Vector3(0, -0.14f, 1.4f), Quaternion.identity));
+            ship.Parts[2].Position = held.Pose.position;
+            var search = new SeatSearch(ShipClay.Build(ship), default);
+            Assert.AreEqual(Seat.Most, search.Hidden(0, beam, default).x, 0.02f);
+            Assert.Less(search.Hidden(1, ~beam, default).x, 0.2f);
+        }
+
+        // What hides the rest of the ship is counted once, as a part is picked up. That leads to the same as a look at all of it.
+        [Test]
+        public void WhatIsTooDeepIsTheSameAsWithoutACountAhead([Values(1, 3)] int count)
+        {
+            var random = new Unity.Mathematics.Random(7);
+            var (over, clear) = (0, 0);
+            for (var i = 0; i < 400; i++)
+            {
+                var ship = ShipBlueprintTests.Mochi();
+                var id = Ids[i % Ids.Length];
+                var (copies, poses) = (new PartSet(), new Pose[count]);
+                for (var n = 0; n < count; n++)
+                {
+                    copies.Add(Add(ship, id));
+                    var by = (float3)ship.Parts[random.NextInt(1, ship.Parts.Count - n - 1)].Position;
+                    poses[n] = new Pose(by + random.NextFloat3(-0.5f, 0.5f), random.NextQuaternionRotation());
+                }
+                var first = ship.Parts.Count - count;
+                var seats = Enumerable.Range(first, count).Select(part => HandSeat.Of(ship, new[] { part }, ~default(PartSet), false, copies)).ToArray();
+                var field = ShipClay.Build(ship);
+                var piece = field.Pieces[field.Pieces.Length - 1];
+                field.Pieces.Length -= count;
+                var held = Stand(seats, poses);
+                for (var n = 0; n < count; n++)
+                {
+                    var (whole, body) = (field, new PartSet());
+                    body.Add(whole.Pieces.Length);
+                    (piece.Center, piece.Rotation) = (poses[n].position, poses[n].rotation);
+                    whole.Pieces.Add(piece);
+                    var deep = new SeatSearch(whole, default).TooDeep(body);
+                    Assert.AreEqual(deep, held[n].Check.TooDeep, $"{id} {i}, {n}");
+                    over += (deep & ~body).IsEmpty ? 0 : 1;
+                    clear += deep.IsEmpty ? 1 : 0;
+                    field = deep.IsEmpty ? whole : field;
+                }
+            }
+            Assert.Greater(over, 20, "Some go over others");
+            Assert.Greater(clear, 20);
         }
 
         [Test]
@@ -654,6 +763,23 @@ namespace SpaceJunkyard.Tests
             var ship = ShipBlueprintTests.Mochi();
             ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
             return ship;
+        }
+
+        // How much of the last part is hidden with it here.
+        private static float Hidden(ShipBlueprint ship, Pose pose)
+        {
+            var (field, last) = (ShipClay.Build(ship), new PartSet());
+            last.Add(field.Pieces.Length - 1);
+            (field.Pieces.ElementAt(field.Pieces.Length - 1).Center, field.Pieces.ElementAt(field.Pieces.Length - 1).Rotation) = (pose.position, pose.rotation);
+            return new SeatSearch(field, default).Hidden(field.Pieces.Length - 1, last, default).x;
+        }
+
+        // Turned like this about its centre of mass.
+        private static Pose About(ShipPart part, Quaternion turn)
+        {
+            PartLibrary.TryFindStand(part.Id, out var stand);
+            var arm = part.Rotation * (Vector3)stand.Mass;
+            return new Pose(part.Position + arm - turn * arm, turn * part.Rotation);
         }
 
         private static int Add(ShipBlueprint ship, string id)

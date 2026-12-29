@@ -26,7 +26,7 @@ How hands, keys and the view work in the [yard](README.md), and the dock behind 
 
 ## Tools
 
-**Place** follows [the rules of the clay](Parts.md#how-a-part-stands). **Offset** has three arrows, **Turn** three rings around the same axes. Arrows rest lightly at every quarter unit and rings at every 15°, and everything in between is possible. Only the near half of a ring can be taken, as the far one lies behind the ship. Both stop as deep in the clay as a part may go.
+**Place** follows [the rules of the clay](Parts.md#how-a-part-stands). **Offset** has three arrows, **Turn** three rings around the same axes. Arrows rest lightly at every quarter unit and rings at every 15°, and everything in between is possible. Only the near half of a ring can be taken, as the far one lies behind the ship. A ring turns the part about [the middle of its clay](Parts.md#how-a-part-stands), where the handles stand. Both stop where less than a third of the part would stay in sight.
 
 **Soft joins** melts the chosen part into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold. New parts start with the last choice, also after a reset.
 

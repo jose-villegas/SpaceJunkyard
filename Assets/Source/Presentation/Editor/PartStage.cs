@@ -239,14 +239,16 @@ namespace SpaceJunkyard.Presentation.Editor
             (piece.Center, piece.Rotation) = (pose.position, pose.rotation);
             var solid = new ShipSolid { Piece = piece };
             var work = new ContactWork();
-            var (depth, share) = (float.MinValue, 0f);
+            var depth = float.MinValue;
             // On top it sits in the deck.
             foreach (var other in new[] { ShipSolid.Hull, ShipSolid.Deck, ShipSolid.Fin })
             {
-                var deep = Seat.Depth(solid, other, ref work);
-                (depth, share) = deep > depth ? (deep, deep / math.min(solid.Thickness(), other.Thickness())) : (depth, share);
+                depth = math.max(depth, Seat.Depth(solid, other, ref work));
             }
-            var sits = $"{Say(depth)} deep, {Say(math.round(100 * share))} %";
+            var ship = new ClayField();
+            ship.Pieces.Add(piece);
+            var hidden = new SeatSearch(ship, default).Hidden(0, default, default).x;
+            var sits = $"{Say(depth)} deep, {Say(math.round(100 * hidden))} % hidden";
             return fits ? sits : $"No place here: {Why(piece)}. {sits}";
         }
 

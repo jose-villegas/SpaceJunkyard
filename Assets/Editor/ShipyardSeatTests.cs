@@ -221,9 +221,8 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             AssertStray();
             Press("save");
-            OpenDesign(Bare());
-            Press("open");
-            Press("design-saved");
+            StartOver();
+            OpenSaved();
             AssertNear(place, Part(tank).Position);
             Assert.Less(Quaternion.Angle(turn, Part(tank).Rotation), 0.1f);
         }
