@@ -636,7 +636,12 @@ namespace SpaceJunkyard.Tests
         // As another copy of the game would, perhaps a later version.
         private void Store(GameSave save, int version)
         {
-            var document = new Saves(_disk).Open(new SaveType<GameSave>(AutoSlot.Name, version));
+            var type = new SaveType<GameSave>(AutoSlot.Name, version);
+            if (version > GameSaves.Version)
+            {
+                type.Upgrade<GameSave, GameSave>(GameSaves.Version, old => old);
+            }
+            var document = new Saves(_disk).Open(type);
             Done(document.LoadAsync());
             Assert.AreEqual(SaveStatus.Done, Done(document.SaveAsync(save)).Status);
         }

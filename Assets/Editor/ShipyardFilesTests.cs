@@ -305,6 +305,9 @@ namespace SpaceJunkyard.Tests
                     foreach (var language in text.Set.All)
                     {
                         text.Use(language);
+                        // Its font, by which the name is cut.
+                        yield return null;
+                        yield return null;
                         var around = text.Format("yard.deleteAsk", "name", "|").Split('|');
                         var where = $"{language.Code}: {name}";
                         Press("design-saved-delete");

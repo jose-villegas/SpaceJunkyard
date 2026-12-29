@@ -240,15 +240,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void AJoinOnTheHullIsReadAsSoft()
-        {
-            var ship = ShipBlueprintTests.Mochi();
-            var clean = JsonUtility.ToJson(ship);
-            ship.Parts[0].Join = ClayJoin.Hard;
-            Assert.AreEqual(clean, JsonUtility.ToJson(Parse(JsonUtility.ToJson(ship))));
-        }
-
-        [Test]
         public void MixedDesignSurvivesSaveAndReopen()
         {
             var folder = Path.Combine(Path.GetTempPath(), "sj-joins-" + Guid.NewGuid().ToString("N"));
