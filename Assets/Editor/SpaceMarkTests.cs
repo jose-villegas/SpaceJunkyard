@@ -126,18 +126,25 @@ namespace SpaceJunkyard.Tests
             const float point = 0.9826f;
             var ring = new[] { false, true }.Select(near => stage.Roll(near, place, up, point)).ToArray();
             var line = stage.Line(Quaternion.LookRotation(up, Vector3.right));
-            line.transform.position = place;
-            line.transform.localScale = new Vector3(58.6f * point, 2.8f * point, 1);
+            // Long towards the camera, so that it passes under the near side in the lowest view too.
+            var (nearEnd, farEnd) = (150, 29);
+            line.transform.position = place + (farEnd - nearEnd) / 2f * new Vector3(0, Mathf.Sin(angle), Mathf.Cos(angle));
+            line.transform.localScale = new Vector3(nearEnd + farEnd, 2.8f * point, 1);
             var properties = new MaterialPropertyBlock();
             properties.SetColor("_Tint", Color.blue);
             line.SetPropertyBlock(properties);
             try
             {
                 var open = Mathf.Max(MeetingRing.Least, Mathf.Sin(angle)) * MeetingRing.Radius * 1.5f;
-                foreach (var order in new[] { 1, 4 })
+                foreach (var order in new[] { 1, 4, MeetingRing.NearOrder + 1 })
                 {
                     line.sortingOrder = order;
                     var seen = stage.Shot();
+                    if (order > MeetingRing.NearOrder)
+                    {
+                        Assert.IsTrue(Blue(0, -open), $"Drawn last it would be seen there, {Pixel(0, -open)}");
+                        continue;
+                    }
                     Assert.IsTrue(Clay(0, -open), $"The near side covers it, order {order}, {Pixel(0, -open)}");
                     Assert.IsTrue(Blue(0, 0), $"Through the opening, {Pixel(0, 0)}");
                     Assert.IsTrue(Clay(-MeetingRing.Radius * 1.5f, 0) && Clay(MeetingRing.Radius * 1.5f, 0), "As wide as ever");

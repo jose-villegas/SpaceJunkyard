@@ -108,8 +108,10 @@ namespace SpaceJunkyard.Tests
                 refusal.style.translate = new Translate(shift.x, shift.y);
                 yield return Within(3, () => !Upright());
                 refusal.style.translate = StyleKeyword.Null;
+                yield return LayoutSettles();
                 yield return Within(3, () => !places.Gliding);
                 Assert.IsFalse(Upright(), "Not at once");
+                Assert.AreEqual(double.PositiveInfinity, places.RecheckAt, "The label of the target does not wake the view");
                 yield return Within(3, Upright);
 
                 bool Upright() => System.Numerics.Vector2.Distance(seats[1].Box.Center, pin.Box.Center) < 1;
