@@ -32,6 +32,8 @@ namespace SpaceJunkyard.Presentation.Editor
         private const double DentSoft = 0.125;
         // Two sums that should be equal may differ by this much.
         private const float Rounding = 0.00001f;
+        // How deep the clay below the point where a part stands may be, as a share of all of it along that way.
+        private const float Deepest = 0.65f;
         // Farther than any part reaches, for marks without an end.
         private const float Far = 16;
 
@@ -136,8 +138,8 @@ namespace SpaceJunkyard.Presentation.Editor
             }
             Expect(distance < 0, $"The {what} lies in the clay of the part, not outside of it or in a cut.");
             var depth = below + math.dot(point, away);
-            Expect(depth >= Seat.Least - Rounding && depth <= Seat.Most * (below + above) + Rounding,
-                $"Below the {what} there is {Say(depth)} of clay. It has to be {Say(Seat.Least)} to {Say(Seat.Most * (below + above))}.");
+            Expect(depth >= Seat.Least - Rounding && depth <= Deepest * (below + above) + Rounding,
+                $"Below the {what} there is {Say(depth)} of clay. It has to be {Say(Seat.Least)} to {Say(Deepest * (below + above))}.");
         }
 
         private static bool IsAxis(float3 way)

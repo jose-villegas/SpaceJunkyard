@@ -336,6 +336,30 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(missed, 5);
         }
 
+        // The boxes of all the others meet that of the tank, and hide nothing of it. The part in hand goes right over it, and it is
+        // the last that is asked for.
+        [Test]
+        public void InACrowdThePartInHandStillCounts()
+        {
+            var at = new float3(3, 1, 3);
+            var parts = new List<ShipPart> { Part(Tank, at.x, at.y, at.z) };
+            var reach = Solid(parts[0]).Extents() + Solid(Part("collector.scoop", 0, 0, 0)).Extents();
+            while (parts.Count < ClayField.MaxPieces - 1)
+            {
+                var corner = at + 0.97f * reach * new float3((parts.Count & 1) * 2 - 1, (parts.Count & 2) - 1, (parts.Count & 4) / 2 - 1);
+                parts.Add(Part("collector.scoop", corner.x, corner.y, corner.z));
+            }
+            parts.Add(Part("hold.large", at.x, at.y, at.z));
+            var field = Field(parts.ToArray());
+            var hidden = new SeatSearch(field, default).Hidden(0, Set(field.Pieces.Length - 1), default);
+            Assert.Greater(hidden.x, 0.9f);
+            Assert.Less(hidden.y, 0.05f);
+            var bodies = new FixedList512Bytes<PartSet>();
+            bodies.Add(Set(field.Pieces.Length - 1));
+            Assert.IsTrue(Seat.Check(field, ~default(PartSet), bodies).TooDeep.Contains(0));
+            Assert.GreaterOrEqual(new FixedList4096Bytes<SeatSearch.NearSolid>().Capacity, ClayField.MaxPieces + SeatSearch.Fixed);
+        }
+
         // As the drag will ask, once a frame: one part of 128, one that carries 60, and six copies. The median counts, in
         // steps and in milliseconds. A step gets 50 ns of the time, so both limits are the same.
         [Test]

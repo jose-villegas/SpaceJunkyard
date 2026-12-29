@@ -82,7 +82,11 @@ namespace SpaceJunkyard.Presentation
         private ClayField _load;
         private PartStand _stand;
         private bool _loose;
-        // What a turn may have left more of it hidden. It goes on from there, and is not pulled out of the clay.
+        // How much is hidden where it was picked up, if a turn has left that more than a move may hide. It is not pulled out of the
+        // clay then, and no move hides more. The load comes first, then the ground, then the copies before this one. Zero for a
+        // piece like any other.
+        private FixedList512Bytes<float> _turned;
+        // What a turn may hide more.
         private float _room;
 
         // Attached are the pieces of the whole ship that reach the hull without the load. Loose is a load that did not. The others
@@ -179,12 +183,24 @@ namespace SpaceJunkyard.Presentation
         // From now on it counts as picked up here.
         internal void Rest(Pose pose)
         {
-            var clay = new ClayField();
-            Load(ref clay, pose);
-            _load.Pieces = clay.Pieces;
-            using var result = new NativeReference<float>(Allocator.TempJob);
-            new RestJob { Seat = this, Result = result }.Run();
-            _room = result.Value;
+            var seats = new[] { this };
+            Rest(seats, new[] { pose });
+            this = seats[0];
+        }
+
+        // The same for a part and its copies. They can hide each other, so each is looked at with those before it.
+        internal static void Rest(HandSeat[] seats, Pose[] poses)
+        {
+            for (var i = 0; i < seats.Length; i++)
+            {
+                var clay = new ClayField();
+                seats[i].Load(ref clay, poses[i]);
+                seats[i]._load.Pieces = clay.Pieces;
+            }
+            using var hands = new NativeArray<HandSeat>(seats, Allocator.TempJob);
+            var job = new RestJob { Seats = hands };
+            job.Run();
+            hands.CopyTo(seats);
         }
 
         // As far as a part that may be here can be pushed towards where it has to stop.
@@ -311,7 +327,7 @@ namespace SpaceJunkyard.Presentation
         {
             var loaded = ship;
             var along = Load(ref loaded, held.Pose);
-            var place = new SeatSearch(loaded, attached, _room, Cover).Settle(along, ship.Pieces.Length, held.Stance.Normal, held.Off);
+            var place = Search(loaded, attached, ship.Pieces.Length).Settle(along, ship.Pieces.Length, held.Stance.Normal, held.Off);
             held.Off = place.Center - (float3)held.Pose.position;
             held.Pose.position = place.Center;
             held.Check = place.Check;
@@ -326,7 +342,7 @@ namespace SpaceJunkyard.Presentation
             var loaded = ship;
             var bodies = new FixedList512Bytes<PartSet>();
             bodies.Add(Load(ref loaded, held.Pose));
-            held.Check = new SeatSearch(loaded, attached, _room, Cover).Check(bodies);
+            held.Check = Search(loaded, attached, ship.Pieces.Length).Check(bodies);
             held.Burns = _ground.Burns(held.Pose, _stand);
             Bridge(ref held, ship, attached);
         }
@@ -339,23 +355,50 @@ namespace SpaceJunkyard.Presentation
                 return false;
             }
             Load(ref before, Home());
+            var first = ship.Pieces.Length;
             var along = Load(ref ship, held.Pose);
-            return new SeatSearch(ship, attached, _room).IsDeeper(new SeatSearch(before, attached), along, held.Check.TooDeep,
+            return Search(ship, attached, first).IsDeeper(new SeatSearch(before, attached), along, held.Check.TooDeep,
                 turns ? TurnSlack : MoveSlack);
         }
 
-        // The room that it needs where it was picked up. One that is deeper still, as in an old design, gets none.
-        private readonly float RoomAtHome()
+        // On a ship that has the load from this piece on, and copies between that and the ground.
+        private readonly SeatSearch Search(in ClayField ship, in PartSet attached, int first)
         {
-            var ship = Loaded(Home(), out var along);
-            var deep = !new SeatSearch(ship, _attached, 0, Cover).TooDeep(along).IsEmpty;
-            return deep && new SeatSearch(ship, _attached, Seat.Room, Cover).TooDeep(along).IsEmpty ? Seat.Room : 0;
+            var turned = new FixedList512Bytes<float>();
+            var load = _load.Pieces.Length;
+            // With other copies than at first nobody knows which is which.
+            var known = _turned.Length - load == first ? first : _ground.Clay.Pieces.Length;
+            for (var i = 0; i < ship.Pieces.Length && _turned.Length > 0; i++)
+            {
+                turned.Add(i >= first ? _turned[i - first] : i < known ? _turned[load + i] : 0);
+            }
+            return new SeatSearch(ship, attached, _room, Cover, turned);
+        }
+
+        // Empty if no piece is hidden more than a move may hide, with these copies on the ship. One that is deeper than any turn
+        // leads, as in an old design, gets no such leave.
+        private readonly FixedList512Bytes<float> Turned(ClayField ship)
+        {
+            var turned = new FixedList512Bytes<float>();
+            var first = ship.Pieces.Length;
+            var along = Load(ref ship, Home());
+            var search = new SeatSearch(ship, _attached, 0, Cover);
+            var deep = search.TooDeep(along);
+            var most = Seat.Most + Seat.Tolerance + Seat.Room + SeatSearch.Hair;
+            for (var i = 0; i < ship.Pieces.Length && !deep.IsEmpty; i++)
+            {
+                var piece = i < _load.Pieces.Length ? first + i : i - _load.Pieces.Length;
+                var hidden = deep.Contains(piece) ? search.Hidden(piece, along, default).x : 0;
+                // A hair more each time, so there has to be an end to it.
+                turned.Add(hidden > 0 && hidden <= Seat.Deepest ? math.min(hidden + SeatSearch.Hair, most) : 0);
+            }
+            return turned;
         }
 
         private readonly HandSeat For(bool turns)
         {
             var seat = this;
-            seat._room = turns ? Seat.Room : _room;
+            seat._room = turns ? Seat.Room : 0;
             return seat;
         }
 
@@ -437,12 +480,21 @@ namespace SpaceJunkyard.Presentation
         [BurstCompile]
         private struct RestJob : IJob
         {
-            internal HandSeat Seat;
-            internal NativeReference<float> Result;
+            internal NativeArray<HandSeat> Seats;
 
+            // In the order of StandAllJob, which also leaves out a copy that is too deep.
             public void Execute()
             {
-                Result.Value = Seat.RoomAtHome();
+                var ship = Seats[0]._ground.Clay;
+                for (var i = 0; i < Seats.Length; i++)
+                {
+                    var seat = Seats[i];
+                    seat._turned = seat.Turned(ship);
+                    var (with, first) = (ship, ship.Pieces.Length);
+                    var along = seat.Load(ref with, seat.Home());
+                    ship = seat.Search(with, seat._attached, first).TooDeep(along).IsEmpty ? with : ship;
+                    Seats[i] = seat;
+                }
             }
         }
 

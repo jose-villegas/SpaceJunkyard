@@ -31,8 +31,8 @@ namespace SpaceJunkyard.Presentation
         internal readonly bool Valid => Found && Check.Valid;
     }
 
-    // Where a piece of clay may sit on a ship: never too deep in another one, and never apart from the rest. Bowls count as
-    // filled for the depth, but nothing holds on to an empty one. Of a wing only the foot counts.
+    // Where a piece of clay may sit on a ship: a third of it stays in sight, wherever the rest is, and it is never apart from the
+    // others. On its way in a bowl counts as filled, but nothing holds on to an empty one. Of a wing only the foot counts.
     internal static class Seat
     {
         // Clay that two pieces share at least, or they do not hold.
@@ -43,6 +43,8 @@ namespace SpaceJunkyard.Presentation
         // A turn may hide this much more. A part right at the limit would get stuck otherwise, as turned it is hidden a little
         // more or less, and points do not count exactly.
         internal const float Room = 0.05f;
+        // No part gets deeper than this by hand, whatever rounding adds. One that is comes from an old design.
+        internal const float Deepest = Most + Room + 2 * Tolerance;
         // How deep a part from the list goes in, as a share of the thickness of the thinner of the two pieces.
         internal const float Usual = 0.25f;
 

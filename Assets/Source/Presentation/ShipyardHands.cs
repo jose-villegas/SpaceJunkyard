@@ -505,10 +505,7 @@ namespace SpaceJunkyard.Presentation
                 var part = _draft.Blueprint.Parts[_selected];
                 Load();
                 // A ring may have turned it deeper than it was taken.
-                for (var i = 0; i < _inHand; i++)
-                {
-                    _seats[i].Rest(_stay.All[i].Pose);
-                }
+                HandSeat.Rest(_seats, Poses(_stay.All));
                 var lifted = MoveTo(part.Position + Vector3.down * (0.1f * step), part.Rotation);
                 _moved = true;
                 Restart(evt.mousePosition);
@@ -730,6 +727,7 @@ namespace SpaceJunkyard.Presentation
                     _hands[i].TakeLook(_draft.Blueprint, _loose);
                 }
             }
+            HandSeat.Rest(_seats, _poses);
             HandSeat.Stand(_seats, _poses, _places);
             if (_holding && _handle < 0)
             {

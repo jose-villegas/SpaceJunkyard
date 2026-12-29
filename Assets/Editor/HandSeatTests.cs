@@ -209,6 +209,120 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(seat.Stand(new Pose(held.Pose.position + 0.05f * Vector3.down, held.Pose.rotation)).Stops(held));
         }
 
+        // The room of a turn is for that alone. An arrow takes the part up again, and the wheel goes on with the ring still held.
+        [Test]
+        public void AfterATurnAPushHidesNoMore([Values("hold.standard", "hold.large")] string id, [Values] bool ringHeld)
+        {
+            var (ship, seat, turned) = Turned(id);
+            var before = Hidden(ship, turned.Pose);
+            Assert.Greater(before, Seat.Most + 2 * Seat.Tolerance, "In the room of the turn");
+            Assert.Less(before, Seat.Most + Seat.Room - 2 * Seat.Tolerance, "There would be more");
+            if (ringHeld)
+            {
+                seat.Rest(turned.Pose);
+            }
+            else
+            {
+                (ship.Parts[1].Position, ship.Parts[1].Rotation) = (turned.Pose.position, turned.Pose.rotation);
+                seat = Take(ship, 1);
+            }
+            var held = seat.Stand(turned.Pose);
+            Assert.IsTrue(held.Fits, "It stays as it was left");
+            for (var i = 0; i < 20; i++)
+            {
+                held = seat.Push(held, new Pose(held.Pose.position + 0.05f * Vector3.back, held.Pose.rotation));
+                Assert.Less(Hidden(ship, held.Pose), before + 0.001f, $"Push {i}");
+            }
+            Assert.IsTrue(seat.Stand(new Pose(turned.Pose.position + 0.05f * Vector3.forward, turned.Pose.rotation)).Fits, "Out again");
+        }
+
+        // As deep as turns can lead, and then taken up anew for each stroke. Not even a hair may add up.
+        [Test]
+        public void HoweverOftenAPartIsTurnedAndPushedAQuarterStaysInSight([Values("hold.standard", "hold.large")] string id)
+        {
+            var (ship, seat, held) = Turned(id);
+            for (var step = 0.1f; step > 1e-5f; step /= 2)
+            {
+                var next = seat.Stand(new Pose(held.Pose.position + step * Vector3.back, held.Pose.rotation), true);
+                held = next.Fits ? next : held;
+            }
+            Assert.AreEqual(Seat.Most + Seat.Tolerance + Seat.Room, Hidden(ship, held.Pose), 0.001f);
+            for (var i = 0; i < 40; i++)
+            {
+                (ship.Parts[1].Position, ship.Parts[1].Rotation) = (held.Pose.position, held.Pose.rotation);
+                seat = Take(ship, 1);
+                held = seat.Stand(held.Pose, true);
+                Assert.IsTrue(held.Fits, $"Stroke {i}");
+                var (best, most) = (held, Hidden(ship, held.Pose));
+                var axis = new[] { Vector3.up, Vector3.right, Vector3.forward }[i % 3] * (i % 6 < 3 ? 1 : -1);
+                for (var angle = 1; angle <= 10; angle++)
+                {
+                    var next = seat.Stand(About(ship.Parts[1], Quaternion.AngleAxis(angle, axis)), true);
+                    if (next.Stops(held))
+                    {
+                        break;
+                    }
+                    held = next;
+                    var hidden = Hidden(ship, held.Pose);
+                    (best, most) = hidden > most ? (held, hidden) : (best, most);
+                }
+                seat.Rest(best.Pose);
+                held = seat.Push(seat.Stand(best.Pose), new Pose(best.Pose.position + 0.05f * Vector3.back, best.Pose.rotation));
+                Assert.Less(Hidden(ship, held.Pose), Seat.Deepest, $"Stroke {i}");
+            }
+        }
+
+        // They hide each other, which the hull alone does not show.
+        [TestCase(2, "hold.standard", -1.2f, -1.1f, 0.55f)]
+        [TestCase(3, ShipClay.Tank, 1.8f, 0.1f, 0.45f)]
+        public void TakenUpAfterATurnCopiesStayAsDeepInEachOther(int count, string id, float x, float y, float z)
+        {
+            var symmetry = new Symmetry { Count = count, Core = CoreLine.Ship };
+            var start = new Pose(new Vector3(x, y, z), Quaternion.identity);
+            var line = CoreLine.Ship.At(start.position);
+            var way = count == 2 ? Vector3.back : -((Vector3)line.Off(start.position)).normalized;
+            Pose[] Moved(Pose[] from, Pose to) => from.Select((pose, i) => i == 0 ? to : symmetry.Move(from[0], to, pose, i, Stand(id).Mass)).ToArray();
+            var poses = Enumerable.Range(0, count).Select(i => count == 2
+                ? new Pose(Vector3.Scale(start.position, new Vector3(1, 1, i == 0 ? 1 : -1)), start.rotation)
+                : new Pose(line.Point + math.rotate(symmetry.Round(line, i), (float3)start.position - line.Point), symmetry.Round(line, i))).ToArray();
+            for (var step = 0.4f; step > 1e-4f; step /= 2)
+            {
+                var next = Moved(poses, new Pose(poses[0].position + step * way, poses[0].rotation));
+                poses = Shares(id, next).Max() < Seat.Most + 0.004f ? next : poses;
+            }
+            var seats = Taken(id, poses, symmetry);
+            var turned = poses;
+            for (var angle = 1; angle < 40 && Shares(id, turned).Max() < Seat.Most + 0.01f; angle++)
+            {
+                var turn = Quaternion.AngleAxis(angle, count == 2 ? Vector3.left : Vector3.up);
+                turned = Moved(poses, About(ShipLaunchTests.Part(id, poses[0].position, poses[0].rotation), turn));
+            }
+            Assert.IsTrue(Shares(id, turned).Max() > Seat.Most + 2 * Seat.Tolerance, "In the room of the turn");
+            var held = new Held[count];
+            HandSeat.Stand(seats, turned, held, true);
+            Assert.IsTrue(held.All(each => each.Check.TooDeep.IsEmpty), "Turned as far as it may");
+            seats = Taken(id, turned, symmetry);
+            HandSeat.Stand(seats, turned, held);
+            Assert.IsTrue(held.All(each => each.Check.TooDeep.IsEmpty), "Taken up again");
+            HandSeat.Stand(seats, Moved(turned, new Pose(turned[0].position - 0.002f * way, turned[0].rotation)), held);
+            Assert.IsTrue(held.All(each => each.Check.TooDeep.IsEmpty), "A hair apart");
+            HandSeat.Stand(seats, Moved(turned, new Pose(turned[0].position + 0.02f * way, turned[0].rotation)), held);
+            Assert.IsFalse(held.All(each => each.Check.TooDeep.IsEmpty), "No closer");
+            if (count > 2)
+            {
+                // A finger seats each copy of a ring anew on its own clay.
+                return;
+            }
+            held[0] = seats[0].Take(Vector3.up);
+            held[0] = seats[0].Follow(held[0], held[0].Stance.Place - 20 * math.up(), math.up(), Freed);
+            Assert.IsTrue(HandSeat.TryCopy(seats, held));
+            for (var i = 0; i < count; i++)
+            {
+                Assert.IsFalse(held[i].Blocked, $"{i}");
+                Assert.Less(Vector3.Distance(turned[i].position, held[i].Pose.position), 0.03f, $"{i}");
+            }
+        }
+
         // Hardly any of the hold is hidden, but the beam would be.
         [Test]
         public void ALargePartLeavesAThirdOfASmallOneInSight()
@@ -728,6 +842,44 @@ namespace SpaceJunkyard.Tests
             return held;
         }
 
+        private static PartStand Stand(string id)
+        {
+            Assert.IsTrue(PartLibrary.TryFindStand(id, out var stand));
+            return stand;
+        }
+
+        // How much of each of these is hidden by the hull and the others.
+        private static float[] Shares(string id, Pose[] poses)
+        {
+            var ship = Bare();
+            ship.Parts.AddRange(poses.Select(pose => ShipLaunchTests.Part(id, pose.position, pose.rotation)));
+            var search = new SeatSearch(ShipClay.Build(ship), default);
+            return Enumerable.Range(0, poses.Length).Select(i =>
+            {
+                var body = new PartSet();
+                body.Add(i);
+                return search.Hidden(i, body, default).x;
+            }).ToArray();
+        }
+
+        // Copies on the bare hull, all in hand.
+        private static HandSeat[] Taken(string id, Pose[] poses, Symmetry symmetry)
+        {
+            var (ship, copies) = (Bare(), new PartSet());
+            ship.Parts.AddRange(poses.Select(pose => ShipLaunchTests.Part(id, pose.position, pose.rotation)));
+            for (var i = 0; i < poses.Length; i++)
+            {
+                copies.Add(1 + i);
+            }
+            var seats = poses.Select((_, i) => HandSeat.Of(ship, new[] { 1 + i }, default, false, copies)).ToArray();
+            for (var i = 0; i < seats.Length; i++)
+            {
+                seats[i].Symmetry = symmetry;
+            }
+            HandSeat.Rest(seats, poses);
+            return seats;
+        }
+
         private static float Angle(in Held held)
         {
             var off = CoreLine.Ship.At(held.Stance.Place).Off(held.Stance.Place);
@@ -786,6 +938,24 @@ namespace SpaceJunkyard.Tests
         {
             ship.Parts.Add(ShipLaunchTests.Part(id, Vector3.zero));
             return ship.Parts.Count - 1;
+        }
+
+        // In the hull as far as it may go, and then turned until that hides a little more.
+        private static (ShipBlueprint Ship, HandSeat Seat, Held Held) Turned(string id)
+        {
+            var ship = Bare();
+            var start = new Pose(new Vector3(0, -0.14f, 2.4f), Quaternion.identity);
+            ship.Parts.Add(ShipLaunchTests.Part(id, start.position, start.rotation));
+            var seat = Take(ship, 1);
+            var held = seat.Push(seat.Stand(start), new Pose(new Vector3(0, -0.14f, 0), start.rotation));
+            held = seat.Push(held, new Pose(held.Pose.position + 0.1f * Vector3.back, start.rotation));
+            (ship.Parts[1].Position, ship.Parts[1].Rotation) = (held.Pose.position, held.Pose.rotation);
+            seat = Take(ship, 1);
+            for (var angle = 1; angle < 90 && Hidden(ship, held.Pose) < Seat.Most + 0.015f; angle++)
+            {
+                held = seat.Stand(About(ship.Parts[1], Quaternion.AngleAxis(angle, new Vector3(1, 1, 0).normalized)), true);
+            }
+            return (ship, seat, held);
         }
 
         // Alone, with all the others where they are.

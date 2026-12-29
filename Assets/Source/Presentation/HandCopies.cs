@@ -177,6 +177,7 @@ namespace SpaceJunkyard.Presentation
             var bare = seat;
             bare._load = default;
             bare._load.Pieces.Add(seat._load.Pieces[0]);
+            bare.Rest(first.Pose);
             var seats = Enumerable.Repeat(bare, count).ToArray();
             seats[0] = seat;
             var held = new Held[count];
@@ -191,6 +192,7 @@ namespace SpaceJunkyard.Presentation
             // Too deep itself, as in an old design, this one was left out above.
             var alone = bare;
             (alone._ground.Clay, alone.Cover) = (new ClayField { Blend = seat._ground.Clay.Blend }, default);
+            alone._turned.Length = math.min(alone._turned.Length, 1);
             seat.Load(ref alone._ground.Clay, first.Pose);
             if (held.Skip(1).Any(copy => !copy.Check.TooDeep.IsEmpty || !alone.Stand(copy.Pose).Check.TooDeep.IsEmpty))
             {
