@@ -135,6 +135,8 @@ namespace SpaceJunkyard.Presentation
             }
             _hud.Tapped += AddAtFreeSpot;
             _hud.DraggedOut += TakeFromTray;
+            _hud.Counted += Count;
+            _hud.Linked += Link;
             _hud.Renamed += Rename;
             _hud.On("remove", RemoveSelected);
             _hud.On("blend", ToggleJoin);
@@ -152,9 +154,17 @@ namespace SpaceJunkyard.Presentation
             MoveToYard(_gizmo.Root);
             _ghost = new PanelGhost(_ghostClay, _shell);
             MoveToYard(_ghost.Root);
-            _handClay = new HandClay(_handDepth, _shell.GetComponent<MeshRenderer>(), _wingPrefab);
-            MoveToYard(_handClay.Root);
-            _guides = new[] { _ghost.Root.transform, _gizmo.Root.transform, _handClay.Root.transform };
+            _dots = new RingDots(_handleClay, _ship);
+            MoveToYard(_dots.Root);
+            _strays = new StrayClay(ClayInHand);
+            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform, _dots.Root.transform };
+            foreach (var root in _strays.Roots)
+            {
+                MoveToYard(root);
+                guides.Add(root.transform);
+            }
+            _guides = guides.ToArray();
+            AddHand();
             ListenForHands();
             Refresh();
             _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
@@ -171,11 +181,11 @@ namespace SpaceJunkyard.Presentation
             FrameShip();
             Slide();
             AimGizmo();
-            ShowHand(Time.unscaledDeltaTime);
+            ShowHands(Time.unscaledDeltaTime);
             // A part in hand may move again any moment, and so may one nudged with a key. Anything else is done.
             var rest = _holding || Looking ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
             _dirty = _surface.Update(_mesh, _drawn, _dirty, rest);
-            JoinHand();
+            JoinHands();
             Depart();
             ShowPanelSpace(Time.unscaledTime, Time.unscaledDeltaTime);
             ShowTag(Time.unscaledDeltaTime);
@@ -208,7 +218,7 @@ namespace SpaceJunkyard.Presentation
             LeaveCheats();
             var sold = Undock();
             _check.Dispose();
-            _carry.Dispose();
+            _hands.ForEach(hand => hand.Dispose());
             _hud?.Dispose();
             _touch?.Dispose();
             if (sold)
@@ -217,8 +227,9 @@ namespace SpaceJunkyard.Presentation
             }
             _surface?.Dispose();
             _gizmo?.Dispose();
+            _dots?.Dispose();
             _ghost?.Dispose();
-            _handClay?.Dispose();
+            _strays?.Dispose();
             if (!sold)
             {
                 Destroy(_mesh);
@@ -344,6 +355,13 @@ namespace SpaceJunkyard.Presentation
 
         private void Inspect()
         {
+            // A part in hand shows on its own whether it holds, until it is let go.
+            if (!_holding && _draft.Revision != _placed)
+            {
+                _placed = _draft.Revision;
+                _loose = ShipAttachment.Loose(_draft.Blueprint);
+                Redraw();
+            }
             // Camera moves and selection end up here too. Only a changed design needs another look.
             if (_draft.Revision != _inspected)
             {
@@ -411,13 +429,18 @@ namespace SpaceJunkyard.Presentation
         private void AddAtFreeSpot(string id)
         {
             LetGo();
-            if (!SpotSearch.TryFind(_catalog, id, _draft.Blueprint, _example, out var pose) ||
-                !_draft.TryAdd(id, pose.position, pose.rotation))
+            var spot = SpotSearch.Find(_catalog, id, _draft.Blueprint, _example, _count);
+            var places = new List<Pose> { spot.Pose };
+            foreach (var copy in spot.Copies)
+            {
+                places.Add(copy);
+            }
+            if (!spot.Found || !_draft.TryAdd(id, places))
             {
                 _hud.NotifyFull();
                 return;
             }
-            _selected = _draft.Blueprint.Parts.Count - 1;
+            _selected = _draft.Blueprint.Parts.Count - _count;
             GameSound.Act(GameSound.Book.Place);
             Refresh();
         }
@@ -434,17 +457,50 @@ namespace SpaceJunkyard.Presentation
             LetGo();
             if (_selected >= 0)
             {
-                _draft.Remove(_selected);
-                _selected = -1;
-                GameSound.Act(GameSound.Book.Remove);
+                RemoveCopy();
                 Refresh();
             }
+        }
+
+        // Only this one of the copies, with what hangs on it.
+        private void RemoveCopy()
+        {
+            _draft.Remove(_selected, CarryCheck.On(_draft.Blueprint, _selected));
+            _selected = -1;
+            GameSound.Act(GameSound.Book.Remove);
         }
 
         private void ToggleJoin()
         {
             LetGo();
             _draft.ToggleJoin(_selected);
+            Refresh();
+        }
+
+        private void Count(int count)
+        {
+            LetGo();
+            _count = count;
+        }
+
+        // The chosen part gets as many copies as the list gives, from where it stands. On one they stay, each a part of its own.
+        private void Link()
+        {
+            LetGo();
+            if (_selected < 0)
+            {
+                return;
+            }
+            if (_count == 1)
+            {
+                _draft.Separate(_selected);
+            }
+            else if (!HandSeat.TryCopies(_draft.Blueprint, _selected, _count, out var places) || !_draft.TryCopy(ref _selected, places))
+            {
+                _hud.NotifyFull();
+                return;
+            }
+            GameSound.Act(GameSound.Book.Place);
             Refresh();
         }
 

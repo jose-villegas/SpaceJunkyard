@@ -121,15 +121,38 @@ namespace SpaceJunkyard.Tests
             yield return LayoutSettles();
             PressFlight("collect");
             yield return LayoutSettles();
-            var row = _flight.Query<StationListRow>().Where(Shown).First();
-            Assert.IsFalse(row.Send.enabledSelf);
-            TapRefusal(row.Send);
+            var rows = _flight.Query<StationListRow>().Where(Shown).ToList();
+            Assert.IsFalse(rows[0].Send.enabledSelf || rows[1].Send.enabledSelf);
+            TapRefusal(rows[0].Send);
             var toast = _flight.Q<PopUp>("screen-toast");
             Assert.IsTrue(toast.Shown);
             StringAssert.IsMatch(@"^Fuel · .+: \d+%$", toast.Q<RoleText>(className: "words").Words);
             Assert.IsTrue(Shown(_flight.Q(className: "station-list")), "The list stays");
+            // In a smaller tank the same way takes a larger share, so the next arrow has other words. They do not cut off the first ones,
+            // and Back takes away what is there.
+            var said = toast.Q<RoleText>(className: "words").Words;
+            toast.Kept = true;
+            var need = rows[1].Query<Label>().ToList().Select(label => label.text).ToArray();
+            World.SetComponentData(ship, new ShipFuel(World.GetComponentData<ShipFuel>(ship).Capacity / 2) { Remaining = 0.01 });
+            yield return Within(3, () => !rows[1].Query<Label>().ToList().Select(label => label.text).SequenceEqual(need));
+            TapRefusal(rows[1].Send);
+            Assert.AreEqual((true, said), (toast.Shown, toast.Q<RoleText>(className: "words").Words), "The first one is still there");
             SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "station-back"));
-            yield return Within(5, () => !toast.Shown);
+            Assert.IsFalse(toast.Shown, "Back leaves what an arrow said");
+            yield return Within(5, () => !toast.Running);
+
+            // What the game says itself is not about a row, though a grey arrow was tapped here too.
+            PressFlight("collect");
+            yield return LayoutSettles();
+            TapRefusal(_flight.Query<StationListRow>().Where(Shown).First().Send);
+            Assert.IsTrue(toast.Shown);
+            toast.Leave(MessageEnd.SentAway, true);
+            yield return Within(5, () => !toast.Running);
+            FlightToast().Tell(MessageLevel.Error, "Can't save", _ => { });
+            Assert.IsTrue(toast.Shown);
+            SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "station-back"));
+            Assert.IsTrue(_flight.Q(className: "station-list").style.display == DisplayStyle.None, "It closed");
+            Assert.IsTrue(toast.Shown, "Back takes the warning away");
         }
 
         [UnityTest]
@@ -294,7 +317,10 @@ namespace SpaceJunkyard.Tests
                 Touch(0, aside, TouchPhase.Moved);
                 Assert.AreEqual(toast, message.worldBound, "the clay stays in its seat during the swipe");
                 Touch(0, aside, TouchPhase.Ended);
+                var panel = _flight.Q("selection-panel");
+                Assert.AreEqual(PanelSize.Line, SizeOf(panel), "the panel left its room to the answer");
                 Assert.IsFalse(message.Shown, "the swipe still dismisses the answer");
+                yield return Within(3, () => SizeOf(panel) == PanelSize.Open);
             }
             finally
             {

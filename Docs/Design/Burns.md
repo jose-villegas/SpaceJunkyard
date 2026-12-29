@@ -84,7 +84,7 @@ A part for the ship. It flies departure and arrival by itself and does not slow 
 - What happens to a departure that nobody flies. Proposal: the ship coasts on, spends nothing and waits for a new order.
 - Several ships that need a hand at once. Proposal: the next deadline first, and a waiting ship slows time only once.
 - What an adjustment takes from the battery, as only two burns are paid for today.
-- When the autopilot becomes available. Advice: before the second ship.
+- When the autopilot is built. From then on it is open to every player, as [nothing is locked](Roadmap.md) before the tech tree. Advice: before the second ship.
 - What *Good* and an adjustment cost exactly. The drawing takes 3 % of the tank for *Good*.
 
 Task: sj-84v

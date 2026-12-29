@@ -38,7 +38,8 @@ namespace SpaceJunkyard.Presentation
             // First take what the last look found, so that the next one starts in the same frame.
             _ghost.Update(_mounts, now, step);
             _ghost.Cover(_surface);
-            if (changed && inHand)
+            // As one in the middle, wings that are copies would be in their own way.
+            if (changed && inHand && !_hands.Exists(hand => hand.Merged))
             {
                 FollowHand();
             }

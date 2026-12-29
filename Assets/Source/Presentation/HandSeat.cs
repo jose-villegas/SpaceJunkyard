@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SpaceJunkyard.World.Ships;
 using Unity.Burst;
@@ -8,18 +9,6 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
-    // Why a part in hand may not stay where it is.
-    internal enum PlaceFault
-    {
-        None,
-        // Out of the build area.
-        Outside,
-        // Too deep in other clay, or an engine that would burn it.
-        Overlap,
-        // Over empty space, or holding on to nothing.
-        Apart
-    }
-
     // Where a part in hand is, and how it is held.
     internal struct Held
     {
@@ -35,36 +24,50 @@ namespace SpaceJunkyard.Presentation
         internal bool Burns;
         // From where it was held to where it could stay, or zero.
         internal float3 Off;
+        // From where it stopped at the edge of the build area to where the finger would have it, or zero.
+        internal float3 Over;
+        // In the middle of the ship. Copies are all one there.
+        internal bool Middle;
+        // On one of the even steps around the ship.
+        internal bool Stepped;
+        // Turns what the finger does into what this one does, for copies.
+        internal float3x3 Image;
         internal SeatCheck Check;
+        // The check is about just this place, beside the clay.
+        internal bool Judged;
+        // By a handle, deeper in other clay than when it was taken, and too deep.
+        internal bool Deeper;
 
-        internal readonly bool Corrected => math.any(Off != 0);
-        internal readonly bool Fits => OnClay && !Burns && Check.Valid;
+        // On to the ship. Only what does not is see-through, as launch asks for no more.
+        internal readonly bool Holds => Check.Apart.IsEmpty;
+        internal readonly bool Fits => !Burns && Check.Valid;
+        // Too deep in other clay, or an engine that stands on it and would burn it.
+        internal readonly bool Blocked => !Check.TooDeep.IsEmpty || Burns && Holds;
 
-        internal readonly PlaceFault Fault
+        // Whether a handle has to stop short of here. One that was blocked already may stay so, but not get worse.
+        internal readonly bool Stops(in Held before)
         {
-            get
-            {
-                if (Fits)
-                {
-                    return PlaceFault.None;
-                }
-                if (!Check.Outside.IsEmpty || math.any(math.abs(Pose.position) > ShipBlueprint.Reach))
-                {
-                    return PlaceFault.Outside;
-                }
-                return Burns || !Check.TooDeep.IsEmpty ? PlaceFault.Overlap : PlaceFault.Apart;
-            }
+            return Deeper || Blocked && !before.Blocked || !Check.TooDeep.IsEmpty && before.Check.TooDeep.IsEmpty;
         }
     }
 
     // Seats a part in hand and all that hangs on it on the rest of the ship, wherever the finger points. The same finger on
     // the same way always leads to the same place, so nothing flickers.
-    internal struct HandSeat
+    internal partial struct HandSeat
     {
         // From here on everything on the ship is in front of the eye.
         private const float Far = 60;
+        // Short of the very edge of the build area, so that no rounding leads past it.
+        private const float Rim = 1e-4f;
+        // The edge may press a copy this much deeper into its clay. A booster on top of the cabin needs most of it.
+        private const float Pressed = 0.3f;
+        // In the air a place this near is the same one, and needs no other look.
+        private const float Same = 1e-4f;
         // Clay this far in front of the place hides it.
         private const float Room = 0.02f;
+        // How often the way to where a part is blocked is halved, and what is too short to go on for.
+        private const int Halves = 6;
+        private const float Short = 0.002f;
 
         private Footing _ground;
         // The pieces of the ground that reach the hull.
@@ -74,8 +77,9 @@ namespace SpaceJunkyard.Presentation
         private PartStand _stand;
         private bool _loose;
 
-        // Attached are the pieces of the whole ship that reach the hull without the load. Loose is a load that did not.
-        internal static HandSeat Of(ShipBlueprint ship, IReadOnlyList<int> load, in PartSet attached, bool loose)
+        // Attached are the pieces of the whole ship that reach the hull without the load. Loose is a load that did not. The others
+        // are in hand too, and not on the ship.
+        internal static HandSeat Of(ShipBlueprint ship, IReadOnlyList<int> load, in PartSet attached, bool loose, in PartSet others = default)
         {
             var field = ShipClay.Build(ship);
             var hand = new HandSeat { _ground = new Footing { Clay = new ClayField { Blend = field.Blend } }, _loose = loose };
@@ -90,6 +94,10 @@ namespace SpaceJunkyard.Presentation
             {
                 held.Add(pieces[part]);
                 hand._load.Pieces.Add(field.Pieces[pieces[part]]);
+            }
+            for (var i = others.Next(-1); i < pieces.Length; i = others.Next(i))
+            {
+                held.Add(pieces[i]);
             }
             for (var i = 0; i < field.Pieces.Length; i++)
             {
@@ -111,7 +119,7 @@ namespace SpaceJunkyard.Presentation
         internal readonly Held Take(float3 sight)
         {
             var part = new Pose(_load.Pieces[0].Center, _load.Pieces[0].Rotation);
-            var held = new Held { Pose = part, Stance = _ground.Hold(part, _stand), OnClay = true };
+            var held = new Held { Pose = part, Stance = _ground.Hold(part, _stand), OnClay = true, Image = float3x3.identity };
             held.Behind = math.dot(held.Stance.Normal, sight) > 0;
             if (_loose)
             {
@@ -127,19 +135,66 @@ namespace SpaceJunkyard.Presentation
         {
             var stance = Stance.New(_stand);
             stance.Place = place;
-            return new Held { Pose = new Pose(place, Quaternion.identity), Stance = stance };
+            var held = new Held { Pose = new Pose(place, Quaternion.identity), Stance = stance, Image = float3x3.identity };
+            held.Check.Apart.Add(_ground.Clay.Pieces.Length);
+            return held;
         }
 
         // Under a finger that looks this way from here. Beside the clay it is pulled to it from this near.
         internal readonly Held Follow(in Held held, float3 from, float3 sight, float near)
         {
             using var result = new NativeReference<Held>(Allocator.TempJob);
-            new FollowJob { Seat = this, From = from, Sight = sight, Near = near, Held = held, Result = result }.Run();
+            var job = new FollowJob { Seat = this, From = from, Sight = sight, Near = near, Held = held, Result = result };
+            // Too large to be passed on as a copy.
+            job.RunByRef();
             return result.Value;
+        }
+
+        // Just where it was put, by an arrow, a ring or the wheel.
+        internal readonly Held Stand(Pose pose)
+        {
+            using var result = new NativeReference<Held>(Allocator.TempJob);
+            new StandJob { Seat = this, Pose = pose, Result = result }.Run();
+            return result.Value;
+        }
+
+        // As far as a part that may be here can be pushed towards where it has to stop.
+        internal readonly Held Push(in Held free, Pose blocked)
+        {
+            var seat = this;
+            var (from, best) = (new[] { free }, new Held[1]);
+            return TryPush(from, best, new Held[1], blocked, (pose, held) =>
+            {
+                held[0] = seat.Stand(pose);
+                return true;
+            }) ? best[0] : free;
+        }
+
+        // The same with all its copies, which this puts where they go with it, if it can. Best is where they get to, and next has
+        // room to try places in. False if that is not worth a move.
+        internal static bool TryPush(Held[] free, Held[] best, Held[] next, Pose blocked, Func<Pose, Held[], bool> stand)
+        {
+            var end = blocked.position;
+            Array.Copy(free, best, free.Length);
+            for (var i = 0; i < Halves; i++)
+            {
+                var half = (best[0].Pose.position + end) / 2;
+                if (stand(new Pose(half, blocked.rotation), next) && !HandStay.Stops(next, best))
+                {
+                    Array.Copy(next, best, next.Length);
+                }
+                else
+                {
+                    end = half;
+                }
+            }
+            return Vector3.Distance(best[0].Pose.position, free[0].Pose.position) > Short;
         }
 
         private readonly Held Moved(Held held, float3 from, float3 sight, float near)
         {
+            var last = held;
+            (held.Pose.position, held.Over) = (held.Pose.position + (Vector3)held.Over, default);
             (from, sight) = held.Behind ? (from + Far * sight, -sight) : (from, sight);
             var found = _ground.Look(from, sight, 0, Far, out var at, out var gap);
             var before = math.dot(held.Stance.Place - from, sight);
@@ -155,35 +210,170 @@ namespace SpaceJunkyard.Presentation
                 var place = from + before * sight;
                 held.Pose.position += (Vector3)(place - held.Stance.Place);
                 held.Stance.Place = place;
-                held.Covered = held.Burns = false;
+                held.Covered = held.Middle = held.Stepped = false;
                 held.Off = default;
-                held.Check = default;
+                if (!TryKeep(ref held))
+                {
+                    return last;
+                }
+                if (last.Judged && Vector3.Distance(held.Pose.position, last.Pose.position) < Same)
+                {
+                    return last;
+                }
+                // Clay beside the finger can still be in the way of the part.
+                Judge(ref held, _ground.Clay, _attached);
+                held.Judged = true;
                 return held;
             }
-            held.Pose = _ground.At(from + at * sight, ref held.Stance, _stand);
-            held.Burns = _stand.Burns(held.Pose.rotation, held.Stance.Normal);
-            Settle(ref held);
+            var spot = from + at * sight;
+            held.Middle = Draw(ref held, ref spot);
+            held.Pose = _ground.At(spot, ref held.Stance, _stand);
+            if (!TryKeep(ref held))
+            {
+                return last;
+            }
+            Settle(ref held, _ground.Clay, _attached);
+            held.Judged = false;
             return held;
         }
 
-        private readonly void Settle(ref Held held)
+        // At the edge of the build area the part stands still, and is under the finger again once that is back. False for a
+        // turn that has no room there for all that hangs on it.
+        private readonly bool TryKeep(ref Held held)
+        {
+            var (low, high) = (float3.zero, float3.zero);
+            var ship = Loaded(held.Pose, out var along);
+            for (var i = along.Next(-1); i < ship.Pieces.Length; i = along.Next(i))
+            {
+                var arm = ship.Pieces[i].Center - (float3)held.Pose.position;
+                (low, high) = (math.min(low, arm), math.max(high, arm));
+            }
+            (low, high) = (Rim - ShipBlueprint.Reach - low, ShipBlueprint.Reach - Rim - high);
+            var place = math.clamp(held.Pose.position, low, high);
+            (held.Over, held.Pose.position) = ((float3)held.Pose.position - place, place);
+            return math.all(low <= high);
+        }
+
+        // For a copy, which may not stand still at the edge alone. On top of the cabin one of a ring may be pressed straight into
+        // its clay, as each has a depth of its own, but never aside. A pair stays an exact mirror image.
+        private readonly bool IsInside(ref Held held)
+        {
+            var (place, normal) = ((float3)held.Pose.position, held.Stance.Normal);
+            if (!TryKeep(ref held))
+            {
+                return false;
+            }
+            var over = held.Over;
+            if (math.cmax(math.abs(over)) < 2 * Rim)
+            {
+                return true;
+            }
+            var deeper = math.cmax(math.select(0, over / normal, math.abs(over) > Rim));
+            if (!held.OnClay || Symmetry.Count == 2 || math.any(math.abs(over) > Rim & over * normal <= 0) || deeper > Pressed)
+            {
+                return false;
+            }
+            held.Pose.position = place - deeper * normal;
+            return TryKeep(ref held) && math.cmax(math.abs(held.Over)) < 2 * Rim;
+        }
+
+        // On this ship, which may have copies of it already, with the pieces of it that reach the hull.
+        private readonly void Settle(ref Held held, in ClayField ship, in PartSet attached)
+        {
+            var loaded = ship;
+            var along = Load(ref loaded, held.Pose);
+            var place = new SeatSearch(loaded, attached).Settle(along, ship.Pieces.Length, held.Stance.Normal, held.Off);
+            held.Off = place.Center - (float3)held.Pose.position;
+            held.Pose.position = place.Center;
+            held.Check = place.Check;
+            // The clay that the finger set it on, however it had to make way there.
+            held.Burns = _stand.Burns(held.Pose.rotation, held.Stance.Normal);
+            Bridge(ref held, ship, attached);
+        }
+
+        // Just where it is.
+        private readonly void Judge(ref Held held, in ClayField ship, in PartSet attached)
+        {
+            var loaded = ship;
+            var bodies = new FixedList512Bytes<PartSet>();
+            bodies.Add(Load(ref loaded, held.Pose));
+            held.Check = new SeatSearch(loaded, attached).Check(bodies);
+            held.Burns = _ground.Burns(held.Pose, _stand);
+            Bridge(ref held, ship, attached);
+        }
+
+        // Compared with each piece of the ship on its own, so that the way out of one never leads into another. Before is the ship
+        // as it was when this was taken, with the copies that are on it now where they were then.
+        private readonly bool IsDeeper(in Held held, ClayField before, ClayField ship, in PartSet attached)
+        {
+            if (held.Check.TooDeep.IsEmpty)
+            {
+                return false;
+            }
+            Load(ref before, Home());
+            var along = Load(ref ship, held.Pose);
+            return new SeatSearch(ship, attached).IsDeeper(new SeatSearch(before, attached), along, held.Check.TooDeep);
+        }
+
+        // Soft clay also holds across a small gap. What launch lets fly may not look loose in the hand.
+        private readonly void Bridge(ref Held held, in ClayField ship, in PartSet attached)
+        {
+            if (held.Check.Apart.IsEmpty)
+            {
+                return;
+            }
+            var loaded = ship;
+            var along = Load(ref loaded, held.Pose);
+            if ((along & ~new ShipAttachment(loaded).Attach(known: attached)).IsEmpty)
+            {
+                held.Check.Apart = default;
+            }
+        }
+
+        // Where the part was picked up.
+        private readonly Pose Home()
+        {
+            return new Pose(_load.Pieces[0].Center, _load.Pieces[0].Rotation);
+        }
+
+        // The clay of the ship with the load on it, the part in hand here.
+        private readonly ClayField Loaded(Pose pose, out PartSet along)
         {
             var ship = _ground.Clay;
+            along = Load(ref ship, pose);
+            return ship;
+        }
+
+        private readonly PartSet Load(ref ClayField ship, Pose pose)
+        {
             var along = new PartSet();
             var home = _load.Pieces[0];
-            var swing = math.normalize(math.mul(held.Pose.rotation, math.conjugate(home.Rotation)));
+            var swing = math.normalize(math.mul(pose.rotation, math.conjugate(home.Rotation)));
             for (var i = 0; i < _load.Pieces.Length; i++)
             {
                 var piece = _load.Pieces[i];
-                piece.Center = (float3)held.Pose.position + math.rotate(swing, piece.Center - home.Center);
+                piece.Center = (float3)pose.position + math.rotate(swing, piece.Center - home.Center);
                 piece.Rotation = math.normalize(math.mul(swing, piece.Rotation));
                 along.Add(ship.Pieces.Length);
                 ship.Pieces.Add(piece);
             }
-            var place = new SeatSearch(ship, _attached).Settle(along, _ground.Clay.Pieces.Length, held.Stance.Normal, held.Off);
-            held.Off = place.Center - (float3)held.Pose.position;
-            held.Pose.position = place.Center;
-            held.Check = place.Check;
+            return along;
+        }
+
+        [BurstCompile]
+        private struct StandJob : IJob
+        {
+            internal HandSeat Seat;
+            internal Pose Pose;
+            internal NativeReference<Held> Result;
+
+            public void Execute()
+            {
+                var held = new Held { Pose = Pose, OnClay = true, Image = float3x3.identity };
+                Seat.Judge(ref held, Seat._ground.Clay, Seat._attached);
+                held.Deeper = Seat.IsDeeper(held, Seat._ground.Clay, Seat._ground.Clay, Seat._attached);
+                Result.Value = held;
+            }
         }
 
         [BurstCompile]

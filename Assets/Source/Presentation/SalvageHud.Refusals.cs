@@ -34,10 +34,10 @@ namespace SpaceJunkyard.Presentation
             _why.Speaks(FlightRefusal.Busy, _frame.Head.State, () => BeatStatus(FlightRefusal.Busy), SaysBusy);
         }
 
-        // What it said was about a row that is gone.
+        // What an arrow said was about a row that is gone. Anything else has nothing to do with the list.
         private void LeaveReasons(bool sent)
         {
-            _why.Clear();
+            _toast.TakeBack(_frame.List);
         }
 
         private void DisposeRefusals()
@@ -192,14 +192,14 @@ namespace SpaceJunkyard.Presentation
             // The fuel for both ways in one figure, as in the row. To a depot there is only one.
             var words = why != FlightRefusal.Fuel ? null :
                 $"{_text.Get("hud.fuel")} · {(purpose == OrderAction.Refuel ? "" : _text.Get("hud.onward") + ": ")}{row.Fuel}%";
-            Explain(button, why, () => _bridge.Selected == ship && _frame.List.Shown && !button.enabledSelf && ReasonLink.Visible(button), words);
+            Explain(button, why, () => _bridge.Selected == ship && _frame.List.Shown && !button.enabledSelf && ReasonLink.Visible(button), words, _frame.List);
         }
 
-        private void Explain(Button button, FlightRefusal reason, Func<bool> stillTrue, string words = null)
+        private void Explain(Button button, FlightRefusal reason, Func<bool> stillTrue, string words = null, object owner = null)
         {
             GameSound.Act(GameSound.Book?.Refuse);
             var (level, key) = Words(reason);
-            _why.Explain(button, reason, level, words ?? _text.Get(key), stillTrue);
+            _why.Explain(button, reason, level, words ?? _text.Get(key), stillTrue, owner);
         }
 
         private static (MessageLevel Level, string Key) Words(FlightRefusal reason)

@@ -70,7 +70,7 @@ Mochi only does what you order. With a full hold it stops and keeps its load. **
 
 Messages about the ship stand on its panel: what a sale paid, or an empty battery. What the open panel already says under the ship's name brings no message. Each leaves by itself, or swipe it aside. The **speech bubble** counts what still lasts, and a tap shows it. **Can't save** stands there too, for as long as the game cannot save itself. While the messages are folded, it also comes up once in words. On a small phone the open panel leaves them no room: it becomes a line while there is something to read, and a tap on the rocket brings it back and lets the message wait. A list of stations stays open, and a message waits until you are done with it.
 
-While the ship waits at the habitat with an empty hold, **Rebuild** opens the [yard](../Clay/README.md#refit-at-a-habitat).
+While the ship waits at the habitat with an empty hold, **Rebuild** opens the [yard](../Shipyard/README.md#refit).
 
 Fuel depots sell fuel. Habitats buy cargo. If a station closes before Mochi gets there, the order ends and Mochi keeps its load.
 

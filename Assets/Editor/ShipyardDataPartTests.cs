@@ -35,13 +35,15 @@ namespace SpaceJunkyard.Tests
             }
 
             // By key, as the last cards lie below the edge of the tray.
+            Hands("Count", 2);
             Press(DataParts.Engine);
+            Hands("Count", 1);
             AssertJoin(true);
             Press("blend");
             AssertJoin(false);
             Assert.AreEqual(ClayJoin.Hard, Part(1).Join);
             Press("blend");
-            foreach (var id in new[] { DataParts.Engine, DataParts.Tank, "solar.wing", "solar.wing", "collector.scoop", DataParts.Hold })
+            foreach (var id in new[] { DataParts.Tank, "solar.wing", "solar.wing", "collector.scoop", DataParts.Hold })
             {
                 Press(id);
             }

@@ -43,6 +43,8 @@ namespace SpaceJunkyard.Tests
             Touch(0, At(further), TouchPhase.Moved);
             yield return SpaceJunkyardTests.AwaitChange(() => ClayMeshTests.Shown(surface, mesh) != before);
             Assert.Greater(ClayMeshTests.ShownVertices(surface, mesh), 2 * light);
+            // Around the tail it glides from step to step, and that is part of the move.
+            yield return Within(3, () => !FirstHand.Look.Moving && surface.Drawn && !Waiting());
 
             Touch(0, At(further), TouchPhase.Ended);
             // Let go, it is made lighter at once: only a key, which may repeat, waits for the yard to rest.

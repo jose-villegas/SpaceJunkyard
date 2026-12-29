@@ -144,7 +144,7 @@ namespace SpaceJunkyard.Tests
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Open("tray");
                 var space = _root.Q("space");
-                var order = new[] { space, _root.Q("tray-toggle"), _root.Q("parts-filter"), _root.Q("modules").Query<Button>().First() };
+                var order = new[] { space, _root.Q("tray-toggle"), _root.Q("parts-filter"), _root.Q("parts-count"), _root.Q("modules").Query<Button>().First() };
                 space.Focus();
                 for (var i = 1; i < order.Length; i++)
                 {
