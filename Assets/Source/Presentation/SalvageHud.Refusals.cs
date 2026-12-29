@@ -13,8 +13,6 @@ namespace SpaceJunkyard.Presentation
         private ReasonLink<FlightRefusal> _why;
         private Pulse _statusBeat;
         private FlightRefusal? _statusReason;
-        // What a grey arrow of the open list said last.
-        private string _placeWords;
 
         private void SetUpRefusals(VisualElement commands, VisualElement resources)
         {
@@ -39,11 +37,7 @@ namespace SpaceJunkyard.Presentation
         // What an arrow said was about a row that is gone. Anything else has nothing to do with the list.
         private void LeaveReasons(bool sent)
         {
-            if (_placeWords != null)
-            {
-                _toast.TakeBack(_placeWords);
-                _placeWords = null;
-            }
+            _toast.TakeBack(_frame.List);
         }
 
         private void DisposeRefusals()
@@ -196,16 +190,16 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             // The fuel for both ways in one figure, as in the row. To a depot there is only one.
-            _placeWords = why != FlightRefusal.Fuel ? _text.Get(Words(why).Key) :
+            var words = why != FlightRefusal.Fuel ? null :
                 $"{_text.Get("hud.fuel")} · {(purpose == OrderAction.Refuel ? "" : _text.Get("hud.onward") + ": ")}{row.Fuel}%";
-            Explain(button, why, () => _bridge.Selected == ship && _frame.List.Shown && !button.enabledSelf && ReasonLink.Visible(button), _placeWords);
+            Explain(button, why, () => _bridge.Selected == ship && _frame.List.Shown && !button.enabledSelf && ReasonLink.Visible(button), words, _frame.List);
         }
 
-        private void Explain(Button button, FlightRefusal reason, Func<bool> stillTrue, string words = null)
+        private void Explain(Button button, FlightRefusal reason, Func<bool> stillTrue, string words = null, object owner = null)
         {
             GameSound.Act(GameSound.Book?.Refuse);
             var (level, key) = Words(reason);
-            _why.Explain(button, reason, level, words ?? _text.Get(key), stillTrue);
+            _why.Explain(button, reason, level, words ?? _text.Get(key), stillTrue, owner);
         }
 
         private static (MessageLevel Level, string Key) Words(FlightRefusal reason)
