@@ -227,7 +227,7 @@ namespace SpaceJunkyard.Tests
 
         // The answer to a save comes after the player was offered what is stored by then.
         [Test]
-        public void ALateAnswerDoesNotTakeBackWhatThePlayerWasOffered()
+        public async Task ALateAnswerDoesNotTakeBackWhatThePlayerWasOffered()
         {
             _disk.Slow = true;
             var slot = new AutoSlot(_disk);
@@ -237,7 +237,7 @@ namespace SpaceJunkyard.Tests
             _disk.Slow = true;
             var late = slot.SaveAsync(Take(Flying()));
             Assert.AreEqual((StoredState.Ready, true), (Load(slot).State, slot.IsFree));
-            Assert.IsNotNull(Done(late));
+            Assert.IsNotNull(await late);
             Assert.IsTrue(slot.IsFree);
         }
 
