@@ -425,8 +425,8 @@ namespace SpaceJunkyard.Tests
             yield return NextTry(() => !Saving.Failing && Saving.Problem == null);
         }
 
-        // The most there can be to say at once, in the language with the longest words. At this size the open ship leaves room for
-        // exactly one line, so that even two of them scroll.
+        // The most there can be to say at once, in the language with the longest words. Alone all three lines fit. Beside the open ship
+        // the size leaves room for exactly one, so that even two of them scroll.
         private IEnumerator Crowd(bool beside,
             System.Func<Entity, GameAutoSaveTests.StubbornBackend, ScrollView, IEnumerator> check)
         {
@@ -443,7 +443,7 @@ namespace SpaceJunkyard.Tests
             var text = (Localizer)LocalizerHost.Current;
             try
             {
-                UiSize.Choose(115);
+                UiSize.Choose(beside ? 115 : 100);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[2].Width, Phones[2].Height, Phones[2].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Icon);
                 // A phone has no x, so the words have its room.
@@ -623,7 +623,6 @@ namespace SpaceJunkyard.Tests
         {
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             var text = (Localizer)LocalizerHost.Current;
-            var longest = text.Language;
             var above = Lines()[0].parent;
             yield return Mend(disk);
             yield return Within(5, () => Lines().Count == 2 && Inside(rows.worldBound, Lines()[^1].worldBound));
@@ -646,10 +645,10 @@ namespace SpaceJunkyard.Tests
             // The wheel, and a receipt that changes its height afterwards.
             held = Wheel(rows);
             var height = above.layout.height;
-            text.Use(text.Source);
-            yield return Within(5, () => above.layout.height < height - 3 && IsOpen(above));
-            text.Use(longest);
-            yield return Within(5, () => above.layout.height > height - 1 && IsOpen(above));
+            above[0].style.minHeight = above[0].layout.height + 6;
+            yield return Within(5, () => above.layout.height > height + 3 && IsOpen(above));
+            above[0].style.minHeight = StyleKeyword.Null;
+            yield return Within(5, () => above.layout.height < height + 1 && IsOpen(above));
             // Nothing moves any more, so only the new error can bring the list back.
             yield return Arrive();
             Assert.LessOrEqual(rows.scrollOffset.y, held + 0.5f, "A receipt of another height brings the list back");

@@ -42,7 +42,7 @@ namespace SpaceJunkyard.Tests
                     yield return Pass(0.5f);
                     foreach (var name in new[] { "refuel", "refit", "collect", "sell" })
                     {
-                        CheckPair(_root.Q(name).Q(className: "command-face"), $"{screen.Item1}, {name}", 2);
+                        CheckPair(_root.Q(name).Q(className: "command-face"), $"{screen.Item1}, {name}");
                     }
                     foreach (var size in new[] { PanelSize.Open, PanelSize.Icon })
                     {
@@ -111,8 +111,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Shown(number) && number.text.Length > 0, $"{where}: the number is shown");
         }
 
-        // A word below its sign may be a little further off: its line has room for tails that few letters have.
-        private void CheckPair(VisualElement button, string where, float off = 1)
+        private void CheckPair(VisualElement button, string where)
         {
             var scale = _screen.width / button.panel.visualTree.layout.width;
             var area = button.worldBound;
@@ -137,7 +136,7 @@ namespace SpaceJunkyard.Tests
             var (first, last) = (drawn.IndexOf(true), drawn.LastIndexOf(true));
             Assert.GreaterOrEqual(first, 0, $"{where}: nothing drawn");
             Assert.IsTrue(first > edge && last < high - edge - 1, $"{where}: the pair goes on past what is measured");
-            Assert.AreEqual(area.height / 2, (first + last + 1) / 2f / scale, off, $"{where}: the pair is off the middle");
+            Assert.AreEqual(area.height / 2, (first + last + 1) / 2f / scale, 1, $"{where}: the pair is off the middle");
         }
 
         private static bool Near(Color32 one, Color32 other)

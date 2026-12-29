@@ -72,6 +72,12 @@ namespace SpaceJunkyard.Presentation
             _panel.pickingMode = PickingMode.Position;
             _panel.style.display = DisplayStyle.None;
 
+            _list.AddToClassList("station-rows");
+            _list.touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped;
+            _panel.Add(_list);
+            _touch = new ListTouch(_list, () => _list.contentContainer.layout.height > _list.contentViewport.layout.height + 0.5f);
+
+            // Over the rows: the shadow of its button falls on them and on their soft end.
             var head = Part(_panel, "station-head");
             Back = Press(head, "station-back", GoBack);
             Back.AddToClassList("plain");
@@ -82,11 +88,6 @@ namespace SpaceJunkyard.Presentation
             Part(tank, "icon");
             tank.Add(_bar);
             _aboard = Words(tank, "station-aboard");
-
-            _list.AddToClassList("station-rows");
-            _list.touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped;
-            _panel.Add(_list);
-            _touch = new ListTouch(_list, () => _list.contentContainer.layout.height > _list.contentViewport.layout.height + 0.5f);
 
             _quote = Part(_panel, "station-quote");
             Pair(_quoteTime, _quoteFuel);

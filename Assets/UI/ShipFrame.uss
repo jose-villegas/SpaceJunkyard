@@ -35,8 +35,9 @@
     width: 18px;
     height: 18px;
 }
+/* Below its letters a line has room for tails that few of them have. Without that, sign and word stand in the middle. */
 .command-face > .unity-label {
-    margin: 2px 0 0;
+    margin: 2px 0 -3px;
     padding: 0;
     white-space: nowrap;
     font-size: 13px;
@@ -44,6 +45,26 @@
 }
 .compact.slim .command-face > .unity-label {
     font-size: 11px;
+}
+/* The lowest screens: 28 for the head, 99 for readings or commands, 48 for the foot. */
+.ship-open.ship-tight .ship-commands {
+    height: 99px;
+}
+.ship-open.ship-tight .command-pair {
+    height: 45px;
+    margin-top: 3px;
+}
+.ship-open.ship-tight .ship-command {
+    height: 45px;
+}
+.ship-open.ship-tight .command-face {
+    border-radius: var(--round-button);
+}
+.ship-open.ship-tight .readings {
+    padding: 4.5px 12px;
+}
+.ship-open.ship-tight .reading {
+    height: 30px;
 }
 .sign.for-refuel {
     background-image: url("Lucide/fuel.png");

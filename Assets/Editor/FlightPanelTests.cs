@@ -92,11 +92,13 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(48, line.height, 1, $"{where}: one line");
                     Assert.AreEqual(ShipFrame.Heads(area.size).Line, Shown(_root.Q("status")), $"{where}: the line names its ship where it has room");
                     Assert.IsFalse(Shown(_root.Q("fuel-value")), $"{where}: the line has no readings");
+                    var pixel = _root.panel.visualTree.layout.height / _screen.height;
                     for (var i = 0; i < orders.Length; i++)
                     {
                         Assert.IsTrue(Shown(orders[i]) && Inside(line, orders[i].worldBound), $"{where}: {orders[i].name} in the line");
                         Assert.AreEqual(44, orders[i].layout.width, 1, $"{where}: {orders[i].name} for a finger");
-                        Assert.IsTrue(i == 0 || orders[i - 1].worldBound.xMax <= orders[i].worldBound.xMin + 0.1f, $"{where}: side by side");
+                        // Each is rounded to whole pixels by itself.
+                        Assert.LessOrEqual(i == 0 ? 0 : orders[i - 1].worldBound.xMax - orders[i].worldBound.xMin, pixel + 0.01f, $"{where}: side by side, {orders[i].name}");
                     }
                     CheckBadge(where);
                     yield return Fold(resources, "ship-toggle", PanelSize.Open);

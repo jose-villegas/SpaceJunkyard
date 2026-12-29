@@ -2,6 +2,7 @@
    the foot. Palette.uss, Signs.uss, Buttons.uss and Bars.uss come before it. */
 .station-list {
     width: 100%;
+    padding-top: 44px;
 }
 .station-list Button {
     flex-shrink: 0;
@@ -15,6 +16,10 @@
     white-space: nowrap;
 }
 .station-head {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
     flex-direction: row;
     height: 44px;
 }
@@ -75,6 +80,9 @@
 /* Two rows and the edge of a third. */
 .station-rows {
     max-height: 94px;
+}
+.ship-tight .station-rows {
+    max-height: 83px;
 }
 .quotes > .station-rows {
     display: none;
