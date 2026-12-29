@@ -51,7 +51,7 @@ namespace SpaceJunkyard.Presentation
             if (_look.Any)
             {
                 _look.Frame(_holding ? _stay.Shown.Pose : PoseOf(_lookedAt),
-                    _holding ? _stay.Shown.Fits : !_loose.Contains(_lookedAt), seconds);
+                    _holding ? _stay.Shown.Holds : !_loose.Contains(_lookedAt), seconds);
             }
             ShowStrays();
             if (!_look.Any)

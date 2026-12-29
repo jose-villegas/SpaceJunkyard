@@ -98,6 +98,16 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [Test]
+        public void OnTheFirstMochiPartsAreTooDeepButHold()
+        {
+            var ship = ShipBlueprintTests.FirstMochi();
+            var tank = ship.Parts.FindIndex(part => part.Id == ShipClay.Tank);
+            var held = Take(ship, tank).Stand(new Pose(ship.Parts[tank].Position, ship.Parts[tank].Rotation));
+            Assert.AreEqual((true, true), (held.Blocked, held.Holds), "So it is not see-through in the hand");
+            Assert.IsTrue(ShipAttachment.Loose(ship).IsEmpty);
+        }
+
         // Pushed on, it does not creep.
         [Test]
         public void PushedIntoTheHullAPartStopsAsDeepAsItMayGo()

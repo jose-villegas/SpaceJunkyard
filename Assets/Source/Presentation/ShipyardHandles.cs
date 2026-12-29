@@ -187,7 +187,7 @@ namespace SpaceJunkyard.Presentation
                 return false;
             }
             var next = _seat.Stand(new Pose(kept, turn));
-            var stops = next.Blocked && !_held.Blocked;
+            var stops = next.Stops(_held);
             // A key has no finger, so there the way of the part counts, and by a point beside its middle also a turn.
             Tell(stops, _holding ? _finger : (_held.Pose.position + _held.Pose.rotation * (0.5f * Vector3.one)) / PerPoint());
             if (stops)

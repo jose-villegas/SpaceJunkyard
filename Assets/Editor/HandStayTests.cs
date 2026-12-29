@@ -56,6 +56,19 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(held.Blocked);
         }
 
+        // One that burns where the finger was allowed to set it may turn away freely, but not sink into the clay.
+        [Test]
+        public void AHandleStopsWhereItGetsWorse()
+        {
+            var burning = Fits(0);
+            burning.Burns = true;
+            Assert.IsTrue(burning.Stops(Fits(0)));
+            Assert.IsFalse(burning.Stops(burning));
+            Assert.IsTrue(Deep(1).Stops(burning));
+            Assert.IsFalse(Deep(1).Stops(Deep(0)));
+            Assert.IsFalse(Air(1).Stops(Fits(0)));
+        }
+
         [Test]
         public void OneStrokeIntoTheHullIsFeltOnce()
         {

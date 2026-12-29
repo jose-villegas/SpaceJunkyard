@@ -27,9 +27,17 @@ namespace SpaceJunkyard.Presentation
         internal float3 Over;
         internal SeatCheck Check;
 
+        // On to the ship. Only what does not is see-through, as launch asks for no more.
+        internal readonly bool Holds => Check.Apart.IsEmpty;
         internal readonly bool Fits => !Burns && Check.Valid;
         // Too deep in other clay, or an engine that stands on it and would burn it.
-        internal readonly bool Blocked => !Check.TooDeep.IsEmpty || Burns && Check.Apart.IsEmpty;
+        internal readonly bool Blocked => !Check.TooDeep.IsEmpty || Burns && Holds;
+
+        // Whether a handle has to stop short of here. One that was blocked in one way already may stay so, but not get worse.
+        internal readonly bool Stops(in Held before)
+        {
+            return Blocked && !before.Blocked || !Check.TooDeep.IsEmpty && before.Check.TooDeep.IsEmpty;
+        }
     }
 
     // Seats a part in hand and all that hangs on it on the rest of the ship, wherever the finger points. The same finger on
@@ -202,7 +210,8 @@ namespace SpaceJunkyard.Presentation
             held.Off = place.Center - (float3)held.Pose.position;
             held.Pose.position = place.Center;
             held.Check = place.Check;
-            held.Burns = _ground.Burns(held.Pose, _stand);
+            // The clay that the finger set it on, however it had to make way there.
+            held.Burns = _stand.Burns(held.Pose.rotation, held.Stance.Normal);
             Bridge(ref held);
         }
 
