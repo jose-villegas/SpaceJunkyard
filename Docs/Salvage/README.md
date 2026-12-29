@@ -33,7 +33,7 @@ These signs are the same in space and on the small map:
 | Sign | What it shows |
 |---|---|
 | **Four corners** | The pocket or station berth Mochi is bound for. In space an arrow points to a target outside the view or behind a panel |
-| **Ring** | Where you will meet, with the time until then |
+| **Pin in a ring** | Where you will meet, with the time until then. In space the ring lies around the path and never looks quite flat |
 | **Dashed path** | Mochi's way. Both paths shorten as they approach the ring |
 | **Solid amber path** | The target's way to the ring |
 | **Flame** | The time until the engines start |

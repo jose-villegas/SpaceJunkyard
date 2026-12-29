@@ -66,11 +66,11 @@ namespace SpaceJunkyard.Presentation
         // Where the way through the face ends.
         public Color End;
 
-        // Of a roll bent to a full circle: the radius to its middle and half its width, in points. A dot has no radius.
-        [NonSerialized] internal Vector2 Round;
+        // The radius of a dot, in points.
+        [NonSerialized] internal float Round;
 
-        // A bent roll takes the bead's light and shadow, brought closer to its narrow edge.
-        internal FaceKind Bent(string name, Vector2 round, bool ghost)
+        // A bent roll and a dot take the bead's light and shadow, brought closer to their narrow edge.
+        internal FaceKind Bent(string name, float round, bool ghost)
         {
             var layers = (LightLayer[])Layers.Clone();
             for (var i = 0; i < layers.Length; i++)
@@ -158,11 +158,10 @@ namespace SpaceJunkyard.Presentation
                 }
                 if (_byName.TryGetValue("bead", out var bead))
                 {
-                    Bend("corner", default);
-                    Bend("ring", new Vector2(FaceRows.RingRadius, FaceRows.RingWidth));
-                    Bend("dot", new Vector2(0, FaceRows.DotRadius));
+                    Bend("corner", 0);
+                    Bend("dot", FaceRows.DotRadius);
 
-                    void Bend(string name, Vector2 round)
+                    void Bend(string name, float round)
                     {
                         _byName.TryAdd(name, bead.Bent(name, round, false));
                         _byName.TryAdd($"{name}-ghost", bead.Bent(name, round, true));

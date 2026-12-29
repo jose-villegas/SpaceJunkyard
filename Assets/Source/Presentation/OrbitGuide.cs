@@ -194,7 +194,6 @@ namespace SpaceJunkyard.Presentation
         private const float DirectionWidth = 0.19f;
         private static readonly int Tint = Shader.PropertyToID("_Tint");
         private static readonly int Dashed = Shader.PropertyToID("_Dashed");
-        private static readonly int Hole = Shader.PropertyToID("_Hole");
         private static readonly int Strength = Shader.PropertyToID("_Strength");
         private static readonly int Route = Shader.PropertyToID("_Route");
         private static readonly int Exposure = Shader.PropertyToID("_Exposure");
@@ -218,13 +217,10 @@ namespace SpaceJunkyard.Presentation
         private double _targetRadius;
         private OrbitShape _path;
         private float _scale = 1;
-        private float _radius = 1;
         private OrbitColors _colors;
         private Vector3 _ship;
-        private Vector3 _meeting;
         private int _route = -1;
         private bool _approaching;
-        private bool _clipPending;
         private int _sample = -1;
         private Vector3 _center;
 
@@ -234,14 +230,16 @@ namespace SpaceJunkyard.Presentation
             _exposure = LightMap(TextureWrapMode.Repeat);
             _planned = LightMap(TextureWrapMode.Clamp);
             _current = Line("Current orbit", CurrentWidth, true);
-            _current.sortingOrder = 1;
+            // The ring at the meeting point has a part below all of them and one above.
+            _current.sortingOrder = 2;
             _target = Line("Target orbit", TargetWidth);
+            _target.sortingOrder = 1;
             _shipPath = Line("Ship path", CurrentWidth, true, route: true);
             _targetPath = Line("Target path", TargetWidth, route: true);
-            _shipPath.sortingOrder = 3;
-            _targetPath.sortingOrder = 2;
+            _shipPath.sortingOrder = 4;
+            _targetPath.sortingOrder = 3;
             _direction = Line("Direction of travel", DirectionWidth);
-            _direction.sortingOrder = 2;
+            _direction.sortingOrder = 3;
             _direction.loop = false;
             _direction.positionCount = 3;
             _direction.SetPositions(new[] { new Vector3(-0.4f, 0, 0.32f), Vector3.zero, new Vector3(-0.4f, 0, -0.32f) });
@@ -252,16 +250,12 @@ namespace SpaceJunkyard.Presentation
             _bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
             _bridge.OrbitChanged += Draw;
             _bridge.ViewScaled += Scale;
-            _bridge.RingSized += ResizeRing;
-            _bridge.ViewReady += ClipLines;
         }
 
         private void OnDisable()
         {
             _bridge.OrbitChanged -= Draw;
             _bridge.ViewScaled -= Scale;
-            _bridge.RingSized -= ResizeRing;
-            _bridge.ViewReady -= ClipLines;
             Draw(default, default, default);
         }
 
@@ -371,8 +365,7 @@ namespace SpaceJunkyard.Presentation
 
         private void UpdateRoute(TripPrediction trip)
         {
-            _meeting = trip.Meeting.Local;
-            _clipPending = true;
+            Set(_current, Strength, _approaching ? 0.3f : 1);
             if (!_approaching)
             {
                 return;
@@ -385,6 +378,8 @@ namespace SpaceJunkyard.Presentation
             }
             Trace(_targetPath, trip.TargetPath);
             Trace(_shipPath, trip.ShipPath);
+            Set(_target, Strength, 0.3f);
+            Set(_shipPath, DashCount, _bridge.Exposure.Length);
         }
 
         private void Trace(LineRenderer line, TripPath path)
@@ -397,30 +392,10 @@ namespace SpaceJunkyard.Presentation
             line.SetPositions(_points);
         }
 
-        private void ClipLines()
-        {
-            if (!_clipPending)
-            {
-                return;
-            }
-            _clipPending = false;
-            // Cut the guides only, leaving the planet and any traffic inside the ring untouched.
-            var hole = new Vector4(_meeting.x, _meeting.y, _meeting.z, _approaching ? _radius : 0);
-            Clip(_current, hole, _approaching ? 0.3f : 1);
-            Clip(_target, hole, 0.3f);
-            Clip(_targetPath, hole, 1);
-            Clip(_shipPath, hole, 1);
-        }
-
-        private void Clip(LineRenderer line, Vector4 hole, float strength)
+        private void Set(LineRenderer line, int part, float value)
         {
             line.GetPropertyBlock(_properties);
-            _properties.SetVector(Hole, hole);
-            _properties.SetFloat(Strength, strength);
-            if (line == _shipPath)
-            {
-                _properties.SetFloat(DashCount, _bridge.Exposure.Length);
-            }
+            _properties.SetFloat(part, value);
             line.SetPropertyBlock(_properties);
         }
 
@@ -439,16 +414,6 @@ namespace SpaceJunkyard.Presentation
             PlaceDirection();
         }
 
-        private void ResizeRing(float radius)
-        {
-            if (_radius == radius)
-            {
-                return;
-            }
-            _radius = radius;
-            _clipPending = true;
-        }
-
         // The chevron rides just ahead of the ship, the same distance on screen at every zoom.
         private void PlaceDirection()
         {
@@ -462,9 +427,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _path = exposure.Path;
                 _current.SetPositions(exposure.Points);
-                _current.GetPropertyBlock(_properties);
-                _properties.SetFloat(DashCount, (float)math.round(math.PI_DBL * (_path.Low + _path.High)));
-                _current.SetPropertyBlock(_properties);
+                Set(_current, DashCount, (float)math.round(math.PI_DBL * (_path.Low + _path.High)));
             }
             if (_revision != exposure.Revision)
             {

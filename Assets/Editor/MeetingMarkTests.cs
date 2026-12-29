@@ -78,21 +78,19 @@ namespace SpaceJunkyard.Tests
             var tracks = _root.Q("tracks");
             var left = bridge.Trip.UntilMeeting;
             var budget = FacePictures.Budget;
-            var projections = 0;
             var paints = 0;
             var mapPaints = 0;
             var frames = 0;
             bridge.Updated += Frame;
-            bridge.RingSized += Project;
             space.generateVisualContent += Paint;
             tracks.generateVisualContent += PaintMap;
             try
             {
                 yield return ZoomOutToMeeting();
-                yield return Within(5, () => projections > 0 && paints > 0);
+                yield return Within(5, () => paints > 0);
                 yield return Rest();
                 MeetingView.Turn(new Vector2(32, 0));
-                yield return Within(5, () => projections > 0 && paints > 0);
+                yield return Within(5, () => paints > 0);
                 Assert.AreEqual(left, bridge.Trip.UntilMeeting);
                 yield return Rest();
                 // Nothing moves, and still the ring gets a new picture, however long that takes.
@@ -107,20 +105,18 @@ namespace SpaceJunkyard.Tests
                 yield return Within(5, () => ring.enabled);
                 yield return Rest();
                 bridge.RequestPause(false);
-                yield return TestClock.Trip(5, () => bridge.Trip.UntilMeeting < left && projections > 0 && paints > 0);
+                yield return TestClock.Trip(5, () => bridge.Trip.UntilMeeting < left && paints > 0);
             }
             finally
             {
                 space.generateVisualContent -= Paint;
                 tracks.generateVisualContent -= PaintMap;
                 FacePictures.Budget = budget;
-                bridge.RingSized -= Project;
                 bridge.Updated -= Frame;
                 bridge.RequestPause(false);
             }
 
             void Frame() => frames++;
-            void Project(float radius) => projections++;
             void Paint(MeshGenerationContext context) => paints++;
             void PaintMap(MeshGenerationContext context) => mapPaints++;
 
@@ -130,10 +126,10 @@ namespace SpaceJunkyard.Tests
                 var last = frames;
                 yield return Within(5, () =>
                 {
-                    if (projections > 0 || paints > 0 || mapPaints > 0)
+                    if (paints > 0 || mapPaints > 0)
                     {
                         last = frames;
-                        projections = paints = mapPaints = 0;
+                        paints = mapPaints = 0;
                     }
                     return frames - last >= 5;
                 });
@@ -223,27 +219,29 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => ring.enabled);
             Vector3 meeting = trip.Meeting.Local;
             Assert.Less(Vector3.Distance(current.transform.TransformPoint(meeting), ring.transform.position), 0.02f);
+            CheckLies();
             var size = Seen();
             var steep = eye.transform.eulerAngles.x;
             MeetingView.Turn(new Vector2(0, -60));
             yield return Seconds(1);
             Assert.Greater(Mathf.Abs(Mathf.DeltaAngle(steep, eye.transform.eulerAngles.x)), 5, "Another view");
             Assert.AreEqual(size, Seen(), 0.001f, "As large from the side as from above");
-            Assert.Less(Quaternion.Angle(eye.transform.rotation, ring.transform.rotation), 0.01f);
+            CheckLies();
             Assert.Less(Vector3.Distance(current.transform.TransformPoint(meeting), ring.transform.position), 0.02f);
             MeetingView.Turn(new Vector2(0, 60));
             yield return Seconds(1);
 
             float Seen() => ring.transform.lossyScale.x / ring.transform.localPosition.z;
 
-            var point = 2 * Mathf.Tan(0.5f * eye.fieldOfView * Mathf.Deg2Rad) * ring.transform.localPosition.z / space.layout.height;
-            foreach (var line in new[] { current, GameObject.Find("Target orbit").GetComponent<LineRenderer>(), shipPath, targetPath })
+            // In the plane of the orbit, or raised out of it just enough to stay open.
+            void CheckLies()
             {
-                line.GetPropertyBlock(properties);
-                var hole = properties.GetVector("_Hole");
-                Assert.AreEqual(meeting, (Vector3)hole, line.name);
-                Assert.AreEqual(FaceRows.RingRadius * point, hole.w, 0.001f, "The orbits end under the roll");
+                var seen = Vector3.Dot(Vector3.up, (eye.transform.position - ring.transform.position).normalized);
+                var open = Vector3.Dot(ring.transform.up, (eye.transform.position - ring.transform.position).normalized);
+                Assert.AreEqual(Mathf.Max(Mathf.Abs(seen), MeetingRing.Least), open, 0.002f);
+                Assert.IsTrue(Mathf.Abs(seen) < MeetingRing.Least || Mathf.Abs(ring.transform.up.y) > 0.999f, "Flat");
             }
+
             CheckSpaceClock(space, _root.Q("map-clock"));
             var face = space.Query<FloatingLabel>(className: "shown").First();
             yield return Within(5, () => face.resolvedStyle.scale.value.y == 1);
@@ -259,7 +257,6 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(current.enabled);
                 Assert.IsFalse(ring.enabled || shipPath.enabled || targetPath.enabled || Shown(_root.Q("map-burn")));
                 current.GetPropertyBlock(properties);
-                Assert.AreEqual(0, properties.GetVector("_Hole").w);
                 Assert.AreEqual(1, properties.GetFloat("_Strength"));
                 Assert.AreEqual(left, World.GetComponentData<OrbitTransfer>(ship).UntilArrival);
                 foreach (var label in space.Query<FloatingLabel>().ToList())

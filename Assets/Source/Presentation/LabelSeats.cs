@@ -32,6 +32,8 @@ namespace SpaceJunkyard.Presentation
         internal Vector2 Mark;
         internal float Radius;
         internal float Scale;
+        // The clock at its own point. Its line ends in the middle of the ring, not at an edge.
+        internal bool Pin;
         internal LabelBox Box;
 
         internal readonly bool IsClock => First == LabelSign.Timer || Second == LabelSign.Timer;
@@ -43,8 +45,8 @@ namespace SpaceJunkyard.Presentation
         {
             get
             {
-                var first = Box.Center - BeadOffset(Box.Half);
-                first.X = TipOrigin(first.X, Mark.X, BeadWidth(First) * Scale, 21 * Scale);
+                var first = Box.Center;
+                first.X = TipOrigin(first.X - Box.Half.X + BeadWidth(First) * Scale / 2, Mark.X, BeadWidth(First) * Scale, 21 * Scale);
                 if (Second == LabelSign.None)
                 {
                     return first;
@@ -61,13 +63,18 @@ namespace SpaceJunkyard.Presentation
             return Math.Clamp(mark, center - reach, center + reach);
         }
 
+        // To the bead that stands above or below the point: the clock on its pin, otherwise the first one.
         internal readonly Vector2 BeadOffset(Vector2 half)
         {
-            return new Vector2(half.X - BeadWidth(First) * Scale / 2, 0);
+            return new Vector2(half.X - (Pin ? TailStart : BeadWidth(First) / 2) * Scale, 0);
         }
 
         internal readonly Vector2 LeaderEnd(bool corners)
         {
+            if (Pin)
+            {
+                return Mark;
+            }
             var delta = Bead - Mark;
             // A diagonal hits a square farther out than it would hit a ring. Allow for both strokes.
             var distance = corners ? Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y)) : delta.Length();
@@ -118,6 +125,8 @@ namespace SpaceJunkyard.Presentation
 
         internal const float Gap = 6;
         private const double HoldTime = 1;
+        // More than what the way out and a side already taken count together.
+        private const float PinUpright = 150;
         private static readonly float[] Steps = { 0, 15, 34, 56, 84, 112, 144 };
         private readonly Mark[] _marks;
         private readonly LabelSeat[] _seats;
@@ -316,7 +325,8 @@ namespace SpaceJunkyard.Presentation
                 mark.Visible = view.Visible(item.Point, out var point);
                 var seat = new LabelSeat
                 {
-                    Key = item.Key, Mark = point, Radius = item.Radius, First = item.Sign, Number = item.Number
+                    Key = item.Key, Mark = point, Radius = item.Radius, First = item.Sign, Number = item.Number,
+                    Pin = item.Sign == LabelSign.Timer
                 };
                 if (item.Number is int value)
                 {
@@ -460,6 +470,11 @@ namespace SpaceJunkyard.Presentation
                     var offset = Offset(side, reach, bead);
                     var box = Clamp(view.Sky, seat.Mark + offset, size);
                     var cost = Cost(box.Center - bead - seat.Mark, outward, side, hold, now);
+                    if (seat.Pin && side == sides.Length)
+                    {
+                        // A pin stands on its point. It comes back there from any other side once that has been held.
+                        cost -= PinUpright;
+                    }
                     if (cost < score && Free(view, box))
                     {
                         best = side;

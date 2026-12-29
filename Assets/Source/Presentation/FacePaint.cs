@@ -44,7 +44,7 @@ namespace SpaceJunkyard.Presentation
         internal readonly float Furthest;
         internal readonly bool Corner;
         // As in its kind.
-        internal readonly float2 Round;
+        internal readonly float Round;
 
         // Without a tone only the skin's own layers show. The size is in points, and so is a pixel.
         internal FacePaint(FaceKind kind, FaceTone? wanted, Color face, Color rim, Vector2 size, float pixel)

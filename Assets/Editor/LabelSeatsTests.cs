@@ -215,6 +215,40 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(nearest, seats[0].Bead);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TheClockIsAPinThatStandsOnItsPoint(bool letters)
+        {
+            var labels = letters
+                ? new[] { At(1, LabelSign.Timer, 30, number: 90), At(2, LabelSign.Ap, 30) }
+                : new[] { At(1, LabelSign.Timer, 30, number: 90) };
+            labels[0].Radius = 16.8f;
+            foreach (var way in new[] { Vector2.UnitX, -Vector2.UnitX, Vector2.UnitY })
+            {
+                _places.Reset();
+                labels[0].Outward = way;
+                Upright(_places.Place(View(), labels, 4, 0)[0]);
+            }
+
+            // Without room above it goes to another side, and its line still ends in the middle. Later it comes back.
+            var panel = new LabelBox(new Vector2(330, 120), new Vector2(200, 30));
+            var aside = _places.Place(View(new[] { panel }), labels, 4, 2)[0];
+            Assert.Greater(aside.Bead.Y, 135);
+            Assert.AreEqual(aside.Mark, aside.LeaderEnd(false));
+            Assert.Greater(_places.Place(View(), labels, 4, 2.5)[0].Bead.Y, 130, "Not at once");
+            _places.Place(View(), labels, 4, 3.5);
+            Upright(_places.Place(View(), labels, 4, 4)[0]);
+
+            void Upright(LabelSeat seat)
+            {
+                Assert.AreEqual(letters ? LabelSign.Ap : LabelSign.Timer, seat.First);
+                Assert.AreEqual(seat.Mark.X, seat.Box.Center.X - seat.Box.Half.X + seat.TailStart * seat.Scale, 0.01f, "The clock itself is its head");
+                Assert.AreEqual(seat.Mark.X, seat.Bead.X, 0.01f);
+                Assert.That(seat.Mark.Y - seat.Bead.Y, Is.InRange(30, 40));
+                Assert.AreEqual(seat.Mark, seat.LeaderEnd(false));
+            }
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void MeetingTakesTheNearbyLettersUntilInsideTheCorners(bool low)

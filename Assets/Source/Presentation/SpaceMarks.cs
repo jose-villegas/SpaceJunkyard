@@ -18,8 +18,8 @@ namespace SpaceJunkyard.Presentation
         private const int Low = 3;
         private const int High = 4;
         private const int Capacity = 5;
-        // The leaders end on the roll of the ring and at the edge of a dot.
-        private const float RingEdge = FaceRows.RingRadius + 1;
+        // The labels keep clear of the ring. The leaders end at the edge of a dot, and the pin in the middle of the ring.
+        private const float RingEdge = MeetingRing.Radius + MeetingRing.Roll;
         private const float DotEdge = 2;
         private readonly VisualElement _space;
         private readonly SafeArea _area;
@@ -30,7 +30,8 @@ namespace SpaceJunkyard.Presentation
         private readonly FloatingLabel[] _labels = new FloatingLabel[Capacity];
         private readonly LabelSeats _places = new(Capacity);
         private readonly OrbitMarks.TargetMark _targetMark;
-        private readonly SpaceMark _ring, _low, _high;
+        private readonly MeetingRing _ring;
+        private readonly SpaceMark _low, _high;
         private readonly LabelCandidate[] _candidates = new LabelCandidate[Capacity];
         private readonly LabelSeat[] _seats = new LabelSeat[Capacity];
         private readonly int[] _columns = new int[Capacity];
@@ -65,7 +66,6 @@ namespace SpaceJunkyard.Presentation
         private bool _hereCovered;
         private bool _thereCovered;
         private LabelBeat _beat;
-        private float _ringRadius;
 
         internal ReadOnlySpan<VisualElement> Panels => _panels;
 
@@ -77,9 +77,9 @@ namespace SpaceJunkyard.Presentation
             _camera = camera;
             _space = root.Q("space");
             _targetMark = new OrbitMarks.TargetMark(_space, map: false);
-            _ring = new SpaceMark("Rendezvous", "ring", _space, camera.transform, marks, 5);
-            _low = new SpaceMark("Periapsis", "dot", _space, camera.transform, marks, 4);
-            _high = new SpaceMark("Apoapsis", "dot", _space, camera.transform, marks, 4);
+            _ring = new MeetingRing(_space, camera.transform, marks);
+            _low = new SpaceMark("Periapsis", _space, camera.transform, marks, 5);
+            _high = new SpaceMark("Apoapsis", _space, camera.transform, marks, 5);
             _area = root.Q<SafeArea>();
             var panels = root.Query(className: "panel").ToList();
             if (root.Q("refusal") is VisualElement refusal)
@@ -139,10 +139,6 @@ namespace SpaceJunkyard.Presentation
             if (_beat.Same(beat))
             {
                 return;
-            }
-            if (_bridge.Trip.Approaching && (_beat.Sign == LabelSign.Timer || beat.Sign == LabelSign.Timer))
-            {
-                _bridge.SizeRing(_ringRadius * beat.Scale(LabelSign.Timer));
             }
             _ring.Grow(beat.Scale(LabelSign.Timer));
             _low.Grow(beat.Scale(LabelSign.Pe));
@@ -291,12 +287,8 @@ namespace SpaceJunkyard.Presentation
             Add(view, Target, trip.TargetSign, target, _radius);
             if (trip.Approaching)
             {
-                var meeting = Local(trip.Meeting.Local);
-                // The orbits end under the roll.
-                _ringRadius = FaceRows.RingRadius * PointAt(meeting);
-                _bridge.SizeRing(_ringRadius * _beat.Scale(LabelSign.Timer));
                 _columns[Clock] = _clock.Places;
-                Add(view, Clock, LabelSign.Timer, meeting, RingEdge, trip.MeetingSeconds);
+                Add(view, Clock, LabelSign.Timer, Local(trip.Meeting.Local), RingEdge, trip.MeetingSeconds);
             }
             if (trip.UntilBurn > 0)
             {
@@ -359,7 +351,7 @@ namespace SpaceJunkyard.Presentation
             forward = Point(view.Project(place + step) - pixel).normalized;
             var meeting = Local(_bridge.Trip.Meeting.Local);
             return visible && view.Clear(new LabelBox(pixel, new V2(14)), 2) &&
-                (meeting.Z <= 0 || V2.Distance(pixel, view.Project(meeting)) > 18) &&
+                (meeting.Z <= 0 || V2.Distance(pixel, view.Project(meeting)) > RingEdge + 8) &&
                 (!_visible || Vector2.Distance(at, _target) > _radius + 7);
         }
 
@@ -408,23 +400,41 @@ namespace SpaceJunkyard.Presentation
         // At their points, wherever the labels have moved to.
         private void PlaceMarks()
         {
-            Place(_ring, Clock, LabelSign.Timer);
             Place(_low, Low, LabelSign.Pe);
             Place(_high, High, LabelSign.Ap);
+            if (Find(Clock) is { } meeting)
+            {
+                _ring.Show(meeting, _turn * Vector3.up, meeting.z / _focal, _beat.Scale(LabelSign.Timer), _colors.BeadTip);
+            }
+            else
+            {
+                _ring.Hide();
+            }
         }
 
         private void Place(SpaceMark mark, int key, LabelSign sign)
         {
+            if (Named(sign) && Find(key) is { } point)
+            {
+                mark.Show(point, Quaternion.identity, point.z / _focal, _beat.Scale(sign), _colors.BeadTip);
+            }
+            else
+            {
+                mark.Hide();
+            }
+        }
+
+        // From the camera, right, up and forward. Nothing stands behind it.
+        private Vector3? Find(int key)
+        {
             for (var i = 0; i < _count; i++)
             {
-                var point = _candidates[i].Point;
-                if (_candidates[i].Key == key && (key == Clock || Named(sign)))
+                if (_candidates[i].Key == key && _candidates[i].Point is { Z: > 0.01f } point)
                 {
-                    mark.Show(new Vector3(point.X, -point.Y, point.Z), PointAt(point), _beat.Scale(sign), _colors.BeadTip);
-                    return;
+                    return new Vector3(point.X, -point.Y, point.Z);
                 }
             }
-            mark.Hide();
+            return null;
         }
 
         // A dot goes with its letters, whichever label has them. With the clock the ring marks the point.
@@ -439,9 +449,6 @@ namespace SpaceJunkyard.Presentation
             }
             return false;
         }
-
-        // How large a point of the screen is at this depth.
-        private float PointAt(V3 place) => Mathf.Max(0.01f, place.Z) / _focal;
 
         private void Reveal(int shown)
         {
@@ -516,14 +523,15 @@ namespace SpaceJunkyard.Presentation
                 if (start != stop && ClearLine(key, start, stop))
                 {
                     _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale, key == Target ? _targetOpacity : 1,
-                        _beat.Still && seat.First == _beat.Sign);
+                        _beat.Still && seat.First == _beat.Sign, seat.Pin);
                 }
             }
         }
 
         private bool ClearLine(int key, V2 start, V2 end)
         {
-            if (key != Target && _visible &&
+            // A pin without its point would say nothing.
+            if (key != Target && !_seats[key].Pin && _visible &&
                 new LabelBox(Pair(_target), new V2(2 * _radius)).Crosses(start, end, 4))
             {
                 return false;

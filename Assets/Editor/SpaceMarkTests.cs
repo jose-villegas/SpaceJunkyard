@@ -108,26 +108,74 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // The ring faces the camera, and the lines lie flat.
+        // A line that runs away from the camera through the ring: over its far side, through its opening, under its near side. Raised in
+        // the low view, the near side lies below the line in space, and still has to cover it.
         [TestCase(90)]
         [TestCase(40)]
-        [TestCase(20)]
-        public void TheGapForTheRingIsRoundFromEverySide(float height)
+        [TestCase(15)]
+        [TestCase(5)]
+        [TestCase(1)]
+        public void AnOrbitRunsThroughTheRing(float height)
         {
             using var stage = new Stage("Mobile");
-            var line = stage.Line(Quaternion.Euler(0, 90 - height, 0));
-            // 5.5 pixels at this distance.
-            Set(line, "_Hole", new Vector4(0, 0, 0, 2));
-            var seen = stage.Shot();
-            foreach (var way in new[] { Vector2Int.left, Vector2Int.right, Vector2Int.up, Vector2Int.down })
+            var angle = height * Mathf.Deg2Rad;
+            var up = new Vector3(0, Mathf.Cos(angle), -Mathf.Sin(angle));
+            // 1.5 pixels of the picture for each point.
+            var place = new Vector3(0, 0, 20);
+            var ring = new[] { false, true }.Select(near => stage.Roll(near, place, up, 0.55f)).ToArray();
+            var line = stage.Line(Quaternion.LookRotation(up, Vector3.right));
+            line.transform.localScale = new Vector3(60, 1.5f, 1);
+            var properties = new MaterialPropertyBlock();
+            properties.SetColor("_Tint", Color.blue);
+            line.SetPropertyBlock(properties);
+            try
             {
-                Assert.Less(Stage.At(seen, 3 * way.x, 3 * way.y).g, 20, $"Open inside, {way}");
-                Assert.Greater(Stage.At(seen, 8 * way.x, 8 * way.y).g, 200, $"There outside, {way}");
-            }
+                var open = Mathf.Max(MeetingRing.Least, Mathf.Sin(angle)) * MeetingRing.Radius * 1.5f;
+                foreach (var order in new[] { 1, 4 })
+                {
+                    line.sortingOrder = order;
+                    var seen = stage.Shot();
+                    Assert.IsTrue(Clay(0, -open), $"The near side covers it, order {order}");
+                    Assert.IsTrue(Blue(0, 0), "Through the opening");
+                    Assert.IsTrue(Clay(-MeetingRing.Radius * 1.5f, 0) && Clay(MeetingRing.Radius * 1.5f, 0), "As wide as ever");
+                    // In a very low view the line ends at the horizon, below the far side.
+                    Assert.IsTrue(height > 10 ? Blue(0, open) : Clay(0, open), "The far side lies behind it");
+                    Assert.IsFalse(Clay(6, 0) || Clay(-6, 0), "Open");
 
-            // With the ring much farther away it only passes before it. The square is 60 times as large as its own measure.
-            Set(line, "_Hole", new Vector4(0, 0, 1, 2));
-            Assert.Greater(Stage.At(stage.Shot(), 0, 0).g, 200, "Another part of the orbit");
+                    bool Clay(float right, float above) => Pixel(right, above).r > 150;
+                    bool Blue(float right, float above) => Pixel(right, above) is { b: > 150, r: < 100 };
+                    Color32 Pixel(float right, float above) => Stage.At(seen, Mathf.FloorToInt(right), Mathf.FloorToInt(above));
+                }
+            }
+            finally
+            {
+                foreach (var part in ring)
+                {
+                    Object.DestroyImmediate(part);
+                }
+            }
+        }
+
+        [Test]
+        public void TheRingLiesFlatAndNeverClosesInTheView()
+        {
+            foreach (var place in new[] { new Vector3(0, 0, 20), new Vector3(12, -3, 20), new Vector3(-12, 5, 20) })
+            {
+                for (var height = -90; height <= 90; height++)
+                {
+                    var angle = height * Mathf.Deg2Rad;
+                    var up = new Vector3(0, Mathf.Cos(angle), -Mathf.Sin(angle));
+                    var turn = MeetingRing.Turn(place, up);
+                    var open = Vector3.Dot(turn * Vector3.up, -place.normalized);
+                    var flat = Mathf.Abs(Vector3.Dot(up, place.normalized));
+                    Assert.AreEqual(Mathf.Max(MeetingRing.Least, flat), open, 1e-3f, $"{place} at {height}");
+                    if (flat > MeetingRing.Least)
+                    {
+                        Assert.AreEqual(1, Mathf.Abs(Vector3.Dot(turn * Vector3.up, up)), 1e-3f, "In the plane of the orbit");
+                    }
+                    Assert.GreaterOrEqual(Vector3.Dot(turn * Vector3.forward, place), -1e-3f, "The far part is the far one");
+                }
+            }
         }
 
         private static Material Art(string name) => AssetDatabase.LoadAssetAtPath<Material>($"Assets/Art/{name}.mat");
@@ -137,14 +185,6 @@ namespace SpaceJunkyard.Tests
             var properties = new MaterialPropertyBlock();
             line.GetPropertyBlock(properties);
             properties.SetFloat(part, value);
-            line.SetPropertyBlock(properties);
-        }
-
-        private static void Set(Renderer line, string part, Vector4 value)
-        {
-            var properties = new MaterialPropertyBlock();
-            line.GetPropertyBlock(properties);
-            properties.SetVector(part, value);
             line.SetPropertyBlock(properties);
         }
 
@@ -204,6 +244,22 @@ namespace SpaceJunkyard.Tests
                 properties.SetColor("_Covered", OrbitMarks.CoveredTint);
                 line.SetPropertyBlock(properties);
                 return line;
+            }
+
+            // One part of the ring in white. A point of the screen is this large there. The mesh is the caller's.
+            internal Mesh Roll(bool near, Vector3 place, Vector3 up, float point)
+            {
+                var part = Add(PrimitiveType.Quad, place, point * Vector3.one, Art("Look/SpaceMark"));
+                part.transform.rotation = MeetingRing.Turn(place, up);
+                part.sortingOrder = near ? MeetingRing.NearOrder : MeetingRing.FarOrder;
+                var mesh = MeetingRing.Part(near);
+                part.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var properties = new MaterialPropertyBlock();
+                properties.SetTexture("_Full", Texture2D.whiteTexture);
+                properties.SetTexture("_Covered", Texture2D.whiteTexture);
+                properties.SetFloat("_Ball", 0.3f);
+                part.SetPropertyBlock(properties);
+                return mesh;
             }
 
             internal (int Left, int Right) Sides()

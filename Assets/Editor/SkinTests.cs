@@ -295,13 +295,12 @@ namespace SpaceJunkyard.Tests
             uint Red(int x, int y) => pixels[(size - y * scale) * size + x * scale] & 255;
         }
 
-        [TestCase("ring", 9.8f)]
-        [TestCase("dot", 2.2f)]
-        public void RoundMarksTakeTheLightOfTheCorners(string name, float edge)
+        [Test]
+        public void ADotTakesTheLightOfTheCorners()
         {
             const int scale = 4;
             const int size = 24 * scale;
-            var kind = Skin.Find(name);
+            var kind = Skin.Find("dot");
             var paint = new FacePaint(kind, null, PaletteTests.Named("bead-tip"), Color.clear, 24 * Vector2.one, 1f / scale);
             using var pixels = new NativeArray<uint>(size * size, Allocator.Temp);
             var rows = new FaceRows(pixels, paint, false, size * Vector2Int.one, Vector2Int.zero, size * Vector2Int.one, Vector4.zero, scale);
@@ -309,18 +308,16 @@ namespace SpaceJunkyard.Tests
             {
                 rows.Execute(y);
             }
-            var middle = kind.Round.x;
-            var side = kind.Round.y - 0.6f;
+            var (edge, side) = (kind.Round, kind.Round - 0.6f);
             foreach (var way in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right, new Vector2(0.6f, 0.8f), new Vector2(-0.8f, 0.6f) })
             {
-                Assert.AreEqual(255, At(way * middle) >> 24, $"Solid at {way}");
                 Assert.AreEqual(255, At(way * (edge - 0.3f)) >> 24, $"Solid to its edge at {way}");
                 // Its dark shadow begins right there.
                 Assert.Less(At(way * (edge + 0.3f)) & 255, 40, $"Ends at {way}");
             }
-            Assert.Greater(At(new Vector2(0, middle + side)) & 255, At(new Vector2(0, -middle - side)) & 255, "Light above");
-            Assert.Greater(At(new Vector2(-middle - side, 0)) & 255, At(new Vector2(middle + side, 0)) & 255, "Light at the left");
-            Assert.AreEqual(middle > 0 ? 0 : 255, At(Vector2.zero) >> 24, "A ring is open");
+            Assert.Greater(At(new Vector2(0, side)) & 255, At(new Vector2(0, -side)) & 255, "Light above");
+            Assert.Greater(At(new Vector2(-side, 0)) & 255, At(new Vector2(side, 0)) & 255, "Light at the left");
+            Assert.AreEqual(255, At(Vector2.zero) >> 24, "Solid in the middle");
 
             // Points from the middle, up and to the right.
             uint At(Vector2 place) => pixels[Mathf.FloorToInt(size / 2 + place.y * scale) * size + Mathf.FloorToInt(size / 2 + place.x * scale)];
