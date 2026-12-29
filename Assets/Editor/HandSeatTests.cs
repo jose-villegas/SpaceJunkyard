@@ -485,7 +485,7 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void TooDeepInEachOtherAPairStillMovesByAHandle()
         {
-            var (ship, copies, home) = (Bare(), new PartSet(), new Vector3(4, 0, 0.18f));
+            var (ship, copies, home) = (Bare(), new PartSet(), new Vector3(4, 0, 0.1f));
             foreach (var side in new[] { 1, -1 })
             {
                 copies.Add(ship.Parts.Count);

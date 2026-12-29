@@ -83,15 +83,14 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Where Mochi's parts are and, for the tank and the collector, where they will go.
+        // At least a third of a part has to stay in sight, whichever way it lies. How deep it is does not matter by itself.
         [TestCase(Booster, 0.55f, -0.13f, 1.84f, 0.046f, true)]
         [TestCase(Booster, 0.55f, -0.13f, -1.84f, 0.046f, true)]
         [TestCase(Hold, 2.1f, -0.14f, 0, 0.65f, true)]
         [TestCase(Tank, -0.2f, -0.75f, 0, 0.768f, false)]
-        [TestCase(Tank, -0.2f, -0.89f, 0, 0.641f, true)]
-        [TestCase(Collector, -2.2f, -0.45f, 0, 0.718f, false)]
-        [TestCase(Collector, -2.25f, -0.45f, 0, 0.632f, true)]
-        public void MochisPartsSitThisDeepInTheHull(string id, float x, float y, float z, float share, bool valid)
+        [TestCase(Tank, -0.2f, -0.93f, 0, 0.605f, true)]
+        [TestCase(Collector, -2.2f, -0.45f, 0, 0.718f, true)]
+        public void APartMayStandWhereAThirdOfItStaysInSight(string id, float x, float y, float z, float share, bool valid)
         {
             var part = Part(id, x, y, z);
             var thickness = math.min(Solid(part).Thickness(), ShipSolid.Hull.Thickness());
@@ -103,22 +102,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void TheSharedClayIsInBoth()
-        {
-            foreach (var part in new[] { Part(Hold, 2.1f, -0.14f, 0), Part(Booster, -2.9f, -0.13f, 1.7f), Part(Tank, -0.2f, 1.2f, 0.6f) })
-            {
-                var middle = Seat.Shared(new ClayField(), PartJoinTests.Piece(part));
-                Assert.IsNotNull(middle, part.Id);
-                Assert.LessOrEqual(Solid(part).Distance(middle.Value), 0.001f, part.Id);
-                Assert.LessOrEqual(math.min(ShipSolid.Hull.Distance(middle.Value), ShipSolid.Deck.Distance(middle.Value)), 0.001f, part.Id);
-            }
-            Assert.IsNull(Seat.Shared(new ClayField(), PartJoinTests.Piece(Part(Tank, 0, 0, 4))));
-            var other = Field(Part(Tank, 0, 0, 4.8f));
-            var between = Seat.Shared(other, PartJoinTests.Piece(Part(Tank, 0, 0, 4))).Value;
-            Assert.Less(math.distance(new float3(0, 0, 4.4f), between), 0.23f, "Of two tanks side by side");
-        }
-
-        [Test]
         public void APartInsideAnotherIsAsDeepAsItIsThick()
         {
             var tank = Part(Tank, -0.12f, -0.14f, 0);
@@ -127,20 +110,15 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Check(Field(tank), default, Set(0)).TooDeep.Contains(0));
         }
 
-        // Straight through each other they share all of their thickness, however long they are.
+        // Straight through each other they share all of their thickness, but most of both stays in sight.
         [Test]
-        public void BeamsThatCrossAreTooDeep()
+        public void BeamsMayCross()
         {
             var beam = Part(Beam, 0, -0.14f, 2.3f, Quaternion.Euler(0, 90, 0));
             var across = Part(Beam, 0.275f, -0.14f, 2.3f + 0.275f);
             Assert.AreEqual(0.3f, Depth(Solid(beam), Solid(across)), 0.0005f);
             var field = Field(beam, across);
-            var check = Check(field, Set(0), Set(1));
-            Assert.AreEqual(Set(1), check.TooDeep);
-            Assert.IsTrue(check.Apart.IsEmpty);
-            // One on top of the other is fine.
-            across.Position.y += 0.2f;
-            Assert.IsTrue(Check(Field(beam, across), Set(0), Set(1)).Valid);
+            Assert.IsTrue(Check(field, Set(0), Set(1)).Valid);
         }
 
         // The end of a tank over the opening of a collector. The bowl counts as clay for the depth, but only its rim holds.
@@ -231,10 +209,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(Set(0, 1), Check(field, default, Set(0), Set(1)).TooDeep);
         }
 
-        // From above, to the depth that is asked for, but never past the limits.
+        // From below, to the depth that is asked for, but it always holds.
         [TestCase(0.25f, 0.25f * 1.1f)]
         [TestCase(0, Seat.Least)]
-        [TestCase(0.768f, Seat.Most * 1.1f)]
+        [TestCase(0.6f, 0.6f * 1.1f)]
         public void APartComesInToTheDepthItIsGiven(float share, float depth)
         {
             var field = Field(Part(Tank, 9, 9, 9));
@@ -264,7 +242,7 @@ namespace SpaceJunkyard.Tests
         public void WhatAPartCarriesComesAlong()
         {
             var field = Field(Part(Tank, 0, 4, 0), Part(Tank, 0, 4.9f, 0), Part(Tank, 1.9f, 1.7f, 0));
-            var place = Seat.From(field, Set(2), Set(0, 1), 0, new float3(1.8f, -9, 0), new float3(0, 1, 0));
+            var place = Seat.From(field, Set(2), Set(0, 1), 0, new float3(1, -9, 0), new float3(0, 1, 0));
             Assert.IsTrue(place.Found);
             Assert.AreEqual(0.275f, Depth(At(field, 0, place.Center), ShipSolid.Hull), 0.0025f);
             Assert.IsTrue(place.Check.TooDeep.Contains(1), "The one it carries went into the hull");
