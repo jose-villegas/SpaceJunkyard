@@ -17,6 +17,17 @@ namespace SpaceJunkyard.Tests
     public class ClayTouchTests
     {
         private readonly Motor _motor = new();
+        private string _folder;
+
+        [UnityTearDown]
+        public IEnumerator LeaveYard()
+        {
+            if (Application.isPlaying)
+            {
+                yield return new ExitPlayMode();
+            }
+            ShipyardTests.RemoveDraftFolder(ref _folder);
+        }
 
         [UnityTest]
         public IEnumerator Launcher_ButtonsGiveWayAndAreFelt()
@@ -73,7 +84,9 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             GameHaptics.Use(new Haptics(_motor, () => Time.realtimeSinceStartupAsDouble));
-            var root = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
+            var host = GameObject.Find("Shipyard");
+            ShipyardTests.UseDraftFolder(host.GetComponent<Shipyard>(), ref _folder);
+            var root = host.GetComponent<UIDocument>().rootVisualElement;
             var pressed = 0;
             foreach (var button in root.Query<Button>().ToList().Where(Shown))
             {
