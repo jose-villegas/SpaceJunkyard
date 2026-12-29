@@ -86,8 +86,7 @@ namespace SpaceJunkyard.Tests
         {
             var save = Take(Flying());
             Store(save, GameSaves.Version);
-            var stored = Done(_disk.ReadAsync(AutoSlot.Name, false));
-            Done(_disk.WriteAsync(AutoSlot.Name, Encoding.ASCII.GetBytes("broken"), stored.Revision));
+            Damage(AutoSlot.Name);
             var slot = new AutoSlot(_disk);
             var found = Load(slot);
             Assert.AreEqual((StoredState.Older, save.Game), (found.State, found.Save.Game));
@@ -95,28 +94,40 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void ANewGameIsSavedOnceTheDiskLetsIt([Values(-1, 0)] int later)
+        public void WhatIsStoredStaysUntilTheNextGameIs([Values("damaged", "earlier", "unknown part")] string stored)
         {
-            var bytes = StoreUnfit(later);
+            if (stored == "damaged")
+            {
+                Store(Take(Flying()), GameSaves.Version);
+                Damage(AutoSlot.Name);
+            }
+            else
+            {
+                StoreUnfit(stored == "earlier" ? -1 : 0);
+            }
+            var bytes = Read(AutoSlot.Name);
             var slot = new AutoSlot(_disk);
-            Load(slot);
+            var state = Load(slot).State;
+            Assert.AreEqual(stored == "damaged", state == StoredState.Older, "It has a state before it that loads");
             slot.GiveUp();
             var next = Take(Flying());
-            if (later != 0)
-            {
-                // Another program holds the file, so it cannot be removed.
-                _disk.Locked = true;
-                StringAssert.Contains("Locked.", Done(slot.SaveAsync(next)));
-                _disk.Locked = false;
-                CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name));
-                Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
-            }
+            next.Game = 0;
+            CheckKept("No game.");
+            next.Game = 1;
             _disk.Full = true;
-            StringAssert.Contains("Full.", Done(slot.SaveAsync(next)));
-            Assert.IsFalse(slot.IsFree, "Looks again before the next try");
-            _disk.Full = false;
-            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            CheckKept("Full.");
+            (_disk.Full, _disk.Locked) = (false, true);
+            CheckKept("Locked.");
             CheckTakesANewGame(slot);
+
+            void CheckKept(string why)
+            {
+                StringAssert.Contains(why, Done(slot.SaveAsync(next)));
+                _disk.Locked = false;
+                CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name), why);
+                Assert.AreEqual(state, Load(new AutoSlot(_disk)).State, why);
+                Assert.IsTrue(slot.IsFree, why);
+            }
         }
 
         [Test]
@@ -162,9 +173,9 @@ namespace SpaceJunkyard.Tests
             CheckTakesANewGame(slot);
         }
 
-        // Nobody was asked about that one, whatever was given up before.
+        // Nobody was asked about that one, whatever was given up before. It may be a later state of the same game.
         [Test]
-        public void WhatAnotherCopyOfTheGameStoresStays([Values(0, 1)] int later)
+        public void WhatAnotherCopyOfTheGameStoresStays([Values(0, 1)] int later, [Values] bool same)
         {
             StoreUnfit(-1);
             var slot = new AutoSlot(_disk);
@@ -172,15 +183,38 @@ namespace SpaceJunkyard.Tests
             slot.GiveUp();
             var own = Take(Flying());
             Assert.IsNull(Done(slot.SaveAsync(own)));
-            Store(Take(Flying()), GameSaves.Version + later);
+            var other = Take(Flying());
+            other.Game = same ? own.Game : other.Game;
+            Store(other, GameSaves.Version + later);
             var bytes = Read(AutoSlot.Name);
             Assert.IsNotNull(Done(slot.SaveAsync(own)));
             CheckStays(slot, bytes);
         }
 
+        // A later version stores its game there before the first save, or after that one failed.
+        [Test]
+        public void GivingUpOneGameGivesUpNoOther([Values] bool failed)
+        {
+            StoreUnfit(-1);
+            var slot = new AutoSlot(_disk);
+            Load(slot);
+            slot.GiveUp();
+            if (failed)
+            {
+                _disk.Full = true;
+                StringAssert.Contains("Full.", Done(slot.SaveAsync(Take(Flying()))));
+                _disk.Full = false;
+            }
+            Done(_disk.DeleteAsync(AutoSlot.Name, Done(_disk.ReadAsync(AutoSlot.Name, false)).Revision));
+            Store(Take(Flying()), GameSaves.Version + 1);
+            var bytes = Read(AutoSlot.Name);
+            Assert.IsNotNull(Done(slot.SaveAsync(Take(Flying()))));
+            CheckStays(slot, bytes);
+        }
+
         // The app may be left while the disk still writes the first save.
         [Test]
-        public void TwoSavesAtOnceRemoveADamagedGameOnce()
+        public void TwoSavesAtOnceTakeThePlaceOfADamagedGame()
         {
             StoreUnfit(-1);
             _disk.Slow = true;
@@ -188,13 +222,16 @@ namespace SpaceJunkyard.Tests
             Load(slot);
             slot.GiveUp();
             _disk.Gate.Reset();
+            var before = _disk.Written;
             var first = slot.SaveAsync(Take(Flying()));
             Assert.IsFalse(first.IsCompleted, "The disk is slow");
-            _ = slot.SaveAsync(Take(Flying()));
+            var last = Take(Flying());
+            _ = slot.SaveAsync(last);
             _disk.Gate.Set();
             slot.Flush();
-            Assert.AreEqual(1, _disk.Removed);
-            Assert.AreEqual(StoredState.Ready, Load(new AutoSlot(_disk)).State);
+            Assert.AreEqual(2, _disk.Written - before);
+            var stored = Load(new AutoSlot(_disk));
+            Assert.AreEqual((StoredState.Ready, last.Game), (stored.State, stored.Save.Game));
         }
 
         // A game that this version cannot load, and what is stored of it.
@@ -204,6 +241,13 @@ namespace SpaceJunkyard.Tests
             save.Designs[0].Blueprint.Parts[1].Id = later == 0 ? "drive.warp" : "drive.booster";
             Store(save, GameSaves.Version + later);
             return Read(AutoSlot.Name);
+        }
+
+        // The state before it is still whole.
+        private void Damage(string name)
+        {
+            var stored = Done(_disk.ReadAsync(name, false));
+            Done(_disk.WriteAsync(name, Encoding.ASCII.GetBytes("broken"), stored.Revision));
         }
 
         private void CheckStays(AutoSlot slot, byte[] bytes)
@@ -556,7 +600,8 @@ namespace SpaceJunkyard.Tests
             var bytes = Read(AutoSlot.Name);
             yield return OpenMenu();
             var manager = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
-            var clay = new FleetClay(Load(new AutoSlot(_disk)).Save);
+            var stored = Load(new AutoSlot(_disk));
+            var clay = new FleetClay(stored.Save) { Revision = stored.Revision };
             yield return SpaceJunkyardTests.AwaitChange(() =>
             {
                 clay.Update();
@@ -581,6 +626,9 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == "Shipyard");
             CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name));
             CheckTakesANewGame(GameStore.Auto);
+
+            yield return OpenMenu();
+            Assert.IsTrue(_home.Q("continue").enabledSelf, "Another game is stored by now");
         }
 
         [UnityTest]
@@ -674,7 +722,6 @@ namespace SpaceJunkyard.Tests
             internal System.Threading.ManualResetEventSlim Gate { get; } = new(true);
             internal bool Writing => _writing;
             internal int Written { get; private set; }
-            internal int Removed { get; private set; }
             public BackendTraits Traits => Slow ? BackendTraits.Inline | BackendTraits.AnyThread : _memory.Traits;
 
             public Task<BackendAnswer> ReadAsync(string name, bool older)
@@ -696,6 +743,10 @@ namespace SpaceJunkyard.Tests
                     Gate.Wait(10000);
                     _writing = false;
                 }
+                if (Locked)
+                {
+                    return Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked."));
+                }
                 Refused += Full ? 1 : 0;
                 Written += Full ? 0 : 1;
                 return Full ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Full.")) : _memory.WriteAsync(name, bytes, expected);
@@ -703,7 +754,6 @@ namespace SpaceJunkyard.Tests
 
             public Task<BackendAnswer> DeleteAsync(string name, string expected)
             {
-                Removed += Locked ? 0 : 1;
                 return Locked ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked.")) : _memory.DeleteAsync(name, expected);
             }
 

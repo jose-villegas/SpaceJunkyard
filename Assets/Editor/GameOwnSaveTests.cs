@@ -105,6 +105,33 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((OwnSaveResult.Done, 1), (Save(own, first), first.OwnSave), "It has a place");
         }
 
+        // Of the ten one is of an earlier version, one of a later one, and one has only lost its last state.
+        [Test]
+        public void OnlyAnUnreadableSaveMakesWayOnceItsPlaceIsNeeded()
+        {
+            for (var number = 1; number < OwnSaves.Most; number++)
+            {
+                StoreOwn(number, Take(Flying()), GameSaves.Version + (number == 1 ? -1 : number == 2 ? 1 : 0));
+            }
+            Damage("save-3");
+            var own = new OwnSaves(_disk);
+            var (last, next) = (Take(Flying()), Take(Flying()));
+            Assert.AreEqual((OwnSaveResult.Done, 10), (Save(own, last), last.OwnSave));
+            var names = OwnNames();
+            var bytes = names.Select(Read).ToArray();
+            _disk.Locked = true;
+            Assert.AreEqual(OwnSaveResult.Full, Save(own, next), "Nobody knows what they are");
+            _disk.Locked = false;
+            _disk.Full = true;
+            Assert.AreEqual(OwnSaveResult.Failed, Save(own, next));
+            _disk.Full = false;
+            CollectionAssert.AreEqual(bytes, names.Select(Read), "Nothing took its place");
+            Assert.AreEqual((OwnSaveResult.Done, 1), (Save(own, next), next.OwnSave));
+            Assert.AreEqual(next.Game, LoadOwn(1).Save.Game);
+            CollectionAssert.AreEqual(names, OwnNames());
+            Assert.AreEqual(OwnSaveResult.Full, Save(own, Take(Flying())), "The others count");
+        }
+
         [Test]
         public void OnlyWhatThePlayerWouldMissCountsAsNotSaved()
         {

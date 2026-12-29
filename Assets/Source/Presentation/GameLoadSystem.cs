@@ -18,8 +18,8 @@ namespace SpaceJunkyard.Presentation
         private FleetClay _coming;
         private ShipCatalog _catalog;
 
-        // The last game did not make it into the flight. Until the next one is on its way.
-        internal bool Failed { get; private set; }
+        // The stored state that did not make it into the flight. Until the next one is on its way.
+        internal string Refused { get; private set; }
 
         protected override void OnCreate()
         {
@@ -46,7 +46,7 @@ namespace SpaceJunkyard.Presentation
             {
                 // Still on its way as far as the others know: no ship comes in its place, and nothing is saved over it.
                 Debug.LogException(problem);
-                Failed = true;
+                Refused = coming.Revision;
                 SceneManager.LoadSceneAsync(0);
             }
             finally
@@ -72,7 +72,7 @@ namespace SpaceJunkyard.Presentation
         // A new game takes the place of one that is still on its way.
         internal void Cancel()
         {
-            Failed = false;
+            Refused = null;
             _coming?.Dispose();
             _coming = null;
             using var waiting = EntityManager.CreateEntityQuery(typeof(ComingGame));

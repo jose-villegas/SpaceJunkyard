@@ -1,34 +1,22 @@
 using System;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using Shared.Persistence;
 using SpaceJunkyard.World.Ships;
 
 namespace SpaceJunkyard.World.Saves
 {
-    // The one slot the game saves itself into. The game that runs writes over its own state. Anything else that is stored there
-    // stays until the player starts a new game, and nothing is copied.
+    // The one slot the game saves itself into. It writes only over the very state that the player was offered or gave up, or that
+    // it stored itself: the store checks that. Anything else stays until the player starts a new game, and nothing is copied.
     internal sealed class AutoSlot
     {
         internal const string Name = "auto";
 
         private readonly ISaves _saves;
         private readonly ISaveDocument<GameSave> _document;
-        // Games that the player was offered or gave up, or that were saved here. Only these make way.
-        private readonly HashSet<long> _known = new();
-        private StoredState _state = StoredState.Unknown;
-        // The game stored there, if it can be loaded.
-        private long? _game;
-        // The player started a new game in place of what cannot be loaded.
-        private bool _givenUp;
+        private SaveAnswer<GameSave> _seen;
 
-        // The next save may take the place of what is stored.
-        internal bool IsFree => _state switch
-        {
-            StoredState.Unknown => false,
-            StoredState.None => true,
-            _ => _game is { } game ? _known.Contains(game) : _givenUp
-        };
+        // The next save may take the place of what was last seen here.
+        internal bool IsFree { get; private set; }
 
         internal AutoSlot(ISaveBackend backend)
         {
@@ -40,10 +28,9 @@ namespace SpaceJunkyard.World.Saves
         internal async Task<StoredGame> LoadAsync(ShipCatalog catalog)
         {
             var stored = await ReadAsync(catalog);
-            _givenUp = false;
-            if (_game is { } game)
+            if (stored.Loadable)
             {
-                _known.Add(game);
+                GiveUp();
             }
             return stored;
         }
@@ -51,23 +38,20 @@ namespace SpaceJunkyard.World.Saves
         // It looked whole, but the flight could not take it.
         internal void Refuse()
         {
-            _known.Clear();
+            IsFree = false;
         }
 
-        // The player starts a new game, knowing what is stored. What nobody could read then is not given up.
+        // The player goes on from what is stored, or starts a new game in its place. What nobody could read then is not given up.
         internal void GiveUp()
         {
-            if (_game is { } game)
+            if (_seen?.Status is SaveStatus.Unreadable or SaveStatus.NewerVersion)
             {
-                _known.Add(game);
+                _document.GiveUp(_seen);
             }
-            else
-            {
-                _givenUp = _state is not (StoredState.Unknown or StoredState.None);
-            }
+            IsFree = _seen?.Status is SaveStatus.Done or SaveStatus.Missing or SaveStatus.Unreadable or SaveStatus.NewerVersion;
         }
 
-        // Looks again if the slot is not free. Null if it is now, or why not.
+        // Looks again if the slot is not free. Null if nothing is stored there, or why not.
         internal async Task<string> PrepareAsync(ShipCatalog catalog)
         {
             if (IsFree)
@@ -75,35 +59,24 @@ namespace SpaceJunkyard.World.Saves
                 return null;
             }
             var stored = await ReadAsync(catalog);
-            return IsFree ? null : stored.Detail ?? $"Another game is stored: {_state}.";
+            return IsFree ? null : stored.Detail ?? $"Another game is stored: {stored.State}.";
         }
 
-        // Only while the slot is free. The save belongs to the slot from here on.
+        // Only while the slot is free. The save belongs to the slot from here on. What is stored stays until this is.
         internal async Task<string> SaveAsync(GameSave save)
         {
             if (!IsFree)
             {
-                throw new InvalidOperationException($"The automatic slot is not free: {_state}.");
-            }
-            // The store never writes over what it cannot read. It goes only now, when there is something to take its place.
-            if (_state is StoredState.Older or StoredState.Damaged or StoredState.Newer)
-            {
-                var gone = await _document.DeleteAsync();
-                if (gone.Status is not (SaveStatus.Done or SaveStatus.Missing))
-                {
-                    return LookAgain(gone);
-                }
-                // Another save may be asked for before this one is stored, and must not remove it.
-                (_state, _game) = (StoredState.None, null);
+                throw new InvalidOperationException("The automatic slot is not free.");
             }
             var answer = await _document.SaveAsync(save);
-            if (answer.Status != SaveStatus.Done)
+            if (answer.Status == SaveStatus.Done)
             {
-                return LookAgain(answer);
+                return null;
             }
-            (_state, _game, _givenUp) = (StoredState.Ready, save.Game, false);
-            _known.Add(save.Game);
-            return null;
+            // A full disk or a file that someone holds changes nothing. Else somebody stored something there.
+            IsFree &= answer.Status is SaveStatus.Failed or SaveStatus.NoAnswer;
+            return $"{answer.Status}: {answer.Detail}";
         }
 
         // Every save asked for is on the disk when this returns.
@@ -112,18 +85,11 @@ namespace SpaceJunkyard.World.Saves
             _saves.FlushAsync();
         }
 
-        // Someone else may have written there. That is known before the next try.
-        private string LookAgain(SaveAnswer<GameSave> answer)
-        {
-            (_state, _game) = (StoredState.Unknown, null);
-            return $"{answer.Status}: {answer.Detail}";
-        }
-
         private async Task<StoredGame> ReadAsync(ShipCatalog catalog)
         {
-            var stored = StoredGame.Read(await _document.LoadAsync(), catalog);
-            (_state, _game) = (stored.State, stored.Save?.Game);
-            return stored;
+            _seen = await _document.LoadAsync();
+            IsFree = _seen.Status == SaveStatus.Missing;
+            return StoredGame.Read(_seen, catalog);
         }
     }
 }

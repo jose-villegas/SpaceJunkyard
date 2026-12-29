@@ -16,7 +16,7 @@ namespace SpaceJunkyard.World.Saves
     }
 
     // The saves that the player makes. A game goes back to the one it was last saved to or loaded from, and nothing else is
-    // ever written over.
+    // ever written over. Only what is certain to be unreadable makes way, once its place is needed.
     internal sealed class OwnSaves
     {
         internal const int Most = 10;
@@ -51,11 +51,11 @@ namespace SpaceJunkyard.World.Saves
             var (number, stored) = await FindAsync(save, numbers, catalog);
             if (stored == null)
             {
-                if (numbers.Count >= Most)
+                number = numbers.Count < Most ? numbers.Append(save.OwnSave).Max() + 1 : await GiveUpUnreadableAsync(numbers);
+                if (number == 0)
                 {
                     return OwnSaveResult.Full;
                 }
-                number = numbers.Append(save.OwnSave).Max() + 1;
             }
             var before = save.OwnSave;
             save.OwnSave = number;
@@ -91,7 +91,23 @@ namespace SpaceJunkyard.World.Saves
             return default;
         }
 
-        // Null if that is not known. A save that cannot be read takes a place too.
+        // One that is damaged or of an earlier version, with no state before it that loads. The next save takes its place. Not one
+        // of a newer version, nor one that could not be read at that moment. 0 if there is none.
+        private async Task<int> GiveUpUnreadableAsync(List<int> numbers)
+        {
+            foreach (var number in numbers)
+            {
+                var answer = await Open(number).LoadAsync();
+                if (answer.Status == SaveStatus.Unreadable && !answer.TryGetCurrent(out _))
+                {
+                    Open(number).GiveUp(answer);
+                    return number;
+                }
+            }
+            return 0;
+        }
+
+        // Null if that is not known. What cannot be read is among them.
         private async Task<List<int>> ListAsync()
         {
             var list = await _saves.ListAsync(Prefix);

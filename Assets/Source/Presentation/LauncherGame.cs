@@ -49,8 +49,7 @@ namespace SpaceJunkyard.Presentation
             _reason = _home.Q<Label>("continue-reason");
             _continue.clicked += Continue;
             _stored = null;
-            _unsaved = _unread = false;
-            _refused = Loading?.Failed ?? false;
+            _unsaved = _unread = _refused = false;
             ShowGame();
             _finding = FindGame();
         }
@@ -69,6 +68,7 @@ namespace SpaceJunkyard.Presentation
             try
             {
                 var stored = await GameStore.Auto.LoadAsync(_catalog);
+                _refused = stored.Revision != null && stored.Revision == Loading?.Refused;
                 if (_refused)
                 {
                     GameStore.Auto.Refuse();
@@ -84,7 +84,7 @@ namespace SpaceJunkyard.Presentation
                 _stored = stored;
                 _unread = stored.State == StoredState.Unknown;
                 _fleet?.Dispose();
-                _fleet = stored.Loadable && !_refused ? new FleetClay(stored.Save, Photograph) : null;
+                _fleet = stored.Loadable && !_refused ? new FleetClay(stored.Save, Photograph) { Revision = stored.Revision } : null;
                 ShowGame();
                 await CheckSaved();
             }

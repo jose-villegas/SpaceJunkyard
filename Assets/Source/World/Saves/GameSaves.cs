@@ -17,8 +17,8 @@ namespace SpaceJunkyard.World.Saves
             return new SaveType<GameSave>(name, Version).Check(FindProblem);
         }
 
-        // Whether this version of the game has all that the ships are made of. A game with a fault is not damaged: never store
-        // another one over it.
+        // Whether this version of the game has all that the ships are made of. A game with a fault is not damaged: another
+        // version may load it. It stays until the player starts a new game in its place.
         internal static ShipFault FindFault(GameSave save, ShipCatalog catalog)
         {
             foreach (var design in save.Designs)
