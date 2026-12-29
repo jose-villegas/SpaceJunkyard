@@ -129,7 +129,20 @@ namespace SpaceJunkyard.Tests
             StringAssert.IsMatch(@"^Fuel · .+: \d+%$", toast.Q<RoleText>(className: "words").Words);
             Assert.IsTrue(Shown(_flight.Q(className: "station-list")), "The list stays");
             SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "station-back"));
-            yield return Within(5, () => !toast.Shown);
+            yield return Within(5, () => !toast.Shown && !toast.Running);
+
+            // What the game says itself is not about a row, though a grey arrow was tapped here too.
+            PressFlight("collect");
+            yield return LayoutSettles();
+            TapRefusal(_flight.Query<StationListRow>().Where(Shown).First().Send);
+            Assert.IsTrue(toast.Shown);
+            toast.Leave(MessageEnd.SentAway, true);
+            yield return Within(5, () => !toast.Running);
+            FlightToast().Tell(MessageLevel.Error, "Can't save", _ => { });
+            Assert.IsTrue(toast.Shown);
+            SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "station-back"));
+            Assert.IsTrue(_flight.Q(className: "station-list").style.display == DisplayStyle.None, "It closed");
+            Assert.IsTrue(toast.Shown, "Back takes the warning away");
         }
 
         [UnityTest]
@@ -294,7 +307,10 @@ namespace SpaceJunkyard.Tests
                 Touch(0, aside, TouchPhase.Moved);
                 Assert.AreEqual(toast, message.worldBound, "the clay stays in its seat during the swipe");
                 Touch(0, aside, TouchPhase.Ended);
+                var panel = _flight.Q("selection-panel");
+                Assert.AreEqual(PanelSize.Line, SizeOf(panel), "the panel left its room to the answer");
                 Assert.IsFalse(message.Shown, "the swipe still dismisses the answer");
+                yield return Within(3, () => SizeOf(panel) == PanelSize.Open);
             }
             finally
             {
