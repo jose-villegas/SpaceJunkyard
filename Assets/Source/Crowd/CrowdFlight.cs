@@ -4,7 +4,7 @@ using System.IO;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Garbage.Spawning;
-using SpaceJunkyard.World.Saves;
+using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -23,51 +23,81 @@ namespace SpaceJunkyard.Crowd
         internal readonly PatchedOrbitAreaConfigurationEntry Ring(PatchedOrbitAreaConfigurationEntry ring) =>
             new(ring.Container, ring.OrbitableAreaType, Slots, ring.CenterHeight, 5, Stations);
 
-        internal readonly GarbagePatchesSpawnerConfiguration Pocket(int slot, ref GarbageSpawnControl control)
+        internal readonly GarbagePatch Pocket(GarbagePatch patch, ref GarbageSpawnControl control)
         {
+            var slot = patch.PatchIndex;
             var ordinal = (slot * Stations + Slots - 1) / Slots;
             var count = Pieces / Stations + (ordinal < Pieces % Stations ? 1 : 0);
-            if (control.NextSpawnTime == 0)
-            {
-                control.Random = new Unity.Mathematics.Random(math.hash(new int2(Seed, slot)) | 1);
-            }
-            return new GarbagePatchesSpawnerConfiguration(count, new Vector2(3600, 3600), default, count, 0.1f, 0);
+            control.Random = new Unity.Mathematics.Random(math.hash(new int2(Seed, slot)) | 1);
+            var spawn = new GarbagePatchesSpawnerConfiguration(count, new Vector2(3600, 3600), default, count, 0.1f, 0);
+            return new GarbagePatch(patch.Body, spawn, patch.PatchedOrbitConfiguration, patch.PatchSize, slot)
+                { IsActive = patch.IsActive, IsOccupied = patch.IsOccupied };
         }
     }
 
     internal static class CrowdFlight
     {
         private const string Argument = "crowd-flight";
-        private static readonly MemoryBackend Memory = new();
-        internal static readonly AutoSlot Auto = new(Memory);
-        internal static readonly OwnSaves Own = new(Memory);
-        internal static readonly IPreferences Settings = new SessionPreferences();
-        internal static CrowdSpec? Run { get; set; } = Read();
-        internal static bool Active => Run.HasValue;
-        internal static string DraftPath(string usual) => Active
-            ? Path.Combine(Application.temporaryCachePath, $"Crowd-{Guid.NewGuid():N}", "draft.json") : usual;
+        private static CrowdSpec? _run;
 
-        internal static bool Open()
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
+        private static void ReadStartup()
         {
-            if (Run is not { } run)
+            _run = Application.isEditor ? null : Read();
+            if (_run.HasValue)
             {
-                return false;
+                IsolateStores();
+                SceneManager.sceneLoaded += SceneLoaded;
             }
-            Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager.CreateSingleton(run);
-            SceneManager.LoadSceneAsync("SampleScene");
-            return true;
         }
 
-        internal static (Vector3, Quaternion, float) Frame(FlightLook look, Camera camera, SalvageHudSystem bridge, Vector3 home)
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void SkipLauncher()
         {
-            var framing = Quaternion.Euler(Run.Value.View == 2 ? 90 : 60, 0, 0);
-            var distance = Run.Value.View switch
+            if (_run.HasValue && SceneManager.GetActiveScene() is { name: not "SampleScene" } first)
             {
-                0 => Mathf.Max(8, FlightView.Near(bridge.ShipRadius, camera.fieldOfView, camera.aspect)),
+                foreach (var root in first.GetRootGameObjects())
+                {
+                    root.SetActive(false);
+                }
+            }
+        }
+
+        private static void SceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (scene.name == "Shipyard" && UnityEngine.Object.FindFirstObjectByType<Shipyard>() is { } yard)
+            {
+                yard.DraftPath = Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N"), "draft.json");
+            }
+            if (_run is { } run)
+            {
+                _run = null;
+                Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager.CreateSingleton(run);
+                GameStore.Catalog = Resources.Load<ShipCatalog>("Modules");
+                if (scene.name != "SampleScene")
+                {
+                    SceneManager.LoadSceneAsync("SampleScene");
+                }
+            }
+        }
+
+        internal static void IsolateStores()
+        {
+            Preferences.Store = new SessionPreferences();
+            GameStore.Use(new MemoryBackend());
+        }
+
+        internal static void Frame(int view, float radius, Vector3 focus)
+        {
+            var look = UnityEngine.Object.FindFirstObjectByType<SalvageHud>().Look;
+            var camera = Camera.main;
+            var distance = view switch
+            {
+                0 => Mathf.Max(8, FlightView.Near(radius, camera.fieldOfView, camera.aspect)),
                 1 => look.Usual,
                 _ => 96 / Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) / Mathf.Min(1, camera.aspect)
             };
-            return ((Run.Value.View == 2 ? home : Vector3.zero) - framing * Vector3.forward * distance, framing, distance / look.Usual);
+            look.Frame(distance, view == 2 ? 90 : 60, view == 2 ? focus : Vector3.zero);
         }
 
         private static CrowdSpec? Read()
@@ -81,17 +111,13 @@ namespace SpaceJunkyard.Crowd
             var prefix = $"--{Argument}=";
             var json = Array.Find(Environment.GetCommandLineArgs(), arg => arg.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..];
 #endif
-            if (json == null)
-            {
-                return null;
-            }
-            var run = JsonUtility.FromJson<CrowdSpec>(json);
-            if (run.Ships is < 1 or > 200 || run.Stations is < 1 or > 36 ||
-                run.Pieces is < 1 or > 5000 || run.View is < 0 or > 2)
+            var parsed = json == null ? (CrowdSpec?)null : JsonUtility.FromJson<CrowdSpec>(json);
+            if (parsed is { } run && (run.Ships is < 1 or > 200 || run.Stations is < 1 or > 36 ||
+                run.Pieces is < 1 or > 5000 || run.View is < 0 or > 2))
             {
                 throw new ArgumentException($"Invalid {Argument}: {json}");
             }
-            return run;
+            return parsed;
         }
 
         private sealed class SessionPreferences : IPreferences
@@ -105,6 +131,26 @@ namespace SpaceJunkyard.Crowd
             public void SetString(string key, string value) { }
             public void Delete(string key) { }
             public void Save() { }
+        }
+    }
+
+    [UpdateBefore(typeof(OrbitalPatchInstancingSystem))]
+    internal partial class CrowdRing : SystemBase
+    {
+        protected override void OnCreate()
+        {
+            RequireForUpdate<CrowdSpec>();
+            RequireForUpdate<PatchedOrbitAreaConfigurationEntry>();
+        }
+
+        protected override void OnUpdate()
+        {
+            var run = SystemAPI.GetSingleton<CrowdSpec>();
+            var entries = SystemAPI.GetSingletonBuffer<PatchedOrbitAreaConfigurationEntry>();
+            for (var i = 0; i < entries.Length; i++)
+            {
+                entries[i] = run.Ring(entries[i]);
+            }
         }
     }
 }

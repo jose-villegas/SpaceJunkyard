@@ -1,4 +1,3 @@
-using System.IO;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Shared.Persistence;
@@ -14,7 +13,6 @@ using SpaceJunkyard.World.Spacing;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Transforms;
-using UnityEngine;
 
 namespace SpaceJunkyard.Tests
 {
@@ -38,13 +36,11 @@ namespace SpaceJunkyard.Tests
             await disk.WriteAsync(AutoSlot.Name, new byte[] { 47 }, null);
             GameStore.Use(disk);
             var own = GameStore.Own;
-            var previous = CrowdFlight.Run;
-            var usual = Path.Combine(Application.persistentDataPath, "Ships", "draft.json");
-            Preferences.Store.SetInt(preference, 47);
+            var preferences = Preferences.Store;
+            preferences.SetInt(preference, 47);
             try
             {
-                Assert.That(CrowdFlight.DraftPath(usual), Is.EqualTo(usual));
-                CrowdFlight.Run = new CrowdSpec();
+                CrowdFlight.IsolateStores();
                 Assert.That((await GameStore.Auto.LoadAsync(null)).State, Is.EqualTo(StoredState.None));
                 Assert.That(await GameStore.Auto.PrepareAsync(null), Is.Null);
                 Assert.That(GameStore.Own, Is.Not.SameAs(own));
@@ -60,14 +56,11 @@ namespace SpaceJunkyard.Tests
                 Assert.That(Preferences.Store.GetInt(preference, 21), Is.EqualTo(21));
                 Preferences.Store.SetInt(preference, 7);
                 Preferences.Store.Save();
-                var draft = CrowdFlight.DraftPath(usual);
-                Assert.That(draft, Does.StartWith(Application.temporaryCachePath));
-                Assert.That(draft, Is.Not.EqualTo(usual));
                 Assert.That((await disk.ReadAsync(AutoSlot.Name, false)).Bytes, Is.EqualTo(new byte[] { 47 }));
             }
             finally
             {
-                CrowdFlight.Run = previous;
+                Preferences.Store = preferences;
                 GameStore.Use(new MemoryBackend());
             }
             Assert.That(Preferences.Store.GetInt(preference, 0), Is.EqualTo(47));
@@ -91,11 +84,13 @@ namespace SpaceJunkyard.Tests
             manager.AddBuffer<StationPrefab>(assets).Add(new StationPrefab { Value = prefab });
             manager.CreateSingleton(run);
             manager.CreateSingleton(new GameDynamics());
+            world.GetOrCreateSystemManaged<CrowdRing>().Update();
             world.GetOrCreateSystem<OrbitalPatchInstancingSystem>().Update(world.Unmanaged);
             world.GetOrCreateSystem<GarbagePatchActivatorSystem>().Update(world.Unmanaged);
-            world.GetOrCreateSystem<GarbageSpawnSystem>().Update(world.Unmanaged);
             using var pocketsQuery = manager.CreateEntityQuery(typeof(GarbageSpawnControl));
             using var pockets = pocketsQuery.ToEntityArray(Allocator.Temp);
+            CrowdSpawn.Prepare(manager, run, pockets);
+            world.GetOrCreateSystem<GarbageSpawnSystem>().Update(world.Unmanaged);
             var debris = CrowdSpawn.Fingerprint(manager, run, pockets, out var near);
             using var pieces = manager.CreateEntityQuery(typeof(DebrisEjection));
             Assert.That(pockets.Length, Is.EqualTo(run.Stations));

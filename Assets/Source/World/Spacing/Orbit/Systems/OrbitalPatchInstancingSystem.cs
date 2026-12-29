@@ -41,9 +41,6 @@ namespace SpaceJunkyard.World.Spacing
                 for (int i = 0; i < request.Length; i++)
                 {
                     var entry = request[i];
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
-                    entry = SystemAPI.TryGetSingleton<Crowd.CrowdSpec>(out var crowd) ? crowd.Ring(entry) : entry;
-#endif
 
                     if (entry.OrbitableAreaType == OrbitableAreaType.Gargabe)
                     {

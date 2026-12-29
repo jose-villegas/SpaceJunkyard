@@ -43,6 +43,7 @@ namespace SpaceJunkyard.Crowd
             {
                 SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.Paused = true;
                 SystemAPI.GetSingletonRW<Ledger>().ValueRW.Cheated = true;
+                Prepare(EntityManager, run, pockets);
                 _clay = new FleetClay(new GameSave { Designs = new[] { new SavedDesign { Blueprint = Design(run.Heavy) } } });
             }
             _clay.Update();
@@ -66,13 +67,24 @@ namespace SpaceJunkyard.Crowd
                 triangles = mesh.GetIndexCount(0) / 3;
                 ClayShipSystem.Fit(EntityManager, ship, mesh, null);
             });
-            Debug.Log($"SJ_CROWD_READY seed={run.Seed} ships={run.Ships} stations={pockets.Length} pieces={run.Pieces} " +
+            CrowdFlight.Frame(run.View, reach, -near.CalculateCurrentEllipticalPosition(default));
+            Debug.Log($"SJ_CROWD_READY seed={run.Seed} ships={run.Ships} stations={run.Stations} pieces={run.Pieces} " +
                 $"parts={blueprint.Parts.Count} hull_triangles={triangles} fingerprint={fingerprint ^ debris:x8}");
             _clay.Dispose();
             _clay = null;
             SystemAPI.GetSingletonRW<Ledger>().ValueRW.LastShip = run.Ships;
             SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.Paused = false;
             Enabled = false;
+        }
+
+        internal static void Prepare(EntityManager manager, CrowdSpec run, NativeArray<Entity> pockets)
+        {
+            foreach (var pocket in pockets)
+            {
+                var control = manager.GetComponentData<GarbageSpawnControl>(pocket);
+                manager.SetComponentData(pocket, run.Pocket(manager.GetComponentData<GarbagePatch>(pocket), ref control));
+                manager.SetComponentData(pocket, control);
+            }
         }
 
         internal static uint Fingerprint(EntityManager manager, CrowdSpec run, NativeArray<Entity> pockets, out Orbiter near)

@@ -17,13 +17,8 @@ namespace SpaceJunkyard.Presentation
         // The parts that this version can build. Every screen that a game can start from brings them.
         internal static ShipCatalog Catalog { get; set; }
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
-        internal static AutoSlot Auto => Crowd.CrowdFlight.Active ? Crowd.CrowdFlight.Auto : _auto ??= new AutoSlot(Backend);
-        internal static OwnSaves Own => Crowd.CrowdFlight.Active ? Crowd.CrowdFlight.Own : _own ??= new OwnSaves(Backend);
-#else
         internal static AutoSlot Auto => _auto ??= new AutoSlot(Backend);
         internal static OwnSaves Own => _own ??= new OwnSaves(Backend);
-#endif
 
         private static ISaveBackend Backend => _backend ??= new FileBackend(Path.Combine(Application.persistentDataPath, "Games"));
 
@@ -36,12 +31,6 @@ namespace SpaceJunkyard.Presentation
 
         internal static void Flush()
         {
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
-            if (Crowd.CrowdFlight.Active)
-            {
-                return;
-            }
-#endif
             _auto?.Flush();
             _own?.Flush();
         }

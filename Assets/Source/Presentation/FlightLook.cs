@@ -132,6 +132,9 @@ namespace SpaceJunkyard.Presentation
             Reset();
         }
 
+        internal void Frame(float distance, float tilt, Vector3 focus) =>
+            (_goal, _zoom, Distance, Tilt, _aside, _started, ByHand) = (distance, distance, distance, tilt, focus / distance, true, true);
+
         internal void Reset()
         {
             _yaw = _openYaw;

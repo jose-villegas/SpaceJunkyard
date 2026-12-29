@@ -24,9 +24,6 @@ namespace SpaceJunkyard.World.Garbage.Spawning
             var prefab = SystemAPI.GetSingleton<GameAssetReference>().GarbagePrefab;
             using var commands = new EntityCommandBuffer(Allocator.Temp);
             var now = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime;
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
-            var crowded = SystemAPI.TryGetSingleton<Crowd.CrowdSpec>(out var crowd);
-#endif
             var emitter = new Emitter
             {
                 Commands = commands,
@@ -45,9 +42,6 @@ namespace SpaceJunkyard.World.Garbage.Spawning
                 }
 
                 var config = patch.ValueRO.SpawnConfiguration;
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
-                config = crowded ? crowd.Pocket(patch.ValueRO.PatchIndex, ref control) : config;
-#endif
                 if (!patch.ValueRO.IsActive || SystemAPI.HasComponent<Disabled>(control.Station) ||
                     !SystemAPI.TryGetComponent<LocalTransform>(control.Station, out var station))
                 {
@@ -63,7 +57,7 @@ namespace SpaceJunkyard.World.Garbage.Spawning
                     // Stations and their debris share the rotating patch's local frame.
                     emitter.Origin = station.Position;
                     emitter.Anchor = entity;
-                    emitter.EmitDue(ref control, patch.ValueRO, config, now, remaining);
+                    emitter.EmitDue(ref control, patch.ValueRO, now, remaining);
                 }
                 SkipMissedIntervals(ref control, now);
             }
@@ -108,9 +102,9 @@ namespace SpaceJunkyard.World.Garbage.Spawning
             public Entity Anchor;
             public float3 Origin;
 
-            public void EmitDue(ref GarbageSpawnControl control, in GarbagePatch patch,
-                in GarbagePatchesSpawnerConfiguration config, double now, int remaining)
+            public void EmitDue(ref GarbageSpawnControl control, in GarbagePatch patch, double now, int remaining)
             {
+                var config = patch.SpawnConfiguration;
                 var center = patch.PocketCenter;
                 var spread = patch.PatchSize * 0.9f;
                 if (control.NextSpawnTime == 0)

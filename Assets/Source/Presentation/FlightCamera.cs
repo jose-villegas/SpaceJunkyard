@@ -151,18 +151,14 @@ namespace SpaceJunkyard.Presentation
 
         private void Show()
         {
-            var (place, turn, scale) = (Look.Place, Look.Rotation, Look.Scale);
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
-            (place, turn, scale) = Crowd.CrowdFlight.Active
-                ? Crowd.CrowdFlight.Frame(Look, _camera, _bridge, -_rig.FromHome) : (place, turn, scale);
-#endif
+            var (place, turn) = (Look.Place, Look.Rotation);
             // Not with ==, which takes a slow turn for none.
             if (!place.Equals(_place) || !turn.Equals(_turn))
             {
                 (_place, _turn) = (place, turn);
                 _camera.transform.SetLocalPositionAndRotation(place, turn);
             }
-            _bridge.ViewScale = scale;
+            _bridge.ViewScale = Look.Scale;
         }
     }
 }

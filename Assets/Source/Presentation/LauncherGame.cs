@@ -52,11 +52,7 @@ namespace SpaceJunkyard.Presentation
             _unsaved = _unread = false;
             _refused = Loading?.Failed ?? false;
             ShowGame();
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
-            _finding = Crowd.CrowdFlight.Active ? Task.CompletedTask : FindGame();
-#else
             _finding = FindGame();
-#endif
         }
 
         private void LeaveGame()

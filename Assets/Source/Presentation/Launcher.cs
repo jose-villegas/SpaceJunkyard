@@ -115,12 +115,6 @@ namespace SpaceJunkyard.Presentation
 
         private void Start()
         {
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
-            if (Crowd.CrowdFlight.Open())
-            {
-                return;
-            }
-#endif
             // A skipped intro deactivates in Awake without raising Ended.
             if (_intro == null || !_intro.isActiveAndEnabled)
             {

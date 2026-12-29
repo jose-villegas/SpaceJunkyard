@@ -30,16 +30,7 @@ namespace SpaceJunkyard.Presentation
     // machine.
     internal static class Preferences
     {
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
-        private static IPreferences _store = new PlayerPreferences();
-        internal static IPreferences Store
-        {
-            get => Crowd.CrowdFlight.Active ? Crowd.CrowdFlight.Settings : _store;
-            set => _store = value;
-        }
-#else
         internal static IPreferences Store { get; set; } = new PlayerPreferences();
-#endif
     }
 
     internal sealed class PlayerPreferences : IPreferences
