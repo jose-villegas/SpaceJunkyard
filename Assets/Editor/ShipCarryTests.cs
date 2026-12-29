@@ -160,7 +160,7 @@ namespace SpaceJunkyard.Tests
                 (draft.Blueprint.Parts[1].Join, draft.Blueprint.Parts[2].Join, draft.Blueprint.Parts[3].Join));
             draft.Undo();
             draft.Remove(2);
-            Assert.AreEqual(2, draft.Blueprint.Parts.Count);
+            Assert.AreEqual(3, draft.Blueprint.Parts.Count, "Only this one");
             draft.Undo();
             Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint));
 
@@ -229,7 +229,7 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { 6 }, CarryCheck.On(draft.Blueprint, 2));
             var before = JsonUtility.ToJson(draft.Blueprint);
             var kept = new[] { 1, 3, 4, 5, 7, 8 }.Select(part => draft.Blueprint.Parts[part].Position).ToArray();
-            draft.RemoveOne(2, new[] { 6 });
+            draft.Remove(2, new[] { 6 });
             CollectionAssert.AreEqual(kept, draft.Blueprint.Parts.Skip(1).Select(part => part.Position));
             CheckGap(draft.Blueprint);
             CheckGap(Copy(draft.Blueprint));
@@ -237,13 +237,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint), "One step");
 
             // Carried around with the gap, those on them stay copies too.
-            draft.RemoveOne(2, new[] { 6 });
+            draft.Remove(2, new[] { 6 });
             var loads = new[] { 1, 2, 3 }.Select(part => new ShipLoad(draft.Blueprint, part, new[] { part + 3 })).ToArray();
             Assert.IsTrue(draft.Place(loads, loads.Select(load => new Pose(load.From.position + Vector3.right * 0.3f, load.From.rotation)).ToArray()));
             CheckGap(draft.Blueprint);
-            draft.RemoveOne(1, new int[0]);
+            draft.Remove(1);
             CollectionAssert.AreEqual(new[] { 2, 3 }, draft.Blueprint.Slots(draft.Blueprint.Copies(1), out _));
-            draft.RemoveOne(1, new int[0]);
+            draft.Remove(1);
             Assert.AreEqual((0, 0, 0), (draft.Blueprint.Parts[1].Group, draft.Blueprint.Parts[1].Ring, draft.Blueprint.Parts[1].Slot), "The last one");
         }
 

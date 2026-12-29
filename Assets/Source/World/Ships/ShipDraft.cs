@@ -201,25 +201,12 @@ namespace SpaceJunkyard.World.Ships
             return true;
         }
 
-        // With all its copies.
-        internal void Remove(int index)
-        {
-            CheckMovable(index);
-            var copies = Blueprint.Copies(index);
-            Record();
-            for (var i = copies.Count - 1; i >= 0; i--)
-            {
-                Blueprint.Parts.RemoveAt(copies[i]);
-            }
-            Derive();
-        }
-
         // Without its copies, but with these parts that hang on it. The copies that are left keep their places around the ship, so
         // the ring has a gap. The last one is a part of its own.
-        internal void RemoveOne(int index, IEnumerable<int> carried)
+        internal void Remove(int index, IEnumerable<int> carried = null)
         {
             CheckMovable(index);
-            var gone = carried.Append(index).Distinct().OrderByDescending(part => part).ToArray();
+            var gone = (carried ?? Array.Empty<int>()).Append(index).Distinct().OrderByDescending(part => part).ToArray();
             Record();
             foreach (var part in gone)
             {

@@ -457,11 +457,17 @@ namespace SpaceJunkyard.Presentation
             LetGo();
             if (_selected >= 0)
             {
-                _draft.RemoveOne(_selected, CarryCheck.On(_draft.Blueprint, _selected));
-                _selected = -1;
-                GameSound.Act(GameSound.Book.Remove);
+                RemoveCopy();
                 Refresh();
             }
+        }
+
+        // Only this one of the copies, with what hangs on it.
+        private void RemoveCopy()
+        {
+            _draft.Remove(_selected, CarryCheck.On(_draft.Blueprint, _selected));
+            _selected = -1;
+            GameSound.Act(GameSound.Book.Remove);
         }
 
         private void ToggleJoin()

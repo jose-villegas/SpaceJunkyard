@@ -74,7 +74,6 @@ These fields say how a part meets the clay:
 **Not covered yet:**
 
 - A ring keeps the last angle that it was given before the clay, so a quick pull can stop a few degrees early.
-- Dragged back to the tray, a part leaves loose whatever hung on it.
 - A wing that hangs on the part in hand is not fully checked before launch.
 
 Launch refuses loose parts and blocked wings in every case.

@@ -14,8 +14,7 @@ How hands, keys and the view work in the [yard](README.md), and the dock behind 
 | Drag a part, or slide anywhere while one is chosen | Moves it over the clay, by the way the finger goes, so nothing has to cover it. Only in **Place** |
 | Let go of a part | It [stays there](Parts.md#how-a-part-stands), also in the air, see-through until it holds again. Where it would be too deep, it waits at the last place that fitted |
 | Tap another part; tap anywhere else, or the part itself | Chooses that one; lets go |
-| Drag a part back to the tray | Takes it off with all its copies. What hung on them stays where it was |
-| **Remove** | Takes off only the chosen part, with what hangs on it. Its copies stay |
+| Drag a part back to the tray, or **Remove** | Takes it off with what hangs on it. Its [copies](#copies) stay. A new part that was never let go is not placed at all, and neither are its copies |
 | Drag empty space | Turns the ship, also to its underside. In **Place** only with no part chosen |
 | Two fingers | Zoom or pan, whichever comes first, until one is lifted |
 | Double tap on empty space, **Home** | The first view |
@@ -40,7 +39,7 @@ With a count above 1 the tray gives that many of a part, and each card shows the
 - **In the middle copies become one part,** unless something hangs on them. Let go there, only one is left.
 - **The chain** beside the counts gives the chosen part as many copies as the count says. At 1 it sets its copies free, each where it stands.
 - **All or none are added.** If there is no room for all of them, or the ship would get too many parts, nothing is.
-- **Remove leaves a gap.** The copies that are left stay where they are and move as if the missing one were still there. The chain evens them out again. The last one is a part of its own.
+- **A copy that is taken off leaves a gap.** The others stay where they were and move as if the missing one were still there. The chain evens them out again. The last one is a part of its own.
 
 How they stand on the clay is told in [Parts](Parts.md#copies-on-the-clay).
 

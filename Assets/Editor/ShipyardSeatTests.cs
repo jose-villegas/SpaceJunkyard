@@ -228,14 +228,8 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var design = Bare();
-            for (var i = 0; i < count; i++)
-            {
-                var turn = Quaternion.AngleAxis(i * 360f / count, Vector3.right);
-                design.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, 0) + turn * new Vector3(0, 0, 1.62f), turn));
-                design.Parts[^1].Group = 1;
-            }
-            OpenDesign(design);
+            // Nearer, one of three would be too deep in the cabin and might not turn.
+            OpenDesign(Around(count, count == 2 ? 1.62f : 1.9f));
             yield return RoomMade();
             Select(1);
             yield return Within(3, () => _root.Q<Label>("tag").text.EndsWith($" \u00d7{count}"));
@@ -275,6 +269,37 @@ namespace SpaceJunkyard.Tests
             Press("undo");
             Press("undo");
             Assert.AreEqual(1 + count, Count(), "One step");
+        }
+
+        // One of three, with a tank on it. A new part and its copies are not placed at all.
+        [UnityTest]
+        public IEnumerator BackOnTheTrayGoesWhatRemoveTakes()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var design = Around(3, -1.82f);
+            design.Parts.Add(ShipLaunchTests.Part("tank.standard", design.Parts[1].Position + new Vector3(1.4f, 0, -0.33f)));
+            design.Parts[^1].Join = SpaceJunkyard.World.Ships.ClayJoin.Hard;
+            OpenDesign(design);
+            yield return Settle();
+            var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            Select(1);
+            Press("remove");
+            Assert.AreEqual(3, Count(), "With what hangs on it");
+            var removed = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            Press("undo");
+            var card = _root.Q("tank.standard").worldBound.center;
+            Drag(At(Part(1).Position), card);
+            Assert.AreEqual(removed, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            Press("undo");
+            Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint), "One step");
+            typeof(Shipyard).GetField("_count", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(_yard, 2);
+            Touch(0, card, TouchPhase.Began);
+            Touch(0, At(Part(1).Position), TouchPhase.Moved);
+            Assert.AreEqual(7, Count());
+            Touch(0, card, TouchPhase.Moved);
+            Touch(0, card, TouchPhase.Ended);
+            Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
         }
 
         // Tapped with two chosen there are two. The chain sets them free, then gives the chosen one three of its own.
@@ -335,6 +360,19 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Shown(_root.Q("count-options")));
             Assert.AreEqual(place, shelf.worldBound);
             CheckFit(_root.Q("count-options"), "Count");
+        }
+
+        // Tanks around the hull as copies of each other, so far from its middle.
+        private static World.Ships.ShipBlueprint Around(int count, float far)
+        {
+            var design = Bare();
+            for (var i = 0; i < count; i++)
+            {
+                var turn = Quaternion.AngleAxis(i * 360f / count, Vector3.right);
+                design.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, 0) + turn * new Vector3(0, 0, far), turn));
+                design.Parts[^1].Group = 1;
+            }
+            return design;
         }
 
         private IEnumerator Choose(string count)

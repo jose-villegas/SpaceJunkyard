@@ -413,15 +413,14 @@ namespace SpaceJunkyard.Presentation
                 LookAtHull();
             }
             // A tap can roll across the edge of the list, and throws nothing away.
-            if (_holding && _moved && !handle && !afar && _hud.OverTray(evt.position))
+            var back = _holding && _moved && !handle && !afar && _hud.OverTray(evt.position);
+            var placed = back && !_new;
+            // First all of them stand where they were again. That ends it for a new one with all its copies.
+            DropPart(!placed, back);
+            if (placed)
             {
-                EndLook();
-                // What hangs on it stays where it was.
-                _draft.Place(Loads(), Array.ConvertAll(Loads(), load => load.From));
-                _draft.Remove(_selected);
-                _selected = -1;
+                RemoveCopy();
             }
-            DropPart();
             if (tapped)
             {
                 ChooseAt(part, evt.position, handle);
