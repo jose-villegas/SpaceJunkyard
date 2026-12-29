@@ -343,6 +343,8 @@ namespace SpaceJunkyard.Tests
             SpaceJunkyardTests.Submit(MessageIcon);
             yield return Within(5, () => Lines().Count == 1);
             yield return Arrive();
+            // Two pages for every language on every phone, and only where things lie counts.
+            PressesTakeNoTime();
             var messages = 0;
             try
             {
