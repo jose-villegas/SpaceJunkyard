@@ -24,9 +24,8 @@ namespace SpaceJunkyard.Tests
         // Whether the framework still runs tests. A cancelled run ends without any callback, so nothing else says so.
         private static readonly Func<bool> RunActive = FindRunActive();
         private static IPreferences _game;
-
-        private (bool Reduced, int Size, float? Dpi, float? Scale)? _ui;
-        private (PanelSettings Panel, RenderTexture Target)[] _targets;
+        private static (bool Reduced, int Size, float? Dpi, float? Scale)? _ui;
+        private static (PanelSettings Panel, RenderTexture Target)[] _targets;
 
         static TestRunPreferences()
         {
@@ -52,7 +51,6 @@ namespace SpaceJunkyard.Tests
         // Too early to put the editor's store back: the framework still cleans up. Watch does it, however the run ends.
         public void RunFinished(ITestResultAdaptor result)
         {
-            _targets = null;
         }
 
         public void TestStarted(ITestAdaptor test)
@@ -85,7 +83,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // A failed nested wait can skip the test's finally. Panel assets outlive the scene and its cameras.
-        private void RestoreUi()
+        private static void RestoreUi()
         {
             if (_ui is not { } ui)
             {
@@ -132,6 +130,8 @@ namespace SpaceJunkyard.Tests
 
         private static void PutBack()
         {
+            RestoreUi();
+            _targets = null;
             EditorApplication.update -= WatchEachFrame;
             SessionState.EraseBool(Isolated);
             PlayerPreferences.Refused = false;
