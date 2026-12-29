@@ -101,6 +101,9 @@ namespace SpaceJunkyard.Presentation
         private void Awake()
         {
             DraftPath = Path.Combine(Application.persistentDataPath, "Ships", "draft.json");
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            DraftPath = Crowd.CrowdFlight.DraftPath(DraftPath);
+#endif
             GameStore.Catalog = _catalog;
             _camera = GetComponent<Camera>();
             _size = _view = _camera.orthographicSize;
