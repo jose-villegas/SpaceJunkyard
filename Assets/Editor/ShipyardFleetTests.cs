@@ -518,6 +518,8 @@ namespace SpaceJunkyard.Tests
             {
                 ship.Parts.Add(ShipLaunchTests.Part("frame.beam", new Vector3(0, -0.15f, 2.3f * side), Quaternion.Euler(0, 90, 0)));
                 ship.Parts.Add(ShipLaunchTests.Part("frame.beam", new Vector3(0, -0.15f, 4.6f * side), Quaternion.Euler(0, 90, 0)));
+                // One on the other, as only what holds is in the picture.
+                ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(0, 0.6f * side, 5 * side)));
                 ship.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(0, 1.4f * side, 5 * side)));
             }
             return ship;

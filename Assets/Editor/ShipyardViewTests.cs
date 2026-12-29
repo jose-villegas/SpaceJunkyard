@@ -44,6 +44,7 @@ namespace SpaceJunkyard.Tests
                     yield return RoomMade();
                     Assert.AreEqual(Mathf.Max(3.94f, 7f * size.y / size.x), _camera.orthographicSize, 1e-4f, "The usual view");
                     AssertInSight($"{size} Mochi");
+                    var followed = 0;
                     foreach (var parts in designs)
                     {
                         var design = ShipBlueprintTests.Mochi();
@@ -55,9 +56,12 @@ namespace SpaceJunkyard.Tests
                         Press("place");
                         for (var i = 1; i < Count(); i++)
                         {
-                            yield return DragInwards(i);
+                            // With one finger, and only the part that was touched may follow it.
+                            followed += CarryAndPutBack(i, -0.2f * Mathf.Sign(Part(i).Position.x) * Vector3.right) ? 1 : 0;
+                            yield return RoomMade();
                         }
                     }
+                    Assert.Greater(followed, 0, $"{size}: every part waited");
 
                     // The bare middle of the hull never gets hold of a part. The view follows the turn, and the last one
                     // goes all the way back.
@@ -117,7 +121,7 @@ namespace SpaceJunkyard.Tests
 
             // A hold that was dragged to a place where tapped parts go.
             var design = ShipBlueprintTests.Mochi();
-            design.Parts.Find(part => part.Id == "hold.standard").Position = new Vector3(0.55f, -1.15f, 0);
+            design.Parts.Find(part => part.Id == "hold.standard").Position = new Vector3(1.3f, -1.1f, 0);
             OpenDesign(design);
             for (var count = Count(); count < 16; count++)
             {
@@ -126,8 +130,9 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual(0, CrowdedParts(), "With a spot taken by hand");
             yield return Settle();
-            // Loose tanks would be named here too. So many of them under the hull pull the weight out of line.
-            Assert.AreEqual("No balanced push", Status(), "Every tank found a hold");
+            // So many of them may pull the weight out of line, but that is all.
+            StringAssert.DoesNotContain("Not attached", Status(), "Every tank found a hold");
+            StringAssert.DoesNotContain("Too deep", Status());
         }
 
         // The first things a player adds to Mochi stay in sight and leave it ready to fly.
@@ -307,13 +312,6 @@ namespace SpaceJunkyard.Tests
                     Assert.IsTrue(free.Contains(spot), $"{moment}: {part.Id} at {part.Position} reaches {spot}, outside {free}");
                 }
             }
-        }
-
-        // With one finger, and only the part that was touched may follow it.
-        private IEnumerator DragInwards(int index)
-        {
-            CarryAndPutBack(index, -0.2f * Mathf.Sign(Part(index).Position.x) * Vector3.right);
-            yield return RoomMade();
         }
     }
 }

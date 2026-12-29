@@ -70,6 +70,8 @@ namespace SpaceJunkyard.Presentation
                 (at, gap) = distance < gap ? (next, distance) : (at, gap);
                 if (math.abs(distance) < Seen)
                 {
+                    // Out of the clay the last step is not the least one.
+                    (at, gap) = (next, distance);
                     return true;
                 }
                 // A start in the clay goes back out of it.
@@ -118,6 +120,12 @@ namespace SpaceJunkyard.Presentation
             stance.Depth = math.dot(beside, stance.Normal) + Lowest(part.rotation, stance.Normal, stand);
             stance.Beside = math.rotate(math.conjugate(frame), beside - math.dot(beside, stance.Normal) * stance.Normal);
             return stance;
+        }
+
+        // Whether an engine that stands here burns the clay it stands on.
+        internal readonly bool Burns(Pose part, in PartStand stand)
+        {
+            return stand.Engine && stand.Burns(part.rotation, Hold(part, stand).Normal);
         }
 
         // How a part is held that holds on to nothing. Whatever clay is the nearest says nothing about it, so it is as if there
@@ -219,8 +227,13 @@ namespace SpaceJunkyard.Presentation
             return (math.abs(pleats) > Level ? pleats : math.dot(front, last)) < 0 ? -front : front;
         }
 
+        internal readonly float3 Facing(float3 place, in PartStand stand)
+        {
+            return Normal(place, math.up(), stand.Rig ? Fine : Step);
+        }
+
         // Moves a place to the surface nearest to it. Returns the way the surface faces there.
-        private readonly float3 Surface(ref float3 place, float3 normal, in PartStand stand)
+        internal readonly float3 Surface(ref float3 place, float3 normal, in PartStand stand)
         {
             for (var i = 0; i < 4; i++)
             {

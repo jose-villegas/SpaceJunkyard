@@ -315,7 +315,9 @@ namespace SpaceJunkyard.Tests
                 yield return Within(3, () => Vector3.Distance(look, LookPoint()) > 0.5f);
                 AssertUnder(edge, index, "The part stays under the finger");
                 Touch(0, edge, TouchPhase.Ended);
-                Assert.AreEqual(home, Part(index).Position, "It cannot stay beside the ship");
+                Assert.Greater(Vector3.Distance(home, Part(index).Position), 0.5f, "It stays beside the ship");
+                Press("undo");
+                Assert.AreEqual(home, Part(index).Position);
 
                 // Away from the edge nothing slides.
                 look = LookPoint();
@@ -380,12 +382,12 @@ namespace SpaceJunkyard.Tests
                 yield return Within(3, () => Vector3.Distance(look, LookPoint()) > 0.3f);
                 Touch(0, Beside(6), TouchPhase.Ended);
 
-                // Dropped where it came in, it goes back, and the view stays.
+                // Dropped where it came in, it stays there. The view makes room for it but does not slide.
                 OpenDesign(Bare());
                 _root.Q("space").Focus();
                 Key(KeyCode.Home);
                 yield return RoomMade();
-                var size = _camera.orthographicSize;
+                var pivot = Hidden<Vector3>("_pivot");
                 Touch(0, card, TouchPhase.Began);
                 Touch(0, Beside(12), TouchPhase.Moved);
                 yield return null;
@@ -393,8 +395,8 @@ namespace SpaceJunkyard.Tests
                 Touch(0, Beside(12), TouchPhase.Ended);
                 yield return null;
                 yield return RoomMade();
-                Assert.AreEqual(1, Count());
-                Assert.AreEqual(size, _camera.orthographicSize, 1e-3f);
+                Assert.AreEqual(2, Count());
+                Assert.AreEqual(pivot, Hidden<Vector3>("_pivot"));
             }
             finally
             {

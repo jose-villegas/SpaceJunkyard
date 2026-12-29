@@ -23,7 +23,8 @@ namespace SpaceJunkyard.Tests
             var by = new Vector3(-0.5f, 0, -0.3f);
             Drag(At(inner), At(inner + by));
             AssertUnder(At(inner + by), 1, "With what hangs on it");
-            Assert.Greater(Vector3.Distance(inner, Part(1).Position), 0.3f);
+            // Less than the finger, as it stands on the step next to that.
+            Assert.Greater(Vector3.Distance(inner, Part(1).Position), 0.2f);
             AssertRigid(outer - inner);
             Press("undo");
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint), "One step for both");
@@ -61,14 +62,17 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint), mode);
             }
 
-            // Back on the tray it leaves the other one where it was.
+            // Back on the tray the other one goes along.
             Press("place");
             var card = _root.Q("drive.booster").worldBound.center;
             Drag(At(inner), card);
-            Assert.AreEqual(2, _yard.Draft.Blueprint.Parts.Count);
-            Assert.AreEqual(outer, Part(1).Position);
+            Assert.AreEqual(1, _yard.Draft.Blueprint.Parts.Count);
+            Press("undo");
+            Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint), "One step for both");
 
             // A new part that comes by a loose one does not take it along.
+            OpenDesign(Hanging(outer));
+            yield return Settle();
             var free = new Vector3(-1.2f, -0.3f, -1.1f);
             Touch(0, card, TouchPhase.Began);
             foreach (var spot in new[] { At(inner), At(inner + by), At(free) })

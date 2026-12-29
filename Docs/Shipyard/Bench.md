@@ -10,9 +10,11 @@ How hands, keys and the view work in the [yard](README.md), and the dock behind 
 | Tap a card | It gets the [first good place](Parts.md#a-tapped-part) |
 | Long press on a card | Only names it. The card itself shows the one thing the part adds, and its price |
 | The filter above the cards | Shows one kind of part. The same kind again shows all |
+| The count beside the filter | How many of a part the tray gives at once: 1, 2, 3, 4 or 6. See [Copies](#copies) |
 | Drag a part, or slide anywhere while one is chosen | Moves it over the clay, by the way the finger goes, so nothing has to cover it. Only in **Place** |
+| Let go of a part | It [stays there](Parts.md#how-a-part-stands), also in the air, see-through until it holds again. Where it would be too deep, it waits at the last place that fitted |
 | Tap another part; tap anywhere else, or the part itself | Chooses that one; lets go |
-| Drag a part back to the tray, or **Remove** | Takes it off |
+| Drag a part back to the tray, or **Remove** | Takes it off with what hangs on it. Its [copies](#copies) stay. A new part that was never let go is not placed at all, and neither are its copies |
 | Drag empty space | Turns the ship, also to its underside. In **Place** only with no part chosen |
 | Two fingers | Zoom or pan, whichever comes first, until one is lifted |
 | Double tap on empty space, **Home** | The first view |
@@ -24,9 +26,24 @@ How hands, keys and the view work in the [yard](README.md), and the dock behind 
 
 ## Tools
 
-**Place** follows [the rules of the clay](Parts.md#how-a-part-stands). **Offset** has three arrows, **Turn** three rings around the same axes. Arrows rest lightly at every quarter unit and rings at every 15°, and everything in between is possible. Only the near half of a ring can be taken, as the far one lies behind the ship.
+**Place** follows [the rules of the clay](Parts.md#how-a-part-stands). **Offset** has three arrows, **Turn** three rings around the same axes. Arrows rest lightly at every quarter unit and rings at every 15°, and everything in between is possible. Only the near half of a ring can be taken, as the far one lies behind the ship. Both stop as deep in the clay as a part may go.
 
 **Soft joins** melts the chosen part into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold. New parts start with the last choice, also after a reset.
+
+## Copies
+
+With a count above 1 the tray gives that many of a part, and each card shows the price of all. The count starts at 1 on every visit, and the chosen count again goes back to 1. The parts belong together from then on: the tag on the chosen one says how many there are, such as **Booster ×2**.
+
+- **They move as one.** Place, the arrows, the rings, the keys and the wheel move all copies the same way, mirrored or turned around the ship. That is one undo step.
+- **Around the ship a part goes in steps** of 15°, counted from the top, also one without copies. Small dots show them while it is dragged. Along the ship it is free. The Offset arrows know no such steps.
+- **In the middle copies become one part,** unless something hangs on them. Let go there, only one is left.
+- **The chain** beside the counts gives the chosen part as many copies as the count says. At 1 it sets its copies free, each where it stands. If the part has copies already, the old ones go and new ones come. What hung on an old one stays where it was, loose.
+- **All or none are added.** If there is no room for all of them, one would be too deep in other clay, or the ship would get too many parts, nothing is.
+- **At the edge of the build area all stop together,** so they keep their places around the ship. Under the ceiling a copy in a ring may first go deeper into its clay.
+- **What is even in a ring is the foot of each copy on the hull.** The part itself stands along its own clay, as everywhere.
+- **A copy that is taken off leaves a gap.** The others stay where they were and move as if the missing one were still there. The chain evens them out again. The last one is a part of its own.
+
+How they stand on the clay is told in [Parts](Parts.md#copies-on-the-clay).
 
 ## What a change must respect
 

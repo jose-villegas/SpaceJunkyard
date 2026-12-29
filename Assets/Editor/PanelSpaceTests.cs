@@ -324,7 +324,7 @@ namespace SpaceJunkyard.Tests
             // No farther, as the hull bends from there on.
             var step = new Vector3(-0.1f, 0, 0);
             Touch(0, At(grip + step), TouchPhase.Moved);
-            Assert.Less(Vector3.Distance(Part(wing).Position, start.position + step), 0.05f, "The wing slides along the hull");
+            AssertStepped(start.position + step, Part(wing).Position, "The wing slides along the hull");
             Assert.Less(Quaternion.Angle(start.rotation, Part(wing).Rotation), 1, "Still straight out");
             var until = Time.realtimeSinceStartup + 1;
             while (Time.realtimeSinceStartup < until)

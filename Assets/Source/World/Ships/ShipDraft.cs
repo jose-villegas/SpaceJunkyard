@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -19,6 +20,12 @@ namespace SpaceJunkyard.World.Ships
         private readonly string _start;
         // A new build was named on the bench, so Reset leaves that alone.
         private readonly bool _named;
+        // Groups that no longer stand as copies do. They come apart with the end of the edit, if that came to anything.
+        private readonly HashSet<int> _split = new();
+        // The first part in hand when that was worked out, which holds for its whole way.
+        private ShipLoad _splitFor;
+        // Room for the places of all parts in hand.
+        private Pose[] _placed = Array.Empty<Pose>();
         private bool _editing;
         private bool _recorded;
         private bool _changed;
@@ -90,6 +97,11 @@ namespace SpaceJunkyard.World.Ships
                 // For example, a part dragged out of the tray and put straight back.
                 _history.RemoveAt(_history.Count - 1);
             }
+            else if (changed)
+            {
+                Split();
+            }
+            KeepTogether();
             Trim();
             _editing = _recorded = false;
             return changed;
@@ -107,21 +119,32 @@ namespace SpaceJunkyard.World.Ships
                 Revision++;
                 Derive();
             }
+            KeepTogether();
             _editing = _recorded = false;
         }
 
         internal bool TryAdd(string id, Vector3 position, Quaternion? rotation = null)
         {
-            if (Full || !_catalog.TryFind(id, out var module) || module.Root)
+            return TryAdd(id, new[] { new Pose(position, rotation ?? Quaternion.identity) });
+        }
+
+        // One part, or several as copies of each other. All of them, or none if the ship has no room for so many.
+        internal bool TryAdd(string id, IReadOnlyList<Pose> places)
+        {
+            if (Blueprint.Parts.Count + places.Count > ShipBlueprint.MaxParts || !_catalog.TryFind(id, out var module) || module.Root)
             {
                 return false;
             }
             Record();
-            Blueprint.Parts.Add(new ShipPart
+            var group = places.Count > 1 ? NewGroup() : 0;
+            foreach (var place in places)
             {
-                Id = id, Position = Constrain(position), Rotation = rotation ?? Quaternion.identity,
-                Join = module.HasJoin ? Blueprint.Join : ClayJoin.Soft
-            });
+                Blueprint.Parts.Add(new ShipPart
+                {
+                    Id = id, Position = Constrain(place.position), Rotation = place.rotation,
+                    Join = module.HasJoin ? Blueprint.Join : ClayJoin.Soft, Group = group
+                });
+            }
             Derive();
             return true;
         }
@@ -135,27 +158,150 @@ namespace SpaceJunkyard.World.Ships
         // carries goes along, and stops it at the edge of the build area: a turn that would lead past it does not happen.
         internal bool Place(ShipLoad load, Vector3 position, Quaternion rotation)
         {
-            CheckMovable(load.Part);
-            var part = Blueprint.Parts[load.Part];
-            // Many small turns would otherwise drift off unit length and fail the save.
-            var turn = math.normalize(rotation);
-            var turned = !ShipLoad.IsSame(turn, part.Rotation);
-            if (!load.TryKeep(position, turn, out var place) || turned && !ShipLoad.IsSame(place, Constrain(position)) ||
-                !turned && ShipLoad.IsSame(place, part.Position))
+            return Place(new[] { load }, new[] { new Pose(position, rotation) });
+        }
+
+        // The same for a part and its copies, each with what it carries. If one of them cannot turn, none moves.
+        internal bool Place(ShipLoad[] loads, Pose[] poses)
+        {
+            if (_placed.Length != loads.Length)
+            {
+                _placed = new Pose[loads.Length];
+            }
+            var (moves, home) = (false, true);
+            for (var i = 0; i < loads.Length; i++)
+            {
+                CheckMovable(loads[i].Part);
+                var part = Blueprint.Parts[loads[i].Part];
+                // Many small turns would otherwise drift off unit length and fail the save.
+                var turn = math.normalize(poses[i].rotation);
+                var turned = !ShipLoad.IsSame(turn, part.Rotation);
+                // Not even the last digit changes for a part that only moves.
+                turn = turned ? turn : part.Rotation;
+                if (!loads[i].TryKeep(poses[i].position, turn, out var place) ||
+                    turned && !ShipLoad.IsSame(place, Constrain(poses[i].position)))
+                {
+                    return false;
+                }
+                _placed[i] = new Pose(place, turn);
+                moves |= turned || !ShipLoad.IsSame(place, part.Position);
+                home &= ShipLoad.IsSame(place, (float3)loads[i].From.position) && ShipLoad.IsSame(turn, loads[i].From.rotation);
+            }
+            if (!moves)
             {
                 return false;
             }
             Record();
-            load.Move(Blueprint, place, turn);
+            for (var i = 0; i < loads.Length; i++)
+            {
+                loads[i].Move(Blueprint, _placed[i].position, _placed[i].rotation);
+            }
+            if (home)
+            {
+                KeepTogether();
+            }
+            else if (_splitFor != loads[0])
+            {
+                KeepTogether();
+                FindSplit(loads);
+                _splitFor = loads[0];
+            }
+            if (!_editing)
+            {
+                Split();
+            }
             return true;
         }
 
-        internal void Remove(int index)
+        // Without its copies, but with these parts that hang on it. The copies that are left keep their places around the ship, so
+        // the ring has a gap. The last one is a part of its own.
+        internal void Remove(int index, IEnumerable<int> carried = null)
         {
             CheckMovable(index);
+            var gone = (carried ?? Array.Empty<int>()).Append(index).Distinct().OrderByDescending(part => part).ToArray();
             Record();
-            Blueprint.Parts.RemoveAt(index);
+            foreach (var part in gone)
+            {
+                if (Blueprint.Parts[part].Group != 0)
+                {
+                    LeaveGap(part, gone);
+                }
+            }
+            foreach (var part in gone)
+            {
+                Blueprint.Parts.RemoveAt(part);
+            }
             Derive();
+        }
+
+        private void LeaveGap(int part, int[] gone)
+        {
+            var copies = Blueprint.Copies(part);
+            var slots = Blueprint.Slots(copies, out var ring);
+            for (var i = 0; i < slots.Length; i++)
+            {
+                (Blueprint.Parts[copies[i]].Ring, Blueprint.Parts[copies[i]].Slot) = (ring, slots[i]);
+            }
+            var left = copies.Except(gone).ToArray();
+            if (left.Length == 1)
+            {
+                Blueprint.Parts[left[0]].Free();
+            }
+        }
+
+        // Copies that met in the middle are one part from now on. Returns its place in the list.
+        internal int Unite(int index)
+        {
+            CheckMovable(index);
+            var copies = Blueprint.Copies(index);
+            Record();
+            Blueprint.Parts[index].Free();
+            for (var i = copies.Count - 1; i >= 0; i--)
+            {
+                if (copies[i] != index)
+                {
+                    Blueprint.Parts.RemoveAt(copies[i]);
+                    index -= copies[i] < index ? 1 : 0;
+                }
+            }
+            Derive();
+            return index;
+        }
+
+        // Copies at these places in place of those the part has, as one step. False if the ship has no room for so many. The part
+        // may have another place in the list then.
+        internal bool TryCopy(ref int index, IReadOnlyList<Pose> places)
+        {
+            CheckMovable(index);
+            if (Blueprint.Parts.Count - Blueprint.Copies(index).Count + 1 + places.Count > ShipBlueprint.MaxParts)
+            {
+                return false;
+            }
+            Begin();
+            index = Unite(index);
+            var part = Blueprint.Parts[index];
+            part.Group = NewGroup();
+            foreach (var place in places)
+            {
+                var copy = part.Copy();
+                (copy.Position, copy.Rotation) = (Constrain(place.position), place.rotation);
+                Blueprint.Parts.Add(copy);
+            }
+            Derive();
+            End();
+            return true;
+        }
+
+        // The copies stay where they are, each a part of its own.
+        internal void Separate(int index)
+        {
+            var group = Blueprint.Parts[index].Group;
+            if (group != 0)
+            {
+                Record();
+                _split.Add(group);
+                Split();
+            }
         }
 
         // Null without a part, or for one that has no join.
@@ -177,7 +323,11 @@ namespace SpaceJunkyard.World.Ships
                 return;
             }
             Record();
-            Blueprint.Join = Blueprint.Parts[index].Join = soft ? ClayJoin.Hard : ClayJoin.Soft;
+            Blueprint.Join = soft ? ClayJoin.Hard : ClayJoin.Soft;
+            foreach (var copy in Blueprint.Copies(index))
+            {
+                Blueprint.Parts[copy].Join = Blueprint.Join;
+            }
         }
 
         // Keeps the previous name if the new one is blank.
@@ -232,10 +382,62 @@ namespace SpaceJunkyard.World.Ships
             return replaced;
         }
 
-        // What new parts start with changes nothing on the ship. Expects a copy that nobody else needs.
+        private void KeepTogether()
+        {
+            _split.Clear();
+            _splitFor = null;
+        }
+
+        private int NewGroup()
+        {
+            return Blueprint.Parts.Max(part => part.Group) + 1;
+        }
+
+        // Copies that are carried along stay copies only if each part in hand carries one of them, or none where one is gone.
+        private void FindSplit(IReadOnlyList<ShipLoad> loads)
+        {
+            Blueprint.Slots(Blueprint.Copies(loads[0].Part), out var ring);
+            foreach (var load in loads)
+            {
+                for (var i = 1; i < load.Parts.Count; i++)
+                {
+                    var part = load.Parts[i];
+                    var copies = Blueprint.Parts[part].Group != 0 ? Blueprint.Copies(part) : null;
+                    if (copies == null)
+                    {
+                        continue;
+                    }
+                    Blueprint.Slots(copies, out var around);
+                    if (around != ring || loads.Any(other => other.Parts.Count(copies.Contains) > 1) ||
+                        loads.Sum(other => other.Parts.Count(copies.Contains)) != copies.Count)
+                    {
+                        _split.Add(Blueprint.Parts[part].Group);
+                    }
+                }
+            }
+        }
+
+        private void Split()
+        {
+            foreach (var part in Blueprint.Parts)
+            {
+                if (_split.Contains(part.Group))
+                {
+                    part.Free();
+                }
+            }
+            _split.Clear();
+        }
+
+        // What new parts start with changes nothing on the ship, nor do groups. Expects a copy that nobody else needs.
         private bool IsSameShip(ShipBlueprint other)
         {
             other.Join = Blueprint.Join;
+            for (var i = 0; i < Math.Min(other.Parts.Count, Blueprint.Parts.Count); i++)
+            {
+                var part = Blueprint.Parts[i];
+                (other.Parts[i].Group, other.Parts[i].Ring, other.Parts[i].Slot) = (part.Group, part.Ring, part.Slot);
+            }
             return JsonUtility.ToJson(Blueprint) == JsonUtility.ToJson(other);
         }
 

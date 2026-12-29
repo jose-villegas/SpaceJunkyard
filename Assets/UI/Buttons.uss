@@ -126,15 +126,17 @@
 }
 /* The filter of the parts has looks of its own, which these must outweigh. Covered by a question it keeps them, so this asks for its
    own lock. */
-#parts-filter.open.locked {
+#parts-filter.open.locked, #parts-count.open.locked {
     --kind: "none";
 }
-#parts-filter.active.locked, #parts-filter.open.active.locked {
+#parts-filter.active.locked, #parts-count.active.locked, #parts-filter.open.active.locked, #parts-count.open.active.locked {
     --kind: "pushed-locked";
     --face: var(--locked);
 }
-.locked .filter-icon, .active.locked .filter-icon, #parts-filter.locked .filter-icon, #parts-filter.open.locked .filter-icon,
-#parts-filter.active.locked .filter-icon, #parts-filter.open.active.locked .filter-icon {
+.locked .filter-icon, .active.locked .filter-icon, #parts-filter.locked .filter-icon, #parts-count.locked .filter-icon,
+#parts-filter.open.locked .filter-icon, #parts-count.open.locked .filter-icon, #parts-filter.active.locked .filter-icon,
+#parts-count.active.locked .filter-icon, #parts-filter.open.active.locked .filter-icon,
+#parts-count.open.active.locked .filter-icon {
     --kind: "none";
     -unity-background-image-tint-color: var(--locked-ink);
 }

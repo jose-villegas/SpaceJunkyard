@@ -16,7 +16,7 @@ flowchart LR
 |---|---|
 | Ambience | After the studio intro, then through every scene |
 | Tap | Any button that only does its own job |
-| Pick, Place, Remove | A part is taken, let go or returned. One that can't stay where you let go of it makes the refusing sound instead. Arrows and rings make only the Place, once they moved something |
+| Pick, Place, Remove | A part is taken, let go or returned. One stopped by the clay is only [felt](#touch). Arrows and rings make only the Place, once they moved something |
 | Refuse | No room, launch not ready, a tap on a grey order or on a ship that cannot be bought, a file or refit problem, no fuel route or buyer, a volume already at its end |
 | Launch, Refit | The ship leaves the yard, or the habitat has fitted it |
 | Burn | As long as the engines show a flame |
@@ -49,7 +49,7 @@ The tests in `ShipyardSoundTests.cs` and `ShipyardPressSoundTests.cs` hold these
 
 ## Touch
 
-On phones with a motor, a press on a button gives a light tick and a refusal a dull thud, also with the sound off. There is no setting for it yet, and the phone's own switch for touch feedback does not silence it. Both are in [GameHaptics](../../Assets/Source/Presentation/GameHaptics.cs).
+On phones with a motor, a press on a button gives a light tick and a refusal a dull thud, also with the sound off. A part in the yard that the clay stops gives the same thud, once and without a sound. There is no setting for it yet, and the phone's own switch for touch feedback does not silence it. Both are in [GameHaptics](../../Assets/Source/Presentation/GameHaptics.cs).
 
 ## Change a sound
 
