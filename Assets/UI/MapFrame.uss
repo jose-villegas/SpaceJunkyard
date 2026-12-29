@@ -178,6 +178,16 @@
     margin-right: 0;
     margin-left: 5px;
 }
+/* No wider than its digit, or the number would stand farther from a bead at its right. */
+#tracks > .floating-label > .fraction {
+    width: 8px;
+}
+.compact #tracks > .floating-label > .fraction {
+    width: 7.5px;
+}
+.compact.narrow #tracks > .floating-label > .fraction {
+    width: 7px;
+}
 #tracks.live > .floating-label > .bead {
     transition-property: opacity;
     transition-duration: 0.15s;
