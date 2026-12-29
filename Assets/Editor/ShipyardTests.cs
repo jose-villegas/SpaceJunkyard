@@ -47,6 +47,7 @@ namespace SpaceJunkyard.Tests
             {
                 yield return new ExitPlayMode();
             }
+            PressesTakeTime();
             DataParts.TakeOut();
             // Only now, as leaving Play Mode may save once more.
             while (_own.Count > 0)

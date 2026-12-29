@@ -517,6 +517,8 @@ namespace SpaceJunkyard.Tests
                 var message = _flight.Q<PopUp>("screen-toast");
                 yield return SecondSellTapWithReceipt(text, presenter, receipt, message);
                 UiMotion.Reduced = true;
+                // From here on only places count, and the receipt is opened again after nearly every message.
+                PressesTakeNoTime();
                 var panels = new[] { resources.Q("resources-panel"), _flight.Q("simulation-panel"), _flight.Q("orbit-panel"),
                     _flight.Q("selection-panel"), _flight.Q("message-panel"), messages, _flight.Q("fleet-panel") };
 
