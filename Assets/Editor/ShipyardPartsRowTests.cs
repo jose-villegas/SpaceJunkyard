@@ -194,10 +194,7 @@ namespace SpaceJunkyard.Tests
                         yield return Arrived();
                         foreach (var id in new[] { "blend", "remove" })
                         {
-                            _root.Q(id).Focus();
-                            yield return null;
-                            yield return null;
-                            CheckGlyphName(id, where);
+                            yield return NameWithTheKeys(id, where);
                         }
                         _root.Q("space").Focus();
                     }
@@ -331,10 +328,7 @@ namespace SpaceJunkyard.Tests
                         Assert.Greater(words.Length, text.Get("filter." + kind).Length + 1, language.Code);
                         _root.Q("tray-toggle").Focus();
                         yield return null;
-                        _root.Q("parts-filter").Focus();
-                        yield return null;
-                        yield return null;
-                        CheckGlyphName("parts-filter", $"{language.Code}, {kind}");
+                        yield return NameWithTheKeys("parts-filter", $"{language.Code}, {kind}");
                     }
                     text.Use(text.Source);
                 }

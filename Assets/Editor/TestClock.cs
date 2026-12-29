@@ -33,8 +33,8 @@ namespace SpaceJunkyard.Tests
     internal static class TestClock
     {
         internal const float Step = 1f / 60;
-        // Only ends a test whose frames stop coming. The framework gives up on any test after 180 s.
-        private const float Hang = 150;
+        // Only ends a test whose frames stop coming, before TestLimit does.
+        internal const float Hang = 150;
 
         // What this editor had before, while something is held.
         private static (float Step, int Rate)? _usual;

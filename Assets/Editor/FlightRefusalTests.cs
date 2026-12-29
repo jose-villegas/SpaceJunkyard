@@ -592,8 +592,8 @@ namespace SpaceJunkyard.Tests
                             missing.Add($"{language.Code}: {words}");
                             continue;
                         }
-                        var deadline = Time.realtimeSinceStartup + 1;
-                        while (!message.Shown && Time.realtimeSinceStartup < deadline)
+                        var patience = new Patience(1);
+                        while (!message.Shown && !patience.IsOver())
                         {
                             yield return null;
                         }

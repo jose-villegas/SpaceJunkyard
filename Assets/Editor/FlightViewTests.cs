@@ -547,10 +547,10 @@ namespace SpaceJunkyard.Tests
         private IEnumerator Settled()
         {
             var last = float.NaN;
-            var deadline = Time.realtimeSinceStartup + 10;
+            var patience = new Patience(10);
             while (!last.Equals(Distance))
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "The view kept moving");
+                patience.Check("The view kept moving");
                 last = Distance;
                 yield return null;
                 yield return null;
