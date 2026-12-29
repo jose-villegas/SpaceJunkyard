@@ -59,6 +59,8 @@ namespace SpaceJunkyard.Presentation
         private const float Far = 60;
         // Short of the very edge of the build area, so that no rounding leads past it.
         private const float Rim = 1e-4f;
+        // On the clay the edge may move a copy this far along it. More would show in a ring.
+        private const float Aside = 0.1f;
         // In the air a place this near is the same one, and needs no other look.
         private const float Same = 1e-4f;
         // Clay this far in front of the place hides it.
@@ -160,20 +162,33 @@ namespace SpaceJunkyard.Presentation
         internal readonly Held Push(in Held free, Pose blocked)
         {
             var seat = this;
-            return Push(new[] { free }, blocked, pose => new[] { seat.Stand(pose) })[0];
+            var (from, best) = (new[] { free }, new Held[1]);
+            return TryPush(from, best, new Held[1], blocked, (pose, held) =>
+            {
+                held[0] = seat.Stand(pose);
+                return true;
+            }) ? best[0] : free;
         }
 
-        // The same with all its copies, which this puts where they go with it.
-        internal static Held[] Push(Held[] free, Pose blocked, Func<Pose, Held[]> stand)
+        // The same with all its copies, which this puts where they go with it, if it can. Best is where they get to, and next has
+        // room to try places in. False if that is not worth a move.
+        internal static bool TryPush(Held[] free, Held[] best, Held[] next, Pose blocked, Func<Pose, Held[], bool> stand)
         {
-            var (best, end) = (free, blocked.position);
+            var end = blocked.position;
+            Array.Copy(free, best, free.Length);
             for (var i = 0; i < Halves; i++)
             {
                 var half = (best[0].Pose.position + end) / 2;
-                var next = stand(new Pose(half, blocked.rotation));
-                (best, end) = next == null || HandStay.Stops(next, best) ? (best, half) : (next, end);
+                if (stand(new Pose(half, blocked.rotation), next) && !HandStay.Stops(next, best))
+                {
+                    Array.Copy(next, best, next.Length);
+                }
+                else
+                {
+                    end = half;
+                }
             }
-            return Vector3.Distance(best[0].Pose.position, free[0].Pose.position) > Short ? best : free;
+            return Vector3.Distance(best[0].Pose.position, free[0].Pose.position) > Short;
         }
 
         private readonly Held Moved(Held held, float3 from, float3 sight, float near)
@@ -237,6 +252,18 @@ namespace SpaceJunkyard.Presentation
             var place = math.clamp(held.Pose.position, low, high);
             (held.Over, held.Pose.position) = ((float3)held.Pose.position - place, place);
             return math.all(low <= high);
+        }
+
+        // For a copy, which may not stand still at the edge alone. On top of the cabin it may be pressed deeper into its clay, as
+        // each has a depth of its own, but hardly aside.
+        private readonly bool IsInside(ref Held held)
+        {
+            if (!TryKeep(ref held))
+            {
+                return false;
+            }
+            var deeper = held.OnClay ? math.max(0, math.dot(held.Over, held.Stance.Normal)) * held.Stance.Normal : 0;
+            return math.length(held.Over - deeper) < (held.OnClay ? Aside : 2 * Rim);
         }
 
         // On this ship, which may have copies of it already, with the pieces of it that reach the hull.

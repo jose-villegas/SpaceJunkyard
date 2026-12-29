@@ -37,8 +37,9 @@ With a count above 1 the tray gives that many of a part, and each card shows the
 - **They move as one.** Place, the arrows, the rings, the keys and the wheel move all copies the same way, mirrored or turned around the ship. That is one undo step.
 - **Around the ship a part goes in steps** of 15°, counted from the top, also one without copies. Small dots show them while it is dragged. Along the ship it is free. The Offset arrows know no such steps.
 - **In the middle copies become one part,** unless something hangs on them. Let go there, only one is left.
-- **The chain** beside the counts gives the chosen part as many copies as the count says. At 1 it sets its copies free, each where it stands.
-- **All or none are added.** If there is no room for all of them, or the ship would get too many parts, nothing is.
+- **The chain** beside the counts gives the chosen part as many copies as the count says. At 1 it sets its copies free, each where it stands. If the part has copies already, the old ones go and new ones come. What hung on an old one stays where it was, loose.
+- **All or none are added.** If there is no room for all of them, one would be too deep in other clay, or the ship would get too many parts, nothing is.
+- **At the edge of the build area all stop together,** so they keep their places around the ship.
 - **A copy that is taken off leaves a gap.** The others stay where they were and move as if the missing one were still there. The chain evens them out again. The last one is a part of its own.
 
 How they stand on the clay is told in [Parts](Parts.md#copies-on-the-clay).

@@ -11,44 +11,45 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void ItWaitsWhereItLastFittedAndNotWhereItBegan()
         {
-            var stay = HandStay.From(Fits(0));
-            Assert.AreEqual((0f, false), Follow(ref stay, Fits(0)));
-            Assert.AreEqual((1f, false), Follow(ref stay, Fits(1)));
-            Assert.AreEqual((1f, true), Follow(ref stay, Deep(2)));
-            Assert.AreEqual((1f, true), Follow(ref stay, Deep(3)));
-            Assert.AreEqual((4f, false), Follow(ref stay, Air(4)), "Beside the ship it goes with the finger");
-            Assert.AreEqual((1f, true), Follow(ref stay, Deep(5)), "It did not fit there");
-            Assert.AreEqual((6f, false), Follow(ref stay, Fits(6)));
+            var stay = Taken(Fits(0));
+            Assert.AreEqual((0f, false), Follow(stay, Fits(0)));
+            Assert.AreEqual((1f, false), Follow(stay, Fits(1)));
+            Assert.AreEqual((1f, true), Follow(stay, Deep(2)));
+            Assert.AreEqual((1f, true), Follow(stay, Deep(3)));
+            Assert.AreEqual((4f, false), Follow(stay, Air(4)), "Beside the ship it goes with the finger");
+            Assert.AreEqual((1f, true), Follow(stay, Deep(5)), "It did not fit there");
+            Assert.AreEqual((6f, false), Follow(stay, Fits(6)));
         }
 
         [Test]
         public void OneThatNeverFittedWaitsWhereItWasTaken()
         {
-            var stay = HandStay.From(Deep(0));
-            Assert.AreEqual((0f, true), Follow(ref stay, Deep(1)));
-            Assert.AreEqual((2f, false), Follow(ref stay, Air(2)));
-            Assert.AreEqual((0f, true), Follow(ref stay, Deep(3)));
+            var stay = Taken(Deep(0));
+            Assert.AreEqual((0f, true), Follow(stay, Deep(1)));
+            Assert.AreEqual((2f, false), Follow(stay, Air(2)));
+            Assert.AreEqual((0f, true), Follow(stay, Deep(3)));
         }
 
         [Test]
         public void ANewOneWaitsBesideTheShipUntilItHasFitted()
         {
-            var stay = HandStay.New(Deep(0));
+            var stay = new HandStay();
+            stay.TakeNew(Deep(0));
             Assert.IsFalse(stay.Known);
-            Assert.AreEqual((1f, false), Follow(ref stay, Deep(1)), "There is no other place yet");
+            Assert.AreEqual((1f, false), Follow(stay, Deep(1)), "There is no other place yet");
             Assert.IsFalse(stay.Known);
-            Follow(ref stay, Air(2));
+            Follow(stay, Air(2));
             Assert.IsTrue(stay.Known);
-            Assert.AreEqual((2f, true), Follow(ref stay, Deep(3)));
-            Follow(ref stay, Fits(4));
-            Follow(ref stay, Air(5));
-            Assert.AreEqual((4f, true), Follow(ref stay, Deep(6)));
+            Assert.AreEqual((2f, true), Follow(stay, Deep(3)));
+            Follow(stay, Fits(4));
+            Follow(stay, Air(5));
+            Assert.AreEqual((4f, true), Follow(stay, Deep(6)));
         }
 
         [Test]
         public void CopiesWaitTogetherWhereAllOfThemFitted()
         {
-            var stay = HandStay.From(Fits(0), Fits(0));
+            var stay = Taken(Fits(0), Fits(0));
             stay.Follow(Fits(1), Fits(-1));
             stay.Follow(Fits(2), Deep(-2));
             Assert.IsTrue(stay.Waits);
@@ -110,7 +111,14 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(stop.Tells(true, new float3(50, 0, 0)), "After it went on properly");
         }
 
-        private static (float, bool) Follow(ref HandStay stay, in Held held)
+        private static HandStay Taken(params Held[] held)
+        {
+            var stay = new HandStay();
+            stay.Take(held);
+            return stay;
+        }
+
+        private static (float, bool) Follow(HandStay stay, in Held held)
         {
             stay.Follow(held);
             return (stay.Shown.Pose.position.x, stay.Waits);

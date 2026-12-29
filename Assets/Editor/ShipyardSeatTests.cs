@@ -329,6 +329,21 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { 0, 0 }, new[] { Part(1).Group, Part(2).Group });
             CollectionAssert.AreEqual(places, new[] { Part(1).Position, Part(2).Position });
             yield return Rested();
+            Press("undo");
+            Assert.AreEqual(Part(1).Group, Part(2).Group);
+            Assert.AreNotEqual(0, Part(1).Group);
+            // Now one stands where the mirror image of the other would go.
+            var apart = Around(2, 1.62f);
+            apart.Parts.ForEach(part => part.Group = 0);
+            OpenDesign(apart);
+            yield return RoomMade();
+            places = new[] { Part(1).Position, Part(2).Position };
+            Choose(places[0]);
+            yield return Choose("copies-2");
+            var (edit, undo) = (_yard.Draft.Revision, _yard.Draft.CanUndo);
+            Press("copies-chain");
+            Assert.AreEqual((3, edit, undo), (Count(), _yard.Draft.Revision, _yard.Draft.CanUndo), "Nothing happens");
+            yield return Rested();
             yield return Choose("copies-3");
             Press("copies-chain");
             Assert.AreEqual(5, Count());
@@ -336,9 +351,6 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(places[0], Part(1).Position, "The chosen one stays");
             Press("undo");
             Assert.AreEqual(3, Count());
-            Press("undo");
-            Assert.AreEqual(Part(1).Group, Part(2).Group);
-            Assert.AreNotEqual(0, Part(1).Group);
         }
 
         // One choice takes the place of the other, and the cards stay where they are meanwhile.

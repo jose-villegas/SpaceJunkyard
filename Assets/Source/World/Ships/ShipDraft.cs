@@ -22,6 +22,10 @@ namespace SpaceJunkyard.World.Ships
         private readonly bool _named;
         // Groups that no longer stand as copies do. They come apart with the end of the edit, if that came to anything.
         private readonly HashSet<int> _split = new();
+        // The first part in hand when that was worked out, which holds for its whole way.
+        private ShipLoad _splitFor;
+        // Room for the places of all parts in hand.
+        private Pose[] _placed = Array.Empty<Pose>();
         private bool _editing;
         private bool _recorded;
         private bool _changed;
@@ -97,7 +101,7 @@ namespace SpaceJunkyard.World.Ships
             {
                 Split();
             }
-            _split.Clear();
+            KeepTogether();
             Trim();
             _editing = _recorded = false;
             return changed;
@@ -115,7 +119,7 @@ namespace SpaceJunkyard.World.Ships
                 Revision++;
                 Derive();
             }
-            _split.Clear();
+            KeepTogether();
             _editing = _recorded = false;
         }
 
@@ -158,11 +162,14 @@ namespace SpaceJunkyard.World.Ships
         }
 
         // The same for a part and its copies, each with what it carries. If one of them cannot turn, none moves.
-        internal bool Place(IReadOnlyList<ShipLoad> loads, IReadOnlyList<Pose> poses)
+        internal bool Place(ShipLoad[] loads, Pose[] poses)
         {
-            var places = new Pose[loads.Count];
+            if (_placed.Length != loads.Length)
+            {
+                _placed = new Pose[loads.Length];
+            }
             var (moves, home) = (false, true);
-            for (var i = 0; i < places.Length; i++)
+            for (var i = 0; i < loads.Length; i++)
             {
                 CheckMovable(loads[i].Part);
                 var part = Blueprint.Parts[loads[i].Part];
@@ -176,7 +183,7 @@ namespace SpaceJunkyard.World.Ships
                 {
                     return false;
                 }
-                places[i] = new Pose(place, turn);
+                _placed[i] = new Pose(place, turn);
                 moves |= turned || !ShipLoad.IsSame(place, part.Position);
                 home &= ShipLoad.IsSame(place, (float3)loads[i].From.position) && ShipLoad.IsSame(turn, loads[i].From.rotation);
             }
@@ -185,14 +192,19 @@ namespace SpaceJunkyard.World.Ships
                 return false;
             }
             Record();
-            for (var i = 0; i < places.Length; i++)
+            for (var i = 0; i < loads.Length; i++)
             {
-                loads[i].Move(Blueprint, places[i].position, places[i].rotation);
+                loads[i].Move(Blueprint, _placed[i].position, _placed[i].rotation);
             }
-            _split.Clear();
-            if (!home)
+            if (home)
             {
+                KeepTogether();
+            }
+            else if (_splitFor != loads[0])
+            {
+                KeepTogether();
                 FindSplit(loads);
+                _splitFor = loads[0];
             }
             if (!_editing)
             {
@@ -368,6 +380,12 @@ namespace SpaceJunkyard.World.Ships
             _balanced = replaced ? null : _balanced;
             Derive();
             return replaced;
+        }
+
+        private void KeepTogether()
+        {
+            _split.Clear();
+            _splitFor = null;
         }
 
         private int NewGroup()

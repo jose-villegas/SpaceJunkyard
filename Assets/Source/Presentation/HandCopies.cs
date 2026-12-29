@@ -84,12 +84,18 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < Count; i++)
             {
                 var copy = Count == 2 && i == 1 ? -angle : angle + i * 360f / Count;
-                if (!IsGap(i) && math.abs(math.fmod(step - copy + 900, 360) - 180) < Step / 2)
+                if (!IsGap(i) && Between(step, copy) < Step / 2)
                 {
                     return true;
                 }
             }
             return false;
+        }
+
+        // How far apart two angles are, in degrees.
+        internal static float Between(float a, float b)
+        {
+            return math.abs(math.fmod(a - b + 900, 360) - 180);
         }
     }
 
@@ -114,27 +120,25 @@ namespace SpaceJunkyard.Presentation
         private const float Slack = 0.15f;
         // The middle of a ring is on clay that faces along the line, as at the nose and the tail.
         private const float Facing = 0.7071f;
+        // So often all of them are moved back into the build area, one after the other, until none is outside.
+        private const int Rounds = 16;
 
         internal Symmetry Symmetry;
 
         // Puts all copies where they go with the first of these. False if one has no room for its turn there, so none may move.
-        internal static bool TryCopy(IReadOnlyList<HandSeat> seats, Held[] held)
+        internal static bool TryCopy(HandSeat[] seats, Held[] held)
         {
-            using var hands = new NativeArray<HandSeat>(seats.Count, Allocator.TempJob);
+            using var hands = new NativeArray<HandSeat>(seats, Allocator.TempJob);
             using var places = new NativeArray<Held>(held, Allocator.TempJob);
             using var kept = new NativeReference<bool>(true, Allocator.TempJob);
             var job = new CopyJob { Seats = hands, Held = places, Kept = kept };
-            for (var i = 0; i < seats.Count; i++)
-            {
-                job.Seats[i] = seats[i];
-            }
             job.Run();
             places.CopyTo(held);
             return kept.Value;
         }
 
         // Just where they were put, one after the other as they are kept, so that two copies cannot be too deep in each other.
-        internal static Held[] Stand(HandSeat[] seats, Pose[] poses)
+        internal static void Stand(HandSeat[] seats, Pose[] poses, Held[] held)
         {
             using var hands = new NativeArray<HandSeat>(seats, Allocator.TempJob);
             using var places = new NativeArray<Held>(poses.Length, Allocator.TempJob);
@@ -144,11 +148,11 @@ namespace SpaceJunkyard.Presentation
                 job.Held[i] = new Held { Pose = poses[i], OnClay = true, Image = float3x3.identity };
             }
             job.Run();
-            return places.ToArray();
+            places.CopyTo(held);
         }
 
         // Where copies of a part on the ship go, in place of those it has. What hangs on it is not copied. False in the middle,
-        // where they would all be one, and where one has no room.
+        // where they would all be one, and where a new one has no room or is too deep in other clay.
         internal static bool TryCopies(ShipBlueprint ship, int part, int count, out Pose[] copies)
         {
             copies = null;
@@ -177,7 +181,14 @@ namespace SpaceJunkyard.Presentation
             seats[0] = seat;
             var held = new Held[count];
             held[0] = first;
-            if (!TryCopy(seats, held))
+            // This one does not make way for them.
+            if (!TryCopy(seats, held) || math.any(held[0].Over != 0) || held.Skip(1).Any(copy => copy.Blocked))
+            {
+                return false;
+            }
+            // In the air they may still be in each other.
+            Stand(seats, held.Select(each => each.Pose).ToArray(), held);
+            if (held.Skip(1).Any(copy => !copy.Check.TooDeep.IsEmpty))
             {
                 return false;
             }
@@ -202,7 +213,7 @@ namespace SpaceJunkyard.Presentation
             for (var i = 1; i < Symmetry.Count; i++)
             {
                 var copy = Copy(first, i);
-                if (!TryKeep(ref copy))
+                if (!IsInside(ref copy))
                 {
                     return false;
                 }
@@ -290,7 +301,7 @@ namespace SpaceJunkyard.Presentation
                 // Only with clay straight in or out from there. The nearest would be some other.
                 var found = TryReach(line, ref place);
                 _ground.Surface(ref place, math.up(), _stand);
-                var stays = last.Stepped && Between(step, before) < Symmetry.Step / 2;
+                var stays = last.Stepped && Symmetry.Between(step, before) < Symmetry.Step / 2;
                 var far = math.distance(from, place);
                 if (found && far <= (last.Stepped ? Kept : Caught) && far - (stays ? Stays : 0) < best)
                 {
@@ -298,12 +309,6 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             return best < float.MaxValue;
-        }
-
-        // How far apart two angles are, in degrees.
-        private static float Between(float a, float b)
-        {
-            return math.abs(math.fmod(a - b + 900, 360) - 180);
         }
 
         // On the hull, the cabin or the fin. On another part the steps around them would be too far apart, and lead off it.
@@ -498,13 +503,19 @@ namespace SpaceJunkyard.Presentation
             public void Execute()
             {
                 var first = Held[0];
+                if (!first.OnClay && !TryStop(ref first))
+                {
+                    Kept.Value = false;
+                    return;
+                }
+                Held[0] = first;
                 var (ship, attached) = (Seats[0]._ground.Clay, Seats[0]._attached);
                 Seats[0].Keep(first, ref ship, ref attached);
                 for (var i = 1; i < Seats.Length; i++)
                 {
                     var seat = Seats[i];
                     var copy = first.Middle ? first : seat.Copy(first, seat.Symmetry.Number(i));
-                    if (!first.Middle && !seat.TryKeep(ref copy))
+                    if (!first.Middle && !seat.IsInside(ref copy))
                     {
                         Kept.Value = false;
                         return;
@@ -516,6 +527,34 @@ namespace SpaceJunkyard.Presentation
                     }
                     Held[i] = copy;
                 }
+            }
+
+            // In the air all of them stop where the first one meets the edge of the build area, and go on along it, so that they
+            // keep their places around the ship. On the clay they stay where they were instead.
+            private readonly bool TryStop(ref Held first)
+            {
+                var (inside, over) = (false, first.Over);
+                for (var round = 0; round < Rounds && !inside; round++)
+                {
+                    inside = true;
+                    for (var i = 0; i < Seats.Length; i++)
+                    {
+                        var seat = Seats[i];
+                        var copy = i == 0 ? first : seat.Copy(first, seat.Symmetry.Number(i));
+                        if (seat.IsInside(ref copy))
+                        {
+                            continue;
+                        }
+                        inside = false;
+                        var back = math.mul(math.transpose(copy.Image), copy.Over);
+                        (first.Pose.position, first.Over) = (first.Pose.position - (Vector3)back, first.Over + back);
+                    }
+                }
+                if (inside && math.any(first.Over != over))
+                {
+                    Seats[0].Judge(ref first, Seats[0]._ground.Clay, Seats[0]._attached);
+                }
+                return inside;
             }
         }
     }

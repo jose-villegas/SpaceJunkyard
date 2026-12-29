@@ -30,9 +30,8 @@ namespace SpaceJunkyard.Presentation
         internal HandClay Clay { get; }
         // Its place in the list, also for as long as it is still seen on its way.
         internal int Part { get; private set; }
-        // Not known before the part first moves, nor is the seat.
+        // Not known before the part first moves.
         internal ShipLoad Load { get; private set; }
-        internal HandSeat Seat { get; private set; }
         // It is off the clay of the ship and drawn by its own.
         internal bool Off { get; private set; }
 
@@ -72,11 +71,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Expects all parts in hand.
-        internal void Sit(ShipBlueprint ship, in PartSet inHand, in Symmetry symmetry)
+        internal HandSeat Sit(ShipBlueprint ship, in PartSet inHand, in Symmetry symmetry)
         {
             var seat = HandSeat.Of(ship, Load.Parts, _attached, _loose, inHand);
             seat.Symmetry = symmetry;
-            Seat = seat;
+            return seat;
         }
 
         internal void TakeLook(ShipBlueprint ship, in PartSet loose)

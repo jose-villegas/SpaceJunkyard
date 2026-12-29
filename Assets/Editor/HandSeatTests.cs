@@ -88,7 +88,8 @@ namespace SpaceJunkyard.Tests
                 // From the list a part comes in far from the ship.
                 var held = seat.Follow(seat.New(eye.Middle), eye.At(-5.4f, up), eye.Sight, Caught);
                 Assert.IsFalse(held.OnClay);
-                var stay = HandStay.New(held);
+                var stay = new HandStay();
+                stay.TakeNew(held);
                 for (var across = -5.4f; across < 3.5f; across += 2 * Point)
                 {
                     held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
@@ -491,7 +492,7 @@ namespace SpaceJunkyard.Tests
                 ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Tank, new Vector3(home.x, home.y, side * home.z)));
             }
             var seats = new[] { 1, 2 }.Select(part => HandSeat.Of(ship, new[] { part }, default, true, copies)).ToArray();
-            Held[] At(Vector3 one) => HandSeat.Stand(seats, new[] { new Pose(one, Quaternion.identity), new Pose(Vector3.Scale(one, new Vector3(1, 1, -1)), Quaternion.identity) });
+            Held[] At(Vector3 one) => Stand(seats, new[] { new Pose(one, Quaternion.identity), new Pose(Vector3.Scale(one, new Vector3(1, 1, -1)), Quaternion.identity) });
             var start = At(home);
             Assert.IsTrue(HandStay.IsBlocked(start));
             Assert.IsFalse(HandStay.Stops(At(home + 0.3f * Vector3.right), start), "Along");
@@ -504,14 +505,55 @@ namespace SpaceJunkyard.Tests
         public void AnArrowPushesAPairNoDeeperThanIntoEachOther()
         {
             var seats = Copies(ShipClay.Tank, 2);
-            Held[] At(Pose one) => HandSeat.Stand(seats, new[] { one, new Pose(Vector3.Scale(one.position, new Vector3(1, 1, -1)), one.rotation) });
+            Held[] At(Pose one) => Stand(seats, new[] { one, new Pose(Vector3.Scale(one.position, new Vector3(1, 1, -1)), one.rotation) });
             var (free, blocked) = (new Pose(new Vector3(0, 1.9f, 1.5f), Quaternion.identity), new Pose(new Vector3(0, 1.9f, 0.05f), Quaternion.identity));
             Assert.IsFalse(HandStay.IsBlocked(At(free)));
             Assert.IsTrue(HandStay.IsBlocked(At(blocked)));
-            var pushed = HandSeat.Push(At(free), blocked, At);
+            var pushed = new Held[2];
+            Assert.IsTrue(HandSeat.TryPush(At(free), pushed, new Held[2], blocked, (one, held) =>
+            {
+                At(one).CopyTo(held, 0);
+                return true;
+            }));
             Assert.IsFalse(HandStay.IsBlocked(pushed));
             Assert.Less(pushed[0].Pose.position.z, 1.4f);
             Assert.AreEqual(pushed[0].Pose.position.z, -pushed[1].Pose.position.z);
+        }
+
+        // A hold is in the middle of the place where the second one would go.
+        [Test]
+        public void TheChainPutsNoCopyIntoOtherClay([Values(2, 3)] int count)
+        {
+            var ship = Bare();
+            PartLibrary.TryFindStand(ShipClay.Booster, out var stand);
+            var place = new Footing().At(new float3(0, -0.14f, 2), Quaternion.identity, stand);
+            ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Booster, place.position, place.rotation));
+            Assert.IsTrue(HandSeat.TryCopies(ship, 1, count, out var copies));
+            Assert.AreEqual(count - 1, copies.Length);
+            ship.Parts.Add(ShipLaunchTests.Part("hold.large", copies[0].position, copies[0].rotation));
+            Assert.IsFalse(HandSeat.TryCopies(ship, 1, count, out _));
+        }
+
+        // Four in the air, moved out past the side of the build area. All stop where the first one meets it, and slide on along it.
+        [Test]
+        public void AtTheEdgeOfTheBuildAreaARingKeepsItsShape()
+        {
+            var (seats, sight) = (Copies(ShipClay.Tank, 4), new float3(0, 1, 0));
+            var held = seats[0].New(float3.zero);
+            for (var z = 1f; z < 7; z += 0.5f)
+            {
+                var all = Follow(seats, held, new float3(4 + z / 10, -20, z), sight);
+                held = all[0];
+                Assert.IsFalse(held.OnClay);
+                var side = Vector3.Distance(all[0].Pose.position, all[1].Pose.position);
+                for (var i = 0; i < 4; i++)
+                {
+                    Assert.AreEqual(side, Vector3.Distance(all[i].Pose.position, all[(i + 1) % 4].Pose.position), 0.001f, $"{z}: {i}");
+                    Assert.IsTrue(math.all(math.abs((float3)all[i].Pose.position) <= ShipBlueprint.Reach), $"{z}: {i} is inside");
+                }
+                Assert.AreEqual(4 + z / 10, held.Pose.position.x, 0.1f, "Along the edge it goes on");
+            }
+            Assert.Greater(math.cmax(math.abs(held.Over)), 1);
         }
 
         // The second of four is gone, and the first or the third is in hand. The other two stay a quarter and half a turn from it.
@@ -535,6 +577,13 @@ namespace SpaceJunkyard.Tests
                 taken += dot.w > 0 ? 1 : 0;
             }
             Assert.AreEqual(3, taken);
+        }
+
+        private static Held[] Stand(HandSeat[] seats, Pose[] poses)
+        {
+            var held = new Held[seats.Length];
+            HandSeat.Stand(seats, poses, held);
+            return held;
         }
 
         private static float Angle(in Held held)

@@ -29,6 +29,8 @@ namespace SpaceJunkyard.Presentation
         // Where the selected part touches the clay, seen from the part, and what that was found for.
         private Vector3 _foot;
         private (ShipDraft Draft, int Revision, int Part) _footed;
+        // Made once, for each push against clay.
+        private Func<Pose, Held[], bool> _standAt;
         // What the last key left. Keys in a row are one push for the hand.
         private (int Revision, int Part) _pushed;
 
@@ -91,21 +93,21 @@ namespace SpaceJunkyard.Presentation
             return true;
         }
 
-        // The part here, and each copy where the same move takes it, mirrored or turned around the ship. Null where one has no room.
-        private Held[] StandAt(Pose first)
+        // The part here, and each copy where the same move takes it, mirrored or turned around the ship. False where one has no
+        // room.
+        private bool StandAt(Pose first, Held[] held)
         {
-            var loads = Loads();
-            var poses = new Pose[loads.Length];
-            poses[0] = first;
-            for (var i = 1; i < poses.Length; i++)
+            _poses[0] = first;
+            for (var i = 1; i < _inHand; i++)
             {
-                poses[i] = _symmetry.Move(loads[0].From, first, loads[i].From, _symmetry.Number(i), _foot);
-                if (!Stays(loads[i], poses[i]))
+                _poses[i] = _symmetry.Move(_loads[0].From, first, _loads[i].From, _symmetry.Number(i), _foot);
+                if (!Stays(_loads[i], _poses[i]))
                 {
-                    return null;
+                    return false;
                 }
             }
-            return HandSeat.Stand(Seats(), poses);
+            HandSeat.Stand(_seats, _poses, held);
+            return true;
         }
 
         private void Put(Held[] held)
@@ -214,24 +216,27 @@ namespace SpaceJunkyard.Presentation
         private bool MoveTo(Vector3 place, Quaternion turn)
         {
             // One alone goes on along the edge of the build area. Of copies none does, or they would no longer be alike.
-            if (!Load().TryKeep(place, turn, out var kept) || _inHand > 1 && !ShipLoad.IsSame(kept, place) || StandAt(new Pose(kept, turn)) is not { } next)
+            if (!Load().TryKeep(place, turn, out var kept) || _inHand > 1 && !ShipLoad.IsSame(kept, place) || !StandAt(new Pose(kept, turn), _places))
             {
                 return false;
             }
+            var next = _places;
             var stops = HandStay.Stops(next, _stay.All);
             var held = First.Held.Pose;
             // A key has no finger, so there the way of the part counts, and by a point beside its middle also a turn.
             Tell(stops, _holding ? _finger : (held.position + held.rotation * (0.5f * Vector3.one)) / PerPoint());
             if (stops)
             {
-                next = ShipLoad.IsSame((Quaternion)held.rotation, turn) ? HandSeat.Push(_stay.All, next[0].Pose, StandAt) : _stay.All;
+                _standAt ??= StandAt;
+                next = ShipLoad.IsSame((Quaternion)held.rotation, turn) && HandSeat.TryPush(_stay.All, _best, _places, _places[0].Pose, _standAt)
+                    ? _best : _stay.All;
             }
-            if (!_draft.Place(Loads(), Array.ConvertAll(next, each => each.Pose)))
+            if (!_draft.Place(_loads, Poses(next)))
             {
                 return false;
             }
             Put(next);
-            _stay = HandStay.From(next);
+            _stay.Take(next);
             return true;
         }
 
