@@ -9,6 +9,8 @@ using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Garbage.Spawning;
 using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -247,13 +249,17 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Until this pocket has cells again.
+        // Until this pocket has cells again. The game may save itself meanwhile, which reads every cell.
         private static void SetWait(Entity station, double seconds)
         {
             using var clock = World.CreateEntityQuery(typeof(GameDynamics));
+            var cell = World.CreateEntity(typeof(DebrisEjection), typeof(LocalTransform));
+            World.SetComponentData(cell, new DebrisEjection { Rotation = quaternion.identity });
+            World.SetComponentEnabled<DebrisEjection>(cell, false);
+            World.SetComponentData(cell, LocalTransform.Identity);
             var cells = World.GetBuffer<GarbageInstanceEntry>(station);
             cells.Clear();
-            cells.Add(new GarbageInstanceEntry(Entity.Null, clock.GetSingleton<GameDynamics>().ElapsedTime + seconds));
+            cells.Add(new GarbageInstanceEntry(cell, clock.GetSingleton<GameDynamics>().ElapsedTime + seconds));
         }
     }
 }
