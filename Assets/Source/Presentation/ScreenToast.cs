@@ -114,6 +114,15 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // The answer with these words, shown or waiting. What is about the game stays.
+        internal void TakeBack(string words)
+        {
+            if (_waiting is { } waiting && waiting.Words == words || _message.Shown && _active.Words == words && _active.Ended == null)
+            {
+                Hide();
+            }
+        }
+
         internal bool Refresh(MessageLevel level, string words)
         {
             if (!_message.Shown || _active.Words != words || _active.Level == MessageLevel.Info && level != MessageLevel.Info)

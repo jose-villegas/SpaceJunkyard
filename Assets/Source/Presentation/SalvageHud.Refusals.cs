@@ -13,6 +13,8 @@ namespace SpaceJunkyard.Presentation
         private ReasonLink<FlightRefusal> _why;
         private Pulse _statusBeat;
         private FlightRefusal? _statusReason;
+        // What a grey arrow of the open list said last.
+        private string _placeWords;
 
         private void SetUpRefusals(VisualElement commands, VisualElement resources)
         {
@@ -34,10 +36,14 @@ namespace SpaceJunkyard.Presentation
             _why.Speaks(FlightRefusal.Busy, _frame.Head.State, () => BeatStatus(FlightRefusal.Busy), SaysBusy);
         }
 
-        // What it said was about a row that is gone.
+        // What an arrow said was about a row that is gone. Anything else has nothing to do with the list.
         private void LeaveReasons(bool sent)
         {
-            _why.Clear();
+            if (_placeWords != null)
+            {
+                _toast.TakeBack(_placeWords);
+                _placeWords = null;
+            }
         }
 
         private void DisposeRefusals()
@@ -190,9 +196,9 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             // The fuel for both ways in one figure, as in the row. To a depot there is only one.
-            var words = why != FlightRefusal.Fuel ? null :
+            _placeWords = why != FlightRefusal.Fuel ? _text.Get(Words(why).Key) :
                 $"{_text.Get("hud.fuel")} · {(purpose == OrderAction.Refuel ? "" : _text.Get("hud.onward") + ": ")}{row.Fuel}%";
-            Explain(button, why, () => _bridge.Selected == ship && _frame.List.Shown && !button.enabledSelf && ReasonLink.Visible(button), words);
+            Explain(button, why, () => _bridge.Selected == ship && _frame.List.Shown && !button.enabledSelf && ReasonLink.Visible(button), _placeWords);
         }
 
         private void Explain(Button button, FlightRefusal reason, Func<bool> stillTrue, string words = null)
