@@ -494,6 +494,7 @@ namespace SpaceJunkyard.Tests
             yield return SwitchMoney(true, "Flight");
             var menu = GameCheats.Menu;
             menu.RestoreStars(new[] { "flight.phase" });
+            PressesTakeNoTime();
             var again = _root.Q("again");
             var controls = new[] { _root.Q("fleet-panel"), _root.Q("selection-panel"), _root.Q("orbit-panel"), _root.Q("simulation-panel"),
                 resources.Q("resources-panel") };
