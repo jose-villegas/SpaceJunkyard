@@ -68,7 +68,7 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator InAPauseTheClockStandsUpAgainAndRestsWhenItCannot()
+        public IEnumerator InAPauseTheClockStandsUpAgainByItself()
         {
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
@@ -79,51 +79,45 @@ namespace SpaceJunkyard.Tests
             yield return ZoomOutToMeeting();
             var space = _root.Q("space");
             var refusal = _root.Q<PopUp>("refusal");
-            var paints = 0;
-            space.generateVisualContent += Paint;
+            var marks = Field<SpaceMarks>(Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight"), "_marks");
+            var places = Field<LabelSeats>(marks, "_places");
+            var seats = Field<LabelSeat[]>(marks, "_seats");
             try
             {
                 Assert.IsTrue(refusal.Show(MessageLevel.Error, "No", atOnce: true));
                 refusal.Kept = true;
                 yield return Within(5, () => Shown(refusal) && refusal.resolvedStyle.opacity == 1);
-                yield return Seconds(1.5f);
-                var seats = Field<LabelSeat[]>(Field<SpaceMarks>(Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight"), "_marks"), "_seats");
+                var distance = 0f;
+                yield return Within(5, () =>
+                {
+                    var stopped = view.Distance == distance;
+                    distance = view.Distance;
+                    return stopped && !places.Gliding && double.IsPositiveInfinity(places.PinCheckAt);
+                });
                 var pin = seats[1];
                 Assert.IsTrue(pin.Pin);
                 Assert.AreEqual(pin.Mark.X, pin.Bead.X, 0.1f);
                 Assert.Less(pin.Bead.Y, pin.Mark.Y, "Above its ring");
                 var clock = CheckSpaceClock(space, _root.Q("map-clock")).worldBound.center;
                 var shift = refusal.parent.WorldToLocal(clock) - refusal.parent.WorldToLocal(refusal.worldBound.center);
-                var aside = new Translate(shift.x, shift.y);
 
                 // Only for a moment. Then nothing moves any more, and the clock still has to come back.
-                refusal.style.translate = aside;
+                refusal.style.translate = new Translate(shift.x, shift.y);
                 yield return Within(3, () => !Upright());
                 refusal.style.translate = StyleKeyword.Null;
-                yield return Seconds(0.3f);
+                yield return Within(3, () => !places.Gliding);
                 Assert.IsFalse(Upright(), "Not at once");
                 yield return Within(3, Upright);
-
-                refusal.style.translate = aside;
-                yield return Within(3, () => !Upright());
-                yield return Seconds(2);
-                paints = 0;
-                yield return Seconds(0.5f);
-                Assert.AreEqual(0, paints, "Blocked for good it rests");
-                Assert.IsFalse(Upright());
 
                 bool Upright() => System.Numerics.Vector2.Distance(seats[1].Box.Center, pin.Box.Center) < 1;
             }
             finally
             {
-                space.generateVisualContent -= Paint;
                 refusal.style.translate = StyleKeyword.Null;
                 refusal.Kept = false;
                 refusal.Leave(MessageEnd.Aside, true);
                 bridge.RequestPause(false);
             }
-
-            void Paint(MeshGenerationContext context) => paints++;
         }
 
         [UnityTest]

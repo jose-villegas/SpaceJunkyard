@@ -1,7 +1,8 @@
 // A mark that stands in the world: the dots of Pe and Ap, squares that face the camera, and the ring of the meeting point, a roll.
 // What is solid hides it pixel by pixel, and the hidden part is a dark fill. The two passes never draw the same pixel.
 // At the edge of a planet a line may run in front of it and a mark behind it, or the other way round. So whatever is drawn in the open
-// sets the second bit of the stencil, and a dark fill keeps off it, whichever comes first.
+// sets the second bit of the stencil, and a dark fill keeps off it. A fill
+// that came first shows through a soft edge or a faint line, as the planet itself does.
 Shader "SpaceJunkyard/Space Mark"
 {
     Properties
