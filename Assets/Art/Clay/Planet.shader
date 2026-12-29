@@ -146,13 +146,15 @@ Shader "SpaceJunkyard/Planet"
                 o.eye = TransformWorldToObjectDir(GetWorldSpaceViewDir(world), false);
                 o.moon = FromShadow(world, source.xyz, _SolarOccluder);
                 o.up = TransformWorldToObjectDir(float3(0, 1, 0));
+                o.air = 0;
                 #if defined(_CLOUDS)
                     // Darker towards the ground.
                     o.normalOS.w = 0.55 + 0.45 * saturate((2 * length(input.positionOS.xyz) - 1.012) / 0.047);
-                    o.air = 0;
                 #else
                     o.normalOS.w = input.color.a;
-                    o.air = (source.w > 0) * (1 - _PlanetAirOff) * PlanetAir(2 * input.positionOS.xyz, normalize(o.eye), o.sun.xyz);
+                    UNITY_BRANCH
+                    if (_PlanetAirOff < 1 && source.w > 0)
+                        o.air = (1 - _PlanetAirOff) * PlanetAir(2 * input.positionOS.xyz, normalize(o.eye), o.sun.xyz);
                 #endif
                 #if defined(PAINTED)
                     o.ahead = TransformWorldToObjectDir(float3(0, 0, 1));

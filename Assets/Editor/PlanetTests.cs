@@ -338,36 +338,16 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(fresh.Highest, earth.Highest);
             CollectionAssert.AreEqual(Drawn(fresh.Ground), Drawn(earth.Ground));
             CollectionAssert.AreEqual(Drawn(fresh.Clouds), Drawn(earth.Clouds));
-            const int size = PlanetBake.MapSize;
-            const int level = 4;
             for (var side = 0; side < 6; side++)
             {
-                // Compressed, so nearly the same.
-                Assert.Less(Apart(fresh.Map.GetPixelData<Color32>(0, (CubemapFace)side).ToArray(), Read(side, 0)), 2, $"Side {side}");
-                Assert.Less(Apart(fresh.Map.GetPixelData<Color32>(level, (CubemapFace)side).ToArray(), Read(side, level)), 3, $"The small side {side}");
-            }
-
-            float Apart(Color32[] baked, Color32[] imported)
-            {
-                Assert.AreEqual(baked.Length, imported.Length);
-                return (float)baked.Zip(imported, (a, b) => math.abs(a.r - b.r) + math.abs(a.g - b.g) + math.abs(a.b - b.b) + math.abs(a.a - b.a)).Average() / 4;
-            }
-
-            Color32[] Read(int side, int mip)
-            {
-                // By way of a flat picture, because only those can be drawn and read back.
-                var flat = new Texture2D(size >> mip, size >> mip, earth.Map.format, false);
-                var plain = new Texture2D(flat.width, flat.height, TextureFormat.RGBA32, false);
-                var target = RenderTexture.GetTemporary(flat.width, flat.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-                _made.AddRange(new Object[] { flat, plain });
-                Graphics.CopyTexture(earth.Map, side, mip, flat, 0, 0);
-                var before = RenderTexture.active;
-                Graphics.Blit(flat, target);
-                RenderTexture.active = target;
-                plain.ReadPixels(new Rect(0, 0, flat.width, flat.height), 0, 0);
-                RenderTexture.active = before;
-                RenderTexture.ReleaseTemporary(target);
-                return plain.GetPixels32();
+                // Compressed, so nearly the same. One bad block would hide in the average.
+                foreach (var (mip, average, most) in new[] { (0, 2, 64), (4, 3, 64) })
+                {
+                    var apart = Apart(fresh.Map.GetPixelData<Color32>(mip, (CubemapFace)side).ToArray(), Read(earth.Map, side, mip));
+                    TestContext.WriteLine($"Side {side}, level {mip}: {apart.Average():0.00}, at most {apart.Max()}");
+                    Assert.Less(apart.Average(), average, $"Side {side}, level {mip}");
+                    Assert.Less(apart.Max(), most, $"Side {side}, level {mip}");
+                }
             }
 
             // From the graphics card, because the import keeps no other copy.
@@ -500,16 +480,28 @@ namespace SpaceJunkyard.Tests
         [TestCase(5, 'B', 3, 'B', true)]
         public void TheMapHasNoSeam(int side, char edge, int other, char otherEdge, bool turned)
         {
-            const int last = Small - 1;
-            for (var i = 0; i <= last; i++)
+            Assert.Less(Along(Small, (one, two) => math.distance(Direction(one), Direction(two))).Max(), 2.1f / Small);
+
+            // And the finished colours, as they come out of the import.
+            var map = AssetDatabase.LoadAssetAtPath<BakedPlanet>(Earth).Map;
+            var (here, there) = (Read(map, side), Read(map, other));
+            var apart = Along(map.width, (one, two) => Apart(here[one.Row * map.width + one.Column], there[two.Row * map.width + two.Column])).ToArray();
+            TestContext.WriteLine($"{apart.Average():0.00}, at most {apart.Max()}");
+            Assert.Less(apart.Average(), 6);
+
+            IEnumerable<float> Along(int size, Func<(int Side, int Column, int Row), (int Side, int Column, int Row), float> compare)
             {
-                Assert.Less(math.distance(Texel(side, edge, i), Texel(other, otherEdge, turned ? last - i : i)), 2.1f / Small, $"At {i}");
+                return Enumerable.Range(0, size).Select(i => compare(Texel(side, edge, i, size - 1), Texel(other, otherEdge, turned ? size - 1 - i : i, size - 1)));
             }
 
-            float3 Texel(int face, char rim, int at)
+            (int Side, int Column, int Row) Texel(int face, char rim, int at, int last)
             {
-                var (column, row) = rim switch { 'L' => (0, at), 'R' => (last, at), 'T' => (at, 0), _ => (at, last) };
-                return PlanetGrid.Texel(face, column, row, Small);
+                return rim switch { 'L' => (face, 0, at), 'R' => (face, last, at), 'T' => (face, at, 0), _ => (face, at, last) };
+            }
+
+            float3 Direction((int Side, int Column, int Row) at)
+            {
+                return PlanetGrid.Texel(at.Side, at.Column, at.Row, Small);
             }
         }
 
@@ -583,6 +575,36 @@ namespace SpaceJunkyard.Tests
             var planet = PlanetBake.Bake(definition ?? Definition(), size);
             _made.AddRange(new Object[] { planet, planet.Ground, planet.Clouds, planet.Map });
             return planet;
+        }
+
+        // In the value that differs most.
+        private static float Apart(Color32 one, Color32 other)
+        {
+            return math.cmax(math.abs(new int4(one.r, one.g, one.b, one.a) - new int4(other.r, other.g, other.b, other.a)));
+        }
+
+        private static float[] Apart(Color32[] ones, Color32[] others)
+        {
+            Assert.AreEqual(ones.Length, others.Length);
+            return ones.Zip(others, Apart).ToArray();
+        }
+
+        // One side of a map that only the graphics card has.
+        private Color32[] Read(Cubemap map, int side, int mip = 0)
+        {
+            // By way of a flat picture, because only those can be drawn and read back.
+            var flat = new Texture2D(map.width >> mip, map.width >> mip, map.format, false);
+            var plain = new Texture2D(flat.width, flat.height, TextureFormat.RGBA32, false);
+            var target = RenderTexture.GetTemporary(flat.width, flat.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            _made.AddRange(new Object[] { flat, plain });
+            Graphics.CopyTexture(map, side, mip, flat, 0, 0);
+            var before = RenderTexture.active;
+            Graphics.Blit(flat, target);
+            RenderTexture.active = target;
+            plain.ReadPixels(new Rect(0, 0, flat.width, flat.height), 0, 0);
+            RenderTexture.active = before;
+            RenderTexture.ReleaseTemporary(target);
+            return plain.GetPixels32();
         }
 
         private Color32[] Texels(int size)
