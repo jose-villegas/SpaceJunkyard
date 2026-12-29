@@ -254,8 +254,8 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Grown(outline, 33).Contains(finger), $"{where}: the finger at {finger} left {Part(part).Id} at {outline}");
         }
 
-        // By this much and back again, or as far as it fits. No other part moves.
-        private void CarryAndPutBack(int index, Vector3 by)
+        // By this much and back again, or as far as it fits. No other part moves. Whether it went along to the end.
+        private bool CarryAndPutBack(int index, Vector3 by)
         {
             var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
             var ship = JsonUtility.FromJson<World.Ships.ShipBlueprint>(before);
@@ -281,6 +281,7 @@ namespace SpaceJunkyard.Tests
                 Press("undo");
             }
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            return !stay.Waits;
         }
     }
 }

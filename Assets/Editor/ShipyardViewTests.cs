@@ -44,6 +44,7 @@ namespace SpaceJunkyard.Tests
                     yield return RoomMade();
                     Assert.AreEqual(Mathf.Max(3.94f, 7f * size.y / size.x), _camera.orthographicSize, 1e-4f, "The usual view");
                     AssertInSight($"{size} Mochi");
+                    var followed = 0;
                     foreach (var parts in designs)
                     {
                         var design = ShipBlueprintTests.Mochi();
@@ -55,9 +56,12 @@ namespace SpaceJunkyard.Tests
                         Press("place");
                         for (var i = 1; i < Count(); i++)
                         {
-                            yield return DragInwards(i);
+                            // With one finger, and only the part that was touched may follow it.
+                            followed += CarryAndPutBack(i, -0.2f * Mathf.Sign(Part(i).Position.x) * Vector3.right) ? 1 : 0;
+                            yield return RoomMade();
                         }
                     }
+                    Assert.Greater(followed, 0, $"{size}: every part waited");
 
                     // The bare middle of the hull never gets hold of a part. The view follows the turn, and the last one
                     // goes all the way back.
@@ -307,13 +311,6 @@ namespace SpaceJunkyard.Tests
                     Assert.IsTrue(free.Contains(spot), $"{moment}: {part.Id} at {part.Position} reaches {spot}, outside {free}");
                 }
             }
-        }
-
-        // With one finger, and only the part that was touched may follow it.
-        private IEnumerator DragInwards(int index)
-        {
-            CarryAndPutBack(index, -0.2f * Mathf.Sign(Part(index).Position.x) * Vector3.right);
-            yield return RoomMade();
         }
     }
 }
