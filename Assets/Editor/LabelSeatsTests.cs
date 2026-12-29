@@ -222,7 +222,7 @@ namespace SpaceJunkyard.Tests
             var labels = letters
                 ? new[] { At(1, LabelSign.Timer, 30, number: 90), At(2, LabelSign.Ap, 30) }
                 : new[] { At(1, LabelSign.Timer, 30, number: 90) };
-            labels[0].Radius = 16.8f;
+            labels[0].Radius = MeetingRing.Edge;
             foreach (var way in new[] { Vector2.UnitX, -Vector2.UnitX, Vector2.UnitY })
             {
                 _places.Reset();
@@ -235,7 +235,11 @@ namespace SpaceJunkyard.Tests
             var aside = _places.Place(View(new[] { panel }), labels, 4, 2)[0];
             Assert.Greater(aside.Bead.Y, 135);
             Assert.AreEqual(aside.Mark, aside.LeaderEnd(false));
+            Assert.AreEqual(3, _places.PinCheckAt);
             Assert.Greater(_places.Place(View(), labels, 4, 2.5)[0].Bead.Y, 130, "Not at once");
+            Assert.AreEqual(3, _places.PinCheckAt, "Asks once more when the side has been held");
+            _places.Place(View(new[] { panel }), labels, 4, 3.2);
+            Assert.AreEqual(double.PositiveInfinity, _places.PinCheckAt, "Blocked for good it rests");
             _places.Place(View(), labels, 4, 3.5);
             Upright(_places.Place(View(), labels, 4, 4)[0]);
 

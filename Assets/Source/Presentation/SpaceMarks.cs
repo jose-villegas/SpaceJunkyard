@@ -18,8 +18,7 @@ namespace SpaceJunkyard.Presentation
         private const int Low = 3;
         private const int High = 4;
         private const int Capacity = 5;
-        // The labels keep clear of the ring. The leaders end at the edge of a dot, and the pin in the middle of the ring.
-        private const float RingEdge = MeetingRing.Radius + MeetingRing.Roll;
+        // The leaders end here. The pin ends in the middle of the ring.
         private const float DotEdge = 2;
         private readonly VisualElement _space;
         private readonly SafeArea _area;
@@ -210,7 +209,7 @@ namespace SpaceJunkyard.Presentation
             var panels = PanelsChanged();
             var stations = OrbitExposure.Remember(_bridge.Stations, _stations);
             if (!moved && !panels && !stations && !_places.Gliding && !_corners.Moving &&
-                Time.unscaledTimeAsDouble < _places.RecheckAt &&
+                Time.unscaledTimeAsDouble < Math.Min(_places.RecheckAt, _places.PinCheckAt) &&
                 _sample == _bridge.Exposure.SampleRevision &&
                 _center == center && _middle == middle && _focal == focal && _sky.Same(sky) &&
                 _shipRadius == _bridge.ShipRadius && _colors == _bridge.Colors && _separator == separator)
@@ -288,7 +287,7 @@ namespace SpaceJunkyard.Presentation
             if (trip.Approaching)
             {
                 _columns[Clock] = _clock.Places;
-                Add(view, Clock, LabelSign.Timer, Local(trip.Meeting.Local), RingEdge, trip.MeetingSeconds);
+                Add(view, Clock, LabelSign.Timer, Local(trip.Meeting.Local), MeetingRing.Edge, trip.MeetingSeconds);
             }
             if (trip.UntilBurn > 0)
             {
@@ -351,7 +350,7 @@ namespace SpaceJunkyard.Presentation
             forward = Point(view.Project(place + step) - pixel).normalized;
             var meeting = Local(_bridge.Trip.Meeting.Local);
             return visible && view.Clear(new LabelBox(pixel, new V2(14)), 2) &&
-                (meeting.Z <= 0 || V2.Distance(pixel, view.Project(meeting)) > RingEdge + 8) &&
+                (meeting.Z <= 0 || V2.Distance(pixel, view.Project(meeting)) > MeetingRing.Edge + 8) &&
                 (!_visible || Vector2.Distance(at, _target) > _radius + 7);
         }
 

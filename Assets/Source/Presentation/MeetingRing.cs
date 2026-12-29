@@ -12,9 +12,10 @@ namespace SpaceJunkyard.Presentation
     // says once the ring has been raised.
     internal sealed class MeetingRing : IDisposable
     {
-        // In points of the screen, at any distance.
+        // In points of the screen, at any distance: to the middle of the roll, half its width, and to the outer edge.
         internal const float Radius = 15;
-        internal const float Roll = 1.8f;
+        internal const float Roll = 1.7f;
+        internal const float Edge = Radius + Roll;
         // Never flatter than 1 to 4.
         internal const float Least = 0.25f;
         // The lines of OrbitGuide lie between them.

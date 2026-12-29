@@ -1,5 +1,7 @@
 // A mark that stands in the world: the dots of Pe and Ap, squares that face the camera, and the ring of the meeting point, a roll.
 // What is solid hides it pixel by pixel, and the hidden part is a dark fill. The two passes never draw the same pixel.
+// At the edge of a planet a line may run in front of it and a mark behind it, or the other way round. So whatever is drawn in the open
+// sets the second bit of the stencil, and a dark fill keeps off it, whichever comes first.
 Shader "SpaceJunkyard/Space Mark"
 {
     Properties
@@ -84,6 +86,12 @@ Shader "SpaceJunkyard/Space Mark"
             Name "In the open"
             Tags { "LightMode"="UniversalForward" }
             ZTest LEqual
+            Stencil
+            {
+                Ref 2
+                WriteMask 2
+                Pass Replace
+            }
             HLSLPROGRAM
             #pragma vertex Vertex
             #pragma fragment Fragment
@@ -93,6 +101,7 @@ Shader "SpaceJunkyard/Space Mark"
                 half cover;
                 float2 at = Clay(i, cover);
                 half4 clay = SAMPLE_TEXTURE2D(_Full, sampler_Full, at * _FullPlace.xy + _FullPlace.zw);
+                clip(clay.a * cover - 0.01);
                 return Finished(half4(clay.rgb, clay.a * cover));
             }
             ENDHLSL
@@ -102,6 +111,12 @@ Shader "SpaceJunkyard/Space Mark"
         {
             Name "Behind something"
             ZTest Greater
+            Stencil
+            {
+                Ref 0
+                ReadMask 2
+                Comp Equal
+            }
             HLSLPROGRAM
             #pragma vertex Vertex
             #pragma fragment Fragment

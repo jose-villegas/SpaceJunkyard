@@ -157,9 +157,61 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The planet covers the left half of what is behind it. In a low view the orbit runs on in front of the planet where the ring is
+        // behind it, or behind the planet where the ring is in front.
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AtTheEdgeOfAPlanetNoDarkFillCoversWhatIsInTheOpen(bool behind)
+        {
+            using var stage = new Stage("Mobile");
+            var angle = 15 * Mathf.Deg2Rad;
+            var up = new Vector3(0, Mathf.Cos(angle), -Mathf.Sin(angle));
+            var ring = new[] { false, true }.Select(near => stage.Roll(near, new Vector3(0, 0, 400), up, 11)).ToArray();
+            // Units for a pixel in the middle of the picture, for each unit of distance.
+            var pixel = 2 * Mathf.Tan(30 * Mathf.Deg2Rad) / 64;
+            var (far, away) = behind ? (200, 100) : (600, 800);
+            stage.Add(PrimitiveType.Cube, new Vector3(-32 * pixel * far, 0, far), new Vector3(64 * pixel * far, 80 * pixel * far, 1), Art("Clay/Planetoid"));
+            var above = Mathf.RoundToInt(Mathf.Sin(angle) * MeetingRing.Radius * 1.5f * 0.93f);
+            var line = stage.Line(Quaternion.identity);
+            line.transform.position = new Vector3(0, (behind ? -above : above) * pixel * away, away);
+            line.transform.localScale = new Vector3(80 * pixel * away, 7 * pixel * away, 1);
+            line.sortingOrder = 2;
+            var properties = new MaterialPropertyBlock();
+            line.GetPropertyBlock(properties);
+            properties.SetColor("_Tint", Color.blue);
+            line.SetPropertyBlock(properties);
+            try
+            {
+                var seen = stage.Shot();
+                var (covered, open) = (Stage.At(seen, -8, above), Stage.At(seen, 8, above));
+                if (behind)
+                {
+                    var orbit = Stage.At(seen, -8, -above);
+                    Assert.Greater(orbit.b, orbit.r + 60, $"The orbit before the planet stays whole, {orbit}");
+                    Assert.Greater(open.r, 150, "Beside the planet the ring is clay");
+                    Assert.Less(covered.r, 140, "Behind it a dark fill");
+                    var planet = Stage.At(seen, -8, 20);
+                    Assert.Greater(Mathf.Abs(covered.r - planet.r) + Mathf.Abs(covered.g - planet.g) + Mathf.Abs(covered.b - planet.b), 5, "But there");
+                }
+                else
+                {
+                    Assert.Greater(covered.r, 150, $"The ring before the planet stays whole, {covered}");
+                }
+            }
+            finally
+            {
+                foreach (var part in ring)
+                {
+                    Object.DestroyImmediate(part);
+                }
+            }
+        }
+
         [Test]
         public void TheRingLiesFlatAndNeverClosesInTheView()
         {
+            // As on the page it was chosen from.
+            Assert.AreEqual(33.4f, 2 * MeetingRing.Edge, 0.001f);
             foreach (var place in new[] { new Vector3(0, 0, 20), new Vector3(12, -3, 20), new Vector3(-12, 5, 20) })
             {
                 for (var height = -90; height <= 90; height++)
@@ -258,6 +310,7 @@ namespace SpaceJunkyard.Tests
                 var properties = new MaterialPropertyBlock();
                 properties.SetTexture("_Full", Texture2D.whiteTexture);
                 properties.SetTexture("_Covered", Texture2D.whiteTexture);
+                properties.SetColor("_CoveredTint", OrbitMarks.CoveredTint);
                 properties.SetFloat("_Ball", 0.3f);
                 part.SetPropertyBlock(properties);
                 return mesh;

@@ -142,6 +142,8 @@ namespace SpaceJunkyard.Presentation
         internal bool Gliding { get; private set; }
         internal float TargetOpacity => _target.Opacity;
         internal double RecheckAt { get; private set; } = double.PositiveInfinity;
+        // When the side of the clock's pin has been held, so that it stands up again even if nothing else moves.
+        internal double PinCheckAt { get; private set; } = double.PositiveInfinity;
 
         internal LabelSeats(int capacity)
         {
@@ -155,6 +157,7 @@ namespace SpaceJunkyard.Presentation
         internal void Reset()
         {
             _count = 0;
+            PinCheckAt = double.PositiveInfinity;
             ResetTarget();
             Pointer = null;
             Gliding = false;
@@ -168,6 +171,7 @@ namespace SpaceJunkyard.Presentation
             _count = 0;
             Pointer = null;
             Gliding = false;
+            PinCheckAt = double.PositiveInfinity;
             Sort(candidates);
             Project(view);
             Join();
@@ -452,6 +456,7 @@ namespace SpaceJunkyard.Presentation
                 outward = Vector2.Normalize(outward);
             }
             var hold = Previous(seat.Key);
+            var held = seat.Pin && now - hold.Since < HoldTime ? hold.Side : -1;
             var size = seat.Size();
             var bead = seat.BeadOffset(size / 2);
             var sides = LabelBox.Around;
@@ -460,13 +465,19 @@ namespace SpaceJunkyard.Presentation
             foreach (var extra in Steps)
             {
                 // Only reach around a wide panel if the target or its clock would otherwise disappear.
-                if (best >= 0 || extra > 56 && !essential)
+                if (best >= 0 && (held < 0 || best == held) || extra > 56 && !essential)
                 {
                     break;
                 }
                 var reach = size / 2 + new Vector2(seat.Radius + Gap + 1 + extra);
+                // Farther out only the side that is still held may beat one that has been found.
+                var found = best >= 0;
                 for (var side = 0; side < sides.Length + 2; side++)
                 {
+                    if (found && side != held)
+                    {
+                        continue;
+                    }
                     var offset = Offset(side, reach, bead);
                     var box = Clamp(view.Sky, seat.Mark + offset, size);
                     var cost = Cost(box.Center - bead - seat.Mark, outward, side, hold, now);
@@ -493,6 +504,10 @@ namespace SpaceJunkyard.Presentation
             }
             Follow(view, ref seat, best, ref hold, now);
             _next[_count] = hold;
+            if (seat.Pin && now - hold.Since < HoldTime)
+            {
+                PinCheckAt = hold.Since + HoldTime;
+            }
             // A panel can cut the line even when the dot just clears its edge. Keep shared clocks.
             return mark.Candidate.Sign is not (LabelSign.Pe or LabelSign.Ap) || view.CanPointTo(seat);
         }

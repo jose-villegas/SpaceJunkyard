@@ -64,7 +64,7 @@ Keep the silhouette readable from 30° off vertical. Use broad blocks of color, 
 
 ### What the shader of a planet has to write
 
-The pass that draws the colour of a planet, or of its clouds, writes **1 into the stencil** (`Ref 1`, `Pass Replace`). Everything solid that can stand in front of a planet writes 0 in the same way.
+The pass that draws the colour of a planet, or of its clouds, writes **1 into the stencil** (`Ref 1`, `Pass Replace`). Everything solid that can stand in front of a planet writes 0 in the same way. The second bit belongs to the orbit lines and marks, which come later.
 
 [OrbitGuide.shader](../../Assets/Art/OrbitGuide.shader) draws the far side of an orbit as a dark fill, and only where it finds that 1. A planet that does not write it hides its far lines, and a ship that does not take it away has them drawn over it. In [PressedClay.shader](../../Assets/Art/Clay/PressedClay.shader) the material says which it is, with `_Planet`. A shader made only for planets writes 1 always. `SpaceMarkTests` draws a line behind the Earth of the game, whatever its shader.
 

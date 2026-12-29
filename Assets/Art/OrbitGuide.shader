@@ -73,6 +73,13 @@ Shader "SpaceJunkyard/Orbit Guide"
         Pass
         {
             Name "In the open"
+            // The second bit: no dark fill of a line or a mark may cover this. See SpaceMark.
+            Stencil
+            {
+                Ref 2
+                WriteMask 2
+                Pass Replace
+            }
             HLSLPROGRAM
             #pragma vertex Vertex
             #pragma fragment Fragment
@@ -81,7 +88,9 @@ Shader "SpaceJunkyard/Orbit Guide"
             {
                 half cover;
                 half4 seen = Line(i, cover);
-                return half4(seen.rgb, seen.a * cover * _Strength);
+                half alpha = seen.a * cover * _Strength;
+                clip(alpha - 0.01);
+                return half4(seen.rgb, alpha);
             }
             ENDHLSL
         }
@@ -97,6 +106,7 @@ Shader "SpaceJunkyard/Orbit Guide"
             Stencil
             {
                 Ref 1
+                ReadMask 3
                 Comp Equal
             }
             HLSLPROGRAM
