@@ -163,7 +163,9 @@ namespace SpaceJunkyard.Tests
                         var (face, sign, word) = (button.Q(className: "command-face"), button.Q(className: "sign"), button.Q<Label>());
                         var where = $"{screen.Item1} at {screen.Item6}%, {language.Code}: '{word.text}'";
                         Assert.IsTrue(Shown(sign) && Shown(word), $"{where} is hidden");
-                        Assert.GreaterOrEqual(button.layout.height, 49.4f, where);
+                        // Lower only where the whole panel has to be.
+                        var least = ShipFrame.Height(_root.Q<SafeArea>().layout.size) < 188 ? 44.4f : 49.4f;
+                        Assert.GreaterOrEqual(button.layout.height, least, where);
                         Assert.AreEqual(picture, sign.resolvedStyle.backgroundImage.texture?.name, where);
                         AssertColour(word.resolvedStyle.color, sign.resolvedStyle.unityBackgroundImageTintColor, $"{where}: one ink");
                         var words = word.MeasureTextSize(word.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);

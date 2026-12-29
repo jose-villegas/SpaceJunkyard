@@ -504,6 +504,13 @@ namespace SpaceJunkyard.Tests
                         yield return LayoutSettles();
                     }
                 }
+                // The lowest screen there is.
+                var low = FlightPhones.Single(phone => phone.Name == "iPhone 13 mini");
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, low.Width, low.Height, low.Dpi);
+                PressFlight("collect");
+                yield return LayoutSettles();
+                var money = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("resources-panel").worldBound;
+                Assert.IsTrue(Shown(panel) && money.yMax <= panel.worldBound.yMin, $"The list at {panel.worldBound} covers the money at {money}");
             }
             finally
             {
