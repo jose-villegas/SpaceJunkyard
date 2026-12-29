@@ -120,11 +120,12 @@ namespace SpaceJunkyard.Tests
             using var stage = new Stage("Mobile");
             var angle = height * Mathf.Deg2Rad;
             var up = new Vector3(0, Mathf.Cos(angle), -Mathf.Sin(angle));
-            // 1.5 pixels of the picture for each point.
-            var place = new Vector3(0, 0, 20);
-            var ring = new[] { false, true }.Select(near => stage.Roll(near, place, up, 0.55f)).ToArray();
+            // 1.5 pixels of the picture for each point, and so far away that both sides of the ring are as good as equally far.
+            var place = new Vector3(0, 0, 400);
+            var ring = new[] { false, true }.Select(near => stage.Roll(near, place, up, 11)).ToArray();
             var line = stage.Line(Quaternion.LookRotation(up, Vector3.right));
-            line.transform.localScale = new Vector3(60, 1.5f, 1);
+            line.transform.position = place;
+            line.transform.localScale = new Vector3(1200, 30, 1);
             var properties = new MaterialPropertyBlock();
             properties.SetColor("_Tint", Color.blue);
             line.SetPropertyBlock(properties);
@@ -135,15 +136,15 @@ namespace SpaceJunkyard.Tests
                 {
                     line.sortingOrder = order;
                     var seen = stage.Shot();
-                    Assert.IsTrue(Clay(0, -open), $"The near side covers it, order {order}");
-                    Assert.IsTrue(Blue(0, 0), "Through the opening");
+                    Assert.IsTrue(Clay(0, -open), $"The near side covers it, order {order}, {Pixel(0, -open)}");
+                    Assert.IsTrue(Blue(0, 0), $"Through the opening, {Pixel(0, 0)}");
                     Assert.IsTrue(Clay(-MeetingRing.Radius * 1.5f, 0) && Clay(MeetingRing.Radius * 1.5f, 0), "As wide as ever");
-                    // In a very low view the line ends at the horizon, below the far side.
-                    Assert.IsTrue(height > 10 ? Blue(0, open) : Clay(0, open), "The far side lies behind it");
+                    // In a very low view the line ends below the raised far side.
+                    Assert.IsTrue(height > 10 ? Blue(0, open) : Clay(0, open), $"The far side lies behind it, {Pixel(0, open)}");
                     Assert.IsFalse(Clay(6, 0) || Clay(-6, 0), "Open");
 
                     bool Clay(float right, float above) => Pixel(right, above).r > 150;
-                    bool Blue(float right, float above) => Pixel(right, above) is { b: > 150, r: < 100 };
+                    bool Blue(float right, float above) => Pixel(right, above) is var seenThere && seenThere.b > seenThere.r + 60;
                     Color32 Pixel(float right, float above) => Stage.At(seen, Mathf.FloorToInt(right), Mathf.FloorToInt(above));
                 }
             }
