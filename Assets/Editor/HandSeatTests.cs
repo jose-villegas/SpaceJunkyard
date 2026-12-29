@@ -767,6 +767,23 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(HandSeat.TryCopies(ship, 1, 6, out _));
         }
 
+        // The leave that a turn gave is for the part that is there. In a ring each new one finds a place of its own, but a mirror
+        // image would be just as deep.
+        [Test]
+        public void TheChainGivesNoCopyTheRoomOfATurn([Values(2, 3)] int count)
+        {
+            var (ship, _, turned) = Turned("hold.standard");
+            (ship.Parts[1].Position, ship.Parts[1].Rotation) = (turned.Pose.position, turned.Pose.rotation);
+            Assert.AreEqual(count > 2, HandSeat.TryCopies(ship, 1, count, out var copies));
+            if (count == 2)
+            {
+                return;
+            }
+            var shares = Shares("hold.standard", copies.Prepend(turned.Pose).ToArray());
+            Assert.Greater(shares[0], Seat.Most + 2 * Seat.Tolerance, "It stays as it was left");
+            Assert.LessOrEqual(shares.Skip(1).Max(), Seat.Most + Seat.Tolerance);
+        }
+
         // The one on top of the cabin has no room to stand as high as the others. It goes straight into the clay, and where that is
         // not enough, on the fin, none of them moves.
         [Test]

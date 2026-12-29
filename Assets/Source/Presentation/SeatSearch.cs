@@ -46,6 +46,8 @@ namespace SpaceJunkyard.Presentation
         private FixedList512Bytes<float> _cover;
         // How much of each piece a turn has hidden by now, where that is more than a move may. It may stay so. Empty if there is none.
         private FixedList512Bytes<float> _turned;
+        // Kept, as it is asked for at every point and has to be turned first.
+        private ShipSolid _fin;
         private ContactWork _work;
 
         internal SeatSearch(in ClayField ship, in PartSet attached, float room = 0, in FixedList512Bytes<float> cover = default,
@@ -57,6 +59,7 @@ namespace SpaceJunkyard.Presentation
             _halves = default;
             _cover = cover;
             _turned = turned;
+            _fin = ShipSolid.Fin;
             _work = default;
             for (var i = 0; i < ship.Pieces.Length + Fixed; i++)
             {
@@ -548,7 +551,7 @@ namespace SpaceJunkyard.Presentation
             {
                 0 => ShipSolid.Hull,
                 1 => ShipSolid.Deck,
-                2 => ShipSolid.Fin,
+                2 => _fin,
                 _ => new ShipSolid { Piece = _ship.Pieces[index] }
             };
         }

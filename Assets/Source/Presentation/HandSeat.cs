@@ -367,7 +367,7 @@ namespace SpaceJunkyard.Presentation
             var turned = new FixedList512Bytes<float>();
             var load = _load.Pieces.Length;
             // With other copies than at first nobody knows which is which.
-            var known = _turned.Length - load == first ? first : _ground.Clay.Pieces.Length;
+            var known = _turned.Length - load == first ? first : math.min(_ground.Clay.Pieces.Length, _turned.Length - load);
             for (var i = 0; i < ship.Pieces.Length && _turned.Length > 0; i++)
             {
                 turned.Add(i >= first ? _turned[i - first] : i < known ? _turned[load + i] : 0);
