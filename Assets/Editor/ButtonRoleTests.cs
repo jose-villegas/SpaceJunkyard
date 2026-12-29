@@ -515,6 +515,7 @@ namespace SpaceJunkyard.Tests
         // The stations to choose from for an order, and those on the map.
         private IEnumerator OpenLists()
         {
+            _root = _flight;
             PressFlight("collect");
             yield return Fold(GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement, "orbit-toggle", PanelSize.Open);
             SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "map-to-stations"));
