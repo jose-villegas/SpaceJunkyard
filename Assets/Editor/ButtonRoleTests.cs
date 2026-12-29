@@ -82,6 +82,8 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return LaunchMochi();
             AssertRoles(_flight, "the flight");
+            yield return OpenLists();
+            AssertRoles(_flight, "the lists");
             AssertRoles(GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement, "the money");
             Assert.IsEmpty(_flight.Query(className: ButtonRole.Take).ToList(), "Only an answer takes away for good");
         }
@@ -131,6 +133,9 @@ namespace SpaceJunkyard.Tests
             yield return LaunchMochi();
             yield return LocksSettle(_flight);
             AssertLooks(_flight, "the flight");
+            yield return OpenLists();
+            yield return LocksSettle(_flight);
+            AssertLooks(_flight, "the lists");
             AssertLooks(GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement, "the money");
         }
 
@@ -211,7 +216,7 @@ namespace SpaceJunkyard.Tests
 
             // Now each for itself. The screen may set its own free again at once.
             var buttons = Faces(root).Where(button => button.enabledSelf).ToList();
-            var open = buttons.Select(Colours).ToList();
+            var open = buttons.Select(button => Colours(FaceOf(button))).ToList();
             buttons.ForEach(button => ButtonLock.Set(button, false));
             yield return Seconds(0.4f);
             Assert.IsTrue(buttons.Any(button => !button.enabledSelf), $"{where}: none stays locked");
@@ -225,7 +230,7 @@ namespace SpaceJunkyard.Tests
             yield return Seconds(0.4f);
             for (var i = 0; i < buttons.Count; i++)
             {
-                AssertSame(open[i], Colours(buttons[i]), $"{where}, open again: {buttons[i].name}");
+                AssertSame(open[i], Colours(FaceOf(buttons[i])), $"{where}, open again: {buttons[i].name}");
             }
         }
 
@@ -484,22 +489,46 @@ namespace SpaceJunkyard.Tests
             foreach (var button in buttons)
             {
                 var name = Look(button);
-                var style = button.resolvedStyle;
-                AssertColour(PaletteTests.Named(name), PaletteTests.Face(button), $"{where}: the face of {button.name}");
-                AssertColour(PaletteTests.Named(name + "-ink"), style.color, $"{where}: the words of {button.name}");
-                Assert.Greater(style.opacity, 0.99f, $"{where}: {button.name} fades");
+                var face = FaceOf(button);
+                var sign = face == button ? face : face.Q(className: "sign");
+                AssertColour(PaletteTests.Named(name), PaletteTests.Face(face), $"{where}: the face of {button.name}");
+                AssertColour(PaletteTests.Named(name + "-ink"), face.resolvedStyle.color, $"{where}: the words of {button.name}");
+                Assert.Greater(Mathf.Min(button.resolvedStyle.opacity, face.resolvedStyle.opacity), 0.99f, $"{where}: {button.name} fades");
                 if (name == "locked")
                 {
-                    AssertColour(PaletteTests.Named("locked-ink"), style.unityBackgroundImageTintColor, $"{where}: the sign of {button.name}");
+                    AssertColour(PaletteTests.Named("locked-ink"), sign.resolvedStyle.unityBackgroundImageTintColor, $"{where}: the sign of {button.name}");
                 }
             }
+            // The picture on the head of a panel lies on a face too, which never locks.
+            foreach (var face in root.Query(className: "head-face").ToList())
+            {
+                AssertColour(PaletteTests.Named("button"), PaletteTests.Face(face), $"{where}: the face of a head");
+            }
+        }
+
+        // A command of the ship has its face inside what a finger may hit.
+        private static VisualElement FaceOf(Button button)
+        {
+            return button.Q(className: "command-face") ?? button;
+        }
+
+        // The stations to choose from for an order, and those on the map.
+        private IEnumerator OpenLists()
+        {
+            PressFlight("collect");
+            yield return Fold(GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement, "orbit-toggle", PanelSize.Open);
+            SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "map-to-stations"));
+            yield return LayoutSettles();
+            Assert.IsTrue(_flight.Query<StationListRow>().ToList().Any(Shown) && _flight.Query<MapStationRow>().ToList().Any(Shown), "Both lists");
         }
 
         // Without those that lie bare in a row or on a message, or over a face of their own, the pictures of ships,
         // designs that do not open, and the tab that is a piece of the panel of designs.
         private static List<Button> Faces(VisualElement root)
         {
+            var bare = new[] { "panel-head", "station-details", "station-preview", "map-station" };
             return root.Query<Button>().ToList().Where(button => button.parent.name is not ("modes" or "speeds" or "sizes") &&
+                !button.parent.ClassListContains("frame-switch") && !button.parent.ClassListContains("station-sort") && !bare.Any(button.ClassListContains) &&
                 button.name is not ("pop-up-out" or "designs-close") &&
                 !(button.ClassListContains("tile") && button.ClassListContains(ButtonRole.Choice)) && !button.parent.ClassListContains("faulty")).ToList();
         }

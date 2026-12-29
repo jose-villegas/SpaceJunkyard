@@ -46,6 +46,7 @@ namespace SpaceJunkyard.Presentation
         {
             _button = new Button(() => Centred?.Invoke());
             _button.AddToClassList("panel-head");
+            _button.AddToClassList(ButtonRole.Plain);
             var face = Part("head-face");
             face.AddToClassList(Shared.Press.Presses.FaceClass);
             face.Add(new Glow());

@@ -32,11 +32,13 @@ namespace SpaceJunkyard.Presentation
             bar.AddToClassList("station-bar");
             Add(bar);
             Details.AddToClassList("station-details");
+            Details.AddToClassList(ButtonRole.Plain);
             _sign.AddToClassList("station-bead");
             Details.Add(_sign);
             Add(Details);
 
             Preview.AddToClassList("station-preview");
+            Preview.AddToClassList(ButtonRole.Plain);
             var offer = Line("station-offer");
             _name.AddToClassList("station-name");
             offer.Add(_name);
@@ -47,7 +49,7 @@ namespace SpaceJunkyard.Presentation
             Add(Preview);
 
             Send.AddToClassList("station-send");
-            Send.AddToClassList("does-go");
+            Send.AddToClassList(ButtonRole.Go);
             Add(Send);
         }
 
