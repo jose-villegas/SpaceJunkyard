@@ -266,6 +266,8 @@ namespace SpaceJunkyard.Tests
             var mixed = ShipBlueprintTests.Mochi();
             mixed.Parts[1].Join = ClayJoin.Hard;
             mixed.Join = ClayJoin.Hard;
+            // The two boosters are copies of each other.
+            mixed.Parts[1].Group = mixed.Parts[2].Group = 1;
             Visit(mixed);
             Assert.AreEqual(260, Cash);
             Assert.AreEqual(JsonUtility.ToJson(mixed), JsonUtility.ToJson(ShipDesign.Read(_manager, _ship, "Mochi")));

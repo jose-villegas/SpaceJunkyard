@@ -211,7 +211,8 @@ namespace SpaceJunkyard.Presentation.Editor
             _caption.gameObject.SetActive(true);
             (_caption.text, _caption.fontSize) = (words, size);
             _caption.ForceMeshUpdate(true);
-            var colors = _studio.Take(Vector3.zero, Quaternion.identity, 10, pixels, 2);
+            // Letters are smooth by themselves, and this is the largest picture of the sheet.
+            var colors = _studio.Take(Vector3.zero, Quaternion.identity, 10, pixels, 1);
             _caption.gameObject.SetActive(false);
             return colors;
         }

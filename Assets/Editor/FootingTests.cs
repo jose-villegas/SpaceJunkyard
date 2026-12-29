@@ -226,7 +226,7 @@ namespace SpaceJunkyard.Tests
             var step = new Vector3(-0.1f, 0, 0);
             Touch(0, At(grip + step), TouchPhase.Moved);
             Touch(0, At(grip + step), TouchPhase.Ended);
-            Assert.Less(Vector3.Distance(home.position + step, Part(wing).Position), 0.05f);
+            AssertStepped(home.position + step, Part(wing).Position, "Along the hull");
             Assert.Less(Quaternion.Angle(home.rotation, Part(wing).Rotation), 1, "Still straight out");
         }
 
@@ -255,7 +255,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             var side = ShipLaunchTests.Wings(new Vector3(-1.3f, -0.14f, 0))[1];
             Drag(_root.Q("solar.wing").worldBound.center, At(side.Position));
-            Assert.Less(Vector3.Distance(side.Position, Part(1).Position), 0.1f);
+            AssertStepped(side.Position, Part(1).Position, "Beside the hull");
             Assert.Less(Quaternion.Angle(side.Rotation, Part(1).Rotation), 3);
 
             // Onto the slope of the hull above it.

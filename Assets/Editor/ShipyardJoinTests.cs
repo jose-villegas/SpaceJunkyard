@@ -20,8 +20,8 @@ namespace SpaceJunkyard.Tests
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
             AssertJoin(null);
-            Tap("drive.booster");
-            Tap("drive.booster");
+            OpenDesign(Boosters(2));
+            Hold(2);
             AssertJoin(true);
             yield return Settle();
             var revision = _yard.Draft.Revision;

@@ -103,7 +103,7 @@ namespace SpaceJunkyard.Tests
                     yield return Rested();
                     Assert.AreEqual(panel, _root.Q("parts").worldBound, $"{where}, open");
                     Assert.AreEqual(button, Box(_root.Q("parts-filter")), $"{where}, open");
-                    var choices = _root.Query<Button>(className: "filter-choice").ToList().Select(Box).ToList();
+                    var choices = _root.Q("filter-options").Query<Button>(className: "filter-choice").ToList().Select(Box).ToList();
                     var options = Rect.MinMaxRect(choices.Min(choice => choice.xMin), choices.Min(choice => choice.yMin),
                         choices.Max(choice => choice.xMax), choices.Max(choice => choice.yMax));
                     Assert.AreEqual(panel.center.x, options.center.x, pixel, where);
@@ -365,7 +365,7 @@ namespace SpaceJunkyard.Tests
         private IEnumerator Arrived()
         {
             yield return null;
-            yield return Within(5, () => new[] { "filter-options", "actions" }.All(id => _root.Q(id).style.opacity.keyword == StyleKeyword.Null));
+            yield return Within(5, () => new[] { "filter-options", "count-options", "actions" }.All(id => _root.Q(id).style.opacity.keyword == StyleKeyword.Null));
             yield return LayoutSettles();
         }
 
@@ -375,7 +375,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return Linger(UiMotion.Long + 0.1f);
             // Slow frames make a motion longer.
-            yield return Within(5, () => new[] { "filter-options", "actions" }.All(id => _root.Q(id).style.opacity.keyword == StyleKeyword.Null));
+            yield return Within(5, () => new[] { "filter-options", "count-options", "actions" }.All(id => _root.Q(id).style.opacity.keyword == StyleKeyword.Null));
             yield return null;
         }
     }

@@ -337,7 +337,7 @@ namespace SpaceJunkyard.Presentation
             return to - from < 2 * margin ? (from + to) / 2 : Mathf.Clamp(value, from + margin, to - margin);
         }
 
-        private static MeshRenderer Paintable(GameObject item, Material clay)
+        internal static MeshRenderer Paintable(GameObject item, Material clay)
         {
             var renderer = item.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = clay;

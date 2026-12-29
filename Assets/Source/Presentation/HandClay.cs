@@ -6,8 +6,7 @@ using UnityEngine.Rendering;
 
 namespace SpaceJunkyard.Presentation
 {
-    // The clay of a part in hand and of all that hangs on it, off the ship and see-through. Built once for each drag, where they
-    // were picked up, and then only moved.
+    // The clay of some parts off the ship, see-through. Built once where they stand, and then only moved.
     internal sealed class HandClay : IDisposable
     {
         private static readonly int Cover = Shader.PropertyToID("_Cover");
@@ -102,6 +101,12 @@ namespace SpaceJunkyard.Presentation
             _clay.SetFloat(Cover, cover);
             _panels.SetFloat(Cover, cover);
             Root.SetActive(true);
+        }
+
+        // The same where it was taken.
+        internal void Show(float cover)
+        {
+            Show(_home, cover);
         }
 
         internal void Hide()

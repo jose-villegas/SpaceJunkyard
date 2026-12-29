@@ -78,46 +78,23 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0.5f, look.Cover);
             Assert.IsTrue(look.Loose);
             var field = ShipClay.Build(ship);
-            Assert.AreEqual(1, look.Field(field, true).Pieces.Length);
+            Assert.AreEqual(1, field.Subset(~look.Pieces, false).Pieces.Length);
             // Until its own clay is built it stays in that of the ship, which ends at the build area.
-            Assert.AreEqual(ShipBlueprint.Reach.x, look.Field(field, false).Pieces[1].Center.x);
+            Assert.AreEqual(ShipBlueprint.Reach.x, Put(look, field).Pieces[1].Center.x);
             Assert.IsTrue(look.TryFind(1, out var carried));
-            var arm = (float3)(carried.Position - look.Parts[0].Position);
+            var arm = (float3)(carried.Position - look.Seen.position);
             Assert.Less(math.distance(arm, math.rotate(At(0, turned: 0.5f).rotation, new float3(1, 0, 0))), 0.001f);
             look.Frame(At(2), true, UiMotion.Short / 2);
             Assert.IsTrue(look.Loose, "It is still on its way back into the clay");
             look.Frame(At(2), true, UiMotion.Short);
             Assert.IsFalse(look.Moving);
-            Assert.IsTrue(look.Field(field, false).Same(field), "Bit for bit where it is");
+            Assert.IsTrue(Put(look, field).Same(field), "Bit for bit where it is");
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void LetGoWhereItMayNotStayItGoesBack(bool ends)
+        private static ClayField Put(HandLook look, ClayField field)
         {
-            var ship = Ship();
-            var look = new HandLook();
-            look.Take(ship, new[] { 1 });
-            look.Frame(At(9), false, 1);
-            look.Return(ends ? At(12) : look.From, ends);
-            look.Frame(default, true, UiMotion.Middle / 2);
-            Assert.IsTrue(look.Returning);
-            Assert.AreEqual(ends, look.Seen.position.x > 9);
-            Assert.AreEqual(ends, look.Cover < 0.5f, "Only what goes to the list fades away");
-            Assert.Less(look.Told, 1);
-            look.Frame(default, true, UiMotion.Middle);
-            Assert.IsFalse(look.Moving);
-            Assert.AreEqual(!ends, look.Any);
-            Assert.IsTrue(ends || look.Seen == look.From);
-        }
-
-        [Test]
-        public void TheSideItIsFarthestPastIsTheNearest()
-        {
-            var look = new HandLook();
-            look.Take(Ship(), new[] { 1 });
-            look.Frame(At(0, -ShipBlueprint.Reach.y - 1, ShipBlueprint.Reach.z + 0.5f), false, 1);
-            Assert.AreEqual((1, -1f), look.Edge());
+            look.Put(ref field);
+            return field;
         }
 
         private static ShipBlueprint Ship()
