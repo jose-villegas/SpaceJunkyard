@@ -12,18 +12,18 @@ namespace SpaceJunkyard.Tests
     // the words of each language really end, which only a screen can tell.
     public class SkinRoomTests
     {
-        // A line of words has this much empty room above its capitals.
-        private const float OverCapitals = 5;
         // Between a groove and the lump or tile in it, above and below.
         private const float Groove = 2;
 
         [TestCase(":root")]
         [TestCase(":root", ".compact")]
         [TestCase(":root", ".compact", ".compact.slim")]
-        public void WordsKeepClearOfTheRoundCornerOfAPanel(params string[] layout)
+        public void ThePictureKeepsClearOfTheRoundCornerOfAPanel(params string[] layout)
         {
             var values = Values(layout);
-            Assert.GreaterOrEqual(Room(values["--round-panel"], 0, values["--room-ship-side"], values["--room-ship-top"] + OverCapitals), 7.8f);
+            var picture = Regex.Match(File.ReadAllText("Assets/UI/PanelHead.uss"), @"^\.head-face \{.*?^\}", RegexOptions.Multiline | RegexOptions.Singleline).Value;
+            StringAssert.Contains("border-radius: var(--round-avatar);", picture);
+            Assert.GreaterOrEqual(Room(values["--round-panel"], values["--round-avatar"], Place(picture, "left"), Place(picture, "top")), 6.8f);
         }
 
         [TestCase(":root")]
@@ -35,6 +35,11 @@ namespace SpaceJunkyard.Tests
             Assert.GreaterOrEqual(Room(values["--round-panel"], values["--round-tile"], values["--room-fleet"], Groove), 1.8f, "First ship of the fleet");
             // It lies two or three from the side, by layout.
             Assert.GreaterOrEqual(Room(values["--round-panel"], values["--round-speed"], 2, Groove), 1.8f, "Speed that is on");
+        }
+
+        private static float Place(string rule, string side)
+        {
+            return float.Parse(Regex.Match(rule, $@"^    {side}: ([\d.]+)px;", RegexOptions.Multiline).Groups[1].Value, CultureInfo.InvariantCulture);
         }
 
         // The shortest way from the round corner of a panel to something with this corner of its own, which starts so far from both sides.
