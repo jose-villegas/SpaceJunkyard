@@ -67,7 +67,7 @@ namespace SpaceJunkyard.Presentation
             _fitting = true;
             var ordering = _frame.List.Shown;
             var tall = ordering || _toggle.Chosen == PanelSize.Open;
-            var room = Room(_area.layout.size, ordering ? ShipFrame.ListHeight : _frame.OpenHeight);
+            var room = Room(_area.layout.size, ordering ? _frame.ListHeight : _frame.OpenHeight);
             var crowded = tall && room < _messages.Fewest - Slack;
             var gives = crowded && !ordering && !_shipLast && _messages.Speaks;
             _toggle.GiveWay(gives);

@@ -356,9 +356,11 @@ namespace SpaceJunkyard.Tests
             yield return CheckUnselectedPickup(manager, ship, panel, simulation, cash);
             // It would stay until the hold is full, and can leave for the buyer at any time. The rest needs it idle with room left.
             yield return AwaitChange(() => panel.Q<Button>("sell").enabledSelf);
-            Assert.IsFalse(button.enabledSelf, "It is collecting already");
             order = manager.GetComponentData<Collector>(ship);
             var pocket = order.Target;
+            var bridge = manager.World.GetExistingSystemManaged<SalvageHudSystem>();
+            Assert.IsTrue(bridge.TryOrderBlock(OrderAction.Collect, out var here, pocket) && here == OrderBlock.Busy, "It is collecting here already");
+            Assert.IsTrue(button.enabledSelf, "Another pocket would do");
             order.Finish();
             manager.SetComponentData(ship, order);
             var aboard = manager.GetComponentData<ShipCargo>(ship);

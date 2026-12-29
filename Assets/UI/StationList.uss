@@ -15,6 +15,10 @@
     white-space: nowrap;
 }
 .station-head {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
     flex-direction: row;
     height: 44px;
 }
@@ -75,6 +79,10 @@
 /* Two rows and the edge of a third. */
 .station-rows {
     max-height: 94px;
+    margin-top: 44px;
+}
+.ship-tight .station-rows {
+    max-height: 83px;
 }
 .quotes > .station-rows {
     display: none;
@@ -215,6 +223,7 @@
 .station-quote {
     display: none;
     height: 68px;
+    margin-top: 44px;
     padding: 10px 12px;
     justify-content: space-between;
 }

@@ -46,7 +46,8 @@ namespace SpaceJunkyard.Presentation
             {
                 _words.text = words;
             }
-            style.visibility = words.Length > 0 ? Visibility.Visible : Visibility.Hidden;
+            // Never visible by itself, or it would stay when all around it is hidden.
+            style.visibility = words.Length > 0 ? StyleKeyword.Null : Visibility.Hidden;
         }
 
         // Of one percent of a full tank.

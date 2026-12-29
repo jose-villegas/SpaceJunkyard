@@ -409,7 +409,8 @@ namespace SpaceJunkyard.Tests
             Assert.LessOrEqual(Count("BatteryLow"), 1 + (int)((_heard[^1].Time - _heard[0].Time) / 30));
             foreach (var (_, time) in _heard)
             {
-                Assert.LessOrEqual(_heard.Count(sound => sound.Time >= time && sound.Time < time + 1), 6, "In one second");
+                // Without the taps, which are the player's own.
+                Assert.LessOrEqual(_heard.Count(sound => sound.Name != "Tap" && sound.Time >= time && sound.Time < time + 1), 6, "In one second");
             }
         }
 

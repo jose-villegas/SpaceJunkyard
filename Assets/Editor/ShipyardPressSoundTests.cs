@@ -161,8 +161,8 @@ namespace SpaceJunkyard.Tests
             Listen();
             yield return SceneManager.LoadSceneAsync("Shipyard");
             yield return MoorMochi();
-            // Open, Mochi, two speeds and Sell are taps. The launch waited for its check.
-            Assert.AreEqual((5, 1, 1, 1, 0), (Count("Tap"), Count("Launch"), Count("Cell"), Count("Sale"), Count("Refuse")));
+            // Open, Mochi, two speeds, Sell and the arrow of a habitat are taps. The launch waited for its check.
+            Assert.AreEqual((6, 1, 1, 1, 0), (Count("Tap"), Count("Launch"), Count("Cell"), Count("Sale"), Count("Refuse")));
             _heard.Clear();
             PressFlight("speed-20");
             PressFlight("speed-1");

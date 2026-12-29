@@ -504,6 +504,13 @@ namespace SpaceJunkyard.Tests
                         yield return LayoutSettles();
                     }
                 }
+                // The lowest screen there is.
+                var low = FlightPhones.Single(phone => phone.Name == "iPhone 13 mini");
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, low.Width, low.Height, low.Dpi);
+                PressFlight("collect");
+                yield return LayoutSettles();
+                var money = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("resources-panel").worldBound;
+                Assert.IsTrue(Shown(panel) && money.yMax <= panel.worldBound.yMin, $"The list at {panel.worldBound} covers the money at {money}");
             }
             finally
             {
@@ -1368,7 +1375,9 @@ namespace SpaceJunkyard.Tests
         private void CheckFingers(VisualElement root, string where, List<string> misses = null)
         {
             var dp = DpPerPoint;
-            foreach (var control in root.Query<VisualElement>().Where(item => item is Button or TextField && item.name != "pop-up-out" && Shown(item)).ToList())
+            // The head of a panel without its picture takes no finger.
+            foreach (var control in root.Query<VisualElement>().Where(item => item is Button or TextField && item.name != "pop-up-out" &&
+                Shown(item) && !(item.ClassListContains("slim-head") && item.pickingMode == PickingMode.Ignore)).ToList())
             {
                 // Its own size: a pressed button shrinks for a moment, but not where a finger finds it.
                 var size = control.layout.size * dp;
