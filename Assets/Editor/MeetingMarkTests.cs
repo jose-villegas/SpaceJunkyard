@@ -279,6 +279,55 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(targetPath.enabled && shipPath.enabled);
         }
 
+        [UnityTest]
+        public IEnumerator TheLineOfALabelBeginsWhereItsTipEnds()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit(false);
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var label = _root.Q("space").Q<FloatingLabel>();
+            var board = new VisualElement { pickingMode = PickingMode.Ignore };
+            var far = 15f;
+            try
+            {
+                yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 0, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
+                var colors = OrbitColors.Read(_root.customStyle);
+                board.style.position = Position.Absolute;
+                board.style.left = board.style.top = 150;
+                board.style.width = 40;
+                board.style.height = 60;
+                board.style.backgroundColor = Color.black;
+                board.generateVisualContent += Draw;
+                _root.Add(board);
+                for (; far < 24; far += 0.5f)
+                {
+                    board.MarkDirtyRepaint();
+                    yield return LayoutSettles();
+                    var seen = Pixels(board);
+                    var point = seen.GetLength(1) / 60f;
+                    for (var y = 12 * point; y < (9 + far) * point; y++)
+                    {
+                        Assert.Greater(Light(y), 100, $"To a mark {far} away there is a gap at {y / point - 10:F1}");
+                    }
+                    Assert.Less(Light((12 + far) * point), 40, $"It ends at the mark {far} away");
+
+                    int Light(float y)
+                    {
+                        var pixel = seen[seen.GetLength(0) / 2, (int)y];
+                        return Mathf.Max(pixel.r, Mathf.Max(pixel.g, pixel.b));
+                    }
+                }
+
+                void Draw(MeshGenerationContext context) =>
+                    label.Point(context.painter2D, new Vector2(20, 10), new Vector2(20, 10 + far), colors);
+            }
+            finally
+            {
+                board.RemoveFromHierarchy();
+                LeaveFlightScreen(settings, null);
+            }
+        }
+
         private IEnumerator PauseOnTheWay(SalvageHudSystem bridge)
         {
             yield return TestClock.Trip(60, () => bridge.Can(OrderAction.Collect));
