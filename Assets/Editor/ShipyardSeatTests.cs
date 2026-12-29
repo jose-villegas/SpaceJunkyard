@@ -283,13 +283,13 @@ namespace SpaceJunkyard.Tests
             OpenDesign(design);
             yield return Settle();
             var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            Select(1);
+            Choose(Part(1).Position);
             Press("remove");
             Assert.AreEqual(3, Count(), "With what hangs on it");
             var removed = JsonUtility.ToJson(_yard.Draft.Blueprint);
             Press("undo");
             var card = _root.Q("tank.standard").worldBound.center;
-            Drag(At(Part(1).Position), card);
+            Drag(Spot(Part(1).Position), card);
             Assert.AreEqual(removed, JsonUtility.ToJson(_yard.Draft.Blueprint));
             Press("undo");
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint), "One step");
