@@ -550,11 +550,16 @@ namespace SpaceJunkyard.Tests
         public void OnTheClayTheEdgeOfTheBuildAreaMovesNoCopyAside()
         {
             var (seats, eye) = (Copies(ShipClay.Booster, 4), new Eye(new float2(0, 0)));
-            foreach (var copy in Follow(seats, seats[0].New(eye.Middle), new float3(-0.8f, -0.3f, 0) - 20 * eye.Sight, eye.Sight))
+            var ring = Follow(seats, seats[0].New(eye.Middle), new float3(-0.8f, -0.3f, 0) - 20 * eye.Sight, eye.Sight);
+            foreach (var copy in ring)
             {
                 var off = (float3)copy.Pose.position - copy.Stance.Place;
                 Assert.IsTrue(copy.Fits);
                 Assert.Less(math.length(off - math.dot(off, copy.Stance.Normal) * copy.Stance.Normal), 0.01f);
+            }
+            for (var i = 0; i < 4; i++)
+            {
+                Assert.AreEqual(90, math.abs(Mathf.DeltaAngle(Angle(ring[i]), Angle(ring[(i + 1) % 4]))), 0.5f, "The feet stay even");
             }
             var all = new Held[4];
             all[0] = seats[0].Follow(seats[0].New(eye.Middle), new float3(1.4f, 0, 0) - 20 * eye.Sight, eye.Sight, Freed);

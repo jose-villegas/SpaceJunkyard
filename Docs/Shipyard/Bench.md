@@ -39,7 +39,8 @@ With a count above 1 the tray gives that many of a part, and each card shows the
 - **In the middle copies become one part,** unless something hangs on them. Let go there, only one is left.
 - **The chain** beside the counts gives the chosen part as many copies as the count says. At 1 it sets its copies free, each where it stands. If the part has copies already, the old ones go and new ones come. What hung on an old one stays where it was, loose.
 - **All or none are added.** If there is no room for all of them, one would be too deep in other clay, or the ship would get too many parts, nothing is.
-- **At the edge of the build area all stop together,** so they keep their places around the ship.
+- **At the edge of the build area all stop together,** so they keep their places around the ship. Under the ceiling a copy in a ring may first go deeper into its clay.
+- **What is even in a ring is the foot of each copy on the hull.** The part itself stands along its own clay, as everywhere.
 - **A copy that is taken off leaves a gap.** The others stay where they were and move as if the missing one were still there. The chain evens them out again. The last one is a part of its own.
 
 How they stand on the clay is told in [Parts](Parts.md#copies-on-the-clay).

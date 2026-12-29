@@ -254,8 +254,8 @@ namespace SpaceJunkyard.Presentation
             return math.all(low <= high);
         }
 
-        // For a copy, which may not stand still at the edge alone. On top of the cabin it may be pressed straight into its clay, as
-        // each has a depth of its own, but never aside.
+        // For a copy, which may not stand still at the edge alone. On top of the cabin one of a ring may be pressed straight into
+        // its clay, as each has a depth of its own, but never aside. A pair stays an exact mirror image.
         private readonly bool IsInside(ref Held held)
         {
             var (place, normal) = ((float3)held.Pose.position, held.Stance.Normal);
@@ -269,7 +269,7 @@ namespace SpaceJunkyard.Presentation
                 return true;
             }
             var deeper = math.cmax(math.select(0, over / normal, math.abs(over) > Rim));
-            if (!held.OnClay || math.any(math.abs(over) > Rim & over * normal <= 0) || deeper > Pressed)
+            if (!held.OnClay || Symmetry.Count == 2 || math.any(math.abs(over) > Rim & over * normal <= 0) || deeper > Pressed)
             {
                 return false;
             }
