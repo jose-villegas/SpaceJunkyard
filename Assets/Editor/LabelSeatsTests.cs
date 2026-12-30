@@ -234,6 +234,38 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(first.Scale, _places.Place(view, labels, 4, time + 1)[0].Scale);
         }
 
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void ATargetBeadKeepsItsTravelBudgetOnBothSidesOfTheEdge(int hz)
+        {
+            const float depth = 12;
+            const float start = 32;
+            const float outside = 37;
+            const float tolerance = 0.01f;
+            var frame = 1f / hz;
+            var budget = LabelCircle.Travel(frame);
+            var view = View();
+            var labels = new[] { At(0, LabelSign.Magnet, 300, true) };
+            labels[0].Point = new Vector3(start, 0, depth);
+            var previous = _places.Place(view, labels, 4, 0)[0];
+            var swaps = 0;
+            for (var i = 1; i <= 4 * hz; i++)
+            {
+                var elapsed = i * frame;
+                var amount = Math.Clamp(1 - Math.Abs(elapsed - 1), 0, 1);
+                labels[0].Point.X = start + (outside - start) * amount;
+                var seat = _places.Place(view, labels, 4, elapsed, frame: frame)[0];
+                var markMovement = seat.Arrow == previous.Arrow ? Vector2.Distance(seat.Mark, previous.Mark) : 0;
+                Assert.LessOrEqual(Vector2.Distance(seat.Bead, previous.Bead), budget + markMovement + tolerance,
+                    $"frame {i}: {previous.Arrow} → {seat.Arrow}");
+                swaps += seat.Arrow == previous.Arrow ? 0 : 1;
+                previous = seat;
+            }
+            Assert.AreEqual(2, swaps);
+            Assert.IsFalse(_places.Moving);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void AFlightFaceShrinksUniformlyAroundItsBead(bool reduced)

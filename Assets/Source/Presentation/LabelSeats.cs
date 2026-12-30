@@ -131,7 +131,7 @@ namespace SpaceJunkyard.Presentation
         private readonly bool[] _placed;
         private readonly LabelFold[] _folds;
         private readonly float[] _scales;
-        private readonly (Vector2 Point, bool Arrow)[] _anchors;
+        private readonly (Vector2 Point, Vector2 Offset, bool Arrow)[] _anchors;
         private readonly bool?[] _inView;
         private readonly int[] _keys;
         private int _count;
@@ -152,7 +152,7 @@ namespace SpaceJunkyard.Presentation
             _placed = new bool[capacity];
             _folds = new LabelFold[capacity];
             _scales = new float[capacity];
-            _anchors = new (Vector2, bool)[capacity];
+            _anchors = new (Vector2, Vector2, bool)[capacity];
             _inView = new bool?[capacity];
             _keys = new int[capacity];
             Array.Fill(_keys, -1);
@@ -169,6 +169,17 @@ namespace SpaceJunkyard.Presentation
             Pointer = null;
             Moving = false;
             _last = null;
+        }
+
+        internal void ForgetSeat(int key)
+        {
+            var slot = Array.IndexOf(_keys, key);
+            if (slot >= 0)
+            {
+                _circles[slot] = default;
+                _folds[slot] = default;
+                _scales[slot] = 0;
+            }
         }
 
         internal ReadOnlySpan<LabelSeat> Place(LabelView view, ReadOnlySpan<LabelCandidate> candidates,
@@ -473,22 +484,22 @@ namespace SpaceJunkyard.Presentation
             var slot = Slot(seat.Key);
             ref var circle = ref _circles[slot];
             var offset = seat.Bead - seat.Mark;
-            var arrow = seat.Arrow;
-            if (_placed[slot] && _anchors[slot].Arrow != arrow)
+            var previousSeat = _anchors[slot];
+            var switching = _scales[slot] > 0 && previousSeat.Arrow != seat.Arrow;
+            var carried = previousSeat.Offset;
+            if (switching)
             {
-                circle.Rebase(_anchors[slot].Point - seat.Mark);
+                var shift = previousSeat.Point - seat.Mark;
+                carried += shift;
+                circle.Rebase(shift);
             }
-            _anchors[slot] = (seat.Mark, arrow);
-            var step = ScaleTravel * LabelPresence.Step(seconds);
             var previous = _scales[slot];
             var goal = seat.Scale;
+            var step = ScaleTravel * LabelPresence.Step(seconds);
             seat.Scale = _scales[slot] = previous == 0 ? goal : previous + Math.Clamp(goal - previous, -step, step);
             var at = circle.Follow(LabelCircle.Direction(offset), offset.Length(), seconds, UiMotion.Reduced);
-            if (at.LengthSquared() > 0)
-            {
-                var ray = Vector2.Normalize(at);
-                at = ray * Math.Max(at.Length(), Reach(seat, ray, IsTarget(seat) && !arrow));
-            }
+            at = FitShown(seat, at, carried, previous > 0, seconds);
+            _anchors[slot] = (seat.Mark, at, seat.Arrow);
             ref var fold = ref _folds[slot];
             seat.Fold = fold.Follow(seat.Left, seconds, UiMotion.Reduced);
             seat.Left = fold.Left;
@@ -497,6 +508,25 @@ namespace SpaceJunkyard.Presentation
             seat.Opacity = circle.Opacity;
             Moving |= circle.Moving || fold.Moving || seat.Scale != goal;
             return seat;
+        }
+
+        private Vector2 FitShown(LabelSeat seat, Vector2 at, Vector2 previous, bool ready, float seconds)
+        {
+            var target = IsTarget(seat);
+            if (at.LengthSquared() > 0)
+            {
+                var ray = Vector2.Normalize(at);
+                at = ray * Math.Max(at.Length(), Reach(seat, ray, target && !seat.Arrow));
+            }
+            var step = at - previous;
+            var budget = LabelCircle.Travel(seconds);
+            if (target && ready && !UiMotion.Reduced && step.LengthSquared() > budget * budget)
+            {
+                // The new mark can demand more clearance than the bead can reach in this frame.
+                Moving = true;
+                return previous + Vector2.Normalize(step) * budget;
+            }
+            return at;
         }
 
         private bool IsTarget(LabelSeat seat) => seat.Key == _marks[0].Candidate.Key && _marks[0].Candidate.MayPoint;

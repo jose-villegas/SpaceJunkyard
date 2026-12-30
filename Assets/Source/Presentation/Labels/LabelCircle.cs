@@ -15,8 +15,6 @@ namespace SpaceJunkyard.Presentation.Labels
         private const float Response = 12;
         private const float MaxTurnSpeed = 5;
         private const float MaxPointSpeed = 480;
-        private const float MaxFrame = 0.05f;
-        private const float FadeSeconds = 0.15f;
         private const float FadeDistance = 24;
         private const float Rest = 0.05f;
         private const float CurrentAngleWeight = 0.55f;
@@ -31,6 +29,8 @@ namespace SpaceJunkyard.Presentation.Labels
         internal float Opacity { get; private set; }
         internal bool Moving => _shown != _goal || Opacity < 1;
         internal float Angle => _shown.X;
+
+        internal static float Travel(float seconds) => MaxPointSpeed * LabelPresence.Frame(seconds);
 
         internal void Rebase(Vector2 shift)
         {
@@ -69,7 +69,7 @@ namespace SpaceJunkyard.Presentation.Labels
         internal Vector2 Follow(float angle, float distance, float seconds, bool reduced, bool reveal = false,
             bool stayVisible = false)
         {
-            seconds = Math.Clamp(seconds, 0, MaxFrame);
+            seconds = LabelPresence.Frame(seconds);
             if (!_ready)
             {
                 _shown = _goal = new Vector2(angle, distance);
@@ -88,7 +88,7 @@ namespace SpaceJunkyard.Presentation.Labels
                 {
                     _speed = default;
                 }
-                Opacity = stayVisible ? 1 : Math.Min(1, Opacity + seconds / FadeSeconds);
+                Opacity = stayVisible ? 1 : Math.Min(1, Opacity + LabelPresence.Step(seconds));
                 _fadingOut = false;
             }
             return Ray(_shown.X) * _shown.Y;
@@ -100,7 +100,7 @@ namespace SpaceJunkyard.Presentation.Labels
             _fadingOut |= far && Opacity == 1;
             if (_fadingOut)
             {
-                Opacity = Math.Max(0, Opacity - seconds / FadeSeconds);
+                Opacity = Math.Max(0, Opacity - LabelPresence.Step(seconds));
                 if (Opacity > 0)
                 {
                     return;
@@ -109,7 +109,7 @@ namespace SpaceJunkyard.Presentation.Labels
             }
             else
             {
-                Opacity = Math.Min(1, Opacity + seconds / FadeSeconds);
+                Opacity = Math.Min(1, Opacity + LabelPresence.Step(seconds));
             }
             _shown = _goal;
             _speed = default;
@@ -126,7 +126,7 @@ namespace SpaceJunkyard.Presentation.Labels
             var change = next - _shown;
             var turn = Math.Clamp(change.X, -MaxTurnSpeed * seconds, MaxTurnSpeed * seconds);
             var step = new Vector2(turn * radius, change.Y);
-            var budget = MaxPointSpeed * seconds;
+            var budget = Travel(seconds);
             if (step.LengthSquared() > budget * budget)
             {
                 step = Vector2.Normalize(step) * budget;
@@ -150,7 +150,9 @@ namespace SpaceJunkyard.Presentation.Labels
         internal float Amount { get; private set; }
         internal bool Moving { get; private set; }
 
-        internal static float Step(float seconds) => Math.Clamp(seconds, 0, MaxFrame) / Duration;
+        internal static float Frame(float seconds) => Math.Clamp(seconds, 0, MaxFrame);
+
+        internal static float Step(float seconds) => Frame(seconds) / Duration;
 
         internal void Follow(bool visible, float seconds, bool snap = false)
         {
@@ -176,6 +178,7 @@ namespace SpaceJunkyard.Presentation.Labels
 
         internal float Follow(bool left, float seconds, bool snap)
         {
+            var step = LabelPresence.Frame(seconds) / OneWay;
             if (!_ready || snap)
             {
                 _ready = true;
@@ -184,7 +187,7 @@ namespace SpaceJunkyard.Presentation.Labels
             }
             else if (Left != left)
             {
-                _size = Math.Max(0, _size - seconds / OneWay);
+                _size = Math.Max(0, _size - step);
                 if (_size == 0)
                 {
                     Left = left;
@@ -192,7 +195,7 @@ namespace SpaceJunkyard.Presentation.Labels
             }
             else
             {
-                _size = Math.Min(1, _size + seconds / OneWay);
+                _size = Math.Min(1, _size + step);
             }
             Moving = _size < 1;
             return _size;

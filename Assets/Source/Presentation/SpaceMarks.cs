@@ -431,6 +431,7 @@ namespace SpaceJunkyard.Presentation
             var presence = Reveal(key, false, seconds, snap);
             if (presence <= 0)
             {
+                _places.ForgetSeat(key);
                 return;
             }
             ref var seat = ref _seats[key];

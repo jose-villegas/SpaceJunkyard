@@ -97,11 +97,12 @@ namespace SpaceJunkyard.Tests
         {
             var fold = new LabelFold();
             Assert.AreEqual(1, fold.Follow(false, 0, false));
-            Assert.Greater(fold.Follow(true, 0.04f, false), 0);
+            Assert.Greater(fold.Follow(true, 0.05f, false), 0);
             Assert.IsFalse(fold.Left);
-            Assert.AreEqual(0, fold.Follow(true, 0.08f, false));
+            Assert.AreEqual(0, fold.Follow(true, 0.08f, false), 0.001f);
             Assert.IsTrue(fold.Left);
-            Assert.AreEqual(1, fold.Follow(true, 0.1f, false));
+            Assert.Less(fold.Follow(true, 0.1f, false), 1, "A long frame cannot unfold the whole tail");
+            Assert.AreEqual(1, fold.Follow(true, 0.05f, false));
             Assert.IsFalse(fold.Moving);
         }
     }
