@@ -276,9 +276,9 @@ namespace SpaceJunkyard.Presentation
             style.translate = new Translate(offset.x, offset.y);
         }
 
-        // The caller paints this behind the objects the line might cross.
+        // The caller paints this behind the objects the line might cross. A pin is one long tip as far as that will reach.
         internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1,
-            float opacity = 1, bool strong = false)
+            float opacity = 1, bool strong = false, bool pin = false)
         {
             if (_tail == null)
             {
@@ -294,7 +294,8 @@ namespace SpaceJunkyard.Presentation
             }
             var direction = delta / distance;
             var side = new Vector2(-direction.y, direction.x);
-            var end = centre + direction * Mathf.Min(distance, 17 * scale);
+            var reach = (pin ? 44 : 17) * scale;
+            var end = centre + direction * Mathf.Min(distance, reach);
             var tint = OrbitColors.Tint(opacity);
             // Painter2D has no blur. Widen the silhouette in three increasingly faint layers.
             for (var layer = 3; layer > 0; layer--)
@@ -303,7 +304,7 @@ namespace SpaceJunkyard.Presentation
                 shade.a *= opacity * (4 - layer) / 5f;
                 Tip(pen, centre, direction, side, end, scale, shade, layer);
             }
-            if (distance > 19 * scale)
+            if (distance > reach)
             {
                 // Overlap under the opaque tip so its smoothed edge cannot leave a seam.
                 Leader(pen, centre, mark, colors.Rim * tint, (ClayFaces.Colour(_bead) ?? colors.Target) * tint, strong);

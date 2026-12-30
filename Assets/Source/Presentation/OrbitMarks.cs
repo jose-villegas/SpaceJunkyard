@@ -27,9 +27,15 @@ namespace SpaceJunkyard.Presentation
     // Marks are centred on the physical points even where the labels have had to move aside.
     internal static class OrbitMarks
     {
+        // Whatever something solid covers, marks and lines alike, is a dark fill of its own colour that lets a little through. In
+        // linear light this looks like 0.72 in the sRGB of a drawing.
+        private const float CoveredLight = 0.3f;
+        private const float CoveredStrength = 0.88f;
+
+        internal static Color CoveredTint => OrbitColors.Tint(CoveredStrength, CoveredLight);
+
         internal sealed class TargetMark : IDisposable
         {
-            private const float GhostLight = 178f / 255;
             internal const int All = 0b1111;
             private readonly VisualElement _owner;
             private readonly bool _map;
@@ -65,7 +71,7 @@ namespace SpaceJunkyard.Presentation
                 var room = Vector2.Distance(center, ship);
                 if (full < 1)
                 {
-                    Layer(ref _ghost, "corner-ghost", GhostLight, MarkReveal.Pale * (1 - full));
+                    Layer(ref _ghost, "corner-ghost", CoveredLight, CoveredStrength * (1 - full * full * full));
                 }
                 if (full > 0)
                 {
@@ -74,7 +80,7 @@ namespace SpaceJunkyard.Presentation
                 if (berth && !joined && room > clearance + 3)
                 {
                     var dot = colors.Target;
-                    dot.a *= MarkReveal.Pale + (1 - MarkReveal.Pale) * full;
+                    dot *= Color.Lerp(CoveredTint, OrbitColors.Tint(1), full);
                     Dot(context.painter2D, center, _map ? 1.4f : 2.2f, dot);
                 }
 
@@ -122,17 +128,13 @@ namespace SpaceJunkyard.Presentation
 
             private bool Ready(ref FacePictures.Picture picture, string name, Color face)
             {
-                if (picture == null || picture.Face != face || picture.Single == null && picture.Loose == null)
-                {
-                    if (ClayFace.Skin?.Find(name) is not { } kind || ClayFaces.AlbumOf(_owner) is not { } album)
-                    {
-                        return false;
-                    }
-                    picture = FacePictures.Corners(album, kind, face, _map);
-                }
-                if (picture?.Single != null)
+                if (Find(_owner, ref picture, name, face, _map))
                 {
                     return true;
+                }
+                if (ClayFace.Skin == null)
+                {
+                    return false;
                 }
                 _again ??= _owner.schedule.Execute(_owner.MarkDirtyRepaint);
                 _again.ExecuteLater(0);
@@ -171,6 +173,17 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // False until it is painted. Then ask again.
+        internal static bool Find(VisualElement owner, ref FacePictures.Picture picture, string name, Color face, bool map = false)
+        {
+            if ((picture == null || picture.Face != face || picture.Single == null && picture.Loose == null) &&
+                ClayFace.Skin?.Find(name) is { } kind && ClayFaces.AlbumOf(owner) is { } album)
+            {
+                picture = FacePictures.Mark(album, kind, face, map);
+            }
+            return picture?.Single != null;
+        }
+
         internal static void Pointer(Painter2D pen, OrbitColors colors, LabelPointer pointer)
         {
             var at = new Vector2(pointer.Point.X, pointer.Point.Y);
@@ -201,7 +214,8 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        internal static void Direction(Painter2D pen, OrbitColors colors, Vector2 at, Vector2 forward, bool bar, float size)
+        internal static void Direction(Painter2D pen, OrbitColors colors, Vector2 at, Vector2 forward, bool bar, float size,
+            bool covered = false)
         {
             var across = new Vector2(-forward.y, forward.x) * size;
             var back = bar ? at : at - forward * size;
@@ -209,7 +223,7 @@ namespace SpaceJunkyard.Presentation
             pen.lineJoin = LineJoin.Round;
             for (var pass = 0; pass < 2; pass++)
             {
-                pen.strokeColor = pass == 0 ? colors.Rim : colors.Target;
+                pen.strokeColor = (pass == 0 ? colors.Rim : colors.Target) * (covered ? CoveredTint : OrbitColors.Tint(1));
                 pen.lineWidth = size * 0.42f + (pass == 0 ? 2 : 0);
                 pen.BeginPath();
                 pen.MoveTo(back + across);

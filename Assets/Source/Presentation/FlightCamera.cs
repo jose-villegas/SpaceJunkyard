@@ -28,7 +28,7 @@ namespace SpaceJunkyard.Presentation
 
         // Beside its own document, the others of the flight, whose buttons a pinch must not press either.
         internal FlightCamera(VisualElement root, Camera camera, SalvageHudSystem bridge, OrbitMap map,
-            params VisualElement[] others)
+            Material marks, params VisualElement[] others)
         {
             _camera = camera;
             _rig = camera.GetComponentInParent<CameraTracker>();
@@ -36,7 +36,7 @@ namespace SpaceJunkyard.Presentation
             var angles = camera.transform.localEulerAngles;
             _tilt = angles.x;
             Look = new FlightLook(angles.x, angles.y, camera.transform.localPosition.magnitude);
-            _marks = new SpaceMarks(root, others, camera, bridge, map.Meeting);
+            _marks = new SpaceMarks(root, others, camera, bridge, map.Meeting, marks);
             _labels = new LabelTaps(root, map, _marks, bridge);
             _hands = new FlightHands(root, camera, Look, others, _labels);
             _bridge.Updated += Update;

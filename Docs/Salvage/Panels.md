@@ -65,13 +65,16 @@ The same signs stand in space and on the small map:
 | Sign | Means |
 |---|---|
 | Four corners | The pocket or berth the ship is bound for |
-| Ring | Where they meet |
+| Ring, in space with the clock as a pin in it | Where they meet |
 | Dashed path, amber path | The way of the ship, and that of its target |
 | Flame, clock | Time until the engines start, and until they meet |
 | **Pe**, **Ap** | Lowest and highest point of the orbit |
 
 - **Long dashes are sunlight, short ones shadow,** for where planets and moons are now. A shadow can move before the ship gets there.
 - **Both paths are cut from one set of points** and shorten as the ship flies. They are only worked out again when trip, light or bodies change.
+- **In space the ring lies around the paths,** in the plane of the orbit and 33 points wide at any distance (`MeetingRing`). In a low view it is raised, so that it never looks flatter than 1 to 4. The paths run over its far side and under its near side: the order of drawing decides that, not the depth. The map has a small round ring.
+- **The clock stands above the ring where there is room,** and its point ends in the middle. Another side it had to take is kept for a second (`LabelSeats`).
+- **What is covered turns dark and does not go.** That is the part of the ring or of the dots of Pe and Ap behind a planet, a ship or a station, and the part of a path behind a planet. The corners turn dark as a whole, and only behind a planet. Labels stay as they are. For this [the shader of a planet marks its pixels](../Clay/README.md#what-the-shader-of-a-planet-has-to-write).
 
 ## The view
 
@@ -106,6 +109,7 @@ The same signs stand in space and on the small map:
 | Messages, low fuel and energy | `MessageListTests.cs`, `MessageTimeTests.cs`, `LowPulseTests.cs` |
 | Fleet | `FleetListTests.cs`, `ShipyardFleetTests.cs` |
 | Paths and numbers of the map | `TripPredictionTests.cs`, `OrbitBeadTests.cs`, `OrbitBeadPanelTests.cs` |
+| Ring, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `LabelSeatsTests.cs`, `LabelTapTests.cs` |
 | View and hands | `FlightViewTests.cs`, `FlightTurnTests.cs`, `FlightLookTests.cs`, `FlightZoomLimitTests.cs` |
 | Whether all of it fits | `FlightPanelTests.cs`, `PhoneSizeTests.cs` |
 

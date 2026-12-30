@@ -68,6 +68,64 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator InAPauseTheClockStandsUpAgainByItself()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit();
+            var bridge = FlightBridge;
+            yield return PauseOnTheWay(bridge);
+            // The refusal hangs on this panel.
+            SetSale(bridge.Selected);
+            yield return TestClock.Trip(5, () => Shown(_root.Q("fleet-panel")));
+            var view = MeetingView;
+            view.Turn(Vector2.up * ((75 - view.Tilt) / ViewHands.DegreesPerPoint));
+            yield return ZoomOutToMeeting();
+            var space = _root.Q("space");
+            var refusal = _root.Q<PopUp>("refusal");
+            var marks = Field<SpaceMarks>(Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight"), "_marks");
+            var places = Field<LabelSeats>(marks, "_places");
+            var seats = Field<LabelSeat[]>(marks, "_seats");
+            try
+            {
+                Assert.IsTrue(refusal.Show(MessageLevel.Error, "No", atOnce: true));
+                refusal.Kept = true;
+                yield return Within(5, () => Shown(refusal) && refusal.resolvedStyle.opacity == 1);
+                var distance = 0f;
+                yield return Within(5, () =>
+                {
+                    var stopped = view.Distance == distance;
+                    distance = view.Distance;
+                    return stopped && !places.Gliding && double.IsPositiveInfinity(places.PinCheckAt);
+                });
+                var pin = seats[1];
+                Assert.IsTrue(pin.Pin);
+                Assert.AreEqual(pin.Mark.X, pin.Bead.X, 0.1f);
+                Assert.Less(pin.Bead.Y, pin.Mark.Y, "Above its ring");
+                var clock = CheckSpaceClock(space, _root.Q("map-clock")).worldBound.center;
+                var shift = refusal.parent.WorldToLocal(clock) - refusal.parent.WorldToLocal(refusal.worldBound.center);
+
+                // Only for a moment. Then nothing moves any more, and the clock still has to come back.
+                refusal.style.translate = new Translate(shift.x, shift.y);
+                yield return Within(3, () => !Upright());
+                refusal.style.translate = StyleKeyword.Null;
+                yield return LayoutSettles();
+                yield return Within(3, () => !places.Gliding);
+                Assert.IsFalse(Upright(), "Not at once");
+                Assert.AreEqual(double.PositiveInfinity, places.RecheckAt, "The label of the target does not wake the view");
+                yield return Within(3, Upright);
+
+                bool Upright() => System.Numerics.Vector2.Distance(seats[1].Box.Center, pin.Box.Center) < 1;
+            }
+            finally
+            {
+                refusal.style.translate = StyleKeyword.Null;
+                refusal.Kept = false;
+                refusal.Leave(MessageEnd.Aside, true);
+                bridge.RequestPause(false);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator StillMeetingMarksRestUntilTheCameraOrTheTripMoves()
         {
             yield return new EnterPlayMode();
@@ -77,37 +135,46 @@ namespace SpaceJunkyard.Tests
             var space = _root.Q("space");
             var tracks = _root.Q("tracks");
             var left = bridge.Trip.UntilMeeting;
-            var projections = 0;
+            var budget = FacePictures.Budget;
             var paints = 0;
             var mapPaints = 0;
             var frames = 0;
             bridge.Updated += Frame;
-            bridge.RingSized += Project;
             space.generateVisualContent += Paint;
             tracks.generateVisualContent += PaintMap;
             try
             {
                 yield return ZoomOutToMeeting();
-                yield return Within(5, () => projections > 0 && paints > 0);
+                yield return Within(5, () => paints > 0);
                 yield return Rest();
                 MeetingView.Turn(new Vector2(32, 0));
-                yield return Within(5, () => projections > 0 && paints > 0);
+                yield return Within(5, () => paints > 0);
                 Assert.AreEqual(left, bridge.Trip.UntilMeeting);
                 yield return Rest();
+                // Nothing moves, and still the ring gets a new picture, however long that takes.
+                var ring = GameObject.Find("Rendezvous").GetComponent<MeshRenderer>();
+                Assert.IsTrue(ring.enabled);
+                FacePictures.Budget = 0;
+                ClayFaces.AlbumOf(space).Watch(1, "another");
+                Assert.IsFalse(ring.enabled);
+                yield return Seconds(0.3f);
+                Assert.IsFalse(ring.enabled);
+                FacePictures.Budget = budget;
+                yield return Within(5, () => ring.enabled);
+                yield return Rest();
                 bridge.RequestPause(false);
-                yield return TestClock.Trip(5, () => bridge.Trip.UntilMeeting < left && projections > 0 && paints > 0);
+                yield return TestClock.Trip(5, () => bridge.Trip.UntilMeeting < left && paints > 0);
             }
             finally
             {
                 space.generateVisualContent -= Paint;
                 tracks.generateVisualContent -= PaintMap;
-                bridge.RingSized -= Project;
+                FacePictures.Budget = budget;
                 bridge.Updated -= Frame;
                 bridge.RequestPause(false);
             }
 
             void Frame() => frames++;
-            void Project(float radius) => projections++;
             void Paint(MeshGenerationContext context) => paints++;
             void PaintMap(MeshGenerationContext context) => mapPaints++;
 
@@ -117,10 +184,10 @@ namespace SpaceJunkyard.Tests
                 var last = frames;
                 yield return Within(5, () =>
                 {
-                    if (projections > 0 || paints > 0 || mapPaints > 0)
+                    if (paints > 0 || mapPaints > 0)
                     {
                         last = frames;
-                        projections = paints = mapPaints = 0;
+                        paints = mapPaints = 0;
                     }
                     return frames - last >= 5;
                 });
@@ -197,30 +264,42 @@ namespace SpaceJunkyard.Tests
             Assert.Less(math.distance(trip.Target.Local, pocket.CalculateCurrentEllipticalPosition(default)), 0.0001f);
             Assert.Greater(math.distance(trip.Target.Local, orbit.CalculateCurrentEllipticalPosition(default)), 1);
             var current = GameObject.Find("Current orbit").GetComponent<LineRenderer>();
-            var ring = GameObject.Find("Rendezvous").GetComponent<LineRenderer>();
+            var ring = GameObject.Find("Rendezvous").GetComponent<MeshRenderer>();
             var shipPath = GameObject.Find("Ship path").GetComponent<LineRenderer>();
             var targetPath = GameObject.Find("Target path").GetComponent<LineRenderer>();
             var left = trip.UntilMeeting;
-            Assert.Greater(ring.positionCount, 16);
-            Assert.AreEqual((Vector3)trip.Meeting.Local, ring.transform.localPosition);
-            for (var i = 0; i < ring.positionCount; i++)
-            {
-                var vertex = ring.GetPosition(i);
-                Assert.AreEqual(0, vertex.y);
-                Assert.AreEqual(1, vertex.magnitude, 0.0001f);
-            }
             CheckPathLine(shipPath, trip.ShipPath);
             CheckPathLine(targetPath, trip.TargetPath);
             var space = _root.Q("space");
             yield return ZoomOutToMeeting();
             var properties = new MaterialPropertyBlock();
-            var meeting = ring.transform.localPosition;
-            var hole = new Vector4(meeting.x, meeting.y, meeting.z, ring.transform.localScale.x);
-            foreach (var line in new[] { current, GameObject.Find("Target orbit").GetComponent<LineRenderer>(), shipPath, targetPath })
+            var eye = Camera.main;
+            yield return Within(5, () => ring.enabled);
+            Vector3 meeting = trip.Meeting.Local;
+            Assert.Less(Vector3.Distance(current.transform.TransformPoint(meeting), ring.transform.position), 0.02f);
+            CheckLies();
+            var size = Seen();
+            var steep = eye.transform.eulerAngles.x;
+            MeetingView.Turn(new Vector2(0, -60));
+            yield return Seconds(1);
+            Assert.Greater(Mathf.Abs(Mathf.DeltaAngle(steep, eye.transform.eulerAngles.x)), 5, "Another view");
+            Assert.AreEqual(size, Seen(), 0.001f, "As large from the side as from above");
+            CheckLies();
+            Assert.Less(Vector3.Distance(current.transform.TransformPoint(meeting), ring.transform.position), 0.02f);
+            MeetingView.Turn(new Vector2(0, 60));
+            yield return Seconds(1);
+
+            float Seen() => ring.transform.lossyScale.x / ring.transform.localPosition.z;
+
+            // In the plane of the orbit, or raised out of it just enough to stay open.
+            void CheckLies()
             {
-                line.GetPropertyBlock(properties);
-                Assert.AreEqual(hole, properties.GetVector("_Hole"), line.name);
+                var seen = Vector3.Dot(Vector3.up, (eye.transform.position - ring.transform.position).normalized);
+                var open = Vector3.Dot(ring.transform.up, (eye.transform.position - ring.transform.position).normalized);
+                Assert.AreEqual(Mathf.Max(Mathf.Abs(seen), MeetingRing.Least), open, 0.002f);
+                Assert.IsTrue(Mathf.Abs(seen) < MeetingRing.Least || Mathf.Abs(ring.transform.up.y) > 0.999f, "Flat");
             }
+
             CheckSpaceClock(space, _root.Q("map-clock"));
             var face = space.Query<FloatingLabel>(className: "shown").First();
             yield return Within(5, () => face.resolvedStyle.scale.value.y == 1);
@@ -236,7 +315,6 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(current.enabled);
                 Assert.IsFalse(ring.enabled || shipPath.enabled || targetPath.enabled || Shown(_root.Q("map-burn")));
                 current.GetPropertyBlock(properties);
-                Assert.AreEqual(0, properties.GetVector("_Hole").w);
                 Assert.AreEqual(1, properties.GetFloat("_Strength"));
                 Assert.AreEqual(left, World.GetComponentData<OrbitTransfer>(ship).UntilArrival);
                 foreach (var label in space.Query<FloatingLabel>().ToList())
@@ -254,6 +332,55 @@ namespace SpaceJunkyard.Tests
             }
             yield return TestClock.Trip(5, () => trip.Approaching && ring.enabled && Shown(_root.Q("map-clock")));
             Assert.IsTrue(targetPath.enabled && shipPath.enabled);
+        }
+
+        [UnityTest]
+        public IEnumerator TheLineOfALabelBeginsWhereItsTipEnds()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit(false);
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var label = _root.Q("space").Q<FloatingLabel>();
+            var board = new VisualElement { pickingMode = PickingMode.Ignore };
+            var far = 15f;
+            try
+            {
+                yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 0, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
+                var colors = OrbitColors.Read(_root.customStyle);
+                board.style.position = Position.Absolute;
+                board.style.left = board.style.top = 150;
+                board.style.width = 40;
+                board.style.height = 60;
+                board.style.backgroundColor = Color.black;
+                board.generateVisualContent += Draw;
+                _root.Add(board);
+                for (; far < 24; far += 0.5f)
+                {
+                    board.MarkDirtyRepaint();
+                    yield return LayoutSettles();
+                    var seen = Pixels(board);
+                    var point = seen.GetLength(1) / 60f;
+                    for (var y = 12 * point; y < (9 + far) * point; y++)
+                    {
+                        Assert.Greater(Light(y), 100, $"To a mark {far} away there is a gap at {y / point - 10:F1}");
+                    }
+                    Assert.Less(Light((12 + far) * point), 40, $"It ends at the mark {far} away");
+
+                    int Light(float y)
+                    {
+                        var pixel = seen[seen.GetLength(0) / 2, (int)y];
+                        return Mathf.Max(pixel.r, Mathf.Max(pixel.g, pixel.b));
+                    }
+                }
+
+                void Draw(MeshGenerationContext context) =>
+                    label.Point(context.painter2D, new Vector2(20, 10), new Vector2(20, 10 + far), colors);
+            }
+            finally
+            {
+                board.RemoveFromHierarchy();
+                LeaveFlightScreen(settings, null);
+            }
         }
 
         private IEnumerator PauseOnTheWay(SalvageHudSystem bridge)
