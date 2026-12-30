@@ -235,10 +235,15 @@ namespace SpaceJunkyard.Presentation
             _fold = share;
             _foldBead = fixedBead;
             _foldLeft = _left;
+            // The map's bead still takes its visibility from the round-orbit stylesheet.
+            fixedBead.style.opacity = _tail == null ? StyleKeyword.Null : new StyleFloat(1);
             for (var i = 0; i < childCount; i++)
             {
                 var part = this[i];
-                part.style.opacity = part == fixedBead ? 1 : share;
+                if (part != fixedBead)
+                {
+                    part.style.opacity = share;
+                }
                 if (part == _tail)
                 {
                     part.style.transformOrigin = new TransformOrigin(Length.Percent(_left ? TailEnd : 0), Length.Percent(TailMiddle));
