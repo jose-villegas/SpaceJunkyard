@@ -150,6 +150,7 @@ namespace SpaceJunkyard.Presentation
             _properties.SetVector(FullPlace, Place(_full));
             _properties.SetVector(CoveredPlace, Place(_covered));
             _properties.SetColor(CoveredTint, OrbitMarks.CoveredTint);
+            _properties.SetFloat(Opacity, _opacity);
             // Up to just inside the edge of the dot, where its picture is still solid.
             _properties.SetFloat(Ball, _roll ? (FaceRows.DotRadius - EdgeInset) / _size : 0);
             _square.SetPropertyBlock(_properties);

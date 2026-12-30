@@ -273,7 +273,7 @@ namespace SpaceJunkyard.Tests
             yield return ZoomOutToMeeting();
             var properties = new MaterialPropertyBlock();
             var eye = Camera.main;
-            yield return Within(5, () => ring.enabled);
+            yield return Within(5, RingAtFullSize);
             Vector3 meeting = trip.Meeting.Local;
             Assert.Less(Vector3.Distance(current.transform.TransformPoint(meeting), ring.transform.position), 0.02f);
             CheckLies();
@@ -289,6 +289,12 @@ namespace SpaceJunkyard.Tests
             yield return Seconds(1);
 
             float Seen() => ring.transform.lossyScale.x / ring.transform.localPosition.z;
+
+            bool RingAtFullSize()
+            {
+                ring.GetPropertyBlock(properties);
+                return ring.enabled && properties.GetFloat("_Opacity") == 1;
+            }
 
             // In the plane of the orbit, or raised out of it just enough to stay open.
             void CheckLies()

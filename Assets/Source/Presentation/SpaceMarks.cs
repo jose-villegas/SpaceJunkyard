@@ -61,6 +61,7 @@ namespace SpaceJunkyard.Presentation
         private MarkReveal _corners;
         private LabelPresence _cornerPresence;
         private LabelPresence _arrowPresence;
+        private LabelPresence _meetingPresence;
         private LabelPointer _arrow;
         private Vector2 _target;
         private Vector2 _vessel;
@@ -195,7 +196,7 @@ namespace SpaceJunkyard.Presentation
             }
             Show(view, seats, seconds, snap);
             ShowTarget(seconds, snap);
-            PlaceMarks(view);
+            PlaceMarks(view, seconds, snap);
             _space.MarkDirtyRepaint();
         }
 
@@ -471,17 +472,17 @@ namespace SpaceJunkyard.Presentation
         }
 
         // At their points, wherever the labels have moved to.
-        private void PlaceMarks(LabelView view)
+        private void PlaceMarks(LabelView view, float seconds, bool snap)
         {
             Place(_low, Low, LabelSign.Pe);
             Place(_high, High, LabelSign.Ap);
             var meeting = _points[Clock];
-            var opacity = Ink(Clock);
-            // While joined, keep the ring when the meeting point itself is still in view.
-            if ((_projected & (1 << Clock)) != 0 && view.Visible(new V3(meeting.x, -meeting.y, meeting.z), out _))
-            {
-                opacity = Mathf.Max(opacity, JoinedClock());
-            }
+            // The ring belongs to the paths when its clock joins another label. Panels cover it naturally.
+            var inFrame = (_projected & (1 << Clock)) != 0 &&
+                _space.contentRect.Contains(Point(view.Project(new V3(meeting.x, -meeting.y, meeting.z))));
+            _meetingPresence.Follow(inFrame || (_shown & (1 << Clock)) != 0, seconds, snap);
+            _revealing |= _meetingPresence.Moving;
+            var opacity = _meetingPresence.Amount;
             if (opacity > 0 && meeting.z > 0)
             {
                 _ring.Show(meeting, _turn * Vector3.up, meeting.z / _focal, _beat.Scale(LabelSign.Timer), _colors.BeadTip, opacity);
@@ -510,19 +511,6 @@ namespace SpaceJunkyard.Presentation
 
         private float TargetInk(bool arrow) => Mathf.Min(Ink(Target), (arrow ? _arrowPresence : _cornerPresence).Amount);
 
-        private float JoinedClock()
-        {
-            var amount = 0f;
-            for (var key = 0; key < Capacity; key++)
-            {
-                if (key != Clock && _seats[key].IsClock)
-                {
-                    amount = Mathf.Max(amount, Ink(key));
-                }
-            }
-            return amount;
-        }
-
         // A dot goes with its letters, whichever label has them. With the clock the ring marks the point.
         private float Named(LabelSign sign)
         {
@@ -542,6 +530,7 @@ namespace SpaceJunkyard.Presentation
             _sample = -1;
             _corners = default;
             _cornerPresence = _arrowPresence = default;
+            _meetingPresence = default;
             _drawn = false;
             _ring.Hide();
             _low.Hide();
