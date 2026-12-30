@@ -70,7 +70,7 @@ The files are in the folder `Games` of Unity's persistent data path (`GameStore`
 
 ## Versions
 
-`GameSaves.Version` is 3. **No other version is read.** With other fields a save would load halfway, with zeros in place of what is missing.
+`GameSaves.Version` is 4. It records the ship's attitude through a turn (`TurnFrom` and `TurnTrim`). **No other version is read.** Earlier campaigns require a new game; the yard blueprint format stays the same.
 
 | Change | `GameSaves.Version` |
 |---|---|

@@ -19,7 +19,7 @@ flowchart LR
 | Pick, Place, Remove | A part is taken, let go or returned. One stopped by the clay is only [felt](#touch). Arrows and rings make only the Place, once they moved something |
 | Refuse | No room, launch not ready, a tap on a grey order or on a ship that cannot be bought, a file or refit problem, a volume already at its end |
 | Launch, Refit | The ship leaves the yard, or the habitat has fitted it |
-| Burn | As long as the engines show a flame |
+| Burn | During powered flight, with its own short sound tail; the visible flame can go out earlier |
 | Cell | Cells reach the hold, higher as it fills |
 | Sale, Refuel | The habitat pays, the tank starts to fill |
 | BatteryLow, BatteryEmpty | At 20%, at nothing, if the ship's work waits for energy |

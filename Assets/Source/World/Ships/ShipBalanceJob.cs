@@ -75,7 +75,8 @@ namespace SpaceJunkyard.World.Ships
                     FullPush = (float)(math.length(engine.Push) / _fastest), Throttle = balanced ? (float)_throttles[i] : 1
                 };
             }
-            return new DriveSetup(new ShipDrive { Forward = (float3)Result.Forward, Mass = _mass }, engines);
+            var balance = Result;
+            return new DriveSetup(new ShipDrive { Forward = (float3)balance.Forward, Mass = _mass }, engines, balance);
         }
 
         // Fills the throttles of all engines.

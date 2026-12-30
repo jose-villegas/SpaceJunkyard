@@ -104,14 +104,16 @@ namespace SpaceJunkyard.Presentation
             var pixels = camera.pixelHeight * 0.5f / math.tan(math.radians(camera.fieldOfView * 0.5f));
             var frames = SystemAPI.GetComponentLookup<LocalToWorld>(true);
             var engines = SystemAPI.GetBufferLookup<ShipEngine>(true);
+            var nozzles = SystemAPI.GetBufferLookup<EngineNozzle>(true);
             var reduced = UiMotion.Reduced;
-            foreach (var (burn, rig, nozzles, ship) in
-                SystemAPI.Query<RefRO<EngineExhaust>, RefRO<ClayShip>, DynamicBuffer<EngineNozzle>>().WithEntityAccess())
+            foreach (var (burn, rig, ship) in SystemAPI.Query<RefRO<EngineExhaust>, RefRO<ClayShip>>()
+                .WithAll<EngineNozzle, ShipEngine>().WithEntityAccess())
             {
                 var shape = burn.ValueRO.Shape(reduced);
-                if (shape.y > 0 && frames.TryGetComponent(rig.ValueRO.Frame, out var frame) && engines.TryGetBuffer(ship, out var drive))
+                if (shape.y > 0 && frames.TryGetComponent(rig.ValueRO.Frame, out var frame))
                 {
-                    foreach (var nozzle in nozzles)
+                    var drive = engines[ship];
+                    foreach (var nozzle in nozzles[ship])
                     {
                         Add(nozzle, drive[nozzle.Engine].Throttle, shape, frame.Value, eye, pixels);
                     }

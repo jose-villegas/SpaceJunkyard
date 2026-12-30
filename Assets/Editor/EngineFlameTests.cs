@@ -64,5 +64,48 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(exhaust.Retrograde);
             Assert.AreEqual(1, exhaust.Shape(false).y);
         }
+
+        [TestCase(0.5)]
+        [TestCase(2.0)]
+        public void AtFastForwardARetrogradeArrivalOnlyShowsItsPuffWhileAligned(double gameStep)
+        {
+            const double Mass = 59721.68;
+            const float At120 = 120;
+            var orbit = new Orbiter(44);
+            var flight = OrbitTransfer.PlanWithTurn(orbit, new Orbiter(44, 4.5), Mass, 1, 0, 0);
+            var windows = flight.BurnWindows();
+            flight.Advance(ref orbit, Mass, windows.z - 0.125);
+            var exhaust = new EngineExhaust { Duration = 1.6f };
+            var time = 0d;
+            do
+            {
+                flight.Advance(ref orbit, Mass, gameStep);
+                time += gameStep;
+                exhaust.Advance((float)(gameStep / At120), flight.BurnDeltaV, flight.Burning, false);
+                exhaust.EndTail(flight, false);
+                Assert.AreEqual(flight.Burning, exhaust.Visible);
+            } while (time < 2);
+
+            Assert.AreEqual(0, flight.Remaining);
+            Assert.That(flight.Trim, Is.InRange(0, math.PI_DBL - 0.01));
+            Assert.Greater(exhaust.Remaining, 0, "Cutting the picture does not cut the sound timer");
+        }
+
+        [Test]
+        public void AnAlignedPuffCanStayAfterCutoffButStopsWhenStationWorkBegins()
+        {
+            const double Mass = 59721.68;
+            var orbit = new Orbiter(44);
+            var flight = OrbitTransfer.PlanWithTurn(orbit, new Orbiter(44, 4.5), Mass, 1, 0, 0);
+            flight.Advance(ref orbit, Mass, flight.Remaining);
+            Assert.AreEqual(math.PI_DBL, flight.Trim);
+            var exhaust = new EngineExhaust { Duration = 1.6f };
+            exhaust.Advance(Frame, flight.BurnDeltaV, flight.Burning, false);
+            exhaust.EndTail(flight, false);
+            Assert.IsTrue(exhaust.Visible, "The ship still points as it did at cutoff");
+            exhaust.EndTail(flight, true);
+            Assert.IsFalse(exhaust.Visible);
+            Assert.Greater(exhaust.Remaining, 0);
+        }
     }
 }

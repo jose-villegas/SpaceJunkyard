@@ -85,7 +85,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                     // Rounding, or a tick while the clock stands still, can bring the ignition up again in the next one.
                     if (energy.Kept == 0 && !energy.TryDepart())
                     {
-                        flight = flight.StopWaiting();
+                        flight = flight.MissIgnition(start);
                         path.Flight = default;
                         energy.Interval.MissedLaunch = true;
                         energy.Interval.StowOnArrival = false;

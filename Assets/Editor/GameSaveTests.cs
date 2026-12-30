@@ -961,7 +961,7 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void EveryStoredFieldBelongsToItsVersion()
         {
-            Assert.AreEqual((3, 2), (GameSaves.Version, ShipBlueprint.CurrentVersion));
+            Assert.AreEqual((4, 2), (GameSaves.Version, ShipBlueprint.CurrentVersion));
             var classes = new HashSet<Type>();
             Collect(typeof(GameSave), classes);
             CollectionAssert.AreEqual(new[]
@@ -976,7 +976,7 @@ namespace SpaceJunkyard.Tests
                 "SavedDesign: Int32 Number, Single BurnSeconds, ShipBlueprint Blueprint",
                 "SavedFlight: Exact HalfBurn, Exact Duration, Exact Elapsed, Exact Departure, Exact Axis, " +
                     "Exact Eccentricity, Exact Sweep, Exact FirstImpulse, Exact SecondImpulse, Boolean Ignited, " +
-                    "SavedOrbit Arrival, SavedShape Shape, Exact Speed, Exact Heading",
+                    "SavedOrbit Arrival, SavedShape Shape, Exact Speed, Exact Heading, Exact TurnFrom, Exact TurnTrim",
                 "SavedOrbit: Exact Radius, Exact Start, Exact Angle, Exact Time",
                 "SavedOrder: CollectionPhase Phase, OrderAction Action, Exact PickupIn, SavedStation Target, Exact FuelDue, " +
                     "Boolean Pending, OrderAction Asked, SavedStation Place",

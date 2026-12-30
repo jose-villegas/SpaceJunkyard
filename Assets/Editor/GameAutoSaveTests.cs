@@ -14,6 +14,7 @@ using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Jobs;
 using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -593,6 +594,65 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => !GameWorld.Has<ComingGame>(manager) && !GameWorld.Has<LoadedClay>(manager));
             Assert.IsTrue(GameWorld.Has<OwnedClay>(manager));
             Assert.IsTrue(manager.World.GetExistingSystemManaged<ClayShipSystem>().Picture(1) == null, "A picture of the game before");
+        }
+
+        [UnityTest]
+        public IEnumerator ContinueGroundsAnUnbalancedDesignUntilItIsRefitted()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            var save = Take(Flying());
+            var design = save.Designs[0];
+            design.Blueprint.Parts.RemoveAt(2);
+            design.BurnSeconds = 16;
+            save.Cash = 10000;
+            Store(save, GameSaves.Version);
+            yield return OpenMenu();
+            yield return SpaceJunkyardTests.AwaitChange(() => _home.Q("continue").enabledInHierarchy);
+            SpaceJunkyardTests.Submit(_home.Q<Button>("continue"));
+            var manager = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            yield return SpaceJunkyardTests.AwaitChange(() => GameWorld.Has<OwnedClay>(manager) &&
+                GameWorld.Has<ShipSelection>(manager));
+            var ship = GameWorld.Get<ShipSelection>(manager).Ship;
+            Assert.IsTrue(manager.HasComponent<Grounded>(ship));
+            Assert.AreEqual(16, manager.GetComponentData<ShipDesign>(ship).BurnSeconds);
+            Assert.Zero(manager.GetBuffer<ShipEngine>(ship, true)[0].Throttle);
+            yield return Repair(manager, ship);
+        }
+
+        private static IEnumerator Repair(EntityManager manager, Entity ship)
+        {
+            using (var stations = manager.CreateEntityQuery(typeof(StationId), typeof(GarbageSpawnControl)))
+            using (var anchors = stations.ToEntityArray(Allocator.Temp))
+            {
+                var buyer = anchors.First(anchor => StationBerth.TryBuyer(manager, anchor, StationBerth.Reach(manager, ship), out _, out _));
+                var collector = manager.GetComponentData<Collector>(ship);
+                collector.Finish();
+                collector.LastSale.Buyer = buyer;
+                manager.SetComponentData(ship, collector);
+                manager.SetComponentData(ship, default(OrbitTransfer));
+                StationBerth.Moor(manager, ship);
+            }
+            Assert.IsTrue(RefitBay.TryOpen(manager, ship));
+            var blueprint = ShipBlueprintTests.Mochi();
+            var catalog = ShipBlueprintTests.Catalog();
+            var job = new ShipBalanceJob(blueprint, catalog);
+            var work = job.Schedule();
+            work.Complete();
+            var drive = job.Drive();
+            job.Dispose(work);
+            var specs = ShipBlueprintTests.Derive(blueprint);
+            specs.Balance(drive.Balance.BurnSeconds);
+            var refit = new ShipRefit { Ship = ship, Name = ShipName.From("Repaired"), Specs = specs };
+            Entity request = default;
+            ClayMeshTests.WithLight(ShipClay.Build(blueprint), mesh =>
+                request = ClayShipSystem.Send(manager, refit, blueprint, UnityEngine.Object.Instantiate(mesh), drive: drive));
+            yield return SpaceJunkyardTests.AwaitChange(() => !manager.Exists(request) || manager.GetComponentData<ShipRefit>(request).Refused);
+            Assert.IsFalse(manager.Exists(request), "The repaired ship wears its refit");
+            Assert.IsFalse(manager.HasComponent<Grounded>(ship));
+            Assert.AreEqual(2, manager.GetBuffer<ShipEngine>(ship, true).Length);
+            Assert.AreEqual(1, manager.GetBuffer<ShipEngine>(ship, true)[0].Throttle, 0.001f);
+            RefitBay.Close(manager);
         }
 
         // A loaded ship can be bought again, but never without clay: such a request would stay and block the next loading.

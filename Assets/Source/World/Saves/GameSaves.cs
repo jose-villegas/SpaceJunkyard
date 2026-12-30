@@ -10,7 +10,7 @@ namespace SpaceJunkyard.World.Saves
     // What makes a saved game one that can be loaded.
     internal static class GameSaves
     {
-        internal const int Version = 3;
+        internal const int Version = 4;
 
         internal static SaveType<GameSave> Named(string name)
         {

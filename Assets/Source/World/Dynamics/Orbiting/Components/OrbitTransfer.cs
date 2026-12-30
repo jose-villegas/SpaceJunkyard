@@ -60,6 +60,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         private double2 _impulses;
         private double _turnFrom;
         private double _trim;
+        // Only between the energy check and the orbit advance in the same step.
+        private double _coastTurnDelay;
         private bool _ignited;
 
         public bool Circularizing => _duration > 0 && _elapsed >= _duration - _halfBurn;
@@ -136,6 +138,14 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         internal readonly OrbitTransfer StopWaiting()
         {
             return new OrbitTransfer { Heading = Heading, _trim = _trim };
+        }
+
+        internal readonly OrbitTransfer MissIgnition(double ignition)
+        {
+            return new OrbitTransfer
+            {
+                Heading = Heading, _trim = ShipTurn.ForImpulse(_impulses.x), _coastTurnDelay = ignition
+            };
         }
 
         public static OrbitTransfer Plan(Orbiter ship, Orbiter target, double mass, double burnSeconds = 8,
@@ -237,7 +247,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             }
             if (_duration == 0)
             {
-                _trim = ShipTurn.Move(_trim, 0, delta);
+                _trim = ShipTurn.Move(_trim, 0, delta - _coastTurnDelay);
+                _coastTurnDelay = 0;
                 Coast(ref ship, mass, delta);
                 return;
             }

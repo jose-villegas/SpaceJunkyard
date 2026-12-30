@@ -1,5 +1,6 @@
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
@@ -65,6 +66,15 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        internal void EndTail(in OrbitTransfer flight, bool working)
+        {
+            // A long step can already have turned away, even if it also contained ignition.
+            if (!flight.Burning && (working || flight.Trim != ShipTurn.ForImpulse(Retrograde ? -1 : 1)))
+            {
+                Lit = false;
+            }
+        }
+
         internal readonly float4 Shape(bool reduced)
         {
             if (!Visible || (reduced && _cut > 0))
@@ -97,9 +107,13 @@ namespace SpaceJunkyard.Presentation
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            if (SystemAPI.GetSingleton<GameDynamics>().Paused || SystemAPI.HasSingleton<RefitBay>())
+            {
+                return;
+            }
             new ExhaustJob
             {
-                Seconds = SystemAPI.GetSingleton<GameDynamics>().Paused ? 0 : SystemAPI.Time.DeltaTime,
+                Seconds = SystemAPI.Time.DeltaTime,
                 Batteries = SystemAPI.GetComponentLookup<ShipEnergy>(true)
             }.ScheduleParallel();
         }
@@ -112,9 +126,11 @@ namespace SpaceJunkyard.Presentation
 
             public void Execute(Entity entity, ref EngineExhaust engine, in OrbitTransfer flight)
             {
-                var stowing = Batteries.TryGetComponent(entity, out var battery) &&
-                    (battery.OpenSeconds > 0 || battery.Interval.StowOnArrival);
+                var powered = Batteries.TryGetComponent(entity, out var battery);
+                var stowing = powered && (battery.OpenSeconds > 0 || battery.Interval.StowOnArrival);
                 engine.Advance(Seconds, flight.BurnDeltaV, flight.Burning, stowing);
+                var working = flight.Remaining <= 0 && battery.Interval.StowOnArrival && battery.Interval.WorkSeconds > 0;
+                engine.EndTail(flight, working);
             }
         }
     }

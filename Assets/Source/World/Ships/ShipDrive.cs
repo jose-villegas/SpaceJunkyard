@@ -26,11 +26,13 @@ namespace SpaceJunkyard.World.Ships
     {
         internal readonly ShipDrive Drive;
         internal readonly ShipEngine[] Engines;
+        internal readonly ShipBalance Balance;
 
-        internal DriveSetup(ShipDrive drive, ShipEngine[] engines)
+        internal DriveSetup(ShipDrive drive, ShipEngine[] engines, ShipBalance balance)
         {
             Drive = drive;
             Engines = engines;
+            Balance = balance;
         }
     }
 }

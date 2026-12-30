@@ -37,7 +37,7 @@ namespace SpaceJunkyard.Presentation
             try
             {
                 GameRestore.Apply(EntityManager, coming.Save, _catalog,
-                    design => ShipClay.FlightReach(ShipClay.Build(design)));
+                    design => ShipClay.FlightReach(ShipClay.Build(design)), number => coming.Drive(number).Balance);
                 World.GetExistingSystemManaged<ClayShipSystem>().ForgetPictures();
                 Dress(coming);
                 Cancel();
