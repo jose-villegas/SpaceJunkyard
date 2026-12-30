@@ -158,6 +158,42 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator ANewBuyPriceWaitsForAnotherAnswerEvenWithReducedMotion()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            SetSale(ship);
+            SetCash(2500);
+            yield return Within(5, () => _flight.Q("again").enabledSelf);
+            yield return LayoutSettles();
+            var reduced = UiMotion.Reduced;
+            try
+            {
+                UiMotion.Reduced = true;
+                yield return AskToBuy();
+                var buy = Asked.Q<Button>("ask-yes");
+                buy.Focus();
+                yield return AskMore(ship, buy, "Buy $900");
+
+                AnswerBuy();
+                Assert.IsTrue(Shown(Asked), "Enter must not accept the changed price immediately");
+                Tap(buy.worldBound.center);
+                Assert.AreEqual((0, 2500L, true), (Launches(), Cash(World), Shown(Asked)), "A tap must wait too");
+
+                yield return Seconds(Question.SettleSeconds);
+                AnswerBuy();
+                yield return TestClock.Trip(10, () => Ship(World) != ship);
+                Assert.AreEqual(1600L, Cash(World));
+            }
+            finally
+            {
+                UiMotion.Reduced = reduced;
+            }
+        }
+
         private static IEnumerator AskMore(Unity.Entities.Entity ship, Button buy, string words)
         {
             var design = World.GetComponentData<ShipDesign>(ship);

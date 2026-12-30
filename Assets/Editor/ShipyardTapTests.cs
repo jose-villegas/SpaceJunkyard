@@ -26,6 +26,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsTrue(Shown(ask));
 
+            yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
             Assert.IsTrue(Shown(ask), "The picture is still fading");
             var part = _root.Q("tank.standard").worldBound.center;

@@ -83,7 +83,7 @@ namespace SpaceJunkyard.Presentation
         {
             Array.Clear(_pressed, 0, _pressed.Length);
             _activated = null;
-            _answersFrom = _now() + (UiMotion.Reduced ? 0 : UiMotion.Middle);
+            _answersFrom = _now() + Question.SettleSeconds;
         }
 
         internal void Close()
@@ -209,7 +209,7 @@ namespace SpaceJunkyard.Presentation
         private void Land(PointerDownEvent evt)
         {
             var target = evt.target as VisualElement;
-            if (IsOpen && (target == _cancel || _cancel.Contains(target) || _now() >= _answersFrom))
+            if (CanAnswer(target))
             {
                 _pressed[evt.pointerId] = target;
             }
@@ -231,7 +231,21 @@ namespace SpaceJunkyard.Presentation
 
         private void Submit(NavigationSubmitEvent evt)
         {
-            _activated = IsOpen ? evt.target as VisualElement : null;
+            var target = evt.target as VisualElement;
+            if (CanAnswer(target))
+            {
+                _activated = target;
+            }
+            else
+            {
+                _activated = null;
+                evt.StopImmediatePropagation();
+            }
+        }
+
+        private bool CanAnswer(VisualElement target)
+        {
+            return IsOpen && (target == _cancel || _cancel.Contains(target) || _now() >= _answersFrom);
         }
 
         private void MoveWithin(NavigationMoveEvent evt)

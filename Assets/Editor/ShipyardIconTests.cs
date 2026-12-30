@@ -264,7 +264,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), $"{name}: asking changes nothing");
                 Assert.AreEqual(RoleText.Bare(text.Get("yard.resetAsk")), _root.Q<RoleText>("ask-question").Words);
                 Assert.AreEqual(RoleText.Bare(text.Get("yard.resetNote")), _root.Q<RoleText>("ask-note").Words);
-                Assert.AreEqual(text.Get("yard.dismiss"), _root.Q<Button>("ask-cancel").text);
+                Assert.AreEqual(text.Get("menu.cancel"), _root.Q<Button>("ask-cancel").text);
                 Assert.AreEqual(text.Get("yard.reset"), _root.Q<Button>("ask-yes").text);
                 AssertColour(PaletteTests.Named("button"), PaletteTests.Face(_root.Q("ask-yes")), "Undo brings it back");
                 AssertColour(PaletteTests.Named("take-sign"), _root.Q("ask-yes").resolvedStyle.unityBackgroundImageTintColor, "Reset takes away");
@@ -320,7 +320,7 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(new[] { "design-mochi", leave }, Choices(list), $"{where}: nothing saved yet");
                     Assert.AreEqual("Mochi", _root.Q<Label>("design-mochi-name").text, where);
                     Assert.AreEqual(text.Get("yard.builtIn"), _root.Q<Label>("design-built-in").text, where);
-                    Assert.AreEqual(text.Get("yard.dismiss"), _root.Q<Button>("designs-cancel").text, where);
+                    Assert.AreEqual(text.Get("menu.cancel"), _root.Q<Button>("designs-cancel").text, where);
                     Assert.AreSame(_root.Q("design-mochi"), _root.panel.focusController.focusedElement, where);
                     CheckFit(list, where);
                     CheckFingers(list, where);
@@ -999,6 +999,7 @@ namespace SpaceJunkyard.Tests
         private IEnumerator StartOver()
         {
             Press("reset");
+            yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
             yield return Within(2, () => !Shown(_root.Q("ask")));
         }

@@ -140,6 +140,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_root.Q("name-tip").ClassListContains("shown"), "Keys that get there on their own are told what it does");
 
             Press("design-saved-delete");
+            yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
             yield return Within(2, () => !Shown(_root.Q("ask")));
             CollectionAssert.IsEmpty(Directory.GetFiles(_folder));
@@ -164,6 +165,7 @@ namespace SpaceJunkyard.Tests
             {
                 text.Use(text.Source);
             }
+            yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
             CollectionAssert.IsEmpty(Directory.GetFiles(_folder));
 
@@ -172,6 +174,7 @@ namespace SpaceJunkyard.Tests
             Press("designs-cancel");
             Press("reset");
             Assert.AreEqual("Reset the design?", _root.Q<Label>("ask-question").text);
+            yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
             Assert.IsTrue(File.Exists(_yard.DraftPath));
         }
@@ -212,7 +215,7 @@ namespace SpaceJunkyard.Tests
                 Press("design-saved-delete");
                 Press("ask-cancel");
                 Press("reset");
-                yield return null;
+                yield return Seconds(Question.SettleSeconds);
                 Press(answer);
                 yield return Within(2, () => !Shown(_root.Q("ask")));
                 Assert.AreSame(_root.Q("reset"), _root.panel.focusController.focusedElement, answer);
@@ -322,6 +325,7 @@ namespace SpaceJunkyard.Tests
             using (new FileStream(_yard.DraftPath, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 Press("design-saved-delete");
+                yield return Seconds(Question.SettleSeconds);
                 Press("ask-yes");
             }
             Assert.AreEqual("Could not delete the design", Status());

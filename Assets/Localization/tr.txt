@@ -178,7 +178,6 @@ fleet.buy = Satın al ${n}
 tip.paid = Satılan hücre: {n}
 yard.refitCost = Değişim bedeli
 yard.cancel = Vazgeç
-yard.dismiss = Vazgeç
 yard.refitHint = Parça ekle veya değiştir. Sökülen parçalar fiyattan düşülür.
 yard.reserve = Yakıt istasyona yetmiyor
 yard.refused = Gemi modifiye edilemedi

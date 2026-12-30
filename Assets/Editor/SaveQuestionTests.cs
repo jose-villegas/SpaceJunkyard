@@ -50,6 +50,7 @@ namespace SpaceJunkyard.Tests
                     yield return Within(5, () => Shown(menu.Q("ask")));
                     if (full)
                     {
+                        yield return Seconds(Question.SettleSeconds);
                         SpaceJunkyardTests.Submit(menu.Q<Button>("ask-save"));
                         yield return Within(5, () => !Shown(menu.Q("ask-save")));
                     }

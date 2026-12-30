@@ -30,8 +30,9 @@ namespace SpaceJunkyard.Presentation
         internal const string Coins = "question-coins";
         internal const string Disk = "question-disk";
 
-        // A second tap of the finger that asked must not answer.
-        internal const float SettleSeconds = UiMotion.Middle;
+        // A repeated press must not answer a question that just opened or changed.
+        internal const float SettleSeconds = 0.2f;
+
         // The words are laid out a little narrower than their box, less than half a point, and measured without that.
         private const float Rounding = 1;
         private const float CompactWidth = 320;
@@ -182,7 +183,7 @@ namespace SpaceJunkyard.Presentation
                 _card.EnableInClassList(look, level == text.Level);
             }
             _reason.Say(text.Reason);
-            _cancel.text = LocalizerHost.Current.Get("yard.dismiss");
+            _cancel.text = LocalizerHost.Current.Get("menu.cancel");
             _do.text = text.Do;
             _save.text = text.Save;
             _save.style.display = text.Save == null ? DisplayStyle.None : DisplayStyle.Flex;

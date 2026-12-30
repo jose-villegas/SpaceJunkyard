@@ -77,7 +77,6 @@ namespace SpaceJunkyard.Presentation
             // The pop-up lies over the menu, not in it.
             _touch = new ClayTouch(root, gameObject.scene);
             _play.clicked += Play;
-            EnterQuestion(root);
             EnterGame();
             _settings.clicked += OpenSettings;
             _back.clicked += CloseSettings;
@@ -92,6 +91,7 @@ namespace SpaceJunkyard.Presentation
             // Auto first, then each language in its own name and script.
             _automatic = AddChoice(null);
             var entries = new List<VisualElement> { _automatic };
+            EnterQuestion(root);
             _language = GameLanguage.Watch(Translate);
             foreach (var language in GameLanguage.Selection.Languages)
             {

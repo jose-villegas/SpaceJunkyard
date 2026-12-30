@@ -178,7 +178,6 @@ fleet.buy = Kup ${n}
 tip.paid = Sprzedane ogniwa: {n}
 yard.refitCost = Koszt przebudowy
 yard.cancel = Anuluj
-yard.dismiss = Anuluj
 yard.refitHint = Dodaj lub wymień części. Wymienione obniżają cenę.
 yard.reserve = Za mało paliwa, by dotrzeć do stacji
 yard.refused = Nie udało się przebudować statku

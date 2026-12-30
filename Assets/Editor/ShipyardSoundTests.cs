@@ -116,6 +116,7 @@ namespace SpaceJunkyard.Tests
 
             Press("reset");
             yield return Hear("reset", "Tap");
+            yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
             yield return Hear("its answer", "Tap");
             var spot = new Vector3(0.4f, -0.13f, -1.8f);

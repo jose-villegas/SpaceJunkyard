@@ -358,6 +358,7 @@ namespace SpaceJunkyard.Tests
             Press("ask-cancel");
             Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath), "Cancel leaves the saved design alone");
             Press("save");
+            yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
             var agreed = File.ReadAllText(_yard.DraftPath);
             Assert.AreNotEqual(saved, agreed);
@@ -392,6 +393,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("broken", File.ReadAllText(_yard.DraftPath));
             var folder = _yard.DraftPath;
             _yard.DraftPath = Path.Combine(folder, "draft.json");
+            yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
             _yard.DraftPath = folder;
             Press("save");

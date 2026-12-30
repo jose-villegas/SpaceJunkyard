@@ -234,7 +234,6 @@ namespace SpaceJunkyard.Presentation
             _growth = new Glide(_actions, DrawActions);
             _joins = new IconDrum(root.Q("join-sign"), root.Q("joins-hard"), root.Q("joins-soft"), UiMotion.Long);
             _joins.Show(false, false);
-            _question = new Question(root);
             // After the safe area has marked itself compact or not.
             _yard.RegisterCallback<GeometryChangedEvent>(_ => Arrange());
             On("tray-toggle", () => Fold("tray"));
@@ -343,6 +342,7 @@ namespace SpaceJunkyard.Presentation
                 Counted?.Invoke(count);
                 ShowPrices();
             }, () => Linked?.Invoke());
+            _question = new Question(root);
             _language = GameLanguage.Watch(Translate);
         }
 
@@ -1335,7 +1335,7 @@ namespace SpaceJunkyard.Presentation
             _question.Refresh();
             _root.Q<Label>("designs-title").text = text.Get("yard.open");
             _root.Q<Label>("design-built-in").text = text.Get("yard.builtIn");
-            _root.Q<Button>("designs-cancel").text = text.Get("yard.dismiss");
+            _root.Q<Button>("designs-cancel").text = text.Get("menu.cancel");
             _tip.RemoveFromClassList("shown");
             _nameTip.RemoveFromClassList("shown");
             _root.Q<Label>("included").text = text.Get("yard.included");
