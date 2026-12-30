@@ -39,6 +39,8 @@ namespace SpaceJunkyard.Presentation
         private bool _tailDirty = true;
         private bool _pin;
         private float _fold = 1;
+        private OrbitBead _foldBead;
+        private bool _foldLeft;
         // Where a beat grows from.
         private Vector2 _root;
         private Vector2 _mapPosition;
@@ -225,23 +227,22 @@ namespace SpaceJunkyard.Presentation
 
         internal void FoldTail(float share)
         {
-            if (share == _fold)
+            var fixedBead = _pin ? _bead : First;
+            if (share == _fold && fixedBead == _foldBead && _foldLeft == _left)
             {
                 return;
             }
             _fold = share;
-            var fixedBead = _pin ? _bead : First;
+            _foldBead = fixedBead;
+            _foldLeft = _left;
             for (var i = 0; i < childCount; i++)
             {
                 var part = this[i];
-                if (part != fixedBead)
+                part.style.opacity = part == fixedBead ? 1 : share;
+                if (part == _tail)
                 {
-                    part.style.opacity = share;
-                    if (part == _tail)
-                    {
-                        part.style.transformOrigin = new TransformOrigin(Length.Percent(_left ? TailEnd : 0), Length.Percent(TailMiddle));
-                        part.style.scale = new Scale(new Vector2(share, 1));
-                    }
+                    part.style.transformOrigin = new TransformOrigin(Length.Percent(_left ? TailEnd : 0), Length.Percent(TailMiddle));
+                    part.style.scale = new Scale(new Vector2(share, 1));
                 }
             }
         }

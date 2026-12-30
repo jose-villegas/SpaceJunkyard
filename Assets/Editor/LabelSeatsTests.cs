@@ -53,6 +53,31 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(size.X - 13, seat.Bead.X, 0.001f);
         }
 
+        [TestCase(0.2f)]
+        [TestCase(0.3f)]
+        [TestCase(1f)]
+        public void TheTargetBeadStaysOpaqueWhenItsClockLeavesMidFold(float singleFold)
+        {
+            var parent = new UnityEngine.UIElements.VisualElement();
+            using var label = new FloatingLabel(parent, "flight-face");
+            var seat = new LabelSeat
+            {
+                First = LabelSign.Magnet, Second = LabelSign.Timer, Scale = 1, Number = 85, Places = 2,
+                Box = new LabelBox(Center, new Vector2(70, 21)), Opacity = 1, Fold = 0.3f
+            };
+            label.Follow(seat, ".", true);
+            Assert.AreEqual(1, label.First.style.opacity.value);
+            seat.Second = LabelSign.None;
+            seat.Number = null;
+            seat.Fold = singleFold;
+            label.Follow(seat, ".", true);
+            Assert.AreEqual(LabelSign.Magnet, label.First.Sign);
+            Assert.AreEqual(1, label.First.style.opacity.value);
+            seat.Fold = 1;
+            label.Follow(seat, ".", true);
+            Assert.AreEqual(1, label.First.style.opacity.value);
+        }
+
         [Test]
         public void DiagonalLeaderStopsOutsideBothCornerStrokes()
         {
