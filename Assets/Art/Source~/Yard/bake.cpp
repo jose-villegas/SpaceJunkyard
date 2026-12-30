@@ -184,7 +184,6 @@ namespace
             V normal = norm({near({p.x + h, p.y, p.z}) - near({p.x - h, p.y, p.z}), near({p.x, p.y + h, p.z}) - near({p.x, p.y - h, p.z}),
                 near({p.x, p.y, p.z + h}) - near({p.x, p.y, p.z - h})});
             const V paint = partPaint(*place.part, place.own(p)) * place.tint;
-            if (s.glass >= 0) return {p, normal, paint, s.glass};
             // Prints are as large on a large piece as on a small one, and each piece has others.
             V bent{dot(normal, place.x), dot(normal, place.y), dot(normal, place.z)};
             const V other = V{.37f, .71f, .53f} * (float)(s.place % 997);
@@ -271,9 +270,9 @@ namespace
 
         V shade(const Point& p, V v, Dice& dice, V& key) const
         {
-            if (p.glass >= 0) return _yard.glass[p.glass].color * (.55f + .45f * sat(dot(p.normal, v)));
-            const V light = direct(p, v, true, dice, key);
-            return light + bounce(p, dice);
+            const V light = direct(p, v, true, dice, key) + bounce(p, dice);
+            // What shines is clay too, and its glow comes on top.
+            return p.glass < 0 ? light : light + _yard.glass[p.glass].color;
         }
     };
 }
