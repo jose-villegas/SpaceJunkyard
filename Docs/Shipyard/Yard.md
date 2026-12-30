@@ -40,7 +40,7 @@ A lamp has no place of its own. It names a part with `On`, and the light leaves 
 
 ## The bake
 
-The baker is in [Assets/Art/Source~/Yard](../../Assets/Art/Source~/Yard) and needs Python with numpy and pillow, and `g++`. It has no shapes of its own.
+The baker is in [Assets/Art/Source~/Yard](../../Assets/Art/Source~/Yard) and needs Python with numpy and pillow, and `g++`. It has no shapes of its own, and it presses the same fingerprints into the clay as the game's shader (`Impressions.png`).
 
 ```powershell
 python "Assets/Art/Source~/Yard/bake.py" --work <folder outside the project> --quick
