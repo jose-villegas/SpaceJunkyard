@@ -17,11 +17,14 @@ namespace SpaceJunkyard.World.Ships
 
         [ReadOnly] private NativeArray<Engine> _engines;
         [ReadOnly] private NativeArray<double3> _centres;
+        [ReadOnly] private NativeArray<int> _partIndices;
         private NativeReference<ShipBalance> _result;
+        private NativeArray<double> _throttles;
         // The main thread writes it while the job runs.
         [NativeDisableContainerSafetyRestriction] private NativeArray<int> _stop;
         // The burn of the strongest engine alone.
         private double _fastest;
+        private CentreOfMass _mass;
 
         internal ShipBalance Result => _result.Value;
         // In the order of the design.
@@ -32,16 +35,19 @@ namespace SpaceJunkyard.World.Ships
         {
             _engines = new NativeArray<Engine>(ShipBlueprint.MaxParts, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             _centres = new NativeArray<double3>(Loads, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _partIndices = new NativeArray<int>(blueprint.Parts.Count, Allocator.Persistent);
+            _throttles = default;
             _result = new NativeReference<ShipBalance>(Allocator.Persistent);
             _stop = new NativeArray<int>(1, Allocator.Persistent);
             _fastest = double.MaxValue;
             Engines = 0;
-            var mass = CentreOfMass.Of(blueprint, catalog);
+            _mass = CentreOfMass.Of(blueprint, catalog);
             for (var i = 0; i < Loads; i++)
             {
-                _centres[i] = mass.Filled(i / 2, i % 2);
+                _centres[i] = _mass.Filled(i / 2, i % 2);
             }
             Collect(blueprint, catalog);
+            _throttles = new NativeArray<double>(Engines, Allocator.Persistent);
         }
 
         // The result is worth nothing after this.
@@ -55,12 +61,29 @@ namespace SpaceJunkyard.World.Ships
             _engines.Dispose(after);
             _centres.Dispose(after);
             _result.Dispose(after);
+            _partIndices.Dispose(after);
+            _throttles.Dispose(after);
             _stop.Dispose(after);
         }
 
         public void Execute()
         {
-            _result.Value = Find(stackalloc double[Engines]);
+            _result.Value = Find(_throttles.AsSpan());
+        }
+
+        internal readonly DriveSetup Drive(bool balanced = true)
+        {
+            var engines = new ShipEngine[Engines];
+            for (var i = 0; i < Engines; i++)
+            {
+                var engine = _engines[i];
+                engines[i] = new ShipEngine
+                {
+                    Part = _partIndices[i], Place = (float3)engine.Place, Direction = (float3)math.normalize(engine.Push),
+                    FullPush = (float)(math.length(engine.Push) / _fastest), Throttle = balanced ? (float)_throttles[i] : 1
+                };
+            }
+            return new DriveSetup(new ShipDrive { Forward = (float3)Result.Forward, Mass = _mass }, engines);
         }
 
         // Fills the throttles of all engines.
@@ -71,13 +94,15 @@ namespace SpaceJunkyard.World.Ships
 
         private void Collect(ShipBlueprint blueprint, ShipCatalog catalog)
         {
-            foreach (var part in blueprint.Parts)
+            for (var i = 0; i < blueprint.Parts.Count; i++)
             {
+                var part = blueprint.Parts[i];
                 if (catalog.TryFind(part.Id, out var module) && module.BurnSeconds > 0)
                 {
                     _fastest = math.min(_fastest, module.BurnSeconds);
                     // The flame leaves along the part's own x, so the push goes the other way.
                     var way = -math.mul((quaternion)part.Rotation, math.right());
+                    _partIndices[Engines] = i;
                     _engines[Engines++] = new Engine { Place = (float3)part.Position, Push = math.normalize((double3)way) / module.BurnSeconds };
                 }
             }

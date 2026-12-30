@@ -2,7 +2,6 @@ using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using Unity.Entities;
-using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -91,7 +90,7 @@ namespace SpaceJunkyard.Presentation
             _request = ClayShipSystem.Send(Manager, new ShipRefit
             {
                 Ship = _docked, Name = ShipName.From(_draft.Blueprint.Name), Specs = _draft.Specs
-            }, _draft.Blueprint, _mesh, Photograph(), (float3)_inspection.Balance.Forward);
+            }, _draft.Blueprint, _mesh, Photograph(), _inspection.Drive);
         }
 
         private void AwaitRefit()

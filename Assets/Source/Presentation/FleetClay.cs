@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using SpaceJunkyard.World.Saves;
 using SpaceJunkyard.World.Ships;
 using Unity.Jobs;
-using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -15,7 +14,7 @@ namespace SpaceJunkyard.Presentation
     {
         private readonly Dictionary<int, Mesh> _made = new();
         private readonly Dictionary<int, Texture2D> _pictures = new();
-        private readonly Dictionary<int, float3> _forwards = new();
+        private readonly Dictionary<int, DriveSetup> _drives = new();
         private readonly Func<ShipBlueprint, Mesh, Texture2D> _photograph;
         private readonly ShipCatalog _catalog;
         private ShipBalanceJob _balance;
@@ -58,7 +57,7 @@ namespace SpaceJunkyard.Presentation
                 CoreUtils.Destroy(picture);
             }
             _pictures.Clear();
-            _forwards.Clear();
+            _drives.Clear();
         }
 
         // Every frame until it is ready. A frame takes one picture at most.
@@ -90,7 +89,7 @@ namespace SpaceJunkyard.Presentation
             if (_surface.Light && _balanceWork.IsCompleted)
             {
                 _balanceWork.Complete();
-                _forwards.Add(design.Number, (float3)_balance.Result.Forward);
+                _drives.Add(design.Number, _balance.Drive());
                 _balance.Dispose(_balanceWork);
                 _surface.Dispose();
                 _surface = null;
@@ -99,9 +98,9 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        internal float3 Forward(int design)
+        internal DriveSetup Drive(int design)
         {
-            return _forwards[design];
+            return _drives[design];
         }
 
         // It belongs to whoever takes it. The next ship of the design finds none here.

@@ -1137,7 +1137,7 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.IsTrue(World.Exists(piece));
             }
-            Assert.AreEqual(2, World.GetBuffer<ExhaustPlume>(second).Length);
+            Assert.AreEqual(2, World.GetBuffer<EngineNozzle>(second).Length);
         }
     }
 }

@@ -633,7 +633,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Funds = _budget.Left(0)
             };
-            ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh, Photograph(), (float3)_inspection.Balance.Forward);
+            ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh, Photograph(), _inspection.Drive);
             SceneManager.LoadSceneAsync(SceneNames.SampleScene);
         }
 

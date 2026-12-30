@@ -17,6 +17,7 @@ namespace SpaceJunkyard.Presentation
         // Loose parts, wings and the balance are not known yet.
         internal bool Checking;
         internal ShipBalance Balance;
+        internal DriveSetup Drive;
         // Distance calculations spent on the solar wings.
         internal int Work;
         // Boxes searched for contact with melted clay.
