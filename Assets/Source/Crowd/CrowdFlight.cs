@@ -134,10 +134,9 @@ namespace SpaceJunkyard.Crowd
             GameStore.Use(new MemoryBackend());
         }
 
-        internal static Camera Frame(int view, float radius, Vector3 focus)
+        internal static void Frame(Camera camera, int view, float radius, Vector3 focus)
         {
             var look = UnityEngine.Object.FindFirstObjectByType<SalvageHud>().Look;
-            var camera = Camera.main;
             var distance = view switch
             {
                 0 => Mathf.Max(8, FlightView.Near(radius, camera.fieldOfView, camera.aspect)),
@@ -145,7 +144,6 @@ namespace SpaceJunkyard.Crowd
                 _ => 96 / Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) / Mathf.Min(1, camera.aspect)
             };
             look.Frame(distance, view == 2 ? 90 : 60, view == 2 ? focus : Vector3.zero);
-            return camera;
         }
 
         private static void Request(Func<string> read)

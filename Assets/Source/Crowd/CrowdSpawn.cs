@@ -117,14 +117,19 @@ namespace SpaceJunkyard.Crowd
             {
                 return;
             }
-            if (_camera == null)
+            var camera = _camera != null ? _camera : Camera.main;
+            if (camera == null || camera.GetComponentInParent<CameraTracker>().Gliding)
             {
-                _camera = CrowdFlight.Frame(run.View, _reach, -_near.CalculateCurrentEllipticalPosition(default));
                 return;
             }
-            var pose = new Pose(_camera.transform.position, _camera.transform.rotation);
-            var rig = _camera.GetComponentInParent<CameraTracker>();
-            var atRest = !rig.Gliding && (pose.position - _lastView.position).sqrMagnitude < 1e-8f &&
+            if (_camera == null)
+            {
+                CrowdFlight.Frame(camera, run.View, _reach, -_near.CalculateCurrentEllipticalPosition(default));
+                _camera = camera;
+                return;
+            }
+            var pose = new Pose(camera.transform.position, camera.transform.rotation);
+            var atRest = (pose.position - _lastView.position).sqrMagnitude < 1e-8f &&
                 Quaternion.Angle(pose.rotation, _lastView.rotation) < 0.01f;
             _lastView = pose;
             if (atRest)
