@@ -20,7 +20,7 @@ namespace SpaceJunkyard.World.Ships
         // Less push than this is rounding.
         private const double Least = 0.01;
         // 10 degrees.
-        internal const double MostLean = math.PI_DBL / 18;
+        private const double MostLean = math.PI_DBL / 18;
         // Each halves what the least lean may still be off by, which ends below a tenth of a degree.
         private const int LeanSteps = 7;
 
@@ -102,13 +102,13 @@ namespace SpaceJunkyard.World.Ships
         }
 
         // A quick look along the hull's axes and along the engines, all together and the first ones alone. A ship that only just
-        // balances may need the whole search. Each engine may lean its push by so many radians.
-        internal static bool FliesAtOnce(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres, double lean = 0)
+        // balances may need the whole search.
+        internal static bool FliesAtOnce(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres)
         {
             Span<double> throttles = stackalloc double[engines.Length];
             for (var i = 0; i < Axes; i++)
             {
-                if (Throttles.Solve(engines, centres, Axis(i, out _), throttles, lean: lean) > Least)
+                if (Throttles.Solve(engines, centres, Axis(i, out _), throttles) > Least)
                 {
                     return true;
                 }
@@ -117,14 +117,30 @@ namespace SpaceJunkyard.World.Ships
             for (var i = 0; i < engines.Length; i++)
             {
                 sum += engines[i].Push;
-                if (i < FewEngines &&
-                    Throttles.Solve(engines, centres, math.normalize(engines[i].Push), throttles, lean: lean) > Least)
+                if (i < FewEngines && Throttles.Solve(engines, centres, math.normalize(engines[i].Push), throttles) > Least)
                 {
                     return true;
                 }
             }
-            return math.length(sum) > Least &&
-                Throttles.Solve(engines, centres, math.normalize(sum), throttles, lean: lean) > Least;
+            return math.length(sum) > Least && Throttles.Solve(engines, centres, math.normalize(sum), throttles) > Least;
+        }
+
+        // The same with engines that lean. No direction is known beforehand then, so it follows the push from there.
+        internal static bool FliesLeaningAtOnce(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres)
+        {
+            var search = new Search(engines, centres, stackalloc double[engines.Length], stackalloc double3[engines.Length],
+                stackalloc double3[FewEngines + 1]);
+            search.Lean(MostLean);
+            var sum = search.Sum(false);
+            if (math.length(sum) > Least)
+            {
+                search.Climb(math.normalize(sum));
+            }
+            for (var i = 0; i < math.min(engines.Length, FewEngines) && !search.Flies(); i++)
+            {
+                search.Climb(math.normalize(engines[i].Push));
+            }
+            return search.Flies();
         }
 
         private static bool Stopped(Span<int> stop)

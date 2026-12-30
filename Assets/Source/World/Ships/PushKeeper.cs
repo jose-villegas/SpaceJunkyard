@@ -12,8 +12,8 @@ namespace SpaceJunkyard.World.Ships
         private PartLoad _part;
         // Empty if there is nothing to keep: the ship has none yet, or the part is one itself.
         private FixedList4096Bytes<SmallEngine> _engines;
-        // How far the engines may lean, in radians.
-        private double _lean;
+        // The ship needs its engines to lean.
+        private bool _leans;
 
         // So small that the list has room for as many as a ship may have parts.
         private struct SmallEngine
@@ -38,7 +38,12 @@ namespace SpaceJunkyard.World.Ships
         // A ship that flies without a lean shall not need one because of a tap. One that needs it already may go on with it.
         internal void AllowLean()
         {
-            _lean = _engines.Length > 0 && !Flies(_mass) ? ShipBalance.MostLean : 0;
+            _leans = false;
+            if (_engines.Length > 0 && !Flies(_mass))
+            {
+                _leans = true;
+                _leans = Flies(_mass);
+            }
         }
 
         internal readonly bool Keeps(Pose place, in FixedList512Bytes<Pose> copies)
@@ -65,7 +70,7 @@ namespace SpaceJunkyard.World.Ships
             {
                 engines[i] = new Engine { Place = _engines[i].Place, Push = _engines[i].Push };
             }
-            return ShipBalance.FliesAtOnce(engines, centres, _lean);
+            return _leans ? ShipBalance.FliesLeaningAtOnce(engines, centres) : ShipBalance.FliesAtOnce(engines, centres);
         }
     }
 }

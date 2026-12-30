@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using Unity.Mathematics;
 using UnityEngine;
@@ -199,6 +200,38 @@ namespace SpaceJunkyard.Tests
             finally
             {
                 job.Dispose(default);
+            }
+        }
+
+        // The clay stays still: only the push leans, and the flame with it.
+        [Test]
+        public void ALaunchKeepsTheOpeningStraightWhileThePushLeans()
+        {
+            var ship = Lopsided();
+            var job = new ShipBalanceJob(ship, ShipBlueprintTests.Catalog());
+            using var world = new Unity.Entities.World("Lean");
+            var clay = new Mesh();
+            try
+            {
+                job.Execute();
+                var drive = job.Drive();
+                var launch = new ShipLaunch { Name = ShipName.From("Lean"), Specs = ShipBlueprintTests.Derive(ship) };
+                var manager = world.EntityManager;
+                // A launch asks it for the number of its deal.
+                manager.CreateEntity(typeof(Ledger));
+                ClayShipSystem.Send(manager, launch, ship, clay, drive: drive);
+                using var requests = manager.CreateEntityQuery(typeof(EngineNozzle));
+                var request = requests.GetSingletonEntity();
+                var nozzle = manager.GetBuffer<EngineNozzle>(request)[0];
+                AssertNear(new double3(1, 0, 0), nozzle.Direction);
+                Assert.AreEqual(drive.Engines[0].Direction, manager.GetBuffer<ShipEngine>(request)[0].Direction);
+                Assert.Greater(Degrees(nozzle.Direction, -manager.GetBuffer<ShipEngine>(request)[0].Direction), 0.5);
+                Assert.That(nozzle.Rim, Is.InRange(0.1f, 0.5f), "The clay ends a little in front of the flame's root");
+            }
+            finally
+            {
+                job.Dispose(default);
+                UnityEngine.Object.DestroyImmediate(clay);
             }
         }
 
