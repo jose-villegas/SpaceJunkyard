@@ -20,6 +20,10 @@ namespace SpaceJunkyard.Presentation
         // The most steps and the longest way to a place where a piece may stay.
         private const int Steps = 12;
         private const float Farthest = 0.3f;
+        // The same for one of many places. With this many pieces too deep hardly any can be left within reach, and most that can
+        // are left in so few steps.
+        private const int Crowd = 3;
+        private const int FewSteps = 3;
         // On the way back to where the piece would have been, this many halves find the first place that will do.
         private const int Halves = 5;
         // The other side of what is in the way has to be this much nearer.
@@ -38,6 +42,9 @@ namespace SpaceJunkyard.Presentation
 
         // How much of a piece may be hidden.
         private float _most;
+        private int _steps;
+        // With so many pieces too deep no more are looked for. Zero to find them all.
+        private int _crowd;
         private ClayField _ship;
         private PartSet _attached;
         // Half the box around each piece, then those of the hull, the deck and the fin. Nothing turns in a search.
@@ -54,6 +61,8 @@ namespace SpaceJunkyard.Presentation
             in FixedList512Bytes<float> turned = default)
         {
             _most = Seat.Most + Seat.Tolerance + room;
+            _steps = Steps;
+            _crowd = 0;
             _ship = ship;
             _attached = attached;
             _halves = default;
@@ -99,13 +108,20 @@ namespace SpaceJunkyard.Presentation
             return place;
         }
 
+        // For one of many places. Gives up early where there is little hope.
+        internal SeatPlace SettleSoon(PartSet along, int piece, float3 away)
+        {
+            (_steps, _crowd) = (FewSteps, Crowd);
+            return Settle(along, piece, away, default);
+        }
+
         // Out of what it is too deep in by the shortest way, which is often to the side, and in where it does not hold. Held off
         // by this much before, it stays on that side of what is in its way until another is clearly nearer.
         internal SeatPlace Settle(PartSet along, int piece, float3 away, float3 off)
         {
             _most -= Hair;
             var home = Put(along, piece, _ship.Pieces[piece].Center);
-            if (home.Valid || !home.Check.Outside.IsEmpty)
+            if (home.Valid || !home.Check.Outside.IsEmpty || IsCrowd(home.Check.TooDeep))
             {
                 return home;
             }
@@ -119,9 +135,14 @@ namespace SpaceJunkyard.Presentation
             return place.Valid ? place : home;
         }
 
+        private readonly bool IsCrowd(PartSet deep)
+        {
+            return _crowd > 0 && deep.Count >= _crowd;
+        }
+
         private SeatPlace Settle(PartSet along, int piece, float3 away, in SeatPlace home, SeatPlace place)
         {
-            for (var i = 0; i < Steps && !place.Valid && place.Check.Outside.IsEmpty; i++)
+            for (var i = 0; i < _steps && !place.Valid && place.Check.Outside.IsEmpty; i++)
             {
                 // Never past the place, as no depth changes by more than the way.
                 var center = place.Center + (place.Check.TooDeep.IsEmpty
@@ -323,7 +344,7 @@ namespace SpaceJunkyard.Presentation
                     deep.Add(i);
                 }
             }
-            for (var i = 0; i < _ship.Pieces.Length; i++)
+            for (var i = 0; i < _ship.Pieces.Length && !IsCrowd(deep); i++)
             {
                 if (body.Contains(i) || !IsNear(i, body) || StaysInSight(i))
                 {

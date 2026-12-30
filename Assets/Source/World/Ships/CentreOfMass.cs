@@ -1,12 +1,28 @@
+using System;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using Unity.Mathematics;
 
 namespace SpaceJunkyard.World.Ships
 {
+    // What one part weighs, wherever it is.
+    internal readonly struct PartLoad
+    {
+        internal readonly double Dry;
+        internal readonly double Fuel;
+        internal readonly int Cells;
+
+        internal PartLoad(in ShipModule module)
+        {
+            (Dry, Fuel, Cells) = (module.Weight, module.FuelCapacity, module.CargoCapacity);
+        }
+    }
+
     // Where a design balances, measured from the command hull. Fuel sits in the tanks and cargo in the holds, each
     // filled alike, so both move it.
     internal struct CentreOfMass
     {
+        internal const int Loads = 4;
+
         private ShipWeight _weight;
         private double _tanks;
         private int _holds;
@@ -23,10 +39,19 @@ namespace SpaceJunkyard.World.Ships
             {
                 if (catalog.TryFind(part.Id, out var module))
                 {
-                    centre.Add(module, (float3)part.Position);
+                    centre.Add(new PartLoad(module), (float3)part.Position);
                 }
             }
             return centre;
+        }
+
+        // At each of the loads that a balance has to hold for: tanks full or empty, and holds full or empty.
+        internal readonly void Fill(Span<double3> centres)
+        {
+            for (var i = 0; i < Loads; i++)
+            {
+                centres[i] = Filled(i / 2, i % 2);
+            }
         }
 
         internal readonly double3 At(int cells, double fuel)
@@ -41,14 +66,14 @@ namespace SpaceJunkyard.World.Ships
         }
 
         // A part's own middle counts as its centre.
-        private void Add(in ShipModule module, double3 place)
+        internal void Add(in PartLoad part, double3 place)
         {
-            _weight.Dry += module.Weight;
-            _tanks += module.FuelCapacity;
-            _holds += module.CargoCapacity;
-            _dry += place * module.Weight;
-            _fuel += place * (module.FuelCapacity * _weight.PerFuel);
-            _cargo += place * (module.CargoCapacity * _weight.PerCell);
+            _weight.Dry += part.Dry;
+            _tanks += part.Fuel;
+            _holds += part.Cells;
+            _dry += place * part.Dry;
+            _fuel += place * (part.Fuel * _weight.PerFuel);
+            _cargo += place * (part.Cells * _weight.PerCell);
         }
     }
 }
