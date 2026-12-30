@@ -172,9 +172,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         internal ReadOnlySpan<LabelSeat> Place(LabelView view, ReadOnlySpan<LabelCandidate> candidates,
-            int limit, double now, (Vector2 Here, Vector2 There)? directions = null)
+            int limit, double now, (Vector2 Here, Vector2 There)? directions = null, float frame = float.PositiveInfinity)
         {
-            var seconds = _last.HasValue ? (float)(now - _last.Value) : 0;
+            var seconds = _last.HasValue ? Math.Min(frame, (float)(now - _last.Value)) : 0;
             _last = now;
             _count = 0;
             Pointer = null;

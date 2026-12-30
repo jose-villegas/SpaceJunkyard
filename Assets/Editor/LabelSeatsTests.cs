@@ -191,9 +191,9 @@ namespace SpaceJunkyard.Tests
             labels[0].Point.Z = depth;
             var first = _places.Place(view, labels, 4, 0)[0];
             Assert.IsFalse(first.Arrow);
-            var time = frame;
+            var time = 10.0;
             labels[0].Point.X = 37;
-            var arrow = _places.Place(view, labels, 4, time)[0];
+            var arrow = _places.Place(view, labels, 4, time, frame: (float)frame)[0];
             Assert.IsTrue(arrow.Arrow);
             Assert.That(arrow.Scale, Is.InRange(first.Scale, 1));
             Assert.Less(arrow.Scale, 1);
@@ -207,6 +207,44 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(back.Arrow);
             Assert.Greater(back.Scale, first.Scale);
             Assert.AreEqual(first.Scale, _places.Place(view, labels, 4, time + 1)[0].Scale);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AFlightFaceShrinksUniformlyAroundItsBead(bool reduced)
+        {
+            var parent = new UnityEngine.UIElements.VisualElement();
+            using var label = new FloatingLabel(parent, "flight-face");
+            var seat = new LabelSeat
+            {
+                First = LabelSign.Ap, Scale = 1.15f, Number = 85, Places = 2,
+                Box = new LabelBox(Center, new Vector2(70, 21)), Opacity = 1
+            };
+            var preference = UiMotion.Reduced;
+            UiMotion.Reduced = reduced;
+            try
+            {
+                foreach (var left in new[] { false, true })
+                {
+                    seat.Left = left;
+                    foreach (var presence in new[] { 1f, 0.75f, 0.5f, 0.25f, 0f, 0.25f, 0.5f, 0.75f, 1f })
+                    {
+                        label.PlaceInSpace(seat, presence);
+                        var scale = parent.style.scale.value.value;
+                        var root = parent.style.transformOrigin.value;
+                        var shift = parent.style.translate.value;
+                        Assert.AreEqual(scale.x, scale.y);
+                        Assert.AreEqual((reduced ? 1 : presence) * seat.Scale, scale.x, 0.001f);
+                        Assert.AreEqual(presence, parent.style.opacity.value, 0.001f);
+                        Assert.AreEqual(seat.Bead.X, root.x.value + shift.x.value, 0.001f);
+                        Assert.AreEqual(seat.Bead.Y, root.y.value + shift.y.value, 0.001f);
+                    }
+                }
+            }
+            finally
+            {
+                UiMotion.Reduced = preference;
+            }
         }
 
         [TestCase(400, 10)]

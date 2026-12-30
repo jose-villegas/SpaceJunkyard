@@ -56,7 +56,7 @@ namespace SpaceJunkyard.Presentation
         private int _blocked;
         private int _shown;
         private int _projected;
-        private double? _lastFrame;
+        private bool _drawn;
         private bool _revealing;
         private MarkReveal _corners;
         private LabelPresence _cornerPresence;
@@ -158,7 +158,7 @@ namespace SpaceJunkyard.Presentation
             _space.MarkDirtyRepaint();
         }
 
-        internal void Project(Vector3 centerFromCamera)
+        internal void Project(Vector3 centerFromCamera, float seconds)
         {
             var trip = _bridge.Trip;
             if (_space.panel == null)
@@ -182,12 +182,11 @@ namespace SpaceJunkyard.Presentation
             }
             var view = View();
             var now = Time.unscaledTimeAsDouble;
-            var seconds = _lastFrame.HasValue ? (float)(now - _lastFrame.Value) : 0;
-            var snap = !_lastFrame.HasValue || trip.Changed;
-            _lastFrame = now;
+            var snap = !_drawn || trip.Changed;
+            _drawn = true;
             Candidates(view, trip, now);
             var seats = _places.Place(view, _candidates.AsSpan(0, _count), 4, now,
-                _pair ? (Pair(_here), Pair(_there)) : null);
+                _pair ? (Pair(_here), Pair(_there)) : null, seconds);
             if (_pair && (!ClearOfLabels(_places.Goals, _here) || !ClearOfLabels(_places.Goals, _there) || NearStation(view)))
             {
                 _pair = false;
@@ -432,7 +431,11 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             ref var seat = ref _seats[key];
-            if (!seat.Arrow && (_projected & (1 << key)) != 0)
+            if (seat.Arrow && _places.Pointer is { } arrow)
+            {
+                seat.FollowMark(arrow.Point);
+            }
+            else if (!seat.Arrow && (_projected & (1 << key)) != 0)
             {
                 var point = _points[key];
                 seat.FollowMark(view.Project(new V3(point.x, -point.y, point.z)));
@@ -535,7 +538,7 @@ namespace SpaceJunkyard.Presentation
             _sample = -1;
             _corners = default;
             _cornerPresence = _arrowPresence = default;
-            _lastFrame = null;
+            _drawn = false;
             _ring.Hide();
             _low.Hide();
             _high.Hide();
