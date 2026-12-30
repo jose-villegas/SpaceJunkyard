@@ -268,6 +268,75 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator LiveHoldAtTheBalanceLimitDoesNotDismissTheErrorOverride()
+        {
+            yield return new EnterPlayMode();
+            var old = YardBalanceMode.Read();
+            var reduced = UiMotion.Reduced;
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var holding = typeof(Shipyard).GetField("_holding", hidden);
+            try
+            {
+                YardBalanceMode.Store(YardBalanceMode.Visibility.Off);
+                UiMotion.Reduced = true;
+                yield return OpenYard();
+                var design = ShipBlueprintTests.Mochi("hold.large");
+                design.Parts.RemoveAt(2);
+                design.Parts[1].Position = new Vector3(1.74f, -0.20f, 0);
+                var good = new Vector3(1.43f, -0.14f, 0.82f);
+                var bad = good + Vector3.forward * 0.035f;
+                design.Parts[^1].Position = bad + Vector3.forward * 0.1f;
+                OpenDesign(design);
+                yield return Settle();
+                Assert.IsTrue(Hidden<ShipInspection>("_inspection").Unbalanced);
+                var error = _root.Q(className: "message-focus");
+                Assert.IsNotNull(error);
+                SubmitBalanceError(error);
+                yield return null;
+
+                var preview = Hidden<YardBalancePreview>("_balancePreview");
+                var draft = _yard.Draft;
+                var hold = draft.Blueprint.Parts.Count - 1;
+                var rotation = draft.Blueprint.Parts[hold].Rotation;
+                holding.SetValue(_yard, true);
+                draft.Begin();
+                Assert.IsTrue(draft.Place(hold, good, rotation));
+                yield return Within(3, () => preview.HasAnswer && preview.Balance.Flies);
+                var balanced = preview.Mass;
+                Assert.IsTrue(draft.Place(hold, bad, rotation));
+                yield return null;
+                Assert.IsFalse(preview.Mass.ShiftedFrom(balanced, 0.02), "The move crosses the limit within the drawing tolerance");
+                Assert.IsTrue(preview.HasAnswer && preview.Balance.Flies, "The nearby live result can still be drawn");
+                Assert.IsTrue(Hidden<bool>("_balanceOverride"), "A live result must not end the temporary reveal");
+                Assert.IsTrue(BalanceMark("ball").gameObject.activeInHierarchy);
+
+                draft.End();
+                holding.SetValue(_yard, false);
+                typeof(Shipyard).GetMethod("Refresh", hidden).Invoke(_yard, null);
+                yield return Settle();
+                Assert.IsTrue(Hidden<ShipInspection>("_inspection").Unbalanced);
+                Assert.IsTrue(Hidden<bool>("_balanceOverride"), "The settled error keeps its reveal");
+
+                draft.Begin();
+                Assert.IsTrue(draft.Place(hold, good, rotation));
+                draft.End();
+                typeof(Shipyard).GetMethod("Refresh", hidden).Invoke(_yard, null);
+                yield return Settle();
+                Assert.IsFalse(Hidden<ShipInspection>("_inspection").Unbalanced);
+                Assert.IsFalse(Hidden<bool>("_balanceOverride"), "A settled successful repair ends the reveal");
+            }
+            finally
+            {
+                if (_yard != null)
+                {
+                    holding.SetValue(_yard, false);
+                }
+                UiMotion.Reduced = reduced;
+                YardBalanceMode.Store(old);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator BalanceButtonCyclesAndDoesNotCatchTheBench()
         {
             yield return new EnterPlayMode();

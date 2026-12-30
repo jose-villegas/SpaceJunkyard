@@ -37,10 +37,6 @@ namespace SpaceJunkyard.Presentation
             var excluded = AwayInHand();
             ShipBalance? settled = _markedRevision == _draft.Revision && excluded.IsEmpty ? _verifiedBalance : null;
             _balancePreview.Show(_draft, excluded, _holding, _check.BalanceDone, settled, _inspection.Throttles);
-            if (_balancePreview.HasAnswer && _balancePreview.Balance.Flies)
-            {
-                ClearBalanceOverride();
-            }
             if (_balanceFocus && !_holding && _fingers.Count == 0)
             {
                 _balanceFocus = false;

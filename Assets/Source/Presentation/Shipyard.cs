@@ -429,6 +429,7 @@ namespace SpaceJunkyard.Presentation
             }
             else
             {
+                // A live answer can describe a nearby pose. Only the verdict for this revision ends the override.
                 ClearBalanceOverride();
             }
             _hud.Judge(_draft, _inspection);
