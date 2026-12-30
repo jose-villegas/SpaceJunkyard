@@ -162,7 +162,7 @@ namespace SpaceJunkyard.World.Saves
             {
                 order.Finish();
                 // Once ignited, both burns are committed.
-                flight = flight.AwaitsIgnition ? default : flight;
+                flight = flight.AwaitsIgnition ? flight.StopWaiting() : flight;
             }
             // Also what a save before the next step would find.
             order.Berthed = saved.Berthed && order.Phase == CollectionPhase.Idle && flight.Remaining <= 0;

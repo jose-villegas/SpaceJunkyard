@@ -88,7 +88,7 @@ namespace SpaceJunkyard.Presentation
             [ReadOnly] public ComponentLookup<ShipEnergy> Batteries;
             public ComponentLookup<PostTransformMatrix> Matrices;
 
-            public void Execute(Entity entity, ref EngineExhaust engine, ref LocalTransform ship,
+            public void Execute(Entity entity, ref EngineExhaust engine,
                 in OrbitTransfer flight, in DynamicBuffer<ExhaustPlume> plumes)
             {
                 engine.Remaining = math.max(0, engine.Remaining - Seconds);
@@ -103,12 +103,6 @@ namespace SpaceJunkyard.Presentation
                 {
                     engine.Remaining = 0;
                 }
-                var firing = flight.Burning || engine.Remaining > 0;
-                if (firing && engine.Retrograde)
-                {
-                    ship.Rotation = quaternion.RotateY((float)flight.Heading + math.PI);
-                }
-
                 // Stretch the authored clay flames about the nozzles, keeping their spacing.
                 var power = flight.Burning ? 1 : math.saturate(3 * engine.Remaining / engine.Duration);
                 var length = math.max(0.001f, power * 5);

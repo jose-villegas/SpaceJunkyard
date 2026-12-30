@@ -58,6 +58,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         private double _eccentricity;
         private double _sweep;
         private double2 _impulses;
+        private double _turnFrom;
+        private double _trim;
         private bool _ignited;
 
         public bool Circularizing => _duration > 0 && _elapsed >= _duration - _halfBurn;
@@ -75,6 +77,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         internal double Impulse => !Burning ? 0 : Circularizing ? _impulses.y : _impulses.x;
         public double TotalDeltaV => math.csum(math.abs(_impulses));
         public double Heading { get; private set; }
+        internal double Attitude => Heading + _trim;
+        internal double Trim => _trim;
         public Orbiter Arrival => _arrival;
         // When the ship would be at the point where Arrival is, had its second burn taken no time.
         internal double UntilArrival => _duration - _elapsed;
@@ -97,6 +101,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             Shape = new OrbitShape(saved.Shape);
             Speed = saved.Speed;
             Heading = saved.Heading;
+            _turnFrom = saved.TurnFrom;
+            _trim = _duration > 0 ? TripTrim() : saved.TurnTrim;
         }
 
         internal readonly SavedFlight Store()
@@ -106,8 +112,30 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 HalfBurn = _halfBurn, Duration = _duration, Elapsed = _elapsed, Departure = _departure,
                 Arrival = _arrival.Store(), Axis = _axis, Eccentricity = _eccentricity, Sweep = _sweep,
                 FirstImpulse = _impulses.x, SecondImpulse = _impulses.y, Ignited = _ignited,
-                Shape = Shape.Store(), Speed = Speed, Heading = Heading
+                Shape = Shape.Store(), Speed = Speed, Heading = Heading, TurnFrom = _turnFrom, TurnTrim = _trim
             };
+        }
+
+        internal static OrbitTransfer PlanWithTurn(Orbiter ship, Orbiter target, double mass, double burnSeconds,
+            double preparation, double trim)
+        {
+            var plan = Plan(ship, target, mass, burnSeconds, preparation);
+            if (plan.Remaining <= 0)
+            {
+                return new OrbitTransfer { Heading = ship.CurrentAngle, _trim = trim };
+            }
+            var seconds = ShipTurn.Seconds(trim, ShipTurn.ForImpulse(plan._impulses.x));
+            if (seconds > plan.BurnWindows().x)
+            {
+                plan = Plan(ship, target, mass, burnSeconds, math.max(preparation, seconds));
+            }
+            plan._turnFrom = plan._trim = trim;
+            return plan;
+        }
+
+        internal readonly OrbitTransfer StopWaiting()
+        {
+            return new OrbitTransfer { Heading = Heading, _trim = _trim };
         }
 
         public static OrbitTransfer Plan(Orbiter ship, Orbiter target, double mass, double burnSeconds = 8,
@@ -209,6 +237,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             }
             if (_duration == 0)
             {
+                _trim = ShipTurn.Move(_trim, 0, delta);
                 Coast(ref ship, mass, delta);
                 return;
             }
@@ -218,6 +247,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             _elapsed += delta;
             if (Coasting)
             {
+                _trim = TripTrim();
                 Coast(ref ship, mass, delta);
                 return;
             }
@@ -225,9 +255,11 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             {
                 var impulse = wasCircularizing ? 0 : _impulses.y;
                 var coast = _halfBurn + math.max(0, overrun);
+                var trim = ShipTurn.Move(ShipTurn.ForImpulse(_impulses.y), 0, overrun);
                 ship = _arrival;
                 this = default;
                 BurnDeltaV = impulse;
+                _trim = trim;
                 Coast(ref ship, mass, coast);
                 return;
             }
@@ -245,8 +277,21 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             var radius = math.length(state.Position);
             ship = new Orbiter(radius, _departure + math.atan2(state.Position.y, state.Position.x));
             Heading = _departure + math.atan2(-state.Velocity.x, state.Velocity.y);
+            _trim = TripTrim();
             Speed = math.length(state.Velocity);
             Shape = Burning ? InstantOrbit(state, radius, mass) : new OrbitShape(_axis, _eccentricity, _departure);
+        }
+
+        private readonly double TripTrim()
+        {
+            var departure = ShipTurn.ForImpulse(_impulses.x);
+            var arrival = ShipTurn.ForImpulse(_impulses.y);
+            if (Coasting)
+            {
+                // Aim with the local tangent so the last part of the turn follows the moving burn direction.
+                return ShipTurn.Move(departure, _turnFrom, UntilBurn);
+            }
+            return _elapsed < _halfBurn ? departure : ShipTurn.Move(arrival, departure, UntilBurn);
         }
 
         private static double HalfBurn(double burnSeconds, double duration)

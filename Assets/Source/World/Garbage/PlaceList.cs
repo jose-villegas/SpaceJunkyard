@@ -84,6 +84,12 @@ namespace SpaceJunkyard.World.Garbage
         public Orbiter Orbit;
         public Craft Craft;
         public double Preparation;
+        public double Trim;
+
+        internal readonly OrbitTransfer Plan(Orbiter goal)
+        {
+            return OrbitTransfer.PlanWithTurn(Orbit, goal, Mass, Craft.BurnSeconds, Preparation, Trim);
+        }
     }
 
     internal struct PlaceOffer
@@ -213,7 +219,7 @@ namespace SpaceJunkyard.World.Garbage
             }
             var craft = ship.Craft;
             var goal = pocket ? place.Pocket : place.Berth(action);
-            offer.Trip = OrbitTransfer.Plan(ship.Orbit, goal, ship.Mass, craft.BurnSeconds, ship.Preparation);
+            offer.Trip = ship.Plan(goal);
             offer.Seconds = math.max(offer.Trip.Remaining, action == OrderAction.Collect ? place.PocketReadyIn : 0);
             offer.Fuel = craft.Weight.Spent(offer.Trip.TotalDeltaV, craft.Cargo.Count, craft.Fuel.Remaining);
             if ((place.Roles & StationRoles.Refuels) != 0)
