@@ -180,16 +180,32 @@ namespace SpaceJunkyard.World.Ships
             {
                 value += 1e-9 * price * price;
             }
-            for (var n = 0; n < _columns.Length; n++)
+            // Asked once and not for each engine, as most ships never lean and this runs the most.
+            if (_leans)
             {
-                ref readonly var column = ref _columns[n];
-                // Above zero an engine runs, above its rounding at full throttle.
-                var worth = _leans ? math.dot(Lean(n, pull, twist, out var way), way)
-                    : math.dot(column.Push, pull) - math.dot(column.Turn, twist);
-                var soft = _soft * column.Strength;
-                value += worth <= 0 ? 0 : worth >= soft ? worth - soft / 2 : worth * worth / 2 / soft;
+                return value + Leaning(pull, twist);
+            }
+            foreach (ref readonly var column in _columns)
+            {
+                value += Rounded(math.dot(column.Push, pull) - math.dot(column.Turn, twist), _soft * column.Strength);
             }
             return value;
+        }
+
+        private readonly double Leaning(double3 pull, double3 twist)
+        {
+            var value = 0.0;
+            for (var n = 0; n < _columns.Length; n++)
+            {
+                value += Rounded(math.dot(Lean(n, pull, twist, out var way), way), _soft * _columns[n].Strength);
+            }
+            return value;
+        }
+
+        // Above zero an engine runs, above its rounding at full throttle.
+        private static double Rounded(double worth, double soft)
+        {
+            return worth <= 0 ? 0 : worth >= soft ? worth - soft / 2 : worth * worth / 2 / soft;
         }
 
         // The best push of an engine at these prices. Along way it is worth the most.
@@ -224,12 +240,12 @@ namespace SpaceJunkyard.World.Ships
                 slope[i] = 2e-9 * prices[i];
                 bend[i * _prices + i] = 1e-7;
             }
+            for (var n = 0; _leans && n < _columns.Length; n++)
+            {
+                _columns[n] = Full(_engines[n], Lean(n, pull, twist, out _), _forward);
+            }
             for (var n = 0; n < _columns.Length; n++)
             {
-                if (_leans)
-                {
-                    _columns[n] = Full(_engines[n], Lean(n, pull, twist, out _), _forward);
-                }
                 ref readonly var column = ref _columns[n];
                 _throttles[n] = 0;
                 var worth = math.dot(column.Push, pull) - math.dot(column.Turn, twist);
@@ -250,7 +266,10 @@ namespace SpaceJunkyard.World.Ships
                 {
                     Curve(change, soft, bend);
                 }
-                if (_leans)
+            }
+            for (var n = 0; _leans && n < _columns.Length; n++)
+            {
+                if (_throttles[n] > 0)
                 {
                     Turn(n, pull, twist, give, bend);
                 }
