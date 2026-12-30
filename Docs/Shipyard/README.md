@@ -128,7 +128,7 @@ A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for n
 3. The list shows Mochi first, then the player's design, then such copies, each with its reason: newer version, unknown part, damaged, or in use (`ShipFault`).
 4. Every copy can be deleted, also one that opens again, and so can a design that does not open. Protected are only the player's design while it opens, and any file in use.
 
-Saved games keep designs of their own, apart from this file: see [Orbital salvage](../Salvage/README.md#your-game-is-kept). `ShipBlueprintTests` and `ShipFileTests` hold all of this.
+Saved games keep designs of their own, apart from this file: see [Saved games](../Salvage/Saves.md#what-is-stored). `ShipBlueprintTests` and `ShipFileTests` hold all of this.
 
 **Size in flight.** A ship whose clay reaches more than 1.5 flight units from its centre waits that much farther ahead of a station (`StationBerth.Dock`). The feet of its wings count, masts and panels do not. Mochi keeps the usual berth, and so does every design that fits the old area of 2.8 by 2.75, give or take 0.13 for parts in its corners.
 

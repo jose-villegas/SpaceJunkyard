@@ -12,13 +12,13 @@ Two games stand behind it: Kerbal Space Program for building ships and flying re
 
 | Page | State | Main code it changes |
 |---|---|---|
-| [Places and fuel](Places.md): choosing where a ship goes, paid fuel, station orbits | Decided | `CollectionSystem`, `CollectionRoute`, `SalvageHud` |
+| [Places and fuel](Places.md): choosing where a ship goes, paid fuel, station orbits | Built, except for the station orbits | `PlaceList`, `CollectionSystem`, `FirstTrip` |
 | [Burns](Burns.md): flying a burn by hand | Decided | `OrbitTransfer`, `ShipEnergy` |
 | [Rescue](Rescue.md): a ship without fuel, and how it is fetched | Decided | `LedgerSystem`, `OrbitTransfer`, `ClayShipSystem` |
 | [Economy](Economy.md): how places grow and shrink, and what costs money | Direction decided, numbers open | `GarbageSpawnSystem`, `CargoBuyer`, `Economy` |
 | [What other games teach](Games.md): background on management games and the real trash trade | Ideas only | None |
 
-None of it is built yet. They build on each other: paid fuel and chosen places come first, rescue needs both, and burns by hand make rescue common.
+They build on each other: paid fuel and chosen places came first, rescue needs both, and burns by hand make rescue common.
 
 **How to read them.** *Built* means in the game on `main`. *Decided* means it will be built this way. *Open* means nothing may rely on it yet. Numbers say where they come from: **model** is a calculation outside the game, **measured** was timed or counted, **guess** is a first value to be tuned. None of the numbers has been tested with players. Code named under *Today* exists; what is only planned says so. Numbers such as sj-464 belong to the project's own task list, which is not public.
 
@@ -44,7 +44,7 @@ flowchart TB
     Sign --> Setup
 ```
 
-**Routes** that a ship flies by itself come later, and their rules are still open. Until then every trip [is to become an order](Places.md#orders).
+**Routes** that a ship flies by itself come later, and their rules are still open. Until then every trip [is an order](Places.md#orders).
 
 Growth itself ends the calm, not a timer and not bad luck. A small correction should bring it back. This is the goal; [Economy](Economy.md) tells how far a first model gets there.
 

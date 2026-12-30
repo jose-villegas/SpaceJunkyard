@@ -47,7 +47,7 @@ Refuelling in time is always cheaper: $90 for a full tank against at least $140.
 
 ## Debt
 
-**The balance may fall below zero.** This is the rule for the whole game; it is decided and not built yet.
+**The balance may fall below zero.** This is the rule for the whole game. It is built, except for Rescue itself.
 
 | | At any balance? | Reason |
 |---|---|---|
@@ -85,7 +85,7 @@ A typical rescue costs less than one sale brings in ($200) and fills the tank fo
 - **Position follows from the step,** not from physics: the four hang on the ship and move on fixed paths in time. So a loaded game shows the same picture, and nothing drifts apart at 120×.
 - **Any design**, from a bare hull to 128 parts, also without solar panels.
 
-**Order of building,** each playable by itself: the order with price, wait and tow on circles; the four with a simple net; the net on the clay; ovals; leaving Earth. The first needs paid fuel and chosen places from [Places and fuel](Places.md).
+**Order of building,** each playable by itself: the order with price, wait and tow on circles; the four with a simple net; the net on the clay; ovals; leaving Earth. The first builds on paid fuel and chosen places from [Places and fuel](Places.md), which are there.
 
 ## Open
 
