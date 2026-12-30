@@ -79,6 +79,7 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _ask;
         private readonly TextField _name;
         private readonly ScrollView _details;
+        private readonly VisualElement _designActions;
         private readonly DesignList _designs;
         private readonly VisualElement _status;
         private readonly MessageBox _messages;
@@ -259,6 +260,7 @@ namespace SpaceJunkyard.Presentation
             }
             _name = root.Q<TextField>("ship-name");
             _details = root.Q<ScrollView>("details");
+            _designActions = root.Q("design-actions");
             EdgeFades.Watch(_details);
             _edge = _details.Q(className: "fade-bottom");
             _status = root.Q("status");
@@ -1028,10 +1030,29 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _compact = compact;
+            PlaceDesignActions(compact);
             _ask.EnableInClassList("compact", compact);
             _yard.RemoveFromClassList("tray-shut");
             _yard.EnableInClassList("design-shut", compact && _yard.layout.width < RoomForBoth);
             MarkFolds();
+        }
+
+        private void PlaceDesignActions(bool compact)
+        {
+            var focused = _designActions.focusController.focusedElement as VisualElement;
+            var keepFocus = focused != null && _designActions.Contains(focused);
+            if (compact)
+            {
+                _details.Add(_designActions);
+            }
+            else
+            {
+                _design.Insert(_design.IndexOf(_details) + 1, _designActions);
+            }
+            if (keepFocus)
+            {
+                focused.Focus();
+            }
         }
 
         // Opens or folds a side panel. Where there is no room for both, opening one folds the other.

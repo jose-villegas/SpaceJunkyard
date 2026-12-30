@@ -55,7 +55,6 @@ Button {
     right: 18px;
     width: 264px;
 }
-/* Snug, so that every language's figures, reasons, Open and Save fit a desktop without sliding. */
 #design {
     padding: 10px 10px 11px;
 }
@@ -455,10 +454,9 @@ Button.glyph.active {
 }
 .balance-row {
     align-items: center;
-    padding-right: 3px;
 }
-.refit .balance-row {
-    min-height: 53px;
+.balance-row #flights-row {
+    margin-left: 6px;
 }
 .refit #weight-was {
     display: flex;
@@ -562,6 +560,10 @@ Button.glyph.active {
     margin-left: 6px;
     color: var(--text-quiet);
 }
+/* On roomy screens the figures and reasons can scroll without taking the file buttons with them. */
+#design-actions {
+    flex-shrink: 0;
+}
 #save, #open, #cancel {
     flex-grow: 1;
     flex-basis: 0;
@@ -656,7 +658,7 @@ Button.glyph.active {
     display: flex;
 }
 /* Covered by the list, so no key reaches them. They keep their place and scroll for when it closes. */
-.choosing #ship-name, .choosing #details {
+.choosing #ship-name, .choosing #details, .choosing #design-actions {
     visibility: hidden;
 }
 /* Slides where the panel is shorter than the list. Cancel stays below it. */
