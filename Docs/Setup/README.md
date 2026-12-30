@@ -12,9 +12,11 @@ flowchart LR
     Project --> Build["ClayWorkshop"]
 ```
 
-Install the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) in Hub. Allow network access for the first package import. Open [Launcher](../../Assets/Scenes/Launcher.unity) and enter Play Mode.
+1. Install Git and check that `git --version` works on your `PATH`. Clone `https://github.com/jose-villegas/SpaceJunkyard.git`.
+2. In Unity Hub, activate a Unity license and install the [pinned editor](../../ProjectSettings/ProjectVersion.txt). In **Projects → Add → Add project from disk**, select the clone root (the folder containing `Assets`, `Packages` and `ProjectSettings`). Allow access to GitHub and the Unity package registry on first import.
+3. After import and compilation, open [Launcher](../../Assets/Scenes/Launcher.unity) from the Project window and enter Play Mode.
 
-The **Baiyuandian** intro plays once per launch, centered at half size in landscape. For an editor preview, run **Tools → Baiyuandian → Bake preview**. Without a cached video the editor opens the menu directly.
+The **Baiyuandian** intro plays once per launch. In the editor the menu opens directly until you run **Tools → Baiyuandian → Bake preview**, which needs the same tools as a cold player build.
 
 **Play** opens the yard: build a ship, then **Launch**. Once a game has been saved, **Continue** stands above it and Play becomes **New game**. What is saved and when is told in [Saved games](../Salvage/Saves.md).
 
@@ -31,13 +33,13 @@ For direct gameplay, open [SampleScene](../../Assets/Scenes/SampleScene.unity). 
 
 ## Build a player
 
-In **File → Build Profiles**, keep `Launcher` first, followed by `Shipyard` and `SampleScene`. For construction, build a single [clay preview](../Clay/).
+On Windows, macOS or Linux, install **Android Build Support** for the pinned editor in Hub, including **Android SDK & NDK Tools** and **OpenJDK**.
 
-The first launcher build needs Node 22+, Chrome and ffmpeg with H.264 and AAC support. The [studio package](https://github.com/jose-villegas/unity-shared/tree/baiyuandian/v0.1.2/Packages/com.sharedkit.baiyuandian) renders the animation and speech, caches the video across projects and includes it in the player. Set `BAIYUANDIAN_CACHE` for a shared CI cache. Keep generated MP4s out of `Assets`.
+Before the first Launcher build, install **Node 22+**, **Chrome** and **ffmpeg with libx264 and AAC encoders**. Start the editor with Node and ffmpeg on `PATH`, or set `NODE` and `FFMPEG` to their executables. Set `CHROME` to the Chrome executable on macOS (inside the `.app` bundle), Linux, or Windows if Chrome is outside its usual Program Files location. Set these variables before starting Hub or the editor so the editor inherits them. The [studio package](https://github.com/jose-villegas/unity-shared/tree/baiyuandian/v0.1.2/Packages/com.sharedkit.baiyuandian) bakes and caches the intro automatically. `BAIYUANDIAN_CACHE` optionally selects a cache folder.
 
-- **Android** · Install Android Build Support with SDK, NDK and OpenJDK. Build an ARM64 APK with Vulkan or OpenGL ES 3.1+. It runs from Android 8 on.
-- **iOS** · Export an Xcode project. Sign and run the Metal player on a Mac.
-- **Windows** · Keep the executable and its supporting files together.
+In **File → Build Profiles**, select **Android → Switch Platform**. Use the global scene list: `Launcher`, `Shipyard`, `SampleScene`, in that order. Keep **Export Project** and **Build App Bundle** off. In **Player Settings → Publishing Settings** leave **Custom Keystore** off for Unity's debug signing. Choose **Build** and save an `.apk` under `Builds/`. The project targets ARM64 on Android 8 or later.
+
+For iOS, install iOS Build Support, export an Xcode project on a Mac and sign with your own team. For Windows, keep the executable and supporting files together. For construction, build a single [clay preview](../Clay/).
 
 The game is played in landscape only and keeps inside the safe area. Phones draw 60 frames a second at most. The [app icon](../../Assets/Art/AppIcon) is a first one.
 
@@ -97,4 +99,4 @@ A test run keeps settings and saved games in memory ([TestRunPreferences](../../
 
 On GitHub, each pull request to `main` gets [checks without Unity](../../.github/workflows/checks.yml): code style and copied code in `Assets/Source`, and the text of the pull request. **The Unity tests do not run there**, so run them before you ask for a merge.
 
-[Documentation](../) · [Orbital salvage](../Salvage/) · [Refresh documentation images](Captures.md)
+[Documentation](../) · [Generated files](Generated.md) · [Refresh documentation images](Captures.md)
