@@ -44,6 +44,10 @@ flowchart TB
 
 - **Burn time** then follows from the balance: `ShipBalance` throttles the engines until they push without turning the ship, and a throttled engine counts for less.
 - **Burn time, weight and flights are shown for a full tank and a full hold,** the heaviest the ship gets. Boosters are rated for 9.6 t, which is Mochi with a full tank and an empty hold.
+- **Balance marks** show that same full load: a quartered ball at its centre of mass, a line toward the empty centre when it extends beyond the ball, and an arrow pointing where the engines can push together. Its length follows the balanced push; a dot or cross shows it pointing towards or away from the viewer. A ball alone means no balanced push.
+- The button beside full weight cycles between **when using tools**, **always** and **off**. The first state shows the marks while a part is held or selected; the preference is shared by the new-ship yard and refits. The marks sit above the clay and behind the handles and do not receive input.
+
+`YardBalancePreview` reads the draft without changing its specs. It updates the centre as a held pose changes and omits loads that are not attached. It schedules at most one `ShipBalanceJob` for the preview and skips a search if the engines are unchanged and all four load centres moved less than 0.02 yard units since the last search. Released designs use the normal `ShipCheck` result.
 - **Flights** is the range of a full tank with a full hold, divided by a reference transfer: the change of speed from the parking orbit to the first ring. **< 1** means that the tank falls short of that transfer. It does not say whether the ship may launch: `FirstTrip` works that out on its own.
 
 | Design | Price | Cells | Full weight | Flights |

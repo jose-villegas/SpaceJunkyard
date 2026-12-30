@@ -28,7 +28,11 @@ namespace SpaceJunkyard.World.Ships
         internal int Engines { get; private set; }
 
         // Expects a design that TryDerive accepts. A hard one can keep a phone busy for many frames, so the memory has to last.
-        internal ShipBalanceJob(ShipBlueprint blueprint, ShipCatalog catalog)
+        internal ShipBalanceJob(ShipBlueprint blueprint, ShipCatalog catalog) : this(blueprint, catalog, CentreOfMass.Of(blueprint, catalog))
+        {
+        }
+
+        internal ShipBalanceJob(ShipBlueprint blueprint, ShipCatalog catalog, in CentreOfMass mass)
         {
             _engines = new NativeArray<Engine>(ShipBlueprint.MaxParts, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             _centres = new NativeArray<double3>(Loads, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
@@ -36,7 +40,6 @@ namespace SpaceJunkyard.World.Ships
             _stop = new NativeArray<int>(1, Allocator.Persistent);
             _fastest = double.MaxValue;
             Engines = 0;
-            var mass = CentreOfMass.Of(blueprint, catalog);
             for (var i = 0; i < Loads; i++)
             {
                 _centres[i] = mass.Filled(i / 2, i % 2);

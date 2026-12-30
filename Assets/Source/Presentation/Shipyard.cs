@@ -154,6 +154,9 @@ namespace SpaceJunkyard.Presentation
             _hud.On("cancel", Leave);
             _gizmo = new YardGizmo(_handleClay, _ship);
             MoveToYard(_gizmo.Root);
+            _balanceMarks = new YardBalanceMarks(_ship);
+            MoveToYard(_balanceMarks.Root);
+            _balancePreview = new YardBalancePreview(_catalog);
             _ghost = new PanelGhost(_ghostClay, _shell);
             MoveToYard(_ghost.Root);
             _dots = new RingDots(_handleClay, _ship);
@@ -198,6 +201,7 @@ namespace SpaceJunkyard.Presentation
         private void LateUpdate()
         {
             _ghost.Place();
+            ShowBalance();
             _dock.Follow(_field, _draft.Blueprint, _draft.Revision, _pitch, _holding, Time.unscaledDeltaTime);
             _dock.Cast(_ship, _guides, _draft.Blueprint, new Vector2(_pitch, _yaw), _draft.Revision, _surface.Drawings);
         }
@@ -229,6 +233,8 @@ namespace SpaceJunkyard.Presentation
             }
             _surface?.Dispose();
             _gizmo?.Dispose();
+            _balancePreview?.Dispose();
+            _balanceMarks?.Dispose();
             _dots?.Dispose();
             _ghost?.Dispose();
             _strays?.Dispose();
@@ -382,7 +388,7 @@ namespace SpaceJunkyard.Presentation
             if (!_check.Running || _check.Done)
             {
                 _check.Dispose();
-                _check = new ShipCheck(_draft.Blueprint, _catalog);
+                _check = new ShipCheck(_draft.Blueprint, _catalog, _balancePreview.Stop());
                 _checked = _draft.Revision;
             }
             else if (_checked != _draft.Revision)
@@ -410,6 +416,8 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _check.Finish(_draft.Blueprint, ref _inspection);
+            _markedRevision = _draft.Revision;
+            _verifiedBalance = _inspection.Balance;
             _draft.Balance(_inspection.Balance);
             _inspection.Judge(_draft.Specs, Refitting ? _tank : null, _cells, ShipClay.FlightReach(_field));
             _hud.Judge(_draft, _inspection);

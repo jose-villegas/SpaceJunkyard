@@ -1,0 +1,184 @@
+using System;
+using SpaceJunkyard.World.Ships;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace SpaceJunkyard.Presentation
+{
+    internal sealed class YardBalanceMarks : IDisposable
+    {
+        private const float BallSize = 24;
+        private const float TipSize = 18;
+        private const float ShaftWidth = 6;
+        private const float OneEngine = 23;
+        private const float MaxReach = 100;
+        private const float EndOn = 0.939693f; // cos(20 degrees)
+        private const float RingSize = 29;
+        private const float RingGrowth = 2;
+        private const float LoadLineWidth = 3;
+        private const string Art = "YardBalance/";
+        private const string MarkerShader = Art + "Marks";
+        private static readonly int Picture = Shader.PropertyToID("_MainTex");
+        private static readonly int Opacity = Shader.PropertyToID("_Opacity");
+
+        private readonly GameObject _root;
+        private readonly Mesh _quad;
+        private readonly Material[] _materials = new Material[3];
+        private readonly MeshRenderer _ball;
+        private readonly MeshRenderer _load;
+        private readonly MeshRenderer _shaft;
+        private readonly MeshRenderer _tip;
+        private readonly MeshRenderer _toward;
+        private readonly MeshRenderer _away;
+        private readonly MaterialPropertyBlock _properties = new();
+        private GlideValue _visibility;
+        private GlideValue _thrust;
+        private Vector3 _from;
+        private Vector3 _force;
+        private (Vector3 Centre, Vector3 Empty, Quaternion View, float Point, Vector3 Push, float Opacity) _shown;
+        private bool _seen;
+
+        internal GameObject Root => _root;
+
+        internal YardBalanceMarks(Transform ship)
+        {
+            _root = new GameObject(name: "Balance marks");
+            _root.transform.SetParent(ship, false);
+            _root.SetActive(false);
+            var shader = Resources.Load<Shader>(MarkerShader);
+            for (var i = 0; i < _materials.Length; i++)
+            {
+                _materials[i] = new Material(shader) { renderQueue = shader.renderQueue + i };
+            }
+            _quad = new Mesh
+            {
+                name = "Balance mark quad",
+                vertices = new[] { new Vector3(-0.5f, -0.5f), new Vector3(0.5f, -0.5f), new Vector3(0.5f, 0.5f), new Vector3(-0.5f, 0.5f) },
+                uv = new[] { Vector2.zero, Vector2.right, Vector2.one, Vector2.up },
+                triangles = new[] { 0, 1, 2, 0, 2, 3 }
+            };
+            _shaft = Make(image: "shaft", order: 0);
+            _load = Make(image: "load", order: 0);
+            _tip = Make(image: "tip", order: 0);
+            _ball = Make(image: "ball", order: 1);
+            _toward = Make(image: "toward", order: 2);
+            _away = Make(image: "away", order: 2);
+        }
+
+        public void Dispose()
+        {
+            UnityEngine.Object.Destroy(_root);
+            UnityEngine.Object.Destroy(_quad);
+            foreach (var material in _materials)
+            {
+                UnityEngine.Object.Destroy(material);
+            }
+        }
+
+        internal void Hide(float seconds)
+        {
+            if (!_root.activeSelf)
+            {
+                return;
+            }
+            var (centre, empty, view, point, push, _) = _shown;
+            Paint(false, centre, empty, view, point, push, seconds);
+        }
+
+        internal void Show(Vector3 centre, Vector3 empty, in ShipBalance balance, Quaternion view, float point, float seconds)
+        {
+            var change = _seen && !UiMotion.Reduced;
+            var force = Vector3.ClampMagnitude((Vector3)(float3)(balance.Forward * balance.Push) * OneEngine, MaxReach);
+            if (!_force.Equals(force) || !_root.activeSelf || !change)
+            {
+                _from = Vector3.Lerp(_from, _force, _thrust.At);
+                _force = force;
+                _thrust = default;
+                _thrust.Go(1, change && _root.activeSelf ? UiMotion.Middle : 0);
+            }
+            _thrust.Pass(seconds);
+            Paint(true, centre, empty, view, point, Vector3.Lerp(_from, _force, _thrust.At), seconds);
+        }
+
+        private void Paint(bool visible, Vector3 centre, Vector3 empty, Quaternion view, float point, Vector3 push, float seconds)
+        {
+            _visibility.Go(visible ? 1 : 0, _seen && !UiMotion.Reduced ? UiMotion.Short : 0);
+            _visibility.Pass(seconds);
+            var opacity = _visibility.At;
+            if (opacity <= 0)
+            {
+                if (_root.activeSelf)
+                {
+                    _root.SetActive(false);
+                }
+                return;
+            }
+            var key = (centre, empty, view, point, push, opacity);
+            if (_root.activeSelf && _shown.Equals(key))
+            {
+                return;
+            }
+            _shown = key;
+            _seen = true;
+            if (!_root.activeSelf)
+            {
+                _root.SetActive(true);
+            }
+            _root.transform.SetLocalPositionAndRotation(centre, view);
+            _root.transform.localScale = Vector3.one * point;
+            var inverse = Quaternion.Inverse(view);
+            Vector2 shift = inverse * (empty - centre) / point;
+            Place(_load, shift.sqrMagnitude > BallSize * BallSize / (2 * 2), shift / 2,
+                new Vector2(shift.magnitude, LoadLineWidth), Vector2.SignedAngle(Vector2.right, shift), opacity);
+            Draw(inverse * push, opacity);
+        }
+
+        private void Draw(Vector3 push, float opacity)
+        {
+            var strength = push.magnitude;
+            var toward = strength > 0 && push.z <= -EndOn * strength;
+            var away = strength > 0 && push.z >= EndOn * strength;
+            var ring = RingSize + RingGrowth * strength / OneEngine;
+            Place(_toward, toward, Vector2.zero, Vector2.one * ring, 0, opacity);
+            Place(_away, away, Vector2.zero, Vector2.one * ring, 0, opacity);
+            Place(_ball, true, Vector2.zero, Vector2.one * BallSize, 0, opacity);
+            var flat = (Vector2)push;
+            var reach = BallSize / 2 + flat.magnitude;
+            var angle = Vector2.SignedAngle(Vector2.right, flat);
+            var arrow = strength > 0 && !toward && !away;
+            var head = Mathf.Min(TipSize, flat.magnitude);
+            var stem = reach - head * 0.5f;
+            Place(_shaft, arrow, flat.normalized * (stem / 2), new Vector2(stem, ShaftWidth), angle, opacity);
+            Place(_tip, arrow, flat.normalized * (reach - head / 2), new Vector2(head, TipSize), angle, opacity);
+        }
+
+        private MeshRenderer Make(string image, int order)
+        {
+            var item = new GameObject(image) { layer = _root.layer };
+            item.transform.SetParent(_root.transform, false);
+            item.AddComponent<MeshFilter>().sharedMesh = _quad;
+            var renderer = item.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = _materials[order];
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            _properties.Clear();
+            _properties.SetTexture(Picture, Resources.Load<Texture2D>(Art + image));
+            renderer.SetPropertyBlock(_properties);
+            return renderer;
+        }
+
+        private void Place(MeshRenderer mark, bool shown, Vector2 where, Vector2 size, float angle, float opacity)
+        {
+            mark.enabled = shown;
+            if (shown)
+            {
+                mark.transform.SetLocalPositionAndRotation(where, Quaternion.Euler(0, 0, angle));
+                mark.transform.localScale = new Vector3(size.x, size.y, 1);
+                mark.GetPropertyBlock(_properties);
+                _properties.SetFloat(Opacity, opacity);
+                mark.SetPropertyBlock(_properties);
+            }
+        }
+    }
+}

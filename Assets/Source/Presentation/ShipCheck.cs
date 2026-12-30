@@ -24,7 +24,7 @@ namespace SpaceJunkyard.Presentation
         internal bool Running => _fit.IsCreated;
         internal bool Done => Running && _job.IsCompleted;
 
-        internal ShipCheck(ShipBlueprint blueprint, ShipCatalog catalog)
+        internal ShipCheck(ShipBlueprint blueprint, ShipCatalog catalog, JobHandle previousBalance = default)
         {
             _fit = new NativeReference<Fit>(Allocator.Persistent);
             var field = ShipClay.Build(blueprint);
@@ -35,7 +35,7 @@ namespace SpaceJunkyard.Presentation
             var clay = new FitJob { Field = field, Result = _fit }.Schedule();
             _balance = new ShipBalanceJob(blueprint, catalog);
             var verdict = new VerdictJob { Wings = _wings, Result = _fit }.Schedule(JobHandle.CombineDependencies(tasks, clay));
-            _job = JobHandle.CombineDependencies(verdict, _balance.Schedule());
+            _job = JobHandle.CombineDependencies(verdict, _balance.Schedule(previousBalance));
             PartLibrary.Watch(_job);
             _stopped = false;
             JobHandle.ScheduleBatchedJobs();

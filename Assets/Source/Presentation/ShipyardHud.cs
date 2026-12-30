@@ -34,6 +34,7 @@ namespace SpaceJunkyard.Presentation
         private const float SameSpot = 24;
         private static readonly string[] Buttons = { "save", "open", "launch", "cancel" };
         private static readonly string[] Tools = { "place", "offset", "turn" };
+        private static readonly string[] BalancePictures = { "balance-tools", "balance-always", "balance-off" };
         // The style of Launch in each state.
         private static readonly Dictionary<LaunchState, string> Looks = new()
         {
@@ -100,6 +101,8 @@ namespace SpaceJunkyard.Presentation
         private readonly NumberDrum _left;
         private readonly NumberDrum _cargo;
         private readonly NumberDrum _flights;
+        private readonly Button _balanceButton;
+        private readonly StateSign _balanceSign;
         private readonly List<(ShipModule Module, Button Card)> _cards = new();
         // The latest press of each finger or mouse on a card or an icon, kept until that pointer presses again.
         private readonly Dictionary<int, ButtonPress> _presses = new();
@@ -280,6 +283,12 @@ namespace SpaceJunkyard.Presentation
             {
                 NameOnRequest(root.Q<Button>(name));
             }
+            _balanceButton = root.Q<Button>("balance");
+            _balanceSign = new StateSign(_balanceButton, still: "balance-picture", pictures: BalancePictures);
+            BalanceVisibility = YardBalanceMode.Read();
+            _balanceSign.Show((int)BalanceVisibility);
+            NameOnRequest(_balanceButton);
+            Connect(_balanceButton, CycleBalance);
             root.Q<Button>("remove").clickable.clickedWithEventInfo += evt =>
             {
                 // Not if it was only named.
@@ -370,7 +379,10 @@ namespace SpaceJunkyard.Presentation
             _left.Dispose();
             _cargo.Dispose();
             _flights.Dispose();
+            _balanceSign.Dispose();
         }
+
+        internal YardBalanceMode.Visibility BalanceVisibility { get; private set; }
 
         // The bench now holds a ship in service. Compare every change with it.
         internal void ShowRefit(in ShipSpecs aboard)
@@ -1185,6 +1197,25 @@ namespace SpaceJunkyard.Presentation
             _nameEnd.ExecuteLater(NameShown);
         }
 
+        private void CycleBalance()
+        {
+            BalanceVisibility = YardBalanceMode.Next(BalanceVisibility);
+            YardBalanceMode.Store(BalanceVisibility);
+            _balanceSign.Show((int)BalanceVisibility);
+            NameBalance();
+            NameGlyph(_balanceButton);
+        }
+
+        private void NameBalance()
+        {
+            _balanceButton.tooltip = _text.Get(BalanceVisibility switch
+            {
+                YardBalanceMode.Visibility.Always => "yard.balanceAlways",
+                YardBalanceMode.Visibility.Off => "yard.balanceOff",
+                _ => "yard.balanceTools"
+            });
+        }
+
         // Under the button, toward the middle: from its left edge on the left, back from its right edge on the right.
         private void ShowGlyphName(Button button)
         {
@@ -1314,6 +1345,7 @@ namespace SpaceJunkyard.Presentation
         private void Translate(ILocalizer text)
         {
             _text = text;
+            NameBalance();
             _filter.Translate(text);
             _count.Translate(text);
             _designs.Translate(text);
@@ -1378,7 +1410,12 @@ namespace SpaceJunkyard.Presentation
             _root.Q<Label>("energy").text = $"{_specs.EnergyCapacity:0}";
             _root.Q<Label>("charge").text = _specs.SolarChargePerSecond > 0 ? Charge(_specs.SolarChargePerSecond) : "-";
             _root.Q<Label>("burn").text = _burn > 0 ? Seconds((float)_burn) : "-";
-            _root.Q<Label>("weight").text = Weight();
+            var weight = Weight(_specs);
+            _root.Q<Label>("weight").text = weight;
+            if (_aboard is { } aboard)
+            {
+                Compare(label: "weight-was", before: Weight(aboard), after: weight);
+            }
             ShowGains();
             _root.Q<Label>("collect").text = _specs.SecondsPerPiece > 0 ? Seconds(_specs.SecondsPerPiece) : "-";
             ShowMessages();
@@ -1449,9 +1486,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         // With full tanks and a full hold.
-        private string Weight()
+        private string Weight(in ShipSpecs specs)
         {
-            var weight = _specs.Weight.Total(_specs.CargoCapacity, _specs.FuelCapacity);
+            var weight = specs.Weight.Total(specs.CargoCapacity, specs.FuelCapacity);
             return _text.Format("yard.tonnes", "n", Math.Round(weight, weight < 100 ? 1 : 0));
         }
 
