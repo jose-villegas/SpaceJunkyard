@@ -308,19 +308,89 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(held.All(each => each.Check.TooDeep.IsEmpty), "A hair apart");
             HandSeat.Stand(seats, Moved(turned, new Pose(turned[0].position + 0.02f * way, turned[0].rotation)), held);
             Assert.IsFalse(held.All(each => each.Check.TooDeep.IsEmpty), "No closer");
-            if (count > 2)
-            {
-                // A finger seats each copy of a ring anew on its own clay.
-                return;
-            }
-            held[0] = seats[0].Take(Vector3.up);
-            held[0] = seats[0].Follow(held[0], held[0].Stance.Place - 20 * math.up(), math.up(), Freed);
+            // The pair from below, the ring from behind.
+            var sight = count == 2 ? math.up() : math.left();
+            held[0] = seats[0].Take(sight);
+            HandSeat.TakeUp(seats, held[0]);
+            held[0] = seats[0].Follow(held[0], held[0].Stance.Place - 20 * sight, sight, Freed);
             Assert.IsTrue(HandSeat.TryCopy(seats, held));
             for (var i = 0; i < count; i++)
             {
                 Assert.IsFalse(held[i].Blocked, $"{i}");
                 Assert.Less(Vector3.Distance(turned[i].position, held[i].Pose.position), 0.03f, $"{i}");
             }
+        }
+
+        // Behind the hull, just placed or turned since then. Neither the one under the finger nor a copy moves before the finger does.
+        [TestCase(0.55f, 0)]
+        [TestCase(0.55f, 16)]
+        [TestCase(0.7f, 16)]
+        public void PickedUpByFingerARingStaysAsItWas(float up, int angle)
+        {
+            const string id = "hold.standard";
+            var (symmetry, sight) = (new Symmetry { Count = 3, Core = CoreLine.Ship }, math.left());
+            var seats = Taken(id, Enumerable.Repeat(Pose.identity, 3).ToArray(), symmetry);
+            var middle = CoreLine.Ship.At(new float3(1.8f, 0, 0)).Point.y;
+            var placed = Follow(seats, seats[0].New(float3.zero), new float3(0, middle + up, 0) - 20 * sight, sight).Select(copy => copy.Pose).ToArray();
+            var to = About(ShipLaunchTests.Part(id, placed[0].position, placed[0].rotation), Quaternion.AngleAxis(angle, Vector3.up));
+            var poses = placed.Select((pose, i) => i == 0 ? to : symmetry.Move(placed[0], to, pose, i, Stand(id).Mass)).ToArray();
+            seats = Taken(id, poses, symmetry);
+            var held = seats[0].Take(sight);
+            HandSeat.TakeUp(seats, held);
+            var from = held.Stance.Place - 20 * sight;
+            var taken = Follow(seats, held, from, sight);
+            AssertSame(poses, taken, 0.01f, "Picked up");
+            var away = Follow(seats, taken[0], from + 0.3f * math.forward(), sight);
+            Assert.Greater(Vector3.Distance(poses[1].position, away[1].Pose.position), 0.1f, "They go along");
+            if (angle != 0)
+            {
+                // Clay that faces straight back does not tell how a part should roll, so one just placed keeps the roll of the way.
+                AssertSame(poses, Follow(seats, away[0], from, sight), 0.01f, "Back again");
+            }
+            taken[0].Stance.Depth += 0.03f;
+            var lifted = Follow(seats, taken[0], from, sight);
+            for (var i = 0; i < 3; i++)
+            {
+                Assert.AreEqual(0.03f, Vector3.Distance(taken[i].Pose.position, lifted[i].Pose.position), 0.005f, $"Lifted {i}");
+            }
+        }
+
+        // An arrow has put it there. On top it is beside the middle as well.
+        [TestCase(0.3f, 1.8f, 0, 0, 0.07f)]
+        [TestCase(0.3f, 0, 1.8f, 0.07f, 0)]
+        public void PickedUpBesideAStepAPartStays(float x, float y, float z, float up, float side)
+        {
+            var sight = -math.normalize(new float3(0, y, z));
+            var symmetry = new Symmetry { Count = 1, Core = CoreLine.Ship };
+            var seats = Taken(ShipClay.Tank, new[] { Pose.identity }, symmetry);
+            var pose = seats[0].Follow(seats[0].New(float3.zero), new float3(x, 0, 0) - 20 * sight, sight, Freed).Pose;
+            pose.position += new Vector3(0, up, side);
+            seats = Taken(ShipClay.Tank, new[] { pose }, symmetry);
+            var held = seats[0].Take(sight);
+            HandSeat.TakeUp(seats, held);
+            var from = held.Stance.Place - 20 * sight;
+            held = seats[0].Follow(held, from, sight, Freed);
+            AssertSame(new[] { pose }, new[] { held }, 0.01f, "Picked up");
+            held = seats[0].Follow(held, from + 0.2f * math.normalize(new float3(0, up, side)), sight, Freed);
+            Assert.AreEqual(0, math.abs(Angle(held) - math.round(Angle(held) / Symmetry.Step) * Symmetry.Step), 2, "On a step from there on");
+        }
+
+        // Arrows have pushed them that near. Only the finger makes one of them.
+        [Test]
+        public void PickedUpNearTheMiddleAPairStaysTwo()
+        {
+            var symmetry = new Symmetry { Count = 2, Joins = true, Core = CoreLine.Ship };
+            var (seats, sight) = (Copies(ShipClay.Tank, 2), math.down());
+            var pose = seats[0].Follow(seats[0].New(float3.zero), new float3(0.3f, 20, 0), sight, Freed).Pose;
+            pose.position += 0.25f * Vector3.forward;
+            seats = Taken(ShipClay.Tank, new[] { pose, new Pose(Vector3.Scale(pose.position, new Vector3(1, 1, -1)), pose.rotation) }, symmetry);
+            var held = seats[0].Take(sight);
+            HandSeat.TakeUp(seats, held);
+            var from = held.Stance.Place - 20 * sight;
+            var both = Follow(seats, held, from, sight);
+            Assert.IsFalse(both[0].Middle);
+            Assert.Less(Vector3.Distance(pose.position, both[0].Pose.position), 0.01f);
+            Assert.IsTrue(Follow(seats, both[0], new float3(from.x, from.y, 0.05f), sight)[0].Middle);
         }
 
         // Hardly any of the hold is hidden, but the beam would be.
@@ -877,6 +947,15 @@ namespace SpaceJunkyard.Tests
                 body.Add(i);
                 return search.Hidden(i, body, default).x;
             }).ToArray();
+        }
+
+        private static void AssertSame(Pose[] poses, Held[] held, float near, string when)
+        {
+            for (var i = 0; i < poses.Length; i++)
+            {
+                Assert.Less(Vector3.Distance(poses[i].position, held[i].Pose.position), near, $"{when}: {i}");
+                Assert.Less(Quaternion.Angle(poses[i].rotation, held[i].Pose.rotation), 1, $"{when}: {i}");
+            }
         }
 
         // Copies on the bare hull, all in hand.

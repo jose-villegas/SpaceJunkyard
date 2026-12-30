@@ -35,12 +35,12 @@ How hands, keys and the view work in the [yard](README.md), and the dock behind 
 With a count above 1 the tray gives that many of a part, and each card shows the price of all. The count starts at 1 on every visit, and the chosen count again goes back to 1. The parts belong together from then on: the tag on the chosen one says how many there are, such as **Booster ×2**.
 
 - **They move as one.** Place, the arrows, the rings, the keys and the wheel move all copies the same way, mirrored or turned around the ship. That is one undo step.
-- **Around the ship a part goes in steps** of 15°, counted from the top, also one without copies. Small dots show them while it is dragged. Along the ship it is free. The Offset arrows know no such steps.
+- **Around the ship a part goes in steps** of 15°, counted from the top, also one without copies. Small dots show them while it is dragged. Along the ship it is free. The Offset arrows know no such steps. A part that stands beside a step stays there as it is picked up, until the finger is nearer to a step.
 - **In the middle copies become one part,** unless something hangs on them. Let go there, only one is left.
 - **The chain** beside the counts gives the chosen part as many copies as the count says. At 1 it sets its copies free, each where it stands. If the part has copies already, the old ones go and new ones come. What hung on an old one stays where it was, loose.
 - **All or none are added.** If there is no room for all of them, one would be too deep in other clay, or the ship would get too many parts, nothing is.
 - **At the edge of the build area all stop together,** so they keep their places around the ship. Under the ceiling a copy in a ring may first go deeper into its clay.
-- **What is even in a ring is the foot of each copy on the hull.** The part itself stands along its own clay, as everywhere.
+- **What is even in a ring is the foot of each copy on the hull.** The part itself stands along its own clay, as everywhere. Copies that are uneven by now, as after a turn, stay so while a finger moves them. The chain evens them out.
 - **A copy that is taken off leaves a gap.** The others stay where they were and move as if the missing one were still there. The chain evens them out again. The last one is a part of its own.
 
 How they stand on the clay is told in [Parts](Parts.md#copies-on-the-clay).

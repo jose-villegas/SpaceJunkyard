@@ -734,6 +734,10 @@ namespace SpaceJunkyard.Presentation
                 var ray = RayAt(_pressed);
                 var held = _new ? _seats[0].New(Middle) : _seats[0].Take(ray.direction);
                 (held.Check, held.Burns) = (_places[0].Check, _places[0].Burns);
+                if (!_new)
+                {
+                    HandSeat.TakeUp(_seats, held);
+                }
                 _places[0] = held;
                 var from = (Vector3)held.Stance.Place - ray.origin;
                 _grabOffset = _new ? Vector3.zero : from - Vector3.Project(from, ray.direction);
