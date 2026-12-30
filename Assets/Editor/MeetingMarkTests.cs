@@ -428,7 +428,7 @@ namespace SpaceJunkyard.Tests
                     {
                         Assert.Greater(Light(y), 100, $"To a mark {far} away there is a gap at {y / point - 10:F1}");
                     }
-                    Assert.Less(Light((10 + far + LabelPointerInk.DotRadius + 1) * point), 40, $"It ends at the mark {far} away");
+                    Assert.Less(Light((10 + far + LabelPointerInk.DotRadius + 2.5f) * point), 40, $"It ends with the rim of its dot, {far} away");
 
                     int Light(float y)
                     {

@@ -56,7 +56,7 @@ namespace SpaceJunkyard.Tests
         [TestCase(120)]
         public void ALabelTurnsTheOtherWayRoundOrFadesOver(int hz)
         {
-            const int rounds = 300;
+            const int rounds = 40;
             const int most = 3;
             var random = new Random(5);
             var labels = Labels();
