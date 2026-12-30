@@ -57,7 +57,12 @@ namespace SpaceJunkyard.Presentation
         {
             _job.Complete();
             var spot = _result.AsReadOnlySpan()[0];
-            Dispose();
+            _search.Dispose();
+            _hull.Dispose();
+            _tried.Dispose();
+            _result.Dispose();
+            _round.Dispose();
+            this = default;
             return spot;
         }
 

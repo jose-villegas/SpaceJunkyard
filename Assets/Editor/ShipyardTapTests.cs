@@ -16,6 +16,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator TappedPartsWaitInLineAndUndoTakesTheNewestBack()
         {
+            yield return new EnterPlayMode();
             yield return OpenTapYard();
             var start = Count();
             TapOnly("tank.standard");
@@ -35,6 +36,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator TheCardShowsWaitingDotsWhileAHandPausesPlacement()
         {
+            yield return new EnterPlayMode();
             yield return OpenTapYard();
             yield return Settle();
             var start = Count();
@@ -58,6 +60,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator AChangedShipIsSearchedAgainAndAnotherOneForgetsTheTap()
         {
+            yield return new EnterPlayMode();
             yield return OpenTapYard();
             var start = Count();
             TapOnly("tank.standard");
@@ -78,6 +81,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator SaveWaitsForTheTappedPart()
         {
+            yield return new EnterPlayMode();
             yield return OpenTapYard();
             var start = Count();
             TapOnly("tank.standard");
@@ -92,6 +96,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator LaunchTakesTheTappedPartAlong()
         {
+            yield return new EnterPlayMode();
             yield return OpenTapYard();
             var start = Count();
             TapOnly("tank.standard");
@@ -105,6 +110,7 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator LaunchIsOffWhenTheTappedPartsHaveNoRoom()
         {
+            yield return new EnterPlayMode();
             yield return OpenTapYard();
             var start = Count();
             Hands("Count", 6);
@@ -148,7 +154,6 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator OpenTapYard()
         {
-            yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
