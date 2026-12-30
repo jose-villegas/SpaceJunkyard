@@ -36,7 +36,7 @@ flowchart LR
 
 A lamp has no place of its own. It names a part with `On`, and the light leaves the outermost shape of that part, the way its `Out` looks. Below a `Strength` of 5 it only glows, which is all a ring can do. The lamp with `Key` throws the ship's shadow. The game draws that shadow, so the lamp has to be where `YardDock.Lamp` says.
 
-`YardCheck` refuses a part or colour that does not exist, a lamp without a part, whatever hangs in the air, and whatever is askew without `OffAxis`.
+At build time `YardCheck` refuses an unknown part, tint or lamp colour, a lamp without a part, loose pieces and anything askew without `OffAxis`. The importer checks that `Picture` contains the sharp view.
 
 ## The bake
 
@@ -54,5 +54,9 @@ python "Assets/Art/Source~/Yard/bake.py" --work <folder outside the project> --q
 | `--threads 8` | Fewer cores |
 
 Each pixel gets few rays, which leaves grain. Only the light is smoothed. Paint and edges come from maps without grain and stay sharp.
+
+After a full bake and import, **Tools → Yard → Use baked pictures** copies the sharp picture's texture settings to `Dock around.png` and stores the wide picture and its `Middle` and `Size` on `Dock.mat`. Repeat this step if the framing changes. The player reads the material; the part list stays in the editor.
+
+`YardDock` places one quad over the whole view (116 by 50, centred at 0, 1.925). `Dock.shader` maps it back to the central 32 by 14.4 for the sharp picture and shadow. Between 86% and 98% of the way to the sharp edge it blends decoded light and sky coverage. The cheapest setting halves both pictures and keeps the soft spot. Without a wide picture the original view still works.
 
 [Shipyard](README.md) · [Parts](Parts.md) · [The bench](Bench.md) · [Documentation](../)

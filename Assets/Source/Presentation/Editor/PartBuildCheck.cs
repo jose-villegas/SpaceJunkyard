@@ -31,6 +31,16 @@ namespace SpaceJunkyard.Presentation.Editor
             ExpectImported<BakedPlanet>(Planets);
             ExpectImported<TextAsset>(Yards);
             ExpectEachIdOnce();
+            var parts = YardCheck.AllParts();
+            foreach (var path in Files(Yards))
+            {
+                var yard = YardDefinition.Read(File.ReadAllText(path));
+                var problems = YardCheck.Problems(yard, parts);
+                if (problems.Count != 0)
+                {
+                    throw new BuildFailedException($"{path}: {string.Join(Environment.NewLine, problems)}");
+                }
+            }
             try
             {
                 PartLibrary.Load();

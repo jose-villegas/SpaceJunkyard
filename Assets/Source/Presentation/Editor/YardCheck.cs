@@ -12,6 +12,7 @@ namespace SpaceJunkyard.Presentation.Editor
     internal static class YardCheck
     {
         private const double Most = 200;
+        private const string Empty = "A yard needs parts.";
         private const double LeastScale = 0.1;
         private const double MostScale = 5;
         private const int MostCopies = 64;
@@ -25,6 +26,11 @@ namespace SpaceJunkyard.Presentation.Editor
             var problems = new List<string>();
             var solids = new List<YardSolid>();
             var entries = yard.Parts ?? Array.Empty<YardPart>();
+            if (entries.Length == 0)
+            {
+                problems.Add(Empty);
+                return problems;
+            }
             for (var i = 0; i < entries.Length; i++)
             {
                 Try(problems, $"Parts[{i}]", () => Lay(yard, entries[i], i, parts, solids));

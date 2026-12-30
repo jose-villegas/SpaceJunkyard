@@ -8,6 +8,8 @@ Shader "SpaceJunkyard/Dock"
     {
         // Half the square root of the light, which is already multiplied by the alpha: how much the dock covers of the sky.
         [MainTexture] _BaseMap ("Dock", 2D) = "black" {}
+        [NoScaleOffset] _Around ("Whole hall", 2D) = "black" {}
+        [HideInInspector] _AroundBounds ("Middle and size", Vector) = (0,0,0,0)
         // How much of that light comes from the lamp.
         _LampShare ("Share of the lamp", 2D) = "black" {}
         // White is lit.
@@ -25,6 +27,8 @@ Shader "SpaceJunkyard/Dock"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
+            float4 _MiddleUV;
+            float4 _AroundBounds;
             // Where the platform's top is seen: at the picture's lower left corner, and from there to the right and up.
             // Then how far the top goes from its middle, and one over the width of the shadow.
             float4 _TopFrom;
@@ -62,9 +66,12 @@ Shader "SpaceJunkyard/Dock"
             HLSLPROGRAM
             #pragma vertex DockVertex
             #pragma fragment DockFragment
+            #pragma target 3.0
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_Around);
+            SAMPLER(sampler_Around);
             TEXTURE2D(_LampShare);
             TEXTURE2D(_Shadow);
 
@@ -73,20 +80,38 @@ Shader "SpaceJunkyard/Dock"
                 float4 positionCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 float2 top : TEXCOORD1;
+                float2 around : TEXCOORD2;
             };
 
             Varyings DockVertex(float3 positionOS : POSITION, float2 uv : TEXCOORD0)
             {
                 Varyings o;
                 o.positionCS = TransformObjectToHClip(positionOS);
-                o.uv = uv;
-                o.top = _TopFrom.xy + _TopAlong.xy * uv.x + _TopAlong.zw * uv.y;
+                o.around = uv;
+                o.uv = (uv - 0.5) * _MiddleUV.xy + _MiddleUV.zw + 0.5;
+                o.top = _TopFrom.xy + _TopAlong.xy * o.uv.x + _TopAlong.zw * o.uv.y;
                 return o;
             }
 
             half4 DockFragment(Varyings input) : SV_Target
             {
-                half4 dock = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                // Both pictures cover the join. Blend their decoded light and cover together, including over open sky.
+                float2 edge = abs(input.uv - 0.5);
+                float outer = _AroundBounds.z > 0 ? smoothstep(0.43, 0.49, max(edge.x, edge.y)) : 0;
+                float2 dx = ddx(input.around), dy = ddy(input.around);
+                half4 hall = 0;
+                UNITY_BRANCH
+                if (outer > 0)
+                {
+                    hall = SAMPLE_TEXTURE2D_GRAD(_Around, sampler_Around, input.around, dx, dy);
+                    hall.rgb *= hall.rgb * 4;
+                }
+                UNITY_BRANCH
+                if (outer >= 1)
+                {
+                    return hall;
+                }
+                half4 dock = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, input.uv, dx * _MiddleUV.xy, dy * _MiddleUV.xy);
                 dock.rgb *= dock.rgb * 4;
                 half onTop = saturate((_TopFrom.z - length(input.top)) / 0.06);
                 UNITY_BRANCH
@@ -96,7 +121,7 @@ Shader "SpaceJunkyard/Dock"
                     half lit = SAMPLE_TEXTURE2D_LOD(_Shadow, sampler_LinearClamp, input.top * _TopFrom.w + 0.5, 0).r;
                     dock.rgb *= 1 - onTop * share * (1 - lit);
                 }
-                return dock;
+                return lerp(dock, hall, outer);
             }
             ENDHLSL
         }

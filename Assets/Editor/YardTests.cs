@@ -7,6 +7,7 @@ using SpaceJunkyard.Presentation;
 using SpaceJunkyard.Presentation.Editor;
 using SpaceJunkyard.World.Ships;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEngine;
 
 namespace SpaceJunkyard.Tests
@@ -26,6 +27,49 @@ namespace SpaceJunkyard.Tests
         {
             _made.ForEach(UnityEngine.Object.DestroyImmediate);
             _made.Clear();
+        }
+
+        [Test]
+        public void AReadableYardWithAMissingPartStopsTheBuild()
+        {
+            const string folder = "Assets/YardImportTest";
+            const string path = folder + "/test.yard";
+            AssetDatabase.CreateFolder("Assets", "YardImportTest");
+            try
+            {
+                File.WriteAllText(path, "{\"Version\":1,\"Id\":\"test\",\"Picture\":{\"Middle\":[0,0],\"Size\":[50,50]}," +
+                    "\"Parts\":[{\"Id\":\"missing\"}]}");
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+                Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<TextAsset>(path));
+                StringAssert.Contains("There is no part missing.", Assert.Throws<BuildFailedException>(PartBuildCheck.Check).Message);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [TestCase("")]
+        [TestCase("{\"Middle\":[0],\"Size\":[116,50]}")]
+        [TestCase("{\"Middle\":[0,0],\"Size\":[116,0]}")]
+        [TestCase("{\"Middle\":[4,0],\"Size\":[32,50]}")]
+        public void TheWidePictureMustContainTheSharpOne(string picture)
+        {
+            var yard = picture.Length == 0 ? new YardDefinition() : YardDefinition.Read($"{{\"Version\":1,\"Picture\":{picture}}}");
+            Assert.Throws<FormatException>(() => YardImporter.BoundsOf(yard));
+        }
+
+        [Test]
+        public void BothPicturesPutThePlatformInTheSamePlace()
+        {
+            var bounds = YardImporter.BoundsOf(ReadBay());
+            var mapping = YardDock.Mapping(bounds);
+            foreach (var point in new[] { Vector2.zero, YardDock.Size / 2, -YardDock.Size / 2 })
+            {
+                var wide = new Vector2((point.x - bounds.x) / bounds.z, (point.y - bounds.y) / bounds.w);
+                var sharp = new Vector2(wide.x * mapping.x + mapping.z, wide.y * mapping.y + mapping.w);
+                Assert.Less(Vector2.Distance(point, Vector2.Scale(sharp, YardDock.Size)), 0.0001f);
+            }
         }
 
         [Test]
