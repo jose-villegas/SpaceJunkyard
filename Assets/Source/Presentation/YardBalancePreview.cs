@@ -15,6 +15,7 @@ namespace SpaceJunkyard.Presentation
         private readonly int[] _engineParts = new int[ShipBlueprint.MaxParts];
         private readonly float3[] _engineNoses = new float3[ShipBlueprint.MaxParts];
         private readonly float[] _throttles = new float[ShipBlueprint.MaxParts];
+        private readonly float3[] _ways = new float3[ShipBlueprint.MaxParts];
         private int _engineCount;
         private CentreOfMass _mass;
         private PoseSample _answer = new();
@@ -34,6 +35,9 @@ namespace SpaceJunkyard.Presentation
         internal ReadOnlySpan<Engine> Engines => _engines.AsSpan(0, _engineCount);
         internal ReadOnlySpan<float3> EngineNoses => _engineNoses.AsSpan(0, _engineCount);
         internal ReadOnlySpan<float> Throttles => HasAnswer ? _throttles.AsSpan(0, _engineCount) : default;
+
+        // The direction in which each engine pushes, leaned if it has to be. Without an answer there is none.
+        internal ReadOnlySpan<float3> Ways => HasAnswer ? _ways.AsSpan(0, _engineCount) : default;
 
         internal YardBalancePreview(ShipCatalog catalog)
         {
@@ -57,7 +61,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         internal void Show(ShipDraft draft, in PartSet excluded, bool live, bool canSearch, ShipBalance? settled,
-            ReadOnlySpan<float> settledThrottles = default)
+            ReadOnlySpan<float> settledThrottles = default, ReadOnlySpan<ShipEngine> settledEngines = default)
         {
             Sample(draft, excluded);
             if (settled.HasValue)
@@ -71,6 +75,7 @@ namespace SpaceJunkyard.Presentation
                     Accept(settled.Value);
                     _answer.Copy(Engines, _mass);
                     ReadThrottles(settledThrottles);
+                    ReadWays(settledEngines);
                     _settledSample = SampleNumber;
                 }
                 return;
@@ -144,6 +149,15 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // They are in the order of the design, as the engines here.
+        private void ReadWays(ReadOnlySpan<ShipEngine> engines)
+        {
+            for (var i = 0; i < _engineCount; i++)
+            {
+                _ways[i] = engines.IsEmpty ? (float3)math.normalizesafe(_engines[i].Push) : engines[i].Direction;
+            }
+        }
+
         private void Accept(in ShipBalance balance)
         {
             Balance = balance;
@@ -172,7 +186,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Accept(_search.Result);
                 (_pending, _answer) = (_answer, _pending);
-                _search.CopyEngineThrottles(_throttles);
+                _search.CopyEngines(_throttles, _ways);
             }
             _search.Dispose(default);
             _worker = default;

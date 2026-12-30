@@ -36,7 +36,8 @@ namespace SpaceJunkyard.Presentation
             _showedBalance = true;
             var excluded = AwayInHand();
             ShipBalance? settled = _markedRevision == _draft.Revision && excluded.IsEmpty ? _verifiedBalance : null;
-            _balancePreview.Show(_draft, excluded, _holding, _check.BalanceDone, settled, _inspection.Throttles);
+            _balancePreview.Show(_draft, excluded, _holding, _check.BalanceDone, settled, _inspection.Throttles,
+                _inspection.Drive.Engines);
             if (_balanceFocus && !_holding && _fingers.Count == 0)
             {
                 _balanceFocus = false;

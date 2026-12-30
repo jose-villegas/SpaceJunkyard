@@ -348,8 +348,9 @@ namespace SpaceJunkyard.Presentation
                 var part = blueprint.Parts[engine.Part];
                 if (PartLibrary.TryFindNozzle(part.Id, out var offset))
                 {
-                    var direction = -engine.Direction;
-                    nozzles.Add(EngineNozzle.At(engine.Place + direction * offset, direction, i));
+                    float3 direction = part.Rotation * Vector3.right;
+                    var rim = ShipClay.Span(part, direction).y - math.dot(engine.Place, direction) - offset;
+                    nozzles.Add(EngineNozzle.At(engine.Place + direction * offset, direction, i, rim));
                 }
             }
         }

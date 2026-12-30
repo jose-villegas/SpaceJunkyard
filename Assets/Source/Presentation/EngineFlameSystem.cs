@@ -21,14 +21,13 @@ namespace SpaceJunkyard.Presentation
         private const int CoreRings = 12;
         private const int VeilSides = 9;
         private const int VeilRings = 8;
-        // The shader can widen the veil to just under twice the nozzle radius.
-        private const float BoundsDiameter = 4;
         private const float LeastDepth = 0.01f;
         private const int SlotsPerQuad = 6;
 
         private static readonly int FlamesProperty = Shader.PropertyToID("_Flames");
         private static readonly int WriteDepth = Shader.PropertyToID("_WriteDepth");
         private static readonly int BlendDestination = Shader.PropertyToID("_BlendDestination");
+        private static readonly int BendShare = Shader.PropertyToID("_BendShare");
 
         private readonly List<Instance> _visible = new();
         private readonly List<Instance> _coreOnly = new();
@@ -115,29 +114,31 @@ namespace SpaceJunkyard.Presentation
                     var drive = engines[ship];
                     foreach (var nozzle in nozzles[ship])
                     {
-                        Add(nozzle, drive[nozzle.Engine].Throttle, shape, frame.Value, eye, pixels);
+                        Add(nozzle, drive[nozzle.Engine], shape, frame.Value, eye, pixels);
                     }
                 }
             }
         }
 
-        private void Add(in EngineNozzle nozzle, float throttle, float4 shape, float4x4 frame, Transform eye, float pixels)
+        private void Add(in EngineNozzle nozzle, in ShipEngine engine, float4 shape, float4x4 frame, Transform eye, float pixels)
         {
-            if (throttle <= 0)
+            if (engine.Throttle <= 0)
             {
                 return;
             }
             var root = math.transform(frame, nozzle.Root);
             var axis = math.rotate(frame, nozzle.Direction);
             var scale = math.length(axis);
-            var length = EngineNozzle.Length(throttle) * scale;
+            var length = EngineNozzle.Length(engine.Throttle) * scale;
             var radius = nozzle.Radius * scale;
+            var rim = nozzle.Rim * scale;
             var direction = math.normalizesafe(axis);
-            var extent = direction * (length * shape.y);
-            var center = root + direction * (length * shape.x) + extent * 0.5f;
-            var depth = math.max(LeastDepth, math.dot(center - (float3)eye.position, eye.forward));
+            // The flame leaves against the push.
+            var way = math.normalizesafe(math.rotate(frame, -engine.Direction), direction);
+            var span = length * new float2(shape.x, shape.x + shape.y);
+            var bounds = FlameBend.Bounds(root, direction, way, new float2(rim, radius * FlameBend.Share), span, radius);
+            var depth = math.max(LeastDepth, math.dot((float3)bounds.center - (float3)eye.position, eye.forward));
             var screenLength = length * shape.y * pixels / depth;
-            var bounds = new Bounds(center, math.abs(extent) + radius * BoundsDiameter);
             if (screenLength < LeastFlamePixels || !GeometryUtility.TestPlanesAABB(_planes, bounds))
             {
                 return;
@@ -156,7 +157,8 @@ namespace SpaceJunkyard.Presentation
             {
                 RootLength = new float4(root, length),
                 AxisRadius = new float4(direction, radius),
-                Shape = shape
+                Shape = shape,
+                WayRim = new float4(way, rim)
             });
         }
 
@@ -189,6 +191,7 @@ namespace SpaceJunkyard.Presentation
                 renderQueue = (int)(veil ? RenderQueue.Transparent : RenderQueue.GeometryLast)
             };
             material.SetFloat(WriteDepth, veil ? 0 : 1);
+            material.SetFloat(BendShare, FlameBend.Share);
             material.SetFloat(BlendDestination, (float)(veil ? BlendMode.One : BlendMode.Zero));
             if (veil)
             {
@@ -242,6 +245,7 @@ namespace SpaceJunkyard.Presentation
             public float4 RootLength;
             public float4 AxisRadius;
             public float4 Shape;
+            public float4 WayRim;
         }
     }
 }

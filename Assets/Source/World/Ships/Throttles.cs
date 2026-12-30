@@ -17,6 +17,9 @@ namespace SpaceJunkyard.World.Ships
     // That is a linear program. Its dual has one price for each balance, however many engines there are: two for the push
     // to the side, three for the turn about each centre. The prices are found with Newton's method on a rounded copy of
     // the problem, which gets sharper stage by stage. Everything lives in the caller's spans or on the stack.
+    //
+    // Engines may also lean their push. At given prices the best push within a cone around the engine follows directly, so
+    // that adds no price.
     internal ref struct Throttles
     {
         // In yard units. Fuel, cargo and sculpting move the centre of mass, and a well built ship must not mind.
@@ -24,14 +27,21 @@ namespace SpaceJunkyard.World.Ships
         private const int MostSteps = 40;
         // Rounding, as a share of the push.
         private const double Loose = 0.01;
+        // Closer to the engine's own line than this there is no side to lean to.
+        private const double Tiny = 1e-12;
 
-        private readonly ReadOnlySpan<Column> _columns;
+        private readonly ReadOnlySpan<Engine> _engines;
+        // With a lean, their push is the one that is best at the prices measured last.
+        private readonly Span<Column> _columns;
         private readonly ReadOnlySpan<double3> _centres;
         private readonly Span<double> _throttles;
         private readonly double3 _forward;
         private readonly double3 _side;
         private readonly double3 _up;
         private readonly int _prices;
+        private readonly bool _leans;
+        private readonly double _sin;
+        private readonly double _cos;
         private double _soft;
 
         // One engine at full throttle.
@@ -45,9 +55,13 @@ namespace SpaceJunkyard.World.Ships
             public double Strength;
         }
 
-        private Throttles(ReadOnlySpan<Column> columns, ReadOnlySpan<double3> centres, double3 forward, Span<double> throttles, bool drift)
+        private Throttles(ReadOnlySpan<Engine> engines, Span<Column> columns, ReadOnlySpan<double3> centres, double3 forward,
+            Span<double> throttles, bool drift, double lean)
         {
+            _engines = engines;
             _columns = columns;
+            _leans = lean > 0;
+            math.sincos(lean, out _sin, out _cos);
             _centres = centres;
             _throttles = throttles;
             _forward = forward;
@@ -59,21 +73,21 @@ namespace SpaceJunkyard.World.Ships
         }
 
         // Fills the throttles and returns the push along forward, in strongest engines. With drift, the push may also go to
-        // the side.
+        // the side. Each engine may lean its push by so many radians, and then ways takes the directions.
         internal static double Solve(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres, double3 forward,
-            Span<double> throttles, bool drift = false)
+            Span<double> throttles, bool drift = false, double lean = 0, Span<double3> ways = default)
         {
             Span<Column> columns = stackalloc Column[engines.Length];
             for (var i = 0; i < engines.Length; i++)
             {
-                var push = engines[i].Push;
-                columns[i] = new Column
-                {
-                    Push = push, Turn = math.cross(engines[i].Place, push), Gain = math.dot(push, forward), Strength = math.length(push)
-                };
+                columns[i] = Full(engines[i], engines[i].Push, forward);
             }
-            var solver = new Throttles(columns, centres, forward, throttles, drift);
+            var solver = new Throttles(engines, columns, centres, forward, throttles, drift, lean);
             var found = solver.Solve();
+            for (var i = 0; i < ways.Length; i++)
+            {
+                ways[i] = math.normalize(columns[i].Push);
+            }
             // Rarely the prices run away before they settle. With drift that is only a step on the way to a direction.
             if (drift || solver.Balanced(found))
             {
@@ -81,6 +95,14 @@ namespace SpaceJunkyard.World.Ships
             }
             throttles.Clear();
             return 0;
+        }
+
+        private static Column Full(in Engine engine, double3 push, double3 forward)
+        {
+            return new Column
+            {
+                Push = push, Turn = math.cross(engine.Place, push), Gain = math.dot(push, forward), Strength = math.length(push)
+            };
         }
 
         private double Solve()
@@ -158,14 +180,34 @@ namespace SpaceJunkyard.World.Ships
             {
                 value += 1e-9 * price * price;
             }
-            foreach (ref readonly var column in _columns)
+            for (var n = 0; n < _columns.Length; n++)
             {
+                ref readonly var column = ref _columns[n];
                 // Above zero an engine runs, above its rounding at full throttle.
-                var worth = math.dot(column.Push, pull) - math.dot(column.Turn, twist);
+                var worth = _leans ? math.dot(Lean(n, pull, twist, out var way), way)
+                    : math.dot(column.Push, pull) - math.dot(column.Turn, twist);
                 var soft = _soft * column.Strength;
                 value += worth <= 0 ? 0 : worth >= soft ? worth - soft / 2 : worth * worth / 2 / soft;
             }
             return value;
+        }
+
+        // The best push of an engine at these prices. Along way it is worth the most.
+        private readonly double3 Lean(int engine, double3 pull, double3 twist, out double3 way)
+        {
+            var push = _engines[engine].Push;
+            way = pull - math.cross(twist, _engines[engine].Place);
+            var strength = _columns[engine].Strength;
+            var axis = push / strength;
+            var along = math.dot(axis, way);
+            var side = way - along * axis;
+            var aside = math.length(side);
+            if (aside < Tiny)
+            {
+                return push;
+            }
+            return along * _sin >= aside * _cos ? way * (strength / math.length(way))
+                : (_cos * axis + _sin / aside * side) * strength;
         }
 
         // The throttles at these prices, with the slope and the bend of Value.
@@ -184,6 +226,10 @@ namespace SpaceJunkyard.World.Ships
             }
             for (var n = 0; n < _columns.Length; n++)
             {
+                if (_leans)
+                {
+                    _columns[n] = Full(_engines[n], Lean(n, pull, twist, out _), _forward);
+                }
                 ref readonly var column = ref _columns[n];
                 _throttles[n] = 0;
                 var worth = math.dot(column.Push, pull) - math.dot(column.Turn, twist);
@@ -200,18 +246,65 @@ namespace SpaceJunkyard.World.Ships
                     change[i] = column.Gain * give[i] - change[i];
                     slope[i] += _throttles[n] * change[i];
                 }
-                for (var i = 0; worth < soft && i < _prices; i++)
+                if (worth < soft)
                 {
-                    for (var j = 0; j < _prices; j++)
-                    {
-                        bend[i * _prices + j] += change[i] * change[j] / soft;
-                    }
+                    Curve(change, soft, bend);
+                }
+                if (_leans)
+                {
+                    Turn(n, pull, twist, give, bend);
                 }
             }
             for (var i = 2; i < _prices; i++)
             {
                 bend[i * _prices + i] += push * Miss * _soft * _soft / math.pow(prices[i] * prices[i] + _soft * _soft, 1.5);
             }
+        }
+
+        private readonly void Curve(ReadOnlySpan<double> change, double soft, Span<double> bend)
+        {
+            for (var i = 0; i < _prices; i++)
+            {
+                for (var j = 0; j < _prices; j++)
+                {
+                    bend[i * _prices + j] += change[i] * change[j] / soft;
+                }
+            }
+        }
+
+        // The best push turns with the prices: every way across itself, or only around the engine at the edge of the cone.
+        private readonly void Turn(int engine, double3 pull, double3 twist, ReadOnlySpan<double> give, Span<double> bend)
+        {
+            var strength = _columns[engine].Strength;
+            var axis = _engines[engine].Push / strength;
+            var way = pull - math.cross(twist, _engines[engine].Place);
+            var along = math.dot(axis, way);
+            var side = way - along * axis;
+            var aside = math.length(side);
+            if (aside < Tiny)
+            {
+                return;
+            }
+            var around = math.cross(axis, side / aside);
+            var inside = along * _sin >= aside * _cos;
+            var stiff = strength / _throttles[engine] * (inside ? math.length(way) : aside / _sin);
+            TurnTowards(engine, around * strength, give, stiff, bend);
+            if (inside)
+            {
+                TurnTowards(engine, math.cross(_columns[engine].Push, around), give, stiff, bend);
+            }
+        }
+
+        private readonly void TurnTowards(int engine, double3 push, ReadOnlySpan<double> give, double stiff, Span<double> bend)
+        {
+            Span<double> change = stackalloc double[_prices];
+            var column = Full(_engines[engine], push, _forward);
+            Balances(column, change);
+            for (var i = 0; i < _prices; i++)
+            {
+                change[i] = column.Gain * give[i] - change[i];
+            }
+            Curve(change, stiff, bend);
         }
 
         // What one engine adds to each balance.

@@ -65,8 +65,11 @@ namespace SpaceJunkyard.Presentation
 
         // In the clay frame, before the ship's heading or the frame's scale.
         internal float3 Root;
+        // Of the opening, which stays as it is when the engine leans its push.
         internal float3 Direction;
         internal float Radius;
+        // How far in front of the root the clay ends.
+        internal float Rim;
         internal int Engine;
 
         internal static float Length(float throttle)
@@ -74,9 +77,12 @@ namespace SpaceJunkyard.Presentation
             return throttle > 0 ? FullLength * math.lerp(LeastLength, 1, throttle) : 0;
         }
 
-        internal static EngineNozzle At(float3 root, float3 direction, int engine)
+        internal static EngineNozzle At(float3 root, float3 direction, int engine, float rim = 0)
         {
-            return new EngineNozzle { Root = root, Direction = direction, Radius = BoosterRadius, Engine = engine };
+            return new EngineNozzle
+            {
+                Root = root, Direction = direction, Radius = BoosterRadius, Engine = engine, Rim = math.max(0, rim)
+            };
         }
     }
 

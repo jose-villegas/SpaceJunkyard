@@ -4,6 +4,7 @@ Shader "SpaceJunkyard/EngineFlame"
     {
         [HideInInspector] _WriteDepth ("Write depth", Float) = 1
         [HideInInspector] _BlendDestination ("Blend destination", Float) = 0
+        [HideInInspector] _BendShare ("Bend behind the rim, in radii", Float) = 0.6
     }
 
     SubShader
@@ -30,8 +31,10 @@ Shader "SpaceJunkyard/EngineFlame"
                 float4 rootLength;
                 float4 axisRadius;
                 float4 shape;
+                float4 wayRim;
             };
             StructuredBuffer<Flame> _Flames;
+            float _BendShare;
 
             struct Varyings
             {
@@ -63,8 +66,19 @@ Shader "SpaceJunkyard/EngineFlame"
                 float fold = sin(6 * vertex.y + 4 * vertex.z + 24 * along - phase * 25);
                 width *= (1 + 0.09 * fold * along) * sqrt(flame.shape.z);
 
+                // Along the opening, then a bend that ends at the rim, then straight. FlameBend.At is the same line.
+                float3 way = flame.wayRim.xyz;
+                float3 slope = way / dot(way, axis) - axis;
+                float bend = _BendShare * flame.axisRadius.w;
+                float inside = min(shift, flame.wayRim.w);
+                float turned = max(0, inside - flame.wayRim.w + bend);
+                float3 middle = axis * inside + slope * (turned * turned / (2 * bend)) + way * (shift - inside);
+                // The section and its normal turn with the line.
+                float3 heading = normalize(axis + slope * (turned / bend));
+                radial -= (axis + heading) * (dot(radial, heading) / (1 + dot(axis, heading)));
+
                 Varyings output;
-                output.world = flame.rootLength.xyz + axis * shift + radial * (width * flame.axisRadius.w);
+                output.world = flame.rootLength.xyz + middle + radial * (width * flame.axisRadius.w);
                 output.clip = TransformWorldToHClip(output.world);
                 output.radial = radial;
                 output.fire = half4(along, flame.shape.x, flame.shape.z, fold);

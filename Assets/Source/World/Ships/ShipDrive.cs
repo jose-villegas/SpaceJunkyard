@@ -14,6 +14,7 @@ namespace SpaceJunkyard.World.Ships
     {
         internal int Part;
         internal float3 Place;
+        // Of the push, which may lean away from the part's own line.
         internal float3 Direction;
         // Full thrust in inverse rated burn seconds. The solver scales all engines by the same factor.
         internal float FullPush;

@@ -147,7 +147,8 @@ namespace SpaceJunkyard.Presentation
                 }
                 if (separate)
                 {
-                    Arrow(place, inverse * (Vector3)(float3)math.normalizesafe(engine.Push), 0, EngineReach * share, repair);
+                    var way = repair ? (float3)math.normalizesafe(engine.Push) : preview.Ways[i];
+                    Arrow(place, inverse * (Vector3)way, 0, EngineReach * share, repair);
                 }
             }
         }
