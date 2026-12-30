@@ -26,6 +26,10 @@ flowchart LR
 
 [yard.bay.yard](../../Assets/Yards/yard.bay.yard) is JSON, read by `YardImporter`. `Turn` is how far the yard's axes are turned against the view, `Picture` what the wide picture shows.
 
+`Zone.Reach` gives the half sizes for part centres from the hull: 5.6 along, 2.5 up or down and 5.5 across. `Zone.Air` adds 1.5 units around the turning ship. The first yard reserves five units of height. Placement still uses four through `ShipBlueprint.Reach`. The all-yard test checks the extra half unit on each side and matching horizontal limits.
+
+`YardCheck` measures from the turning point, 0.26 above the hull. The farthest corner plus the longer of swollen clay and a folded wing gives a sweep of 11.04. With air the radius is 12.54. The volume runs from the platform top to the highest pivot (top + 0.35 + sweep), with a hemisphere above. It extends towards the camera because the ship draws over the entire picture. Once the parts are imported, `YardDefinition.Load` rejects any solid bounds that enter it, including repeated copies, and reports the entry and overlap. Rounded or angled parts can need extra room because the check uses enclosing boxes.
+
 | Field of a part | Meaning |
 |---|---|
 | `Id`, `Position`, `Rotation`, `Scale` | Which part, and how it lies. The scale is between 0.1 and 5 |
@@ -33,6 +37,7 @@ flowchart LR
 | `Tint` | Multiplies the part's colours. The hall is darker than a ship |
 | `OffAxis` | 1 for what is askew on purpose |
 | `Name` | Only for a part that shines |
+| `Support` | Only `Platform` and `Arm` may enter the zone, because they carry the ship |
 
 A lamp has no place of its own. It names a part with `On`, and the light leaves the outermost shape of that part, the way its `Out` looks. Below a `Strength` of 5 it only glows, which is all a ring can do. The lamp with `Key` throws the ship's shadow. The game draws that shadow, so the lamp has to be where `YardDock.Lamp` says.
 
@@ -53,7 +58,7 @@ python "Assets/Art/Source~/Yard/bake.py" --work <folder outside the project> --q
 | `--only Dock` | One of the two pictures |
 | `--threads 8` | Fewer cores |
 
-Each pixel gets few rays, which leaves grain. Only the light is smoothed. Paint and edges come from maps without grain and stay sharp.
+The full bake takes eight samples per pixel and saves each completed strip of 128 rows. Running the same command again reuses complete strips if the inputs and baker are unchanged. Only the light is smoothed. Paint and edges come from maps without grain and stay sharp.
 
 After a full bake and import, **Tools → Yard → Use baked pictures** copies the sharp picture's texture settings to `Dock around.png` and stores the wide picture and its `Middle` and `Size` on `Dock.mat`. Repeat this step if the framing changes. The player reads the material; the part list stays in the editor.
 

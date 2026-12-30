@@ -12,6 +12,9 @@ namespace SpaceJunkyard.Presentation.Editor
     internal static class YardCheck
     {
         private const double Most = 200;
+        private const int FullTurn = 360;
+        private const string Platform = "Platform";
+        private const string Arm = "Arm";
         private const string Empty = "A yard needs parts.";
         private const double LeastScale = 0.1;
         private const double MostScale = 5;
@@ -35,6 +38,7 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 Try(problems, $"Parts[{i}]", () => Lay(yard, entries[i], i, parts, solids));
             }
+            Try(problems, nameof(yard.Zone), () => CheckZone(yard, parts, solids, problems));
             var lamps = yard.Lamps ?? Array.Empty<YardLamp>();
             for (var i = 0; i < lamps.Length; i++)
             {
@@ -53,6 +57,59 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             return AssetDatabase.FindAssets($"t:{nameof(BakedPart)}").Select(AssetDatabase.GUIDToAssetPath)
                 .Select(AssetDatabase.LoadAssetAtPath<BakedPart>).ToDictionary(part => part.name);
+        }
+
+        internal static float3 BuildArea(YardDefinition yard)
+        {
+            Expect(yard.Zone != null, "A yard needs a Zone.");
+            var reach = Vector(yard.Zone.Reach, Most, nameof(yard.Zone.Reach));
+            Expect(math.all(reach > 0), "Reach needs three positive half sizes.");
+            Expect(yard.Zone.Air > 0 && yard.Zone.Air <= Most, "Air must be positive and within the yard.");
+            return reach;
+        }
+
+        private static void CheckZone(YardDefinition yard, IReadOnlyDictionary<string, BakedPart> parts,
+            List<YardSolid> solids, List<string> problems)
+        {
+            var reach = BuildArea(yard);
+            var extra = ClaySurface.Farthest + ClaySurface.MaxBlend;
+            foreach (var part in parts.Values.Where(part => !string.IsNullOrEmpty(part.Rig)))
+            {
+                extra = math.max(extra, ShipClay.FoldedReach(math.length(part.RigPlace)));
+            }
+            var sweep = math.length(reach + math.abs((float3)ShipPicture.Middle)) + extra;
+            var radius = sweep + (float)yard.Zone.Air;
+            var high = YardDock.Top + YardDock.Room + sweep;
+            foreach (var group in solids.GroupBy(solid => solid.Entry))
+            {
+                var part = yard.Parts[group.Key];
+                if (!string.IsNullOrEmpty(part.Support))
+                {
+                    continue;
+                }
+                var inside = radius - group.Min(solid => Distance(solid, high));
+                if (inside > 0)
+                {
+                    problems.Add(FormattableString.Invariant($"Parts[{group.Key}]: {part.Id} bounds enter the building zone by {inside:F4} units."));
+                }
+            }
+        }
+
+        // Move the box away from the camera until it comes closest to the dome's axis.
+        // Once its top passes the platform it can no longer touch the clipped volume.
+        private static float Distance(YardSolid solid, float high)
+        {
+            if (solid.Most.y < YardDock.Top)
+            {
+                return float.PositiveInfinity;
+            }
+            math.sincos(math.radians((float)YardDock.Pitch), out var down, out var away);
+            var lower = solid.Least.y - high;
+            var last = (solid.Most.y - YardDock.Top) / down;
+            var corner = lower * down - solid.Least.z * away;
+            var travel = math.clamp(math.max(-solid.Most.z / away, math.min(lower / down, corner)), 0, last);
+            var axis = new float3(0, math.min(solid.Least.y, high + travel * down), -travel * away);
+            return math.distance(axis, math.clamp(axis, solid.Least, solid.Most));
         }
 
         private static void Try(List<string> problems, string where, Action check)
@@ -88,8 +145,12 @@ namespace SpaceJunkyard.Presentation.Editor
         private static void Lay(YardDefinition yard, YardPart entry, int index, IReadOnlyDictionary<string, BakedPart> parts, List<YardSolid> solids)
         {
             Expect(!string.IsNullOrEmpty(entry.Id) && parts.ContainsKey(entry.Id), $"There is no part {entry.Id}.");
+            Expect(string.IsNullOrEmpty(entry.Support) || entry.Support is Platform or Arm, "Support must be Platform or Arm.");
             Expect(string.IsNullOrEmpty(entry.Tint) || Knows(yard.Tints, entry.Tint), $"The yard has no tint {entry.Tint}.");
-            var turn = Turn(entry);
+            // Joints and clearance use the same solids, with z pointing away along the floor.
+            Expect(double.IsFinite(yard.Turn), "Turn must be finite.");
+            var view = float3x3.RotateY(-math.radians((float)(yard.Turn % FullTurn + YardDock.Yaw)));
+            var turn = math.mul(view, Turn(entry));
             var scale = entry.Scale == 0 ? 1 : Within(entry.Scale, LeastScale, MostScale, "Scale");
             var place = Vector(entry.Position, Most, nameof(entry.Position));
             var (copies, step) = Copies(entry.Repeat, entry.Step, nameof(entry.Step));
@@ -99,7 +160,8 @@ namespace SpaceJunkyard.Presentation.Editor
                 for (var copy = 0; copy < copies; copy++)
                 {
                     var at = place + (copy - (copies - 1) / 2f) * step + (row - (rows - 1) / 2f) * rowStep;
-                    solids.AddRange(parts[entry.Id].Solids.Where(solid => !solid.Hollow).Select(solid => new YardSolid(solid, at, turn, scale, index)));
+                    var center = math.mul(view, at);
+                    solids.AddRange(parts[entry.Id].Solids.Where(solid => !solid.Hollow).Select(solid => new YardSolid(solid, center, turn, scale, index)));
                 }
             }
         }

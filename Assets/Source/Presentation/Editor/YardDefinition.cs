@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
@@ -22,6 +24,7 @@ namespace SpaceJunkyard.Presentation.Editor
         // How far its axes are turned against the view, in degrees.
         public double Turn;
         public YardPicture Picture;
+        public YardZone Zone;
         // Each one multiplies the colours of a whole part.
         public YardColor[] Tints;
         public YardColor[] Lights;
@@ -34,10 +37,29 @@ namespace SpaceJunkyard.Presentation.Editor
             return DefinitionFields.Read<YardDefinition>(text, What, CurrentVersion, MostBytes, Most);
         }
 
+        // The text importer can run before the parts. Load the complete yard once they are available.
+        internal static YardDefinition Load(string path, IReadOnlyDictionary<string, BakedPart> parts)
+        {
+            var yard = Read(File.ReadAllText(path));
+            var problems = YardCheck.Problems(yard, parts);
+            if (problems.Count != 0)
+            {
+                throw new FormatException($"{path}: {string.Join(Environment.NewLine, problems)}");
+            }
+            return yard;
+        }
+
         private static int Most(Type entry)
         {
             return entry == typeof(YardPart) ? MostParts : entry == typeof(YardLamp) ? MostLamps : entry == typeof(YardColor) ? MostColors : RotationNumbers;
         }
+    }
+
+    [Serializable]
+    internal sealed class YardZone
+    {
+        public double[] Reach;
+        public double Air;
     }
 
     // Which piece of the view the picture shows: its middle, and how wide and high it is.
@@ -73,6 +95,7 @@ namespace SpaceJunkyard.Presentation.Editor
         // 1 if missing.
         public double Scale;
         public string Tint;
+        public string Support;
         // 1 for what is askew on purpose. Everything else keeps to the axes of the yard.
         public int OffAxis;
     }

@@ -17,8 +17,9 @@ namespace SpaceJunkyard.Tests
     {
         private const string Bay = "Assets/Yards/yard.bay.yard";
         private const string Kit = "Assets/Kit";
-        // Three units long and one high.
+        // The block fits within the 1.45 unit reach, corners included.
         private const string Block = "{\"Id\":\"block\",\"Name\":\"first\"}";
+        private const string Zone = "\"Zone\":{\"Reach\":[5.6,2.5,5.5],\"Air\":1.5},";
 
         private readonly List<BakedPart> _made = new();
 
@@ -29,8 +30,9 @@ namespace SpaceJunkyard.Tests
             _made.Clear();
         }
 
-        [Test]
-        public void AReadableYardWithAMissingPartStopsTheBuild()
+        [TestCase("missing", "There is no part missing.")]
+        [TestCase("frame.block", "Parts[0]: frame.block bounds enter the building zone by 12.5425 units.")]
+        public void AReadableYardWithAnInvalidPartStopsTheBuild(string id, string reason)
         {
             const string folder = "Assets/YardImportTest";
             const string path = folder + "/test.yard";
@@ -38,10 +40,10 @@ namespace SpaceJunkyard.Tests
             try
             {
                 File.WriteAllText(path, "{\"Version\":1,\"Id\":\"test\",\"Picture\":{\"Middle\":[0,0],\"Size\":[50,50]}," +
-                    "\"Parts\":[{\"Id\":\"missing\"}]}");
+                    Zone + $"\"Parts\":[{{\"Id\":\"{id}\"}}]}}");
                 AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
                 Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<TextAsset>(path));
-                StringAssert.Contains("There is no part missing.", Assert.Throws<BuildFailedException>(PartBuildCheck.Check).Message);
+                StringAssert.Contains(reason, Assert.Throws<BuildFailedException>(PartBuildCheck.Check).Message);
             }
             finally
             {
@@ -73,9 +75,54 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void TheYardIsBuiltFromPartsThatHangTogether()
+        public void EveryYardHasRoomForTheCurrentBuildAreaAndHangsTogether()
         {
-            CollectionAssert.IsEmpty(YardCheck.Problems(ReadBay(), YardCheck.AllParts()));
+            var parts = YardCheck.AllParts();
+            var paths = Directory.GetFiles("Assets", "*.yard", SearchOption.AllDirectories);
+            Assert.IsNotEmpty(paths);
+            foreach (var path in paths)
+            {
+                var yard = YardDefinition.Load(path, parts);
+                // Placement still uses four units of the first yard's five.
+                var expected = ShipBlueprint.Reach;
+                expected.y += 0.5f;
+                Assert.AreEqual(expected, YardCheck.BuildArea(yard), path);
+            }
+        }
+
+        [Test]
+        public void AZoneNeedsAnAreaAndAir()
+        {
+            Assert.Throws<FormatException>(() => YardCheck.BuildArea(new YardDefinition()));
+            var yard = ReadBay();
+            yard.Zone.Air = 0;
+            Assert.Throws<FormatException>(() => YardCheck.BuildArea(yard));
+        }
+
+        [TestCase("0,0,0", true)]
+        [TestCase("0,13,-24", true)]
+        [TestCase("0,0,24", false)]
+        [TestCase("0,-4,0", false)]
+        [TestCase("0,23,0", false)]
+        [TestCase("0,17,0", true)]
+        public void TheZoneIncludesTheViewAndEndsAtTheDeck(string position, bool blocked)
+        {
+            var problems = Problems($"{{\"Id\":\"block\",\"Position\":[{position}]}}", "", false);
+            Assert.AreEqual(blocked, problems.Count != 0);
+            if (blocked)
+            {
+                StringAssert.StartsWith("Parts[0]: block bounds enter the building zone by ", problems.Single());
+            }
+        }
+
+        [Test]
+        public void ARowCanCrossTheZoneEvenWhenItsMiddleIsOutside()
+        {
+            const string row = "\"Position\":[13,0,0],\"Repeat\":3,\"Step\":[2.4,0,0]";
+            var problems = Problems($"{{\"Id\":\"block\",{row}}}", "", false);
+            StringAssert.Contains("building zone", problems.Single());
+            CollectionAssert.IsEmpty(Problems($"{{\"Id\":\"block\",{row},\"Support\":\"Arm\"}}", "", false));
+            StringAssert.Contains("Support", Problems("{\"Id\":\"block\",\"Support\":\"House\"}", "", false).Single());
         }
 
         [Test]
@@ -140,7 +187,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // Beside, on top, half as large, a quarter turn, and askew on purpose.
-        [TestCase("\"Position\":[3,0,0]")]
+        [TestCase("\"Position\":[2.4,0,0]")]
         [TestCase("\"Position\":[0,1.003,0]")]
         [TestCase("\"Position\":[0,0.75,0],\"Scale\":0.5")]
         [TestCase("\"Position\":[0,2,0],\"Rotation\":[0,0,0.70710678,0.70710678]")]
@@ -161,12 +208,20 @@ namespace SpaceJunkyard.Tests
             StringAssert.StartsWith("Lamps[0]: " + problem, Problems(Block, lamp).Single());
         }
 
-        private List<string> Problems(string parts, string lamps)
+        private List<string> Problems(string parts, string lamps, bool supports = true)
         {
             var yard = YardDefinition.Read("{\"Version\":1,\"Id\":\"a\",\"Lights\":[{\"Name\":\"warm\",\"Color\":[1,1,1]}]," +
-                $"\"Parts\":[{parts}],\"Lamps\":[{lamps}]}}");
+                Zone + $"\"Parts\":[{parts}],\"Lamps\":[{lamps}]}}");
+            yard.Turn = -YardDock.Yaw;
+            if (supports)
+            {
+                foreach (var entry in yard.Parts)
+                {
+                    entry.Support = "Platform";
+                }
+            }
             var block = PartBake.Bake(PartDefinition.Read("{\"Version\":1,\"Id\":\"block\",\"Color\":\"mint\",\"Out\":[0,1,0],\"Front\":[1,0,0]," +
-                "\"Shapes\":[{\"Shape\":\"box\",\"Size\":[3,1,1]}]}"));
+                "\"Shapes\":[{\"Shape\":\"box\",\"Size\":[2.4,1,1]}]}"));
             _made.Add(block);
             return YardCheck.Problems(yard, new Dictionary<string, BakedPart> { ["block"] = block });
         }

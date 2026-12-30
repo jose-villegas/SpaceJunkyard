@@ -43,7 +43,7 @@ struct Yard
     Yard(const std::string& path, PartFiles& parts)
     {
         const Json file = JsonFile::read(path);
-        file.only("the yard", {"Version", "Id", "Turn", "Picture", "Tints", "Lights", "Parts", "Lamps"});
+        file.only("the yard", {"Version", "Id", "Turn", "Picture", "Zone", "Tints", "Lights", "Parts", "Lamps"});
         if (file.num("Version") != 1) refuse("another version of a yard");
         const float turn = ((float)file.num("Turn") + ViewYaw) * .0174532925f;
         _x = {std::cos(turn), 0, std::sin(turn)};
@@ -101,7 +101,7 @@ private:
     void lay(const Json& entry, PartFiles& parts, const std::map<std::string, V>& tints, std::map<std::string, Lamp>& lamps)
     {
         const std::string id = entry.word("Id"), tint = entry.word("Tint");
-        entry.only(id, {"Id", "Name", "Position", "Rotation", "Repeat", "Step", "Rows", "RowStep", "Scale", "Tint", "OffAxis"});
+        entry.only(id, {"Id", "Name", "Position", "Rotation", "Repeat", "Step", "Rows", "RowStep", "Scale", "Tint", "OffAxis", "Support"});
         auto lamp = lamps.find(entry.word("Name"));
         if (lamp != lamps.end())
         {

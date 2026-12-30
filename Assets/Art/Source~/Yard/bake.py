@@ -28,7 +28,7 @@ AROUND = json.loads(YARD.read_text("utf-8"))["Picture"]
 # Name, middle and size in units of the view, and whether the key lamp's share is kept: only the ship's surroundings need it.
 # The first is the sharp one, as YardDock has it. The second reaches as far as the yard's file says.
 PICTURES = [("Dock", (0, 0), (32, 14.4), True), ("Dock around", tuple(AROUND["Middle"]), tuple(AROUND["Size"]), False)]
-WIDE, HIGH, SAMPLES = 4096, 2048, 16
+WIDE, HIGH, SAMPLES = 4096, 2048, 8
 QUICK_WIDE, QUICK_HIGH, QUICK_SAMPLES = 1024, 512, 4
 # As in bake.cpp.
 CHANNELS = 12
@@ -66,7 +66,8 @@ def build(work):
 
 def fingerprint():
     """Changes with everything a picture depends on, however the lines of the files end."""
-    files = [YARD, PAINT, PRINTS, *sorted(SOURCE.glob("*.h")), SOURCE / "bake.cpp", *(f for d in FOLDERS for f in sorted(d.glob("*.part")))]
+    files = [YARD, PAINT, PRINTS, *sorted(SOURCE.glob("*.h")), SOURCE / "bake.cpp", SOURCE / "bake.py",
+             *(f for d in FOLDERS for f in sorted(d.glob("*.part")))]
     digest = hashlib.sha256()
     for file in files:
         content = file.read_bytes()
@@ -87,7 +88,7 @@ def bake(program, work, picture, wide, high, samples, threads):
     for row in range(0, high, ROWS):
         end = min(high, row + ROWS)
         strip = folder / f"{row}.f32"
-        if not strip.exists():
+        if not strip.exists() or strip.stat().st_size != (end - row) * wide * CHANNELS * np.dtype(np.float32).itemsize:
             part = strip.with_suffix(".part")
             numbers = [wide, high, *middle, *size, samples, row, end, threads]
             subprocess.run([str(program), str(YARD), str(paint), str(pressed), str(part), *map(str, numbers), *map(str, FOLDERS)], check=True)
@@ -187,6 +188,7 @@ def main():
         a = cleaned(bake(program, work, picture, *size, given.threads))
         pack(picture, a, CLAY if given.write else work)
         show(a, picture[2], work / f"{picture[0]} preview.jpg")
+        del a
         print(picture[0], "done")
 
 

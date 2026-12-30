@@ -3,9 +3,9 @@
   "Id": "frame.disc",
   "Color": "vanilla",
   "Shapes": [
-    {"Shape": "cylinder", "Place": [0.1, 0, 0], "Size": [0.3, 2.6], "Round": 0.08},
-    {"Shape": "cylinder", "Place": [-0.15, 0, 0], "Size": [0.4, 2.2], "Round": 0.08},
-    {"Shape": "ring", "Place": [-0.02, 0, 0], "Size": [2.64, 0.14]},
+    {"Shape": "cylinder", "Place": [0.18, 0, 0], "Size": [0.14, 2.6], "Round": 0.055},
+    {"Shape": "cylinder", "Place": [-0.025, 0, 0], "Size": [0.34, 2.47], "Round": 0.04},
+    {"Shape": "cylinder", "Place": [-0.25, 0, 0], "Size": [0.2, 2.2], "Round": 0.08},
     {"Shape": "cylinder", "Place": [-0.4, 0, 0], "Size": [0.3, 1], "Round": 0.06}
   ],
   "Stamps": [

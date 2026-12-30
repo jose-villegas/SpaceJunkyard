@@ -32,18 +32,17 @@ namespace SpaceJunkyard.Presentation.Editor
             ExpectImported<TextAsset>(Yards);
             ExpectEachIdOnce();
             var parts = YardCheck.AllParts();
-            foreach (var path in Files(Yards))
-            {
-                var yard = YardDefinition.Read(File.ReadAllText(path));
-                var problems = YardCheck.Problems(yard, parts);
-                if (problems.Count != 0)
-                {
-                    throw new BuildFailedException($"{path}: {string.Join(Environment.NewLine, problems)}");
-                }
-            }
             try
             {
+                foreach (var path in Files(Yards))
+                {
+                    YardDefinition.Load(path, parts);
+                }
                 PartLibrary.Load();
+            }
+            catch (FormatException e)
+            {
+                throw new BuildFailedException(e.Message);
             }
             catch (Exception e) when (e is InvalidOperationException or ArgumentException)
             {
