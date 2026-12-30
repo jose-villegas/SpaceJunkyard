@@ -33,8 +33,9 @@ namespace SpaceJunkyard.Tests
                 yield return Within(3, () => HasBalancePixels(screen, image));
                 yield return Within(3, () => CommonArrowDrawn(screen, image));
                 Assert.IsTrue(BalanceMark("shaft").GetComponent<Renderer>().enabled);
-                var reach = BalanceMark("tip").localPosition.magnitude + BalanceMark("tip").localScale.x / 2;
-                Assert.Greater(reach - YardBalanceMarks.BallSize / 2, YardBalanceMarks.BallSize);
+                // It can be seen before it has grown to its length.
+                yield return Within(3, () => BalanceMark("tip").localPosition.magnitude + BalanceMark("tip").localScale.x / 2 -
+                    YardBalanceMarks.BallSize / 2 > YardBalanceMarks.BallSize);
 
                 var opposed = ShipBlueprintTests.Mochi();
                 opposed.Parts[2].Rotation = Quaternion.Euler(0, 180, 0) * opposed.Parts[2].Rotation;
