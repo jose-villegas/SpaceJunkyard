@@ -35,7 +35,7 @@ An arrow is an order that the code enforces with `UpdateBefore`, `UpdateAfter` o
 | **2. Load, money, new ships** | `GameLoadSystem` → `LedgerSystem` → `ShipLaunchSystem` → `ClayShipSystem` | Requests for launches and refits are answered |
 | **3. Stations and debris** | `OrbitalPatchInstancingSystem` → `GarbagePatchActivatorSystem` → `GarbageSpawnSystem` | Stations are set up, cells released |
 | **4. Movement** | `SolarEnergySystem` → `OrbitingSystem` | Charge first, as it decides whether a ship may leave |
-| **5. Orders** | `EngineExhaustSystem` → `CollectionSystem` → `SolarLeafSystem` → `CargoPaymentSystem` | Flames follow the movement. Ships plan, load and refuel, then the wings follow. The ledger runs again, so a sale is paid in the same step |
+| **5. Orders** | `EngineExhaustSystem` → `CollectionSystem` → `SolarLeafSystem` → `CargoPaymentSystem` | Flames follow the movement. Ships plan, load and refuel, then the wings follow. The ledger runs again, so a sale or a refill is paid in the step the ship asks for it |
 | **6. Picture** | `LocalToWorldSystem` → `ShipExtentSystem` → `CameraTrackerSystem` → `ClaySunlightSystem` | Drawn positions come from this step's rules |
 | **7. Screen** | `SalvageHudSystem` → `AutoSaveSystem` and `ClayDeliverySystem` | The first two read the finished step. The third puts lighter clay meshes on ships as soon as they are ready |
 
@@ -53,8 +53,9 @@ A change that needs one of these orders has to declare it.
 |---|---|
 | The result is the same at every speed | At 120×, one step can cover 40 seconds. Work out the whole step, never count frames |
 | Only `LedgerSystem` moves money | Every deal has a number, so asking twice pays once, also after loading |
-| The screen asks, the simulation decides | `ShipLaunch` and `ShipRefit` carry a `Deal` and get an answer, with a `Refusal` as the reason. An order gets none: the panels ask `CollectRequest.Check` first, through `SalvageHudSystem.TryOrderBlock`, and a `CollectRequest` that does not fit is dropped in silence |
-| Stored IDs and numbers keep their meaning | Module IDs, station IDs and enum numbers are in saved games. Add at the end, never rename or reuse. `GameSave` says when its version has to go up. Older saves are not converted. What happens to one that cannot be read is told in [Orbital salvage](Salvage/README.md#your-game-is-kept) |
+| The screen asks, the simulation decides | `ShipLaunch` and `ShipRefit` carry a `Deal` and get an answer, with a `Refusal` as the reason. An order gets none: the panels ask first, `CollectRequest.Check` about the ship and `PlaceList` about the place, and a `CollectRequest` that does not fit is dropped in silence |
+| Stored IDs and numbers keep their meaning | Module IDs, station IDs and enum numbers are in saved games. Add at the end, never rename or reuse. `GameSave` says when its version has to go up. Older saves are not converted. More is told in [Saved games](Salvage/Saves.md#versions) |
+| A ship moves only on an order | No system starts a trip by itself, except for [a ship that no longer can fly](Salvage/README.md#orders) |
 | No rule assumes Mochi | Designs have up to 128 parts, any shape and any weight |
 | It fits a small phone in 19 languages | Panels are tested at that size |
 
@@ -63,7 +64,9 @@ A change that needs one of these orders has to declare it.
 | To change | Read |
 |---|---|
 | Anything for the first time: run, build, test | [Setup](Setup/) |
-| Orbits, orders, energy, fuel, stations, saves | [Orbital salvage](Salvage/) |
+| Stations, orders, orbits, energy, fuel, money | [Orbital salvage](Salvage/) |
+| What is seen and touched in flight, the camera | [Flight panels](Salvage/Panels.md) |
+| What is kept between games, and when | [Saved games](Salvage/Saves.md) |
 | The yard, designs, launch checks, refits | [Shipyard](Shipyard/) |
 | Parts: numbers, shapes, where they may stand | [Parts](Shipyard/Parts.md) |
 | Hands and view in the yard, the dock | [The bench](Shipyard/Bench.md) |
