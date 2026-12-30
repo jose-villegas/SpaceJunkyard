@@ -121,6 +121,8 @@ On a ship with engines, a place where it has a balanced push comes before all ot
 
 A tap on a crowded ship may look at over 400 places, so each gets only a quick try first: it is given up at once if three parts would be too deep there, and after three corrections otherwise. Only if that finds nothing, or if balance does not count, each place gets the full twelve corrections, as a part in hand does. So a tap never says that there is no room where the full search would find some.
 
+`SpotTask` does this on the workers, while the game goes on. Each takes the next place in line, and the first good place in the order above wins, so the answer is the same on every device. The part appears once it is known; after 0.2 s dots stand on its card. More taps wait in line. Undo takes back the newest that waits, a changed ship is searched again, Save and Launch wait for the parts, and Reset, another design or leaving the yard forgets them.
+
 **Tests:** `ClayMassTests`, `SeatTests`, `HandSeatTests`, `HandStayTests`, `FootingTests`, `FoldLineTests` and `SpotSearchTests` for places and copies, `PanelSpaceTests` and `ShipLaunchTests` for wings, `PartDefinitionTests` and `PartTableTests` for the files.
 
 ## Tray pictures

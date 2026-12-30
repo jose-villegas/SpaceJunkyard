@@ -204,6 +204,7 @@ namespace SpaceJunkyard.Tests
             AssertParts(start, "tank.standard");
             yield return AssertNameGoes(tip);
             SpaceJunkyardTests.Submit(_root.Q<Button>("hold.standard"));
+            _yard.FinishTaps();
             AssertParts(start, "tank.standard", "hold.standard");
 
             // A long press let go over another card of the tray fits neither, and leaves later presses alone.
@@ -214,6 +215,7 @@ namespace SpaceJunkyard.Tests
             AssertParts(start, "tank.standard", "hold.standard");
             yield return AssertNameGoes(tip);
             SpaceJunkyardTests.Submit(_root.Q<Button>("hold.standard"));
+            _yard.FinishTaps();
             Tap("collector.scoop");
             AssertParts(start, "tank.standard", "hold.standard", "hold.standard", "collector.scoop");
         }

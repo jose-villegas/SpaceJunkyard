@@ -172,7 +172,7 @@ namespace SpaceJunkyard.Presentation
                 PickUp(false);
                 _holding = true;
                 GameSound.Act(GameSound.Book.Pick);
-                _hud.Show(_draft, _inspection, _selected, _holding);
+                _hud.Show(_draft, _inspection, _selected, _holding, Placing);
             }
         }
 
@@ -183,7 +183,7 @@ namespace SpaceJunkyard.Presentation
             PickUp(false);
             (_holding, _stroke, _afar, _inland) = (true, true, afar, !afar);
             _early = Time.unscaledTime + EarlySeconds;
-            _hud.Show(_draft, _inspection, _selected, _holding);
+            _hud.Show(_draft, _inspection, _selected, _holding, Placing);
         }
 
         private void TakeFromTray(string id, int pointer, Vector2 position)
