@@ -1,5 +1,4 @@
 using System.Collections;
-using System.IO;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using Shared.Localization;
@@ -108,10 +107,10 @@ namespace SpaceJunkyard.Tests
             using var patches = manager.CreateEntityQuery(typeof(GarbagePatch), typeof(Orbiter),
                 typeof(GarbageInstanceEntry));
             var tracker = world.GetExistingSystemManaged<CameraTrackerSystem>();
-            var deadline = Time.realtimeSinceStartup + 120;
+            var patience = new Patience(120);
             while (patches.IsEmpty || tracker.TrackedEntity == Entity.Null)
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "Waiting for WorldSubScene and camera target");
+                patience.Check("Waiting for WorldSubScene and camera target");
                 yield return null;
             }
 
@@ -962,13 +961,7 @@ namespace SpaceJunkyard.Tests
         // In real time, for panels, clay and scenes. What hangs on the clock of the game waits with TestClock.Trip.
         internal static IEnumerator AwaitChange(System.Func<bool> done, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
         {
-            var deadline = Time.realtimeSinceStartup + 15;
-            while (!done())
-            {
-                Assert.Less(Time.realtimeSinceStartup, deadline,
-                    $"The scene did not reach the state expected at {Path.GetFileName(file)}:{line}");
-                yield return null;
-            }
+            return Patience.Until(15, done, file, line);
         }
     }
 }

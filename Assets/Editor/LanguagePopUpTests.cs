@@ -500,12 +500,12 @@ namespace SpaceJunkyard.Tests
         // Until the list has come to rest.
         private static IEnumerator Still(ScrollView list)
         {
-            var deadline = Time.realtimeSinceStartup + 3;
+            var patience = new Patience(3);
             var still = 0;
             var last = float.NaN;
             while (still < 4)
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "The languages kept moving");
+                patience.Check("The languages kept moving");
                 yield return null;
                 still = last.Equals(list.scrollOffset.y) ? still + 1 : 0;
                 last = list.scrollOffset.y;

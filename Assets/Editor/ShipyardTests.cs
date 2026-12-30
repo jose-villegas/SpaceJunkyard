@@ -1044,13 +1044,7 @@ namespace SpaceJunkyard.Tests
 
         private static IEnumerator Within(float seconds, Func<bool> done, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
         {
-            var deadline = Time.realtimeSinceStartup + seconds;
-            while (!done())
-            {
-                Assert.Less(Time.realtimeSinceStartup, deadline,
-                    $"The game did not reach the state expected at {Path.GetFileName(file)}:{line}");
-                yield return null;
-            }
+            return Patience.Until(seconds, done, file, line);
         }
 
         private static Entity Ship(EntityManager manager)

@@ -1276,13 +1276,13 @@ namespace SpaceJunkyard.Tests
         // Until the camera has stopped drawing back and turning towards the bench.
         private IEnumerator FramingSettles()
         {
-            var deadline = Time.realtimeSinceStartup + 10;
+            var patience = new Patience(10);
             var still = 0;
             var size = float.NaN;
             var place = Vector3.positiveInfinity;
             while (still < 3)
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "The view kept moving");
+                patience.Check("The view kept moving");
                 yield return null;
                 still = size.Equals(_camera.orthographicSize) && place == _camera.transform.position ? still + 1 : 0;
                 size = _camera.orthographicSize;
