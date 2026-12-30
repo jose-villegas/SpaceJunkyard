@@ -96,7 +96,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$950", "$50", "40", "2");
             Assert.IsTrue(_yard.Draft.Specs.Flightworthy);
 
-            StartOver();
+            yield return StartOver();
             AssertSpecs("$0", "$1000", "0", "0");
             Assert.AreEqual(0, UnityEngine.Object.FindObjectsByType<SolarLeafAuthoring>().Length);
             Press("undo");
@@ -216,7 +216,7 @@ namespace SpaceJunkyard.Tests
             Press("save");
             Assert.AreEqual("Design saved", Status());
             var saved = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            StartOver();
+            yield return StartOver();
             Press("open");
             Assert.AreEqual("Heavy Mochi", _root.Q<Label>("design-saved-name").text);
             Press("design-saved");
@@ -224,7 +224,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$1050", "-$50", "64", "2");
             Assert.AreEqual("Heavy Mochi", name.value);
 
-            StartOver();
+            yield return StartOver();
             File.WriteAllText(_yard.DraftPath, "{\"Version\":2");
             Press("open");
             Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "Nothing in it to open");
@@ -820,17 +820,26 @@ namespace SpaceJunkyard.Tests
         {
             var tray = _root.Q("tray").worldBound;
             var screen = _root.panel.visualTree.worldBound;
-            var tip = _root.Q<Label>("name-tip");
+            var tip = _root.Q<Label>("card-name");
+            // The sign and the name together.
+            var label = tip.parent;
             foreach (var item in Cards())
             {
                 Check(misses, () => Assert.IsTrue(tray.Contains(item.worldBound.min) && tray.Contains(item.worldBound.max),
                     $"{where}: {item.name} is cut off"));
                 Point(EventType.MouseMove, item.Q("thumb").worldBound.center);
                 yield return null;
+                // It cannot be seen until it has a place, and is laid out there a frame later.
+                var patience = new Patience(1);
+                while (label.style.opacity.value <= 0 && !patience.IsOver())
+                {
+                    yield return null;
+                }
+                yield return null;
                 Check(misses, () => Assert.AreEqual(item.tooltip, tip.text, $"{where}: {item.name}"));
-                Check(misses, () => Assert.GreaterOrEqual(tip.worldBound.xMin, screen.xMin, $"{where}: {tip.text}"));
-                Check(misses, () => Assert.LessOrEqual(tip.worldBound.xMax, screen.xMax, $"{where}: {tip.text}"));
-                Check(misses, () => Assert.IsFalse(tip.worldBound.Overlaps(tray), $"{where}: {tip.text} covers the tray"));
+                Check(misses, () => Assert.Greater(label.resolvedStyle.opacity, 0, $"{where}: {tip.text} has no place"));
+                Check(misses, () => Assert.LessOrEqual(label.worldBound.xMax, screen.xMax, $"{where}: {tip.text}"));
+                Check(misses, () => Assert.GreaterOrEqual(label.worldBound.xMin, tray.xMax - 0.5f, $"{where}: {tip.text} covers the tray"));
             }
             Point(EventType.MouseMove, screen.center);
         }
@@ -948,7 +957,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator AssertTapped(string cost, string cargo, int boosters, int tanks, params string[] holds)
         {
-            StartOver();
+            yield return StartOver();
             TapAll("drive.booster", boosters);
             for (var i = 0; i < tanks; i++)
             {

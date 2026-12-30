@@ -8,14 +8,6 @@
     right: 0;
     bottom: 0;
     background-color: var(--dim);
-    opacity: 0;
-    transition: opacity 0.15s;
-}
-.question.open {
-    display: flex;
-}
-.question.seen {
-    opacity: 1;
 }
 .question-area {
     justify-content: center;
@@ -30,6 +22,9 @@
     --kind: "panel";
     --face: var(--panel);
     color: var(--text);
+}
+.question-card.three-answers, .question-card.long-reason {
+    width: 560px;
 }
 .question-heading {
     flex-direction: row;
@@ -79,11 +74,12 @@
     min-width: 0;
     min-height: 56px;
     margin: 0;
-    padding: 4px 6px;
+    padding: 2px 18px;
     border-width: 0;
     border-radius: var(--round-button);
     font-size: 18px;
     white-space: normal;
+    -unity-text-auto-size: best-fit 12px 18px;
 }
 .question .question-answers .plain {
     --kind: "button-words";
@@ -91,12 +87,51 @@
 .question .question-answers .plain.locked {
     --kind: "none";
 }
-.question .question-answers #ask-do {
+.question .question-answers #ask-yes, .three-answers #ask-cancel {
     margin-left: 8px;
+}
+.question .question-answers .signed, .question .question-answers .question-save {
+    padding-left: 30px;
+    padding-right: 6px;
+    background-size: 18px 18px;
+    background-position-x: left 8px;
+    background-repeat: no-repeat;
+}
+.question-save, .question-disk {
+    background-image: url("Lucide/save.png");
+}
+.question-onward {
+    background-image: url("Lucide/arrow-right.png");
+}
+.question-erase {
+    background-image: url("Lucide/eraser.png");
+}
+.question-bin {
+    background-image: url("Lucide/trash-2.png");
+}
+.question-coins {
+    background-image: url("Lucide/coins.png");
+}
+.question.with-keys .question-answers Button:focus {
+    --focus-ring: var(--focus);
+}
+.question-answers .waiting-dots {
+    position: absolute;
+    left: 7px;
+    top: 50%;
+    translate: 0 -50%;
+    width: 19px;
+    height: 13px;
+}
+.question-save.waiting {
+    background-image: none;
 }
 .question-area.compact .question-card {
     width: 320px;
     padding: 18px;
+}
+.question-area.compact .question-card.three-answers, .question-area.compact .question-card.long-reason {
+    width: 480px;
 }
 .question .question-area.compact .question-title {
     font-size: 19px;
@@ -108,10 +143,11 @@
 .question .question-area.compact .question-answers Button {
     min-height: 48px;
     font-size: 15px;
+    -unity-text-auto-size: best-fit 12px 15px;
 }
 .question-area.compact.slim .question-card {
     padding: 14px;
 }
-.question .question-area.compact.slim #ask-do {
+.question .question-area.compact.slim #ask-yes, .question-area.compact.slim .three-answers #ask-cancel {
     margin-left: 6px;
 }

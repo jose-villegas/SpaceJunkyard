@@ -203,7 +203,7 @@ namespace SpaceJunkyard.Tests
             _root.Q<TextField>("ship-name").value = "Nova";
             Assert.IsTrue(_yard.Draft.Changed);
             SwapHold();
-            StartOver();
+            yield return StartOver();
             Assert.AreEqual(design, JsonUtility.ToJson(_yard.Draft.Blueprint));
             Assert.AreEqual("Mochi", _root.Q<TextField>("ship-name").value);
             Assert.IsFalse(_yard.Draft.Changed);
@@ -211,7 +211,7 @@ namespace SpaceJunkyard.Tests
             Press("undo");
             Assert.AreEqual("Nova", _yard.Draft.Blueprint.Name);
             Assert.IsTrue(_yard.Draft.Changed);
-            StartOver();
+            yield return StartOver();
             yield return Settle();
             Press("launch");
             yield return LeaveBay();

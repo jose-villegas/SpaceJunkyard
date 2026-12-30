@@ -42,13 +42,11 @@ namespace SpaceJunkyard.Tests
                             var spot = At(Part(part).Position);
                             Hands("Pan", corner == "top" ? new Vector2(0, bench.yMin + 30 - spot.y)
                                 : corner == "left" ? new Vector2(bench.xMin + 30 - spot.x, 0) : Vector2.zero);
-                            // Chosen anew there. How long a name stays where it was is for YardTagTests.
+                            // Chosen anew there. How long a name stays where it was is for PartLabelPlaceTests.
                             Select(-1);
                             yield return null;
                             Select(part);
-                            yield return null;
-                            yield return null;
-                            yield return null;
+                            yield return TagAtRest();
                             var fault = TagFault(part, tool);
                             if (fault != null)
                             {
@@ -128,103 +126,81 @@ namespace SpaceJunkyard.Tests
                 }
                 var tag = _root.Q<Label>("tag");
                 var name = _root.Q(Part(part).Id).tooltip;
-                yield return Within(3, () => Named() && tag.text == name && tag.layout.width > 0);
-                var first = tag.worldBound;
+                yield return Within(3, () => tag.parent.style.opacity.value > 0 && tag.text == name);
+                var place = Hidden<PartLabelPlace>("_tag");
+                var first = place.Bead - place.Mark;
+                var size = tag.worldBound.size;
                 for (var i = 0; i < 5; i++)
                 {
                     yield return null;
+                    var bead = tag.parent.Q<OrbitBead>().worldBound.center;
+                    Assert.Less(Vector2.Distance(place.Bead, bead), 1, $"{name}: the drawn bead stays on its pointer");
+                    Assert.Less(Vector2.Distance(first, place.Bead - place.Mark), 1, $"{name}: no correction after showing");
                 }
-                Assert.Less(Vector2.Distance(first.center, tag.worldBound.center), 1, $"{name}: {first}, then {tag.worldBound}");
-                Assert.Less(Vector2.Distance(first.size, tag.worldBound.size), 1, name);
+                Assert.Less(Vector2.Distance(size, tag.worldBound.size), 1, name);
             }
         }
 
-        // Every limit where a new choice would change sides, in the real yard with the sizes it measures.
+        // Another text of the same size changes nothing for the search, but showing it makes the name transparent.
         [UnityTest]
-        public IEnumerator TheNameChangesSidesOnceAtMostWhileTheShipTurnsToAndFro([Values("place", "offset", "turn")] string tool)
+        public IEnumerator ANameShownAgainInTheSamePlaceComesBackIntoSight()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            try
+            LoadMochi();
+            yield return RoomMade();
+            Select(3);
+            yield return TagAtRest();
+            var place = Hidden<PartLabelPlace>("_tag");
+            var searches = -1;
+            yield return Within(3, () =>
             {
-                UiSize.Choose(130);
-                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                LoadMochi();
-                Press(tool);
-                var tag = Hidden<YardTag>("_tag");
-                var sizes = 0;
-                Hidden<ShipyardHud>("_hud").TagMeasured += () => sizes++;
-                var limits = 0;
-                for (var part = 1; part < Count() && limits < 4; part++)
-                {
-                    Look(new Vector2(39, 0));
-                    Select(part);
-                    yield return RoomMade();
-                    yield return TagAtRest();
-                    sizes = 0;
-                    var last = SideOf(tag);
-                    for (var yaw = 0.5f; yaw < 360 && limits < 4; yaw += 0.5f)
-                    {
-                        Look(new Vector2(39, yaw));
-                        tag.Leave();
-                        yield return null;
-                        yield return null;
-                        var side = SideOf(tag);
-                        if (side == last)
-                        {
-                            continue;
-                        }
-                        last = side;
-                        // Still a limit once the view has come to rest?
-                        var found = new int[2];
-                        for (var i = 1; i >= 0; i--)
-                        {
-                            Look(new Vector2(39, yaw - 0.5f * (1 - i)));
-                            yield return RoomMade();
-                            tag.Leave();
-                            yield return null;
-                            yield return null;
-                            found[i] = SideOf(tag);
-                        }
-                        if (found[0] == found[1])
-                        {
-                            continue;
-                        }
-                        limits++;
-                        var changes = 0;
-                        var now = found[0];
-                        for (var i = 0; i < 16; i++)
-                        {
-                            Look(new Vector2(39, yaw - 0.5f * (i % 2)));
-                            yield return null;
-                            yield return null;
-                            changes += SideOf(tag) == now ? 0 : 1;
-                            now = SideOf(tag);
-                        }
-                        Assert.LessOrEqual(changes, 1, $"{Part(part).Id} at {yaw}");
-                    }
-                    Assert.AreEqual(0, sizes, $"{Part(part).Id}: the same text has the same size");
-                }
-                Assert.Greater(limits, 0, "There are limits to cross");
-            }
-            finally
-            {
-                LeavePhone(saved);
-            }
-        }
-
-        private static int SideOf(YardTag tag)
-        {
-            return (int)typeof(YardTag).GetField("_spot", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(tag);
+                var rests = searches == place.Searches;
+                searches = place.Searches;
+                return rests;
+            });
+            var tagged = typeof(ShipyardHud).GetField("_tagged", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(tagged);
+            tagged.SetValue(Hidden<ShipyardHud>("_hud"), null);
+            Hands("ShowTag", 0f);
+            var body = _root.Q<Label>("tag").parent;
+            Assert.AreEqual(0, body.style.opacity.value, "Not measured in the frame it is shown");
+            yield return Within(3, () => body.style.opacity.value > 0);
+            Assert.AreEqual(searches, place.Searches, "Its place was not searched again");
         }
 
         private IEnumerator TagAtRest()
         {
-            var until = Time.realtimeSinceStartup + 0.3f;
-            while (Time.realtimeSinceStartup < until)
+            var text = _root.Q<Label>("tag");
+            var place = Hidden<PartLabelPlace>("_tag");
+            yield return Within(3, () => text.parent.style.opacity.value > 0 && !place.Moving);
+        }
+
+        [UnityTest]
+        public IEnumerator ThePartPointerFollowsAnOffCentrePartThroughAnOrthographicZoom()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return RoomMade();
+            Select(3);
+            yield return TagAtRest();
+            var place = Hidden<PartLabelPlace>("_tag");
+            var middle = _root.panel.visualTree.layout.center;
+            var anchor = place.Mark - middle;
+            var size = _camera.orthographicSize;
+            Assert.Greater(anchor.magnitude, 10, "The part must not be in the middle");
+            try
             {
-                yield return null;
+                // Change only the projection, and place the tag before another frame can move the camera.
+                _camera.orthographicSize = size * 0.75f;
+                Hands("ShowTag", 0f);
+                var expected = middle + anchor * (size / _camera.orthographicSize);
+                Assert.Less(Vector2.Distance(expected, place.Mark), 0.1f);
+            }
+            finally
+            {
+                _camera.orthographicSize = size;
             }
         }
 

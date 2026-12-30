@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.Presentation.Labels;
 
 namespace SpaceJunkyard.Tests
 {
@@ -18,14 +19,14 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void AClockBesideThePanelKeepsItsBeadCloseToTheRing()
+        public void AClockBesideThePanelKeepsAPieceOfLine()
         {
             var panel = new LabelBox(new Vector2(543, 134), new Vector2(114, 168));
             var clock = At(1, LabelSign.Timer, 139, number: 1001);
             clock.Radius = 9;
             clock.Outward = -Vector2.UnitX;
             var seat = _places.Place(View(new[] { panel }), new[] { clock }, 4, 0)[0];
-            Assert.Less(Vector2.Distance(seat.Bead, seat.Mark), 39);
+            Assert.GreaterOrEqual(Vector2.Distance(seat.Bead, seat.LeaderEnd(false)), LabelCircle.Pin + LabelCircle.Line);
             Assert.IsFalse(seat.Box.Overlaps(panel, 6));
         }
 
@@ -42,25 +43,39 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void AJoinedClockPointsFromTheNearerBeadAtEveryDepth()
+        public void AJoinedClockPointsFromTheSameBeadOnEitherSide()
         {
-            foreach (var scale in new[] { 11f / 13, 1, 16f / 13 })
+            var seat = new LabelSeat { First = LabelSign.Ap, Second = LabelSign.Timer, Number = 88, Places = 2, Scale = 1 };
+            var size = seat.Size();
+            seat.Box = new LabelBox(size / 2, size);
+            Assert.AreEqual(13, seat.Bead.X, 0.001f);
+            seat.Left = true;
+            Assert.AreEqual(size.X - 13, seat.Bead.X, 0.001f);
+        }
+
+        [TestCase(0.2f)]
+        [TestCase(0.3f)]
+        [TestCase(1f)]
+        public void TheTargetBeadStaysOpaqueWhenItsClockLeavesMidFold(float singleFold)
+        {
+            var parent = new UnityEngine.UIElements.VisualElement();
+            using var label = new FloatingLabel(parent, "flight-face");
+            var seat = new LabelSeat
             {
-                var seat = new LabelSeat
-                {
-                    First = LabelSign.Ap, Second = LabelSign.Timer, Number = 88, Places = 2, Scale = scale
-                };
-                var size = seat.Size();
-                seat.Box = new LabelBox(size / 2, size);
-                seat.Mark = new Vector2(38, -40) * scale;
-                Assert.AreEqual(37.5f * scale, seat.Bead.X, 0.001f);
-                seat.Mark = new Vector2(13, -40) * scale;
-                Assert.AreEqual(13 * scale, seat.Bead.X, 0.001f);
-                seat.Mark = new Vector2(26, -40) * scale;
-                Assert.AreEqual(15.5f * scale, seat.Bead.X, 0.001f);
-                seat.Mark = new Vector2(-20, 10) * scale;
-                Assert.AreEqual(10.5f * scale, seat.Bead.X, 0.001f);
-            }
+                First = LabelSign.Magnet, Second = LabelSign.Timer, Scale = 1, Number = 85, Places = 2,
+                Box = new LabelBox(Center, new Vector2(70, 21)), Opacity = 1, Fold = 0.3f
+            };
+            label.Follow(seat, ".", true);
+            Assert.AreEqual(1, label.First.style.opacity.value);
+            seat.Second = LabelSign.None;
+            seat.Number = null;
+            seat.Fold = singleFold;
+            label.Follow(seat, ".", true);
+            Assert.AreEqual(LabelSign.Magnet, label.First.Sign);
+            Assert.AreEqual(1, label.First.style.opacity.value);
+            seat.Fold = 1;
+            label.Follow(seat, ".", true);
+            Assert.AreEqual(1, label.First.style.opacity.value);
         }
 
         [Test]
@@ -191,6 +206,104 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(first.Box.Same(_places.Place(View(), labels, 4, 0.2)[0].Box));
         }
 
+        [Test]
+        public void ATargetCrossesTheEdgeWithoutPoppingInSizeOrChattering()
+        {
+            const double frame = 1.0 / 60;
+            const float depth = 12;
+            var view = View();
+            var labels = new[] { At(0, LabelSign.Magnet, 300, true) };
+            labels[0].Point.Z = depth;
+            var first = _places.Place(view, labels, 4, 0)[0];
+            Assert.IsFalse(first.Arrow);
+            var time = 10.0;
+            labels[0].Point.X = 37;
+            var arrow = _places.Place(view, labels, 4, time, frame: (float)frame)[0];
+            Assert.IsTrue(arrow.Arrow);
+            Assert.That(arrow.Scale, Is.InRange(first.Scale, 1));
+            Assert.Less(arrow.Scale, 1);
+            Assert.Less(arrow.Scale - first.Scale, 0.05f);
+            labels[0].Point.X = 35.9f;
+            time += frame;
+            Assert.IsTrue(_places.Place(view, labels, 4, time)[0].Arrow, "Inside the return margin");
+            labels[0].Point.X = 35;
+            time += frame;
+            var back = _places.Place(view, labels, 4, time)[0];
+            Assert.IsFalse(back.Arrow);
+            Assert.Greater(back.Scale, first.Scale);
+            Assert.AreEqual(first.Scale, _places.Place(view, labels, 4, time + 1)[0].Scale);
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void ATargetBeadKeepsItsTravelBudgetOnBothSidesOfTheEdge(int hz)
+        {
+            const float depth = 12;
+            const float start = 32;
+            const float outside = 37;
+            const float tolerance = 0.01f;
+            var frame = 1f / hz;
+            var budget = LabelCircle.Travel(frame);
+            var view = View();
+            var labels = new[] { At(0, LabelSign.Magnet, 300, true) };
+            labels[0].Point = new Vector3(start, 0, depth);
+            var previous = _places.Place(view, labels, 4, 0)[0];
+            var swaps = 0;
+            for (var i = 1; i <= 4 * hz; i++)
+            {
+                var elapsed = i * frame;
+                var amount = Math.Clamp(1 - Math.Abs(elapsed - 1), 0, 1);
+                labels[0].Point.X = start + (outside - start) * amount;
+                var seat = _places.Place(view, labels, 4, elapsed, frame: frame)[0];
+                var markMovement = seat.Arrow == previous.Arrow ? Vector2.Distance(seat.Mark, previous.Mark) : 0;
+                Assert.LessOrEqual(Vector2.Distance(seat.Bead, previous.Bead), budget + markMovement + tolerance,
+                    $"frame {i}: {previous.Arrow} → {seat.Arrow}");
+                swaps += seat.Arrow == previous.Arrow ? 0 : 1;
+                previous = seat;
+            }
+            Assert.AreEqual(2, swaps);
+            Assert.IsFalse(_places.Moving);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AFlightFaceShrinksUniformlyAroundItsBead(bool reduced)
+        {
+            var parent = new UnityEngine.UIElements.VisualElement();
+            using var label = new FloatingLabel(parent, "flight-face");
+            var seat = new LabelSeat
+            {
+                First = LabelSign.Ap, Scale = 1.15f, Number = 85, Places = 2,
+                Box = new LabelBox(Center, new Vector2(70, 21)), Opacity = 1
+            };
+            var preference = UiMotion.Reduced;
+            UiMotion.Reduced = reduced;
+            try
+            {
+                foreach (var left in new[] { false, true })
+                {
+                    seat.Left = left;
+                    foreach (var presence in new[] { 1f, 0.75f, 0.5f, 0.25f, 0f, 0.25f, 0.5f, 0.75f, 1f })
+                    {
+                        label.PlaceInSpace(seat, presence);
+                        var scale = parent.style.scale.value.value;
+                        var root = parent.style.transformOrigin.value;
+                        var shift = parent.style.translate.value;
+                        Assert.AreEqual(scale.x, scale.y);
+                        Assert.AreEqual((reduced ? 1 : presence) * seat.Scale, scale.x, 0.001f);
+                        Assert.AreEqual(presence, parent.style.opacity.value, 0.001f);
+                        Assert.AreEqual(seat.Bead.X, root.x.value + shift.x.value, 0.001f);
+                        Assert.AreEqual(seat.Bead.Y, root.y.value + shift.y.value, 0.001f);
+                    }
+                }
+            }
+            finally
+            {
+                UiMotion.Reduced = preference;
+            }
+        }
+
         [TestCase(400, 10)]
         [TestCase(250, 10)]
         [TestCase(100, -10)]
@@ -208,11 +321,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(LabelSign.Timer, seats[0].Second);
             Assert.IsFalse(seats[0].Box.Overlaps(panel, 6));
             Assert.IsTrue(Sky.Fits(seats[0].Box));
-            var first = seats[0].Box.Center - seats[0].BeadOffset(seats[0].Box.Half);
-            var last = first + new Vector2(22, 0);
-            var nearest = Vector2.DistanceSquared(first, pointer.Point) <= Vector2.DistanceSquared(last, pointer.Point)
-                ? first : last;
-            Assert.AreEqual(nearest, seats[0].Bead);
+            Assert.Greater(Vector2.Distance(seats[0].Bead, seats[0].LeaderEnd(false)), LabelCircle.Tip);
         }
 
         [TestCase(false)]
@@ -230,25 +339,30 @@ namespace SpaceJunkyard.Tests
                 Upright(_places.Place(View(), labels, 4, 0)[0]);
             }
 
-            // Without room above it goes to another side, and its line still ends in the middle. Later it comes back.
-            var panel = new LabelBox(new Vector2(330, 120), new Vector2(200, 30));
-            var aside = _places.Place(View(new[] { panel }), labels, 4, 2)[0];
-            Assert.Greater(aside.Bead.Y, 135);
+            // Occupy its upright seat long enough to reach a place to the side, then clear it again.
+            var first = _places.Place(View(), labels, 4, 0)[0];
+            var panel = new LabelBox(first.Box.Center, first.Box.Half * 2 + new Vector2(25));
+            var aside = first;
+            for (var i = 1; i < 120; i++)
+            {
+                aside = _places.Place(View(new[] { panel }), labels, 4, i / 60.0)[0];
+            }
+            Assert.IsFalse(aside.Box.Overlaps(panel, LabelCircle.Gap));
             Assert.AreEqual(aside.Mark, aside.LeaderEnd(false));
-            Assert.AreEqual(3, _places.PinCheckAt);
-            Assert.Greater(_places.Place(View(), labels, 4, 2.5)[0].Bead.Y, 130, "Not at once");
-            Assert.AreEqual(3, _places.PinCheckAt, "Asks once more when the side has been held");
-            _places.Place(View(new[] { panel }), labels, 4, 3.2);
-            Assert.AreEqual(double.PositiveInfinity, _places.PinCheckAt, "Blocked for good it rests");
-            _places.Place(View(), labels, 4, 3.5);
+            for (var i = 120; i < 240; i++)
+            {
+                _places.Place(View(), labels, 4, i / 60.0);
+            }
             Upright(_places.Place(View(), labels, 4, 4)[0]);
 
             void Upright(LabelSeat seat)
             {
                 Assert.AreEqual(letters ? LabelSign.Ap : LabelSign.Timer, seat.First);
-                Assert.AreEqual(seat.Mark.X, seat.Box.Center.X - seat.Box.Half.X + seat.TailStart * seat.Scale, 0.01f, "The clock itself is its head");
-                Assert.AreEqual(seat.Mark.X, seat.Bead.X, 0.01f);
-                Assert.That(seat.Mark.Y - seat.Bead.Y, Is.InRange(30, 40));
+                var from = seat.Left ? seat.Box.Center.X + seat.Box.Half.X - seat.TailStart * seat.Scale :
+                    seat.Box.Center.X - seat.Box.Half.X + seat.TailStart * seat.Scale;
+                Assert.AreEqual(seat.Mark.X, from, 0.06f, "The clock itself is its head");
+                Assert.AreEqual(seat.Mark.X, seat.Bead.X, 0.06f);
+                Assert.GreaterOrEqual(seat.Mark.Y - seat.Bead.Y, LabelCircle.Pin + LabelCircle.Line);
                 Assert.AreEqual(seat.Mark, seat.LeaderEnd(false));
             }
         }
@@ -274,7 +388,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(LabelSign.Fuel, seats[0].First);
             Assert.AreEqual(LabelSign.Timer, seats[0].Second);
             Assert.AreEqual(90, seats[0].Number);
-            labels[2] = At(2, letters, 55);
+            labels[2] = At(2, letters, 75);
             Assert.AreEqual(2, _places.Place(View(), labels, 4, 0.2).Length);
         }
 
@@ -318,34 +432,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(11, seats[1].Scale * 13, 0.001);
         }
 
-        [Test]
-        public void SideHoldsForARealSecondAcrossReorderingAndGivesWayToTheShip()
-        {
-            var labels = new[] { At(1, LabelSign.Pe, 0), At(2, LabelSign.Ap, 200) };
-            labels[0].Radius = 14;
-            var seat = _places.Place(View(), labels, 4, 0)[0];
-            Assert.Greater(seat.Box.Center.X, Center.X);
-            labels[0].Outward = -Vector2.UnitX;
-            Array.Reverse(labels);
-            var held = _places.Place(View(), labels, 4, 0.99)[0];
-            Assert.AreEqual(seat.Box.Center, held.Box.Center);
-            var switched = _places.Place(View(), labels, 4, 1.01)[0];
-            Assert.IsTrue(_places.Gliding);
-            Assert.AreEqual(held.Box.Center, switched.Box.Center);
-            var moved = _places.Place(View(), labels, 4, 1.12)[0];
-            Assert.Less(moved.Box.Center.X, Center.X);
-            var ship = new LabelBox(Center - new Vector2(60, 0), new Vector2(120, 300));
-            var safe = _places.Place(View(protect: new[] { ship }), labels, 4, 1.13)[0];
-            Assert.IsFalse(ship.Overlaps(safe.Box, 6));
-            Assert.Greater(safe.Box.Center.X, Center.X);
-            _places.Place(View(protect: new[] { ship }), labels, 4, 1.5);
-            Assert.IsFalse(_places.Gliding);
-        }
-
         [TestCase(LabelSign.Fuel)]
         [TestCase(LabelSign.Magnet)]
         [TestCase(LabelSign.Coins)]
-        public void TheTargetStandsAboveEvenWhenCarryingTheClock(int sign)
+        public void TheTargetTurnsAwayFromThePlanetEvenWhenCarryingTheClock(int sign)
         {
             var target = At(0, (LabelSign)sign, 0, true);
             target.Outward = Vector2.UnitY;
@@ -353,160 +443,7 @@ namespace SpaceJunkyard.Tests
             var seat = _places.Place(View(), labels, 4, 0)[0];
             Assert.AreEqual(LabelSign.Timer, seat.Second);
             Assert.AreEqual(Center.X, seat.Bead.X);
-            Assert.Less(seat.Box.Center.Y, Center.Y);
-        }
-
-        [Test]
-        public void TheTargetReturnsAfterOneUnbrokenSecondOfSpaceAbove()
-        {
-            var labels = new[] { At(0, LabelSign.Magnet, 0, true) };
-            var ship = new[] { new LabelBox(Center - new Vector2(0, 32), new Vector2(16)) };
-            var side = _places.Place(View(protect: ship), labels, 4, 0)[0].Box.Center;
-            Assert.AreEqual(Center.Y, side.Y);
-            Assert.AreEqual(side, _places.Place(View(), labels, 4, 2)[0].Box.Center);
-            Assert.AreEqual(3, _places.RecheckAt);
-            Assert.AreEqual(side, _places.Place(View(ship), labels, 4, 2.9)[0].Box.Center);
-            Assert.AreEqual(double.PositiveInfinity, _places.RecheckAt);
-            Assert.AreEqual(side, _places.Place(View(), labels, 4, 3)[0].Box.Center);
-            Assert.AreEqual(side, _places.Place(View(), labels, 4, 3.99)[0].Box.Center);
-            Assert.AreEqual(side, _places.Place(View(), labels, 4, 4)[0].Box.Center);
-            Assert.IsTrue(_places.Gliding);
-            var midway = _places.Place(View(), labels, 4, 4.1)[0].Box.Center;
-            Assert.Less(midway.Y, Center.Y);
-            Assert.AreNotEqual(Center.X, midway.X);
-            var above = _places.Place(View(), labels, 4, 4.21)[0];
-            Assert.AreEqual(Center.X, above.Bead.X);
-            Assert.Less(above.Bead.Y, Center.Y);
-            Assert.IsFalse(_places.Gliding);
-            Assert.AreEqual(double.PositiveInfinity, _places.RecheckAt);
-        }
-
-        [Test]
-        public void LosingTheFallbackDoesNotLetTheTargetReturnAboveEarly()
-        {
-            var labels = StartBlocked(Vector2.UnitX, out _);
-            _places.Place(View(), labels, 4, 1);
-            var panel = new[] { new LabelBox(Center + new Vector2(45, 0), new Vector2(52, 18)) };
-            for (var i = 1; i < 60; i++)
-            {
-                var seat = _places.Place(View(panel), labels, 4, 1 + i / 60.0)[0];
-                Assert.IsFalse(seat.Box.Overlaps(panel[0], 6));
-                Assert.IsFalse(seat.Bead.Y < Center.Y && Math.Abs(seat.Bead.X - Center.X) < 1);
-                Assert.AreEqual(2, _places.RecheckAt);
-            }
-        }
-
-        [Test]
-        public void AGapAboveBetweenPanelsDoesNotShortenTheHold()
-        {
-            var labels = StartBlocked(Vector2.UnitX, out _);
-            var gap = new[]
-            {
-                new LabelBox(Center + new Vector2(130, 0), new Vector2(212, 320)),
-                new LabelBox(Center - new Vector2(130, 0), new Vector2(212, 320)),
-                new LabelBox(Center + new Vector2(0, 85), new Vector2(52, 136))
-            };
-            for (var i = 0; i < 60; i++)
-            {
-                var seat = _places.Place(View(gap), labels, 4, 1 + i / 60.0)[0];
-                Assert.GreaterOrEqual(Math.Abs(seat.Bead.X - Center.X), 1);
-                Assert.AreEqual(2, _places.RecheckAt);
-            }
-        }
-
-        [Test]
-        public void ReturningFromBelowGoesAroundTheTarget()
-        {
-            var labels = StartBlocked(Vector2.UnitY, out var last);
-            _places.Place(View(), labels, 4, 1);
-            for (var i = 0; i <= 13; i++)
-            {
-                var seat = _places.Place(View(), labels, 4, 2 + i / 60.0)[0];
-                Assert.Less(Vector2.Distance(last.Bead, seat.Bead), 30);
-                var outside = Vector2.Max(Vector2.Zero, Vector2.Abs(seat.Box.Center - Center) - seat.Box.Half);
-                Assert.GreaterOrEqual(outside.Length(), 20);
-                last = seat;
-            }
-            Assert.AreEqual(Center.X, last.Bead.X);
-            Assert.Less(last.Bead.Y, Center.Y);
-            Assert.IsFalse(_places.Gliding);
-        }
-
-        [Test]
-        public void AClockJoiningAtTheRightEdgeCannotPushTheBeadAcrossTheScreen()
-        {
-            var target = At(0, LabelSign.Magnet, 287, true);
-            var clock = At(1, LabelSign.Timer, 287, number: 725);
-            var first = _places.Place(View(), new[] { target }, 4, 0)[0].Bead;
-            var seat = _places.Place(View(), new[] { target, clock }, 4, 1.0 / 60)[0];
-            Assert.AreEqual(LabelSign.Timer, seat.Second);
-            Assert.IsTrue(Sky.Fits(seat.Box));
-            Assert.Greater(Vector2.Distance(first, seat.Box.Center - seat.BeadOffset(seat.Box.Half)), 30);
-            Assert.AreEqual(0, _places.TargetOpacity);
-        }
-
-        [TestCase(5)]
-        [TestCase(10)]
-        [TestCase(12)]
-        public void APanelClosingOffTheNewSeatCannotMakeTheSignJumpBack(int closeAfter)
-        {
-            var labels = StartBlocked(Vector2.UnitY, out _);
-            var walls = SideWalls();
-            _places.Place(View(walls), labels, 4, 1);
-            var top = new LabelBox(Center - new Vector2(0, 60), new Vector2(100, 80));
-            var blocked = new[] { walls[0], walls[1], top };
-            var last = _places.Place(View(walls), labels, 4, 2)[0].Bead;
-            var moved = -1;
-            var opacity = 1f;
-            for (var i = 1; i < 75; i++)
-            {
-                var close = moved >= 0 && i - moved >= closeAfter;
-                var view = View(close ? blocked : walls);
-                var seat = _places.Place(view, labels, 4, 2 + i / 60.0)[0];
-                Assert.IsTrue(view.Clear(seat.Box, 6));
-                if (seat.Bead.Y < Center.Y && moved < 0)
-                {
-                    moved = i;
-                }
-                if (opacity > 0 && _places.TargetOpacity > 0)
-                {
-                    Assert.Less(Vector2.Distance(last, seat.Bead), 30, $"Frame {i}");
-                }
-                last = seat.Bead;
-                opacity = _places.TargetOpacity;
-                if (close && closeAfter <= 10 && i - moved >= 11)
-                {
-                    Assert.AreEqual(1, opacity, "A forced move restarted the fade");
-                }
-            }
-            Assert.Greater(moved, 0);
-            Assert.Greater(last.Y, Center.Y);
-            Assert.AreEqual(1, opacity);
-            Assert.IsFalse(_places.Gliding);
-        }
-
-        [Test]
-        public void AClockJoiningDuringTheFadeLeavesTheFirstBeadInPlace()
-        {
-            var labels = StartBlocked(Vector2.UnitY, out _);
-            var walls = SideWalls();
-            _places.Place(View(walls), labels, 4, 1);
-            for (var i = 0; i < 60; i++)
-            {
-                var now = 2 + i / 60.0;
-                var old = _places.Place(View(walls), labels, 4, now)[0];
-                if (_places.TargetOpacity >= 1)
-                {
-                    continue;
-                }
-                var pair = new[] { labels[0], At(1, LabelSign.Timer, 0, number: 725) };
-                var joined = _places.Place(View(), pair, 4, now + 1.0 / 60)[0];
-                Assert.AreEqual(LabelSign.Timer, joined.Second);
-                Assert.Greater(_places.TargetOpacity, 0);
-                Assert.AreEqual(old.Bead, joined.Box.Center - joined.BeadOffset(joined.Box.Half));
-                return;
-            }
-            Assert.Fail("The blocked return never faded");
+            Assert.Greater(seat.Box.Center.Y, Center.Y);
         }
 
         [TestCase(24.6f, 104.76f)]
@@ -539,157 +476,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void ABlockedReturnFadesOnceAndMovesOnlyWhileInvisible()
-        {
-            var labels = StartBlocked(Vector2.UnitY, out _);
-            var walls = SideWalls();
-            _places.Place(View(walls), labels, 4, 1);
-            var old = _places.Place(View(walls), labels, 4, 2)[0].Bead;
-            var outAt = -1;
-            var moved = false;
-            var back = false;
-            for (var i = 1; i <= 90; i++)
-            {
-                var seat = _places.Place(View(walls), labels, 4, 2 + i / 60.0)[0];
-                var opacity = _places.TargetOpacity;
-                if (seat.Bead.Y > Center.Y && opacity < 1)
-                {
-                    Assert.AreEqual(old, seat.Bead);
-                    Assert.IsFalse(moved);
-                    outAt = outAt < 0 ? i : outAt;
-                }
-                if (seat.Bead.Y < Center.Y && !moved)
-                {
-                    Assert.Greater(outAt, 0);
-                    Assert.AreEqual(0, opacity);
-                    moved = true;
-                }
-                if (moved && opacity > 0 && opacity < 1)
-                {
-                    back = true;
-                }
-                if (outAt > 0 && i - outAt >= 18)
-                {
-                    Assert.AreEqual(1, opacity);
-                    Assert.Less(seat.Bead.Y, Center.Y);
-                }
-                old = seat.Bead;
-            }
-            Assert.IsTrue(back);
-            Assert.IsFalse(_places.Gliding);
-        }
-
-        [Test]
-        public void TheTargetSlidesAsideAsTheShipPasses()
-        {
-            var labels = new[] { At(0, LabelSign.Coins, 0, true) };
-            var ship = new LabelBox[1];
-            var last = _places.Place(View(), labels, 4, 0)[0];
-            for (var i = 0; i <= 240; i++)
-            {
-                ship[0] = new LabelBox(Center + new Vector2(60 - i, -32), new Vector2(16));
-                var seat = _places.Place(View(protect: ship), labels, 4, i / 60.0)[0];
-                Assert.IsFalse(seat.Box.Overlaps(ship[0], 6));
-                if (_places.TargetOpacity > 0)
-                {
-                    Assert.Less(Vector2.Distance(last.Bead, seat.Bead), 30, $"Frame {i}");
-                }
-                last = seat;
-            }
-            Assert.AreEqual(Center.X, last.Bead.X);
-            Assert.Less(last.Bead.Y, Center.Y);
-            Assert.IsFalse(_places.Gliding);
-        }
-
-        [Test]
-        public void AtTheRightEdgeTheSignStillReturnsAbove()
-        {
-            var sky = new LabelBox(new Vector2(225.5f, 127), new Vector2(451, 254));
-            var panels = new[]
-            {
-                new LabelBox(new Vector2(419, 86), new Vector2(48)),
-                new LabelBox(new Vector2(440, 169), new Vector2(24, 50))
-            };
-            var target = At(0, LabelSign.Magnet, 0, true);
-            target.Point = new Vector3(new Vector2(440, 213) - sky.Center, 100);
-            target.Outward = Vector2.UnitY;
-            var labels = new[] { target };
-            var view = new LabelView(sky, sky.Center, 100, 100, panels, default, default);
-            Assert.Greater(_places.Place(view, labels, 4, 0)[0].Bead.Y, 213);
-            view = new LabelView(sky, sky.Center, 100, 100, panels.AsSpan(0, 1), default, default);
-            LabelSeat seat = default;
-            for (var i = 1; i <= 108; i++)
-            {
-                seat = _places.Place(view, labels, 4, i / 60.0)[0];
-            }
-            Assert.Less(seat.Bead.Y, 213);
-            Assert.AreEqual(440, seat.Bead.X);
-            Assert.IsFalse(_places.Gliding);
-        }
-
-        [TestCase(6, false)]
-        [TestCase(60, false)]
-        [TestCase(300, false)]
-        [TestCase(6, true)]
-        [TestCase(60, true)]
-        [TestCase(300, true)]
-        public void TheTargetKeepsItsSignWhenPassingTheShip(int speed, bool panel)
-        {
-            var sky = new LabelBox(new Vector2(422.5f, 195.5f), new Vector2(845, 391));
-            var panels = new[] { new LabelBox(new Vector2(422, 83), new Vector2(236, 166)) };
-            var ship = new[] { new LabelBox(sky.Center, new Vector2(22)) };
-            var view = new LabelView(sky, sky.Center, 100, 100, panels.AsSpan(0, panel ? 1 : 0), ship, default);
-            var labels = new[] { At(0, LabelSign.Magnet, 0, true), At(1, LabelSign.Timer, 0, number: 325) };
-            labels[0].Outward = -Vector2.UnitX;
-            labels[1].Point = new Vector3(-175, 100, 100);
-            labels[1].Radius = 9;
-            var far = 0;
-            var longest = 0;
-            var worst = 0f;
-            var last = Vector2.Zero;
-            var fade = -60;
-            var opacity = 1f;
-            for (var i = 0; i <= 300 * 60 / speed; i++)
-            {
-                labels[0].Point = new Vector3(i * speed / 60f - 130, panel ? -23 : 6.5f, 100);
-                var seat = _places.Place(view, labels, 4, i / 60.0)[0];
-                if (opacity == 1 && _places.TargetOpacity < 1)
-                {
-                    Assert.GreaterOrEqual(i - fade, 36);
-                    fade = i;
-                }
-                if (i > 0 && opacity > 0 && _places.TargetOpacity > 0)
-                {
-                    Assert.Less(Vector2.Distance(last, seat.Bead), 30);
-                }
-                last = seat.Bead;
-                opacity = _places.TargetOpacity;
-                var distance = Vector2.Distance(seat.Bead, seat.Mark);
-                worst = Math.Max(worst, distance);
-                far = distance > 80 ? far + 1 : 0;
-                longest = Math.Max(longest, far);
-            }
-            Assert.LessOrEqual(longest, 12, $"Worst distance: {worst}");
-            Assert.Less(worst, 110);
-        }
-
-        [Test]
-        public void AClampedClockAtTheRightEdgeDoesNotSkipTheHold()
-        {
-            var target = At(0, LabelSign.Magnet, 225, true);
-            target.Outward = -Vector2.UnitY;
-            var labels = new[] { target, At(1, LabelSign.Timer, 225, number: 725) };
-            var first = _places.Place(View(), labels, 4, 0)[0];
-            Assert.IsTrue(Sky.Fits(first.Box));
-            Assert.AreNotEqual(first.Mark.X, first.Box.Center.X - first.BeadOffset(first.Box.Half).X);
-            labels[0].Point.X = labels[1].Point.X = 0;
-            _places.Place(View(), labels, 4, 1);
-            var held = _places.Place(View(), labels, 4, 1.99)[0];
-            Assert.AreNotEqual(held.Mark.X, held.Box.Center.X - held.BeadOffset(held.Box.Half).X);
-            Assert.AreEqual(2, _places.RecheckAt);
-        }
-
-        [Test]
         public void TheTargetLeavesBothDirectionMarksClear()
         {
             var labels = new[] { At(0, LabelSign.Coins, 0, true) };
@@ -699,7 +485,7 @@ namespace SpaceJunkyard.Tests
             var seat = _places.Place(View(), labels, 4, 0, (first, second))[0];
             Assert.IsFalse(seat.Box.Overlaps(new LabelBox(first, new Vector2(18))));
             Assert.IsFalse(seat.Box.Overlaps(new LabelBox(second, new Vector2(18))));
-            Assert.AreEqual(Center.Y, seat.Bead.Y);
+            Assert.Greater(Vector2.Distance(seat.Bead, seat.LeaderEnd(true)), LabelCircle.Tip);
         }
 
         [Test]
@@ -844,8 +630,12 @@ namespace SpaceJunkyard.Tests
             Assert.IsNull(seats[0].Number);
             Assert.AreEqual(0, seats[0].Places);
             Assert.AreEqual(21, seats[0].Size().X);
+            for (var i = 1; i < 90; i++)
+            {
+                seats = _places.Place(gap, labels, 4, 1 + i / 60.0);
+            }
             Assert.IsTrue(gap.Clear(seats[0].Box, LabelSeats.Gap));
-            Assert.AreEqual(LabelSign.Timer, _places.Place(View(), labels, 4, 2)[0].Second);
+            Assert.AreEqual(LabelSign.Timer, _places.Place(View(), labels, 4, 3)[0].Second);
         }
 
         [Test]
@@ -874,15 +664,6 @@ namespace SpaceJunkyard.Tests
             });
         }
 
-        private static LabelBox[] SideWalls()
-        {
-            return new[]
-            {
-                new LabelBox(Center + new Vector2(25, 0), new Vector2(12, 160)),
-                new LabelBox(Center - new Vector2(25, 0), new Vector2(12, 160))
-            };
-        }
-
         private static LabelBox[] CompactPanels()
         {
             return new[]
@@ -893,17 +674,6 @@ namespace SpaceJunkyard.Tests
                 new LabelBox(new Vector2(340, 122), new Vector2(206, 120)),
                 new LabelBox(new Vector2(340, 222), new Vector2(206, 48))
             };
-        }
-
-        private LabelCandidate[] StartBlocked(Vector2 side, out LabelSeat first)
-        {
-            var labels = new[] { At(0, LabelSign.Magnet, 0, true) };
-            labels[0].Outward = side;
-            var panel = new[] { new LabelBox(Center - new Vector2(0, 48), new Vector2(14, 54)) };
-            first = _places.Place(View(panel), labels, 4, 0)[0];
-            Assert.AreEqual(side, Vector2.Normalize(first.Bead - Center));
-            labels[0].Outward = -Vector2.UnitY;
-            return labels;
         }
 
         private static LabelView View(LabelBox[] panels = null, LabelBox[] protect = null,
