@@ -120,11 +120,8 @@
     margin-top: -2px;
     transition-property: height;
 }
-/* Its soft edges end at the round corners of the panel. */
 #fleet-list.scrolls {
     margin: 1px 0;
-    border-radius: var(--round-panel);
-    overflow: hidden;
 }
 /* A point less at the right than the icon needs, or rounding takes the last picture of a row to the next. */
 #fleet-row {
@@ -276,6 +273,12 @@
     left: 54px;
     bottom: 0;
     width: 222px;
+}
+/* With all lines in sight there is room for their shadows around them. While they scroll it ends with them, or the next one would
+   show there. */
+#messages.whole #unity-content-viewport {
+    margin: -10px -18px -22px 0;
+    padding: 10px 18px 22px 0;
 }
 /* As high as its lines. The box around it shrinks to what the list shows of them. */
 #message-lines {

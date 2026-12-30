@@ -225,20 +225,25 @@
 .map-stations {
     padding-top: 48px;
 }
+/* A point inside the panel, whose outermost pixels are half clear and would let a bright sign through. */
 .map-station-rows {
-    max-height: 242px;
+    margin-bottom: 1px;
+    max-height: 241px;
 }
 .compact .map-station-rows {
-    max-height: 154px;
+    max-height: 153px;
 }
 .compact.slim .map-station-rows {
-    max-height: 110px;
+    max-height: 109px;
 }
 /* On the smallest screen only the half row lies under the folded fleet. At the end the last whole one is above it and its badge. */
 .compact.narrow .map-station-rows #unity-content-container {
     padding-bottom: 25px;
 }
-.compact.narrow.explains .map-station-rows, .compact.narrow.explains .map-place {
+.compact.narrow.explains .map-station-rows {
+    max-height: 71px;
+}
+.compact.narrow.explains .map-place {
     max-height: 72px;
 }
 /* A class of its own, so the rules for Button do not reach it. */

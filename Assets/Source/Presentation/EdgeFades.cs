@@ -6,7 +6,7 @@ using UnityEngine.UIElements;
 namespace SpaceJunkyard.Presentation
 {
     // In place of a scroll bar: a soft edge where more of a list goes on out of sight, above, below or both. It is measured
-    // again only when the list scrolls or changes size.
+    // again only when the list scrolls or changes size. While there is more, the list ends at the round corners of the clay it lies on.
     internal sealed class EdgeFades
     {
         // How far past an edge the list must go before that edge fades, in points.
@@ -15,6 +15,7 @@ namespace SpaceJunkyard.Presentation
         // that is cut, and comes and goes with the finger.
         private const float Growth = 3;
 
+        private readonly VisualElement _host;
         private readonly VisualElement _window;
         private readonly VisualElement _content;
         private readonly Func<float> _offset;
@@ -22,10 +23,12 @@ namespace SpaceJunkyard.Presentation
         private readonly Shade _bottom;
         // Measures again once the panel has laid out whatever just changed.
         private readonly IVisualElementScheduledItem _later;
+        private Vector4 _corners;
 
         // The fades lie over the window from a host that stays put while the content scrolls by the given offset.
         internal EdgeFades(VisualElement host, VisualElement window, VisualElement content, Func<float> offset)
         {
+            _host = host;
             _window = window;
             _content = content;
             _offset = offset;
@@ -33,6 +36,7 @@ namespace SpaceJunkyard.Presentation
             _bottom = Put(host, "fade-bottom", Edge.Bottom);
             _later = host.schedule.Execute(Update);
             _later.Pause();
+            host.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
             window.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
             content.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
         }
@@ -74,8 +78,31 @@ namespace SpaceJunkyard.Presentation
         internal void Update()
         {
             var offset = _offset();
+            var more = Reach() - _window.layout.height;
             Show(_top, offset);
-            Show(_bottom, Reach() - _window.layout.height - offset);
+            Show(_bottom, more - offset);
+            Cut(more > Slack && ClayFaces.Behind(_host, out var place) is { } clay
+                ? clay.Round(new Rect(place, _host.layout.size))
+                : Vector4.zero);
+        }
+
+        // Unity cuts by the corners of the host. It costs a mask, so only where there is something to cut.
+        private void Cut(Vector4 corners)
+        {
+            if (corners == _corners)
+            {
+                return;
+            }
+            _corners = corners;
+            var style = _host.style;
+            style.borderTopLeftRadius = corners.x;
+            style.borderTopRightRadius = corners.y;
+            style.borderBottomRightRadius = corners.z;
+            style.borderBottomLeftRadius = corners.w;
+            if (corners != Vector4.zero)
+            {
+                style.overflow = Overflow.Hidden;
+            }
         }
 
         private static void Show(Shade fade, float beyond)

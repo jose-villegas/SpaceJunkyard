@@ -310,7 +310,9 @@ namespace SpaceJunkyard.Presentation
             // a part of a pixel, which rounds their height anew and asks for another one, without end.
             _rows.style.maxHeight = most;
             // While everything is in sight there is nothing to scroll, so what misses a line is for the game.
-            var picking = Content > most + 0.5f ? PickingMode.Position : PickingMode.Ignore;
+            var scrolls = Content > most + 0.5f;
+            var picking = scrolls ? PickingMode.Position : PickingMode.Ignore;
+            _rows.EnableInClassList("whole", !scrolls);
             for (var part = _stack; part != _panel; part = part.hierarchy.parent)
             {
                 part.pickingMode = picking;

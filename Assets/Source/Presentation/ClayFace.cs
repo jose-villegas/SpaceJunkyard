@@ -145,6 +145,16 @@ namespace SpaceJunkyard.Presentation
                 : null;
         }
 
+        // How round a piece of this clay has to be at each corner, so that it nowhere reaches past the curve. A piece that ends a point
+        // inside keeps that point all along it.
+        internal Vector4 Round(Rect piece)
+        {
+            HasFace(out var size, out var corners);
+            var (left, top, right, bottom) = (piece.xMin, piece.yMin, size.x - piece.xMax, size.y - piece.yMax);
+            var inside = new Vector4(Mathf.Max(left, top), Mathf.Max(right, top), Mathf.Max(right, bottom), Mathf.Max(left, bottom));
+            return Vector4.Max(Vector4.zero, corners - Vector4.Max(Vector4.zero, inside - Vector4.one));
+        }
+
         // Its picture is gone. One in a folded panel is made again before the panel opens.
         internal void Renew()
         {

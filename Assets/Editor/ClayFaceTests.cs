@@ -527,6 +527,95 @@ namespace SpaceJunkyard.Tests
             Assert.IsEmpty(_ends, "Steps of 255");
         }
 
+        // The window of the messages does not cut off their shadow.
+        [UnityTest]
+        public IEnumerator AMessageHasRoomForItsShadow()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            SetSale(Ship(World));
+            yield return Within(5, () => Lines().Any(each => Mathf.Abs(each.worldBound.xMin - each.parent.worldBound.xMin) < 0.01f && each.parent.layout.height > 48));
+            yield return LayoutSettles();
+            var line = Lines().Single();
+            var window = _root.Q<ScrollView>("messages").contentViewport.worldBound;
+            var clay = new FacePaint(ClayFace.Skin.Find("panel"), null, ClayFaces.Colour(line).Value, Color.clear, line.layout.size, 1);
+            Assert.GreaterOrEqual(window.xMax - line.worldBound.xMax, clay.Shadow(Vector2.right), "At its right");
+            Assert.GreaterOrEqual(window.yMax - line.worldBound.yMax, clay.Shadow(Vector2.up), "Below it");
+            Assert.GreaterOrEqual(line.worldBound.yMin - window.yMin, clay.Shadow(Vector2.down), "Above it");
+        }
+
+        // A list that scrolls ends at the round corners of its panel, and so does its soft end, which has the shadow of the panel in it.
+        [UnityTest]
+        public IEnumerator NothingOfAListLiesOutsideTheCurveOfItsPanel()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            HoldBattery(Ship(World));
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            World.World.GetExistingSystemManaged<SalvageHudSystem>().RequestPause(true);
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Fold(null, "orbit-toggle", PanelSize.Open);
+                SpaceJunkyardTests.Submit(_root.Q<Button>(className: "map-to-stations"));
+                yield return FadesSettle();
+                yield return AssertCurve(_root.Q("orbit-panel"), _root.Q<ScrollView>(className: "map-station-rows"));
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        // Beside the round corners at the bottom of a panel it looks the same with the list as without it.
+        private IEnumerator AssertCurve(VisualElement panel, ScrollView list)
+        {
+            Assert.IsTrue(list.Q("fade-bottom").ClassListContains("shown"), "It goes on below");
+            var (edge, round) = (panel.worldBound, panel.resolvedStyle.borderBottomLeftRadius);
+            var corners = new[] { edge.xMin, edge.xMax - round }.Select(x => new Rect(x, edge.yMax - round, round, round)).ToArray();
+            var with = corners.Select(corner => Pixels(corner)).ToArray();
+            list.style.visibility = Visibility.Hidden;
+            yield return Seconds(0.2f);
+            var without = corners.Select(corner => Pixels(corner)).ToArray();
+            list.style.visibility = StyleKeyword.Null;
+            for (var i = 0; i < corners.Length; i++)
+            {
+                // The rim is half clear, and the soft end lays the same clay on it once more. A sign that shines through makes 100.
+                var high = with[i].GetLength(1);
+                foreach (var (from, to, limit) in new[] { (high - 1, high + 1.5f, 20), (high + 1.5f, 2f * high, 2) })
+                {
+                    var (most, where) = Furthest(with[i], without[i], i == 0, from, to);
+                    Assert.LessOrEqual(most, limit, $"Steps of 255 at the {(i == 0 ? "left" : "right")}, {from} from the middle of the curve: {where}");
+                }
+            }
+        }
+
+        // The largest difference of a colour between these distances from the middle of a round corner at the bottom.
+        private static (int Most, string Where) Furthest(Color32[,] one, Color32[,] other, bool left, float from, float to)
+        {
+            var (most, where) = (0, "");
+            for (var x = 0; x < one.GetLength(0); x++)
+            {
+                for (var y = 0; y < one.GetLength(1); y++)
+                {
+                    var away = new Vector2(left ? one.GetLength(0) - x : x, y).magnitude;
+                    var (a, b) = (one[x, y], other[x, y]);
+                    var apart = Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b)));
+                    if (away > from && away <= to && apart > most)
+                    {
+                        (most, where) = (apart, $"{a} instead of {b} at {x}, {y}");
+                    }
+                }
+            }
+            return (most, where);
+        }
+
         // The list of an order, over the panel of the ship. The time stands still, so its figures do too.
         private IEnumerator AssertStationsGone()
         {
