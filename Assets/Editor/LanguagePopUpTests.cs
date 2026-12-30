@@ -6,7 +6,6 @@ using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -387,14 +386,13 @@ namespace SpaceJunkyard.Tests
             try
             {
                 // Waited for by hand: an operation yielded from a nested routine isn't.
-                var load = SceneManager.LoadSceneAsync(SceneNames.Launcher);
+                var load = TestRunPreferences.OpenLauncher();
                 yield return Within(30, () => load.isDone);
                 yield return null;
                 var document = GameObject.Find("Launcher").GetComponent<UIDocument>();
                 var menu = document.rootVisualElement;
                 settings = document.panelSettings;
                 _root = menu;
-                // The studio intro plays first in a fresh editor.
                 yield return Within(60, () => GameObject.Find("Baiyuandian") == null);
                 yield return Within(10, () => menu.Q<Button>("settings").enabledInHierarchy);
                 SpaceJunkyardTests.Submit(menu.Q<Button>("settings"));

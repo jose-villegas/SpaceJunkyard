@@ -338,7 +338,7 @@ namespace SpaceJunkyard.Tests
 
             PressFlight("speed-120");
             yield return Within(60, () => Source("Burn") != null);
-            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
+            yield return TestRunPreferences.OpenLauncher();
             yield return Within(3, () => Source("Burn") == null);
             _heard.Clear();
             yield return Hear("the launcher");
@@ -656,7 +656,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator OpenSettings()
         {
-            var load = SceneManager.LoadSceneAsync(SceneNames.Launcher);
+            var load = TestRunPreferences.OpenLauncher();
             yield return Within(30, () => load.isDone);
             yield return null;
             _root = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;

@@ -44,7 +44,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator OneMenuStaysOpenFromTheLauncherThroughTheYardIntoTheFlight()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
+            yield return TestRunPreferences.OpenLauncher();
             yield return null;
             var play = Root("Launcher").Q<Button>("play");
             yield return new WaitUntil(() => play.enabledInHierarchy, System.TimeSpan.FromSeconds(25), () => Assert.Fail("No launcher"));
@@ -77,7 +77,7 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => flight.Q("speed-20").enabledInHierarchy);
             CollectionAssert.AreEqual(new[] { "game.money", "yard.parts" }, menu.ExportStars());
 
-            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
+            yield return TestRunPreferences.OpenLauncher();
             yield return null;
             Assert.IsTrue(Root("Launcher").Q("home").enabledInHierarchy);
             Assert.AreSame(menu, GameCheats.Menu);
@@ -157,7 +157,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator OpeningTheMenuPutsAVolumeBackThatAFingerMoved()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
+            yield return TestRunPreferences.OpenLauncher();
             yield return null;
             var root = Root("Launcher");
             yield return new WaitUntil(() => root.Q("play").enabledInHierarchy, System.TimeSpan.FromSeconds(25), () => Assert.Fail("No launcher"));
@@ -432,7 +432,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator UnlimitedMoneyIsOnlyLent([Values("Start", "Yard", "Flight")] string from)
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
+            yield return TestRunPreferences.OpenLauncher();
             yield return SwitchMoney(from == "Start", null);
             yield return OpenYard();
             var funds = Money();

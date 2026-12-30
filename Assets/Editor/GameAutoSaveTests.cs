@@ -518,7 +518,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator AFlightIsStillThereAfterItWasLeft()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
+            yield return TestRunPreferences.OpenLauncher();
             yield return AwaitMenu();
             Assert.AreEqual(("Play", false), (_home.Q<Button>("play").text, _home.ClassListContains("offered")), "A new player");
             var manager = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
@@ -545,7 +545,7 @@ namespace SpaceJunkyard.Tests
             var pictures = manager.World.GetExistingSystemManaged<ClayShipSystem>();
             Assert.AreEqual(picture, pictures.Picture(1));
 
-            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
+            yield return TestRunPreferences.OpenLauncher();
             yield return SpaceJunkyardTests.AwaitChange(() => !GameWorld.Has<ShipSlip>(manager));
             var stored = Load(GameStore.Auto);
             Assert.AreEqual((StoredState.Ready, game), (stored.State, stored.Save.Game));
@@ -673,7 +673,7 @@ namespace SpaceJunkyard.Tests
             save.Designs[0].Blueprint.Parts[1].Id = earlier ? "drive.booster" : "drive.warp";
             GameStore.Use(_disk = new StubbornBackend());
             Store(save, earlier ? GameSaves.Version - 1 : GameSaves.Version);
-            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
+            yield return TestRunPreferences.OpenLauncher();
             yield return AwaitMenu();
             yield return SpaceJunkyardTests.AwaitChange(() => _home.ClassListContains("offered"));
             Assert.IsFalse(_home.Q("continue").enabledSelf);
@@ -681,7 +681,6 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_home.Q("play").enabledInHierarchy);
         }
 
-        // The studio intro plays first in a fresh editor.
         private IEnumerator AwaitMenu()
         {
             yield return null;

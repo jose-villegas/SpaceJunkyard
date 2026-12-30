@@ -166,6 +166,7 @@ namespace SpaceJunkyard.Tests
         {
             const string size = "SpaceJunkyard.UiSize";
             var previous = Preferences.Store.Has(size) ? Preferences.Store.GetInt(size, 0) : (int?)null;
+            TestRunPreferences.SkipIntro();
             UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/Launcher.unity");
             var settings = Object.FindAnyObjectByType<UIDocument>().panelSettings;
             var own = settings.scale;

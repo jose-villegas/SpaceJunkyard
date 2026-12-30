@@ -149,7 +149,7 @@ namespace SpaceJunkyard.Tests
                 Touch(0, at, TouchPhase.Ended);
                 Assert.AreEqual((0, 2500L, true), (Launches(), Cash(World), Asked.ClassListContains("seen")), "It was paid for later");
                 // The flight goes with the question still there.
-                yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
+                yield return TestRunPreferences.OpenLauncher();
                 yield return Within(25, () => GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement.Q("play").enabledInHierarchy);
                 Assert.AreEqual(0, Launches());
             }
