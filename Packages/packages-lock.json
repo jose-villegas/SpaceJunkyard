@@ -6,6 +6,7 @@
       "source": "git",
       "dependencies": {
         "com.sharedkit.introvideo": "0.3.0",
+        "com.unity.modules.androidjni": "1.0.0",
         "com.unity.ugui": "2.0.0"
       },
       "hash": "7f174b0ee17f0ee5bc02268e9ba6e64a074c640a"
