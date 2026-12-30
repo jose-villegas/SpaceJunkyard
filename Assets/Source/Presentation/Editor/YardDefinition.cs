@@ -10,7 +10,7 @@ namespace SpaceJunkyard.Presentation.Editor
         internal const int CurrentVersion = 1;
         internal const int MostBytes = 256 * 1024;
         internal const int MostParts = 1024;
-        internal const int MostLamps = 64;
+        internal const int MostLamps = 128;
         // All other lists of numbers are shorter.
         internal const int RotationNumbers = 4;
         // What the file is called in messages, and how it ends.
@@ -84,5 +84,7 @@ namespace SpaceJunkyard.Presentation.Editor
         public string On;
         public string Light;
         public double Strength;
+        // 1 for the one that throws the ship's shadow. The game draws that shadow, so YardDock has to know where this lamp is.
+        public int Key;
     }
 }

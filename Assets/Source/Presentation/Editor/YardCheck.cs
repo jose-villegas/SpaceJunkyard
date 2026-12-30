@@ -36,6 +36,7 @@ namespace SpaceJunkyard.Presentation.Editor
             }
             problems.AddRange(Twice(entries.Select(entry => entry.Name)).Select(name => $"Two parts are called {name}."));
             problems.AddRange(Twice(lamps.Select(lamp => lamp.On)).Select(name => $"Two lamps are on {name}."));
+            Try(problems, nameof(yard.Lamps), () => Expect(lamps.Count(lamp => lamp.Key == 1) <= 1, "Only one lamp can throw the shadow of the ship."));
             problems.AddRange(YardJoints.Loose(solids).Select(loose =>
                 $"Parts[{loose.Entry}]: {entries[loose.Entry].Id} hangs in the air, with {loose.Count} shapes in all."));
             return problems;
@@ -70,6 +71,7 @@ namespace SpaceJunkyard.Presentation.Editor
             Expect(!string.IsNullOrEmpty(lamp.On) && yard.Parts.Any(entry => entry.Name == lamp.On), $"There is no part called {lamp.On} that could shine.");
             Expect(Knows(yard.Lights, lamp.Light), $"The yard has no light {lamp.Light}.");
             Expect(lamp.Strength > 0, "A lamp needs a Strength.");
+            Expect(lamp.Key is 0 or 1, "Key is 0 or 1.");
         }
 
         private static bool Knows(YardColor[] colors, string name)

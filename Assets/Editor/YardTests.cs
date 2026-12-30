@@ -40,6 +40,22 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.IsSubsetOf(KitIds(), ReadBay().Parts.Select(entry => entry.Id));
         }
 
+        // The picture has the light of this lamp in it, and the game draws the shadow that the ship throws in it.
+        [Test]
+        public void TheKeyLampIsWhereTheGameThrowsTheShadowFrom()
+        {
+            var yard = ReadBay();
+            var name = yard.Lamps.Single(lamp => lamp.Key == 1).On;
+            var entry = yard.Parts.Single(part => part.Name == name);
+            var baked = AssetDatabase.LoadAssetAtPath<BakedPart>($"{Kit}/{entry.Id}.part");
+            var way = (Vector3)baked.Out;
+            var glass = baked.Shapes.Max(shape => Vector3.Dot(shape.Place, way) + shape.Round + Mathf.Abs(Vector3.Dot(shape.Inner, way)));
+            var turn = new Quaternion((float)entry.Rotation[0], (float)entry.Rotation[1], (float)entry.Rotation[2], (float)entry.Rotation[3]);
+            var place = new Vector3((float)entry.Position[0], (float)entry.Position[1], (float)entry.Position[2]);
+            var light = Quaternion.Euler(0, -(float)yard.Turn, 0) * (place + turn * way * (glass * (float)entry.Scale));
+            Assert.Less(Vector3.Distance(light, YardDock.Lamp), 0.05f);
+        }
+
         // They are only for show until one gets a place in the catalogue.
         [Test]
         public void TheKitReachesNeitherTheCatalogueNorADesign()
@@ -95,6 +111,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("{\"Light\":\"warm\",\"Strength\":1}", "There is no part called")]
         [TestCase("{\"On\":\"first\",\"Light\":\"green\",\"Strength\":1}", "The yard has no light green.")]
         [TestCase("{\"On\":\"first\",\"Light\":\"warm\"}", "A lamp needs a Strength.")]
+        [TestCase("{\"On\":\"first\",\"Light\":\"warm\",\"Strength\":1,\"Key\":2}", "Key is 0 or 1.")]
         public void ALampIsAlwaysAPart(string lamp, string problem)
         {
             StringAssert.StartsWith("Lamps[0]: " + problem, Problems(Block, lamp).Single());

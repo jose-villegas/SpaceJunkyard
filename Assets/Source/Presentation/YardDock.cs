@@ -52,8 +52,8 @@ namespace SpaceJunkyard.Presentation
 
         // What the picture shows, in units of the yard.
         private static readonly Vector2 Size = new(32, 14.4f);
-        // The lamp of the picture that throws the ship's shadow.
-        private static readonly Vector3 Lamp = new(-6.6493f, 8.7724f, 0.8751f);
+        // The lamp of the picture that throws the ship's shadow. In the file of the yard it says Key.
+        internal static readonly Vector3 Lamp = new(-6.6493f, 8.7724f, 0.8751f);
         private static readonly Quaternion Facing = Quaternion.Euler(Pitch, Yaw, 0);
         private static readonly int ToLamp = Shader.PropertyToID("_DockToLamp");
         private static readonly int ShipDepth = Shader.PropertyToID("_DockShip");

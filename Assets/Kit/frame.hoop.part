@@ -1,0 +1,11 @@
+{
+  "Version": 1,
+  "Id": "frame.hoop",
+  "Color": "orange",
+  "Shapes": [
+    {"Shape": "ring", "Size": [2.82, 0.07]}
+  ],
+  "Out": [1, 0, 0],
+  "Front": [0, 1, 0],
+  "Pivot": [0, -1.375, 0]
+}
