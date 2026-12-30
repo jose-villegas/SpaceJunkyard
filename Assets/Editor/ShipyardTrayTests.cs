@@ -84,6 +84,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.Greater(tip.worldBound.xMin, tray.xMax, "Beside the tray, not under the finger");
             Touch(0, hold, TouchPhase.Ended);
+            _yard.FinishTaps();
             Assert.AreEqual(2, Count());
 
             // A long press only names it, and it stays named while the finger rests.
