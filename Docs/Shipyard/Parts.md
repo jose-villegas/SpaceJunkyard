@@ -121,7 +121,14 @@ On a ship with engines, a place where it has a balanced push comes before all ot
 
 A tap on a crowded ship may look at over 400 places, so each gets only a quick try first: it is given up at once if three parts would be too deep there, and after three corrections otherwise. Only if that finds nothing, or nothing where the ship keeps its balance, each place gets the full twelve corrections, as a part in hand does. Balance is given up last. So a tap never says that there is no room where the full search would find some.
 
-`SpotTask` does this on the workers, while the game goes on. Each takes the next place in line, and the first good place in the order above wins, so the answer is the same on every device. The part appears once it is known; after 0.2 s dots stand on its card. More taps wait in line. Undo takes back the newest that waits, a changed ship is searched again, Save and Launch wait for the parts, and Reset, another design or leaving the yard forgets them.
+`SpotTask` does this on the workers, while the game goes on. Each takes the next place in line, and the first good place in the order above wins. If the tap is still waiting after 0.2 s, moving dots show on its card, even while a held part pauses placement. A changed ship is searched again.
+
+- A second tap waits its turn and searches the ship after the first tap is resolved. A new tap clears any deferred Save or Launch.
+- Undo takes back the newest waiting tap first. Each placed part or set of copies is a normal Undo step.
+- Changing symmetry affects future taps. A waiting tap keeps the copy count it had when pressed.
+- Leaving the yard, resetting or switching designs discards waiting taps and any deferred Save or Launch. Jobs release their memory after they finish and cannot change the ship.
+
+Save and Launch wait for the parts. If one has no room, the deferred Launch is cancelled.
 
 **Tests:** `ClayMassTests`, `SeatTests`, `HandSeatTests`, `HandStayTests`, `FootingTests`, `FoldLineTests` and `SpotSearchTests` for places and copies, `PanelSpaceTests` and `ShipLaunchTests` for wings, `PartDefinitionTests` and `PartTableTests` for the files.
 

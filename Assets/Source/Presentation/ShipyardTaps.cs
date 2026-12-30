@@ -45,19 +45,20 @@ namespace SpaceJunkyard.Presentation
         // One at a time, each on the ship with those before it. Not while a part is in hand, which changes the ship all the time.
         private void PlaceTaps()
         {
-            if (!Placing || _holding)
+            if (!Placing)
             {
                 return;
             }
-            Search();
-            if (_spot.Done)
+            if (!_holding)
             {
-                Place();
+                Search();
+                if (_spot.Done)
+                {
+                    Place();
+                    return;
+                }
             }
-            else
-            {
-                ShowTaps();
-            }
+            ShowTaps();
         }
 
         // A design that has changed since needs a new search.

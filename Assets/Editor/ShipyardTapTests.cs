@@ -1,5 +1,6 @@
 using System.Collections;
 using NUnit.Framework;
+using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -29,6 +30,29 @@ namespace SpaceJunkyard.Tests
             Press("undo");
             Press("undo");
             Assert.AreEqual(start, Count(), "Each is an undo step of its own");
+        }
+
+        [UnityTest]
+        public IEnumerator TheCardShowsWaitingDotsWhileAHandPausesPlacement()
+        {
+            yield return OpenTapYard();
+            yield return Settle();
+            var start = Count();
+            var dots = _root.Q("tank.standard").Q<WaitingDots>("placing");
+            TapOnly("tank.standard");
+            Assert.IsFalse(dots.Waiting);
+
+            var booster = At(Part(2).Position);
+            Touch(0, booster, TouchPhase.Began);
+            Assert.IsTrue(Hidden<bool>("_holding"));
+            yield return Within(3, () => dots.Waiting && dots.Moving);
+            Assert.IsTrue(_yard.Placing);
+            Assert.AreEqual(start, Count());
+
+            Touch(0, booster, TouchPhase.Ended);
+            yield return Within(3, () => !_yard.Placing);
+            Assert.AreEqual(start + 1, Count());
+            Assert.IsFalse(dots.Waiting || dots.Moving);
         }
 
         [UnityTest]
