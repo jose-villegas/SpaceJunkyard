@@ -153,6 +153,7 @@ namespace SpaceJunkyard.Presentation
             _hud.Deleting += AskDelete;
             _hud.On("launch", Launch);
             _hud.BalanceAsked += RevealBalance;
+            _hud.BalanceModeChanged += ClearBalanceOverride;
             _hud.On("cancel", Leave);
             _gizmo = new YardGizmo(_handleClay, _ship);
             MoveToYard(_gizmo.Root);
@@ -425,6 +426,10 @@ namespace SpaceJunkyard.Presentation
             if (_inspection.Unbalanced)
             {
                 _inspection.BalanceFault = YardThrustFault.Diagnose(_draft.Blueprint, _catalog);
+            }
+            else
+            {
+                ClearBalanceOverride();
             }
             _hud.Judge(_draft, _inspection);
             if (_launching)

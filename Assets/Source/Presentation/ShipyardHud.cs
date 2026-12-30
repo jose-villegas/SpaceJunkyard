@@ -203,6 +203,7 @@ namespace SpaceJunkyard.Presentation
         internal event Action<int> Counted;
         internal event Action Linked;
         internal event Action BalanceAsked;
+        internal event Action BalanceModeChanged;
         internal event Action<string, int, Vector2> DraggedOut;
         internal event Action<string> Renamed;
         internal event Action<ShipFile> Opened
@@ -1203,6 +1204,7 @@ namespace SpaceJunkyard.Presentation
         private void CycleBalance()
         {
             BalanceVisibility = YardBalanceMode.Next(BalanceVisibility);
+            BalanceModeChanged?.Invoke();
             YardBalanceMode.Store(BalanceVisibility);
             _balanceSign.Show((int)BalanceVisibility);
             NameBalance();

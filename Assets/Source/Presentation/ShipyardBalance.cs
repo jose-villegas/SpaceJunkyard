@@ -37,9 +37,9 @@ namespace SpaceJunkyard.Presentation
             var excluded = AwayInHand();
             ShipBalance? settled = _markedRevision == _draft.Revision && excluded.IsEmpty ? _verifiedBalance : null;
             _balancePreview.Show(_draft, excluded, _holding, _check.BalanceDone, settled, _inspection.Throttles);
-            if (_balancePreview.Balance.Flies)
+            if (_balancePreview.HasAnswer && _balancePreview.Balance.Flies)
             {
-                _balanceOverride = _balanceFocus = false;
+                ClearBalanceOverride();
             }
             if (_balanceFocus && !_holding && _fingers.Count == 0)
             {
@@ -53,11 +53,16 @@ namespace SpaceJunkyard.Presentation
         {
             if (_balanceOverride)
             {
-                _balanceOverride = _balanceFocus = false;
+                ClearBalanceOverride();
                 return;
             }
             _balanceOverride = _hud.BalanceVisibility == YardBalanceMode.Visibility.Off;
             _balanceFocus = true;
+        }
+
+        private void ClearBalanceOverride()
+        {
+            _balanceOverride = _balanceFocus = false;
         }
 
         private void FocusBalance(in YardThrustFault fault)

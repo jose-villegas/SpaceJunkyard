@@ -94,12 +94,14 @@ namespace SpaceJunkyard.Presentation
 
         internal void Show(YardBalancePreview preview, Quaternion view, float point, float seconds)
         {
-            var change = _seen && !UiMotion.Reduced;
+            var change = preview.HasAnswer && _seen && !UiMotion.Reduced;
             var balance = preview.Balance;
             var report = preview.HasAnswer && !balance.Flies && !preview.Engines.IsEmpty;
             _faultBlend.Go(report ? 1 : 0, change && _root.activeSelf ? UiMotion.Short : 0);
             _faultBlend.Pass(seconds);
-            var force = Vector3.ClampMagnitude((Vector3)(float3)(balance.Forward * balance.Push) * OneEngine, MaxReach);
+            var force = preview.HasAnswer
+                ? Vector3.ClampMagnitude((Vector3)(float3)(balance.Forward * balance.Push) * OneEngine, MaxReach)
+                : Vector3.zero;
             if (!_force.Equals(force) || !_root.activeSelf || !change)
             {
                 _from = Vector3.Lerp(_from, _force, _thrust.At);

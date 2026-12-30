@@ -1,6 +1,9 @@
 using System.Collections;
+using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Ships;
+using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -28,9 +31,16 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(preview.HasAnswer && preview.Balance.Flies);
                 Assert.IsNotNull(BalanceMark("ball").GetComponent<Renderer>().sharedMaterial.mainTexture);
                 yield return Within(3, () => HasBalancePixels(screen, image));
+                yield return Within(3, () => CommonArrowDrawn(screen, image));
                 Assert.IsTrue(BalanceMark("shaft").GetComponent<Renderer>().enabled);
                 var reach = BalanceMark("tip").localPosition.magnitude + BalanceMark("tip").localScale.x / 2;
                 Assert.Greater(reach - YardBalanceMarks.BallSize / 2, YardBalanceMarks.BallSize);
+
+                var opposed = ShipBlueprintTests.Mochi();
+                opposed.Parts[2].Rotation = Quaternion.Euler(0, 180, 0) * opposed.Parts[2].Rotation;
+                OpenDesign(opposed);
+                yield return Settle();
+                yield return Within(3, () => OpposingArrowDrawn(screen, image));
             }
             finally
             {
@@ -40,6 +50,40 @@ namespace SpaceJunkyard.Tests
                 YardBalanceMode.Store(old);
             }
         }
+
+        private bool CommonArrowDrawn(RenderTexture screen, Texture2D image)
+        {
+            ReadBalanceScreen(screen, image);
+            return IsMint(MarkPixel(image, BalanceMark("shaft").position)) &&
+                IsMint(MarkPixel(image, BalanceMark("tip").position));
+        }
+
+        private bool OpposingArrowDrawn(RenderTexture screen, Texture2D image)
+        {
+            var opposing = BalanceMark("Unbalanced thrust");
+            if (!opposing.gameObject.activeSelf)
+            {
+                return false;
+            }
+            var vertices = opposing.GetComponent<MeshFilter>().sharedMesh.vertices;
+            if (vertices.Length < 8)
+            {
+                return false;
+            }
+            ReadBalanceScreen(screen, image);
+            var shaft = opposing.TransformPoint((vertices[0] + vertices[2]) / 2);
+            var tip = opposing.TransformPoint((vertices[4] + vertices[6]) / 2);
+            return IsCoral(MarkPixel(image, shaft)) && IsCoral(MarkPixel(image, tip));
+        }
+
+        private Color MarkPixel(Texture2D picture, Vector3 world)
+        {
+            var point = _camera.WorldToViewportPoint(world);
+            return picture.GetPixel(Mathf.RoundToInt(point.x * picture.width), Mathf.RoundToInt(point.y * picture.height));
+        }
+
+        private static bool IsMint(Color pixel) => pixel.g > 0.62f && pixel.b > 0.55f && pixel.r < 0.50f;
+        private static bool IsCoral(Color pixel) => pixel.r > 0.72f && pixel.g > 0.32f && pixel.g < 0.63f && pixel.b > 0.37f;
 
         private Transform BalanceMark(string name)
         {
@@ -122,14 +166,97 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 Assert.IsFalse(marks.activeSelf);
 
+                SubmitBalanceError(error);
                 Press("balance");
                 yield return null;
                 Assert.IsTrue(marks.activeSelf, "Tools mode holds the picture while the error stands");
+                Press("balance");
+                Press("balance");
+                yield return null;
+                Assert.IsFalse(marks.activeSelf, "Off after cycling clears the override");
+                SubmitBalanceError(error);
+                yield return null;
+                Assert.IsTrue(marks.activeSelf);
+                SelectPart("drive.booster");
+                Press("remove");
+                yield return Settle();
+                yield return null;
+                Assert.IsFalse(marks.activeSelf, "The balance error ended when the last engine was removed");
             }
             finally
             {
                 UiMotion.Reduced = reduced;
                 YardBalanceMode.Store(old);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ReplacingAndUndoingADesignNeverShowsTheEarlierBalanceWhileChecking()
+        {
+            yield return new EnterPlayMode();
+            var old = YardBalanceMode.Read();
+            try
+            {
+                YardBalanceMode.Store(YardBalanceMode.Visibility.Always);
+                yield return OpenYard();
+                LoadMochi();
+                yield return Settle();
+                var preview = Hidden<YardBalancePreview>("_balancePreview");
+                Assert.IsTrue(preview.HasAnswer && preview.Balance.Flies);
+                var gate = HoldCheck(true);
+                var engineLess = ShipBlueprintTests.Mochi();
+                engineLess.Parts.RemoveAll(part => part.Id == "drive.booster");
+                OpenDesign(engineLess);
+                yield return null;
+                AssertSameCheck(gate);
+                Assert.IsFalse(preview.HasAnswer, "An old answer cannot draw through the new ball");
+                Assert.IsFalse(BalanceMark("shaft").GetComponent<Renderer>().enabled);
+                Press("undo");
+                yield return null;
+                AssertSameCheck(gate);
+                Assert.IsFalse(preview.HasAnswer, "Undo still needs the current draft's check");
+                Gate.Set();
+                yield return Settle();
+                Assert.IsTrue(preview.HasAnswer && preview.Balance.Flies);
+            }
+            finally
+            {
+                Gate.Set();
+                YardBalanceMode.Store(old);
+            }
+        }
+
+        [Test]
+        public void ADragDiscardsTheAnswerForAnEarlierBalancedPose()
+        {
+            var catalog = ShipBlueprintTests.Catalog();
+            var draft = new ShipDraft(catalog, ShipBlueprintTests.Mochi());
+            using var preview = new YardBalancePreview(catalog);
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var worker = typeof(YardBalancePreview).GetField("_worker", hidden);
+            var blocked = default(JobHandle);
+            Gate.Reset();
+            try
+            {
+                preview.Show(draft, default, true, true, null);
+                blocked = new GateJob().Schedule((JobHandle)worker.GetValue(preview));
+                worker.SetValue(preview, blocked);
+                JobHandle.ScheduleBatchedJobs();
+                var engine = draft.Blueprint.Parts[2];
+                draft.Begin();
+                draft.Place(2, engine.Position, Quaternion.Euler(0, 180, 0) * engine.Rotation);
+                preview.Show(draft, default, true, false, null);
+                Assert.IsFalse(preview.HasAnswer);
+                Gate.Set();
+                blocked.Complete();
+                preview.Show(draft, default, true, false, null);
+                Assert.IsFalse(preview.HasAnswer, "The finished search was for the pre-drag engines");
+                Assert.IsFalse(preview.Balance.Flies);
+            }
+            finally
+            {
+                Gate.Set();
+                blocked.Complete();
             }
         }
 

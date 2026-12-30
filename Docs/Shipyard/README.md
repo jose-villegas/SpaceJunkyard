@@ -142,6 +142,7 @@ Saved games keep designs of their own, apart from this file: see [Saved games](.
 |---|---|
 | Prices, weights, abilities | `ShipDraftTests`, `ShipLaunchTests`, `WeightTests` |
 | Engines and balance | `ShipBalanceTests`, `CentreOfMassTests` |
+| Yard balance marks and repair controls | `YardBalanceTests`, `ShipyardBalanceTests.cs` |
 | Loose parts, joins | `ShipAttachmentTests`, `PartJoinTests` |
 | Where a part in hand and its copies stop, wait and stay | `HandSeatTests`, `HandStayTests`, `ShipyardSeatTests.cs` |
 | Room for the wings | `ShipLaunchTests`, `PanelSpaceTests` |
