@@ -174,6 +174,38 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(Of(ship, out _).Push, 0, $"{pose.position}");
         }
 
+        // One booster, and both holds go for large ones. Without its hold the ship may be out of balance for a moment.
+        [Test]
+        public void AHoldSwappedForALargerOneLeavesTheShipInBalance()
+        {
+            var ship = ShipLaunchTests.Traveller();
+            Assert.Greater(Of(ship, out _).Push, 0);
+            for (var i = 0; i < 2; i++)
+            {
+                ship.Parts.RemoveAt(ship.Parts.FindIndex(part => part.Id == "hold.standard"));
+                TapHold(ship);
+                Assert.Greater(Of(ship, out _).Push, 0, $"{i}: {ship.Parts[^1].Position}");
+            }
+        }
+
+        // It pushes across the ship far behind the hull, where no hold makes up for it.
+        [Test]
+        public void AShipThatCannotBalanceStillTakesAPart()
+        {
+            var ship = Boosted((4, 0, 0, 90));
+            Assert.AreEqual(0, Of(ship, out _).Push);
+            Assert.LessOrEqual(TapHold(ship).Tried, 200);
+            Assert.AreEqual(0, Of(ship, out _).Push);
+        }
+
+        private static Presentation.SpotSearch.Spot TapHold(ShipBlueprint ship)
+        {
+            var spot = Presentation.SpotSearch.Find(ShipBlueprintTests.Catalog(), "hold.large", ship, ShipBlueprintTests.Mochi());
+            Assert.IsTrue(spot.Found);
+            ship.Parts.Add(ShipLaunchTests.Part("hold.large", spot.Pose.position, spot.Pose.rotation));
+            return spot;
+        }
+
         [Test]
         public void OnlyABurnTimeThatCanBeIsTakenAndNeverWithoutAnEngine()
         {

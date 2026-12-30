@@ -19,6 +19,9 @@ namespace SpaceJunkyard.Presentation
         // Rings are looked for this far apart along the ship.
         private const float Slice = 0.2f;
         private const int Slices = 40;
+        // Once there is a good place where the ship tips, no more than this many are looked at for one where it does not. Some
+        // ships do not balance with the part anywhere.
+        private const int Enough = 200;
         // Where one starts that the example says nothing about, and where a wing stands that is the only one: up on the cabin.
         private const float Usual = 0.9f;
         private const float Top = -0.9f;
@@ -47,6 +50,7 @@ namespace SpaceJunkyard.Presentation
         // The pieces that nothing may stand behind.
         private PartSet _engines;
         private Symmetry _symmetry;
+        private PushKeeper _push;
 
         // Where the example carries the same kind of part. The very same one also stands as that does.
         private struct Like
@@ -63,6 +67,10 @@ namespace SpaceJunkyard.Presentation
             internal FixedList512Bytes<Pose> Copies;
             // Places that were looked at.
             internal int Tried;
+            // The first good place where the ship would lose its balanced push. Only for want of a better one.
+            internal bool Tips;
+            internal Pose Tipped;
+            internal FixedList512Bytes<Pose> TippedCopies;
         }
 
         // Prefer where Mochi carries the same kind of module. False if the ship is full, or if no place is left.
@@ -133,7 +141,12 @@ namespace SpaceJunkyard.Presentation
                 }
                 piece++;
             }
-            if (example == null || !catalog.TryFind(id, out var own))
+            if (!catalog.TryFind(id, out var own))
+            {
+                return search;
+            }
+            search._push = PushKeeper.Of(ship, catalog, own);
+            if (example == null)
             {
                 return search;
             }
@@ -148,6 +161,16 @@ namespace SpaceJunkyard.Presentation
         }
 
         private Spot Find()
+        {
+            var spot = Look();
+            if (!spot.Found && spot.Tips)
+            {
+                (spot.Found, spot.Pose, spot.Copies) = (true, spot.Tipped, spot.TippedCopies);
+            }
+            return spot;
+        }
+
+        private Spot Look()
         {
             var spot = new Spot();
             var openWings = !_wings.Blocked();
@@ -167,7 +190,7 @@ namespace SpaceJunkyard.Presentation
             {
                 FitSpare(ref spot, openWings);
             }
-            for (var cell = 0; !spot.Found && OnHull(ref cell, out var place);)
+            for (var cell = 0; !spot.Found && !(spot.Tips && spot.Tried >= Enough) && OnHull(ref cell, out var place);)
             {
                 spot.Found = Fits(place, ref spot, openWings);
             }
@@ -273,7 +296,21 @@ namespace SpaceJunkyard.Presentation
         {
             spot.Tried++;
             return IsFree(spot.Pose.position) && new Footing { Clay = _wings.Field, Loose = _loose }.TrySeat(_piece, stance, _stand, ref spot.Pose) &&
-                IsFree(spot.Pose.position) && Spreads(stance, ref spot) && (!openWings || LeavesWingsOpen(spot));
+                IsFree(spot.Pose.position) && Spreads(stance, ref spot) && (!openWings || LeavesWingsOpen(spot)) && KeepsPush(ref spot);
+        }
+
+        // A swapped hold must not ground a ship that would fly with the new one elsewhere.
+        private readonly bool KeepsPush(ref Spot spot)
+        {
+            if (_push.Keeps(spot.Pose, spot.Copies))
+            {
+                return true;
+            }
+            if (!spot.Tips)
+            {
+                (spot.Tips, spot.Tipped, spot.TippedCopies) = (true, spot.Pose, spot.Copies);
+            }
+            return false;
         }
 
         private readonly bool Spreads(in Stance stance, ref Spot spot)
