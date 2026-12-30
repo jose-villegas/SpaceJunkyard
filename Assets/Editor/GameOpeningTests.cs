@@ -1,0 +1,157 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using Shared.Baiyuandian;
+using SpaceJunkyard.Presentation;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SpaceJunkyard.Tests
+{
+    public class GameOpeningTests
+    {
+        private const string Studio = "Packages/com.sharedkit.baiyuandian/Runtime/Studio.unity";
+
+        [Test]
+        public void BuildStartsWithStudioThenKeepsTheGameScenesInOrder()
+        {
+            var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path);
+            CollectionAssert.AreEqual(new[]
+            {
+                Studio,
+                $"Assets/Scenes/{SceneNames.Launcher}.unity",
+                $"Assets/Scenes/{SceneNames.Shipyard}.unity",
+                $"Assets/Scenes/{SceneNames.SampleScene}.unity"
+            }, scenes);
+            Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<SceneAsset>(Studio));
+        }
+
+        [UnityTest]
+        public IEnumerator StudioHandoffOpensWorkingLauncherWhenTheSoundBookFails()
+        {
+            var startScene = EditorSceneManager.playModeStartScene;
+            var optionsEnabled = EditorSettings.enterPlayModeOptionsEnabled;
+            var options = EditorSettings.enterPlayModeOptions;
+            var readBook = GameSound.ReadBook;
+            var preview = BaiyuandianIntro.EditorPreview;
+            var placesField = typeof(PartLibrary).GetField("_places", BindingFlags.Static | BindingFlags.NonPublic);
+            var previousPlaces = placesField.GetValue(null);
+            var emptyPlaces = new Dictionary<string, ushort>();
+            try
+            {
+                EditorSettings.enterPlayModeOptionsEnabled = true;
+                EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+                EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(Studio);
+                BaiyuandianIntro.EditorPreview = () => null;
+                placesField.SetValue(null, emptyPlaces);
+                GameSound.ReadBook = () => throw new InvalidOperationException("test sound book load failed");
+                LogAssert.Expect(LogType.Exception, new Regex("test sound book load failed"));
+
+                yield return new EnterPlayMode(expectDomainReload: false);
+                yield return new WaitUntil(() => SceneManager.GetActiveScene().name == SceneNames.Launcher,
+                    TimeSpan.FromSeconds(25), () => Assert.Fail("Launcher did not open after the sound load failed."));
+                Assert.IsTrue(StudioOpening.Finished);
+                Assert.IsNotNull(GameSound.Player);
+                Assert.IsFalse(GameSound.Play(GameSound.Book.Tap).IsValid);
+                Assert.IsTrue(PartLibrary.TryFind("tank.standard", out _), "The part step must run after the sound failure.");
+
+                var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
+                SpaceJunkyardTests.Submit(menu.Q<Button>("settings"));
+                Assert.IsTrue(menu.Q<Button>("back").enabledInHierarchy);
+                SpaceJunkyardTests.Submit(menu.Q<Button>("back"));
+                SpaceJunkyardTests.Submit(menu.Q<Button>("play"));
+                yield return new WaitUntil(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard,
+                    TimeSpan.FromSeconds(30), () => Assert.Fail("Play did not open Shipyard after the sound load failed."));
+                yield return new ExitPlayMode();
+            }
+            finally
+            {
+                GameSound.ReadBook = readBook;
+                BaiyuandianIntro.EditorPreview = preview;
+                if (ReferenceEquals(placesField.GetValue(null), emptyPlaces))
+                {
+                    placesField.SetValue(null, previousPlaces);
+                }
+                EditorSceneManager.playModeStartScene = startScene;
+                EditorSettings.enterPlayModeOptions = options;
+                EditorSettings.enterPlayModeOptionsEnabled = optionsEnabled;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator StudioSceneHandsOffToTheLauncher()
+        {
+            Assert.AreEqual(Studio, SceneUtility.GetScenePathByBuildIndex(0));
+            var previous = EditorSceneManager.playModeStartScene;
+            try
+            {
+                EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(Studio);
+                yield return new EnterPlayMode();
+                yield return new WaitUntil(() => SceneManager.GetActiveScene().name == SceneNames.Launcher,
+                    TimeSpan.FromSeconds(25), () => Assert.Fail("Studio scene did not hand off to Launcher."));
+                Assert.IsTrue(StudioOpening.Finished);
+                var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
+                Assert.IsTrue(menu.Q<Button>("play").enabledInHierarchy);
+                Assert.IsNotNull(GameSound.Player);
+                yield return new ExitPlayMode();
+            }
+            finally
+            {
+                EditorSceneManager.playModeStartScene = previous;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator StudioHandsOffOnceEvenWhenLauncherActivationIsHeld()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+            Assert.IsFalse(StudioOpening.Finished);
+            var preview = BaiyuandianIntro.EditorPreview;
+            AsyncOperation launcher = null;
+            var launches = 0;
+            try
+            {
+                BaiyuandianIntro.EditorPreview = () => null;
+                GameOpening.AfterStudio(() =>
+                {
+                    launches++;
+                    launcher = GameOpening.LoadLauncher();
+                    launcher.allowSceneActivation = false;
+                });
+                Assert.AreEqual(0, launches);
+
+                yield return SceneManager.LoadSceneAsync(0);
+                yield return new WaitUntil(() => launcher != null && launcher.progress >= 0.9f,
+                    TimeSpan.FromSeconds(25), () => Assert.Fail("Launcher never reached held activation."));
+                yield return new WaitForSecondsRealtime(2);
+                Assert.IsTrue(StudioOpening.Finished);
+                Assert.AreEqual(1, launches);
+                Assert.AreEqual(Studio, SceneManager.GetActiveScene().path);
+                Assert.IsFalse(launcher.isDone);
+                var lateHandoffs = 0;
+                GameOpening.AfterStudio(() => lateHandoffs++);
+                Assert.AreEqual(1, lateHandoffs);
+
+                launcher.allowSceneActivation = true;
+                yield return launcher;
+                Assert.AreEqual(SceneNames.Launcher, SceneManager.GetActiveScene().name);
+                Assert.AreEqual(1, launches);
+            }
+            finally
+            {
+                if (launcher != null) { launcher.allowSceneActivation = true; }
+                BaiyuandianIntro.EditorPreview = preview;
+            }
+            yield return new ExitPlayMode();
+        }
+    }
+}
