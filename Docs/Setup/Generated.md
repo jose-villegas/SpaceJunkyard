@@ -36,16 +36,18 @@ For the Node commands set `NODE_PATH` to the absolute `Temp/AssetTools/node_modu
 | `Assets/Art/AppIcon/*.png` | Pencil Rocket outline, layers and clay shading in the script | `python "Assets/Art/Source~/app_icon.py"` |
 | Other `Art/Clay` meshes; prefabs | Checked-in masters; exact export recipes for the older meshes were not recovered | Replace a mesh while preserving its references; edit prefab masters in Unity. |
 | CJK fonts; locale tables | Checksum-pinned Noto Sans CJK Sans2.004 and the authored locale `.txt` files | Edit the tables, then run `python "Assets/Localization/Source~/cjk.py"`. The script downloads and verifies the four source faces. |
-| UI icons | Lucide, local SVGs and drawing scripts in `Assets/UI/Icons/Source~` | Use the three icon commands below. Remaining images in `UI/Lucide`, `UI/Icons` and `UI/Places` are masters: no exact recipe was recovered for them. |
+| UI icons and balance marks | Lucide, local SVGs and drawing scripts in `Assets/UI/Icons/Source~` | Use the icon and mark commands below. Remaining images in `UI/Lucide`, `UI/Icons` and `UI/Places` are masters: no exact recipe was recovered for them. |
 | Signs font and atlas | Lucide font/codepoints and the inline sign list in `signs-font.py` | Use the font command below, let Unity import the TTF, then **SpaceJunkyard → Bake signs atlas**. |
 | Nunito, DynaPuff and TMP fonts | Vendored Nunito ExtraBold 3.602, DynaPuff Bold 2.000, Liberation Sans 2.00.1 | The vendored faces are masters. TMP's bundled SDF assets can be edited in Unity's Font Asset Creator. |
 | Part/planet bakes; tray PNGs and index | `.part`, `.planet`, catalogue, clay and yard rendering | Import in Unity; for tray pictures use **SpaceJunkyard → Bake part thumbnails**. See [Parts](../Shipyard/Parts.md). |
 | Game WAVs | `Assets/Audio/Source~/clay_sounds.py` | Follow [Sound](../Sound/). |
-| Intro MP4 | Pinned Baiyuandian package artwork and audio | **Tools → Baiyuandian → Bake preview**, or build a player with Launcher first. See [Setup](README.md). |
+| Intro MP4s | Pinned Baiyuandian package artwork and audio | **Tools → Baiyuandian → Bake preview**, or build a player with `Studio.unity` first. See [Setup](README.md). |
 
 ```text
 node "Assets/UI/Icons/Source~/rasterize.cjs"
 node "Assets/UI/Icons/Source~/signs.cjs" Assets/UI/Icons --shipped
+node "Assets/UI/Icons/Source~/signs.cjs" Assets/UI/Icons balance
+node "Assets/UI/Icons/Source~/signs.cjs" Assets/UI/Resources/YardBalance marks
 python "Assets/UI/Icons/Source~/copies.py" Assets/UI/Icons
 python "Assets/UI/Icons/Source~/signs-font.py" Temp/AssetTools/node_modules/lucide-static Assets/UI/Icons/Signs.ttf
 ```

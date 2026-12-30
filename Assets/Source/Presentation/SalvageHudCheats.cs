@@ -36,13 +36,30 @@ namespace SpaceJunkyard.Presentation
                     .Buttons(new[] { "Nearest", "All" }, n => FlightCheats.FillPockets(Manager, _bridge.Selected, n == 1)),
                 new CheatRow("flight.buyer", "World", "Go to the buyer's berth", "ship")
                     .Button(() => FlightCheats.GoToBuyer(Manager, _bridge.Selected)),
+                Effect("map", "Coasts and water", effects => effects.Map, (ref PlanetEffects effects, bool on) => effects.Map = on),
+                Effect("air", "Air", effects => effects.Air, (ref PlanetEffects effects, bool on) => effects.Air = on),
+                Effect("clouds", "Clouds", effects => effects.Clouds, (ref PlanetEffects effects, bool on) => effects.Clouds = on),
                 Diagnostic.Reading("flight.phase", "Ship", "Doing", () => _bridge.Phase.ToString()),
                 Diagnostic.Reading("flight.held", "Ship", "Cargo",
                     text => text.Append(_bridge.Cargo.Count).Append('/').Append(_bridge.Cargo.Capacity)));
         }
 
+        private delegate void Change(ref PlanetEffects effects, bool on);
+
+        // To measure what each one costs.
+        private static CheatRow Effect(string id, string name, System.Func<PlanetEffects, bool> get, Change change)
+        {
+            return new CheatRow($"flight.planet.{id}", "Planet", name, "speed").Switch(() => get(PlanetEffects.Current), on =>
+            {
+                var effects = PlanetEffects.Current;
+                change(ref effects, on);
+                PlanetEffects.Current = effects;
+            });
+        }
+
         partial void LeaveCheats()
         {
+            PlanetEffects.Current = PlanetEffects.All;
             _cheats?.Dispose();
         }
 

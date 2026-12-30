@@ -16,7 +16,7 @@ flowchart LR
 2. In Unity Hub, activate a Unity license and install the [pinned editor](../../ProjectSettings/ProjectVersion.txt). In **Projects → Add → Add project from disk**, select the clone root (the folder containing `Assets`, `Packages` and `ProjectSettings`). Allow access to GitHub and the Unity package registry on first import.
 3. After import and compilation, open [Launcher](../../Assets/Scenes/Launcher.unity) from the Project window and enter Play Mode.
 
-The **Baiyuandian** intro plays once per launch. In the editor the menu opens directly until you run **Tools → Baiyuandian → Bake preview**, which needs the same tools as a cold player build.
+The standalone **Baiyuandian** studio scene is first in a player build. It picks a 60, 90 or 120 fps video to suit the display and decoder, then restores game pacing and holds its last picture through Launcher's first frame. In the editor, press Play from Launcher, Shipyard or a flight scene to open it directly. For the optional 60 fps preview, see the [studio package instructions](https://github.com/jose-villegas/unity-shared/tree/baiyuandian/v0.2.0/Packages/com.sharedkit.baiyuandian); a cold preview needs the same tools as a cold player build.
 
 **Play** opens the yard: build a ship, then **Launch**. Once a game has been saved, **Continue** stands above it and Play becomes **New game**. What is saved and when is told in [Saved games](../Salvage/Saves.md).
 
@@ -35,13 +35,13 @@ For direct gameplay, open [SampleScene](../../Assets/Scenes/SampleScene.unity). 
 
 On Windows, macOS or Linux, install **Android Build Support** for the pinned editor in Hub, including **Android SDK & NDK Tools** and **OpenJDK**.
 
-Before the first Launcher build, install **Node 22+**, **Chrome** and **ffmpeg with libx264 and AAC encoders**. Start the editor with Node and ffmpeg on `PATH`, or set `NODE` and `FFMPEG` to their executables. Set `CHROME` to the Chrome executable on macOS (inside the `.app` bundle), Linux, or Windows if Chrome is outside its usual Program Files location. Set these variables before starting Hub or the editor so the editor inherits them. The [studio package](https://github.com/jose-villegas/unity-shared/tree/baiyuandian/v0.1.2/Packages/com.sharedkit.baiyuandian) bakes and caches the intro automatically. `BAIYUANDIAN_CACHE` optionally selects a cache folder.
+Before the first build, install **Node 22+**, **Chrome** and **ffmpeg with libx264 and AAC encoders**. Start the editor with Node and ffmpeg on `PATH`, or set `NODE` and `FFMPEG` to their executables. On macOS, set `CHROME` to the executable inside the `.app` bundle; on Linux or a nonstandard Windows install, set it to the Chrome executable there. Set these variables before starting Hub or the editor so the editor inherits them. The studio package renders and caches three 1080p videos. `BAIYUANDIAN_CACHE` optionally selects a cache folder. Keep the generated MP4s out of `Assets`.
 
-In **File → Build Profiles**, select **Android → Switch Platform**. Use the global scene list: `Launcher`, `Shipyard`, `SampleScene`, in that order. Keep **Export Project** and **Build App Bundle** off. In **Player Settings → Publishing Settings** leave **Custom Keystore** off for Unity's debug signing. Choose **Build** and save an `.apk` under `Builds/`. The project targets ARM64 on Android 8 or later.
+In **File → Build Profiles**, select **Android → Switch Platform**. Use the global scene list: the studio package's `Studio.unity`, then `Launcher`, `Shipyard`, `SampleScene`. Keep **Export Project** and **Build App Bundle** off, and **Optimized Frame Pacing** on so Unity can request the intro's higher refresh rate. In **Player Settings → Publishing Settings** leave **Custom Keystore** off for Unity's debug signing. Choose **Build** and save an `.apk` under `Builds/`. The project targets ARM64 on Android 8 or later with Vulkan or OpenGL ES 3.1+.
 
-For iOS, install iOS Build Support, export an Xcode project on a Mac and sign with your own team. For Windows, keep the executable and supporting files together. For construction, build a single [clay preview](../Clay/).
+For iOS, install iOS Build Support, export an Xcode project on a Mac and sign with your own team. The intro uses ProMotion on supported devices. For Windows, keep the executable and supporting files together. For construction, build a single [clay preview](../Clay/).
 
-The game is played in landscape only and keeps inside the safe area. Phones draw 60 frames a second at most. The [app icon](../../Assets/Art/AppIcon) is a first one.
+The game is played in landscape only and keeps inside the safe area. Phones draw the game at up to 60 frames a second once the intro has ended. The [app icon](../../Assets/Art/AppIcon) is a first one.
 
 ## Picture quality
 
@@ -90,6 +90,7 @@ Saved games are JSON documents. To test an older one, keep a copy of the `Games`
 | The fleet list and buying a ship | `FleetListTests`, `FleetTests` |
 | Launch and refit | `ShipLaunchTests`, `ShipRefitTests`, `ShipyardLaunchTests` |
 | A panel, a text or a language | `PhoneSizeTests`, `PaletteTests`, `LocalizationTests` |
+| Studio startup, build scene order, and Launcher | `GameOpeningTests`, `LauncherTests`, package `StudioTests` |
 | Sound | `ShipyardSoundTests`, `ShipyardPressSoundTests`, `VolumeStepsTests` |
 | Picture quality | `QualityTests` |
 

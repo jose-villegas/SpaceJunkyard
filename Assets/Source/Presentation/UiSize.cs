@@ -127,8 +127,7 @@ namespace SpaceJunkyard.Presentation
             SceneManager.sceneLoaded -= Find;
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void Begin()
+        internal static void Begin()
         {
             Restore();
             Dpi = null;

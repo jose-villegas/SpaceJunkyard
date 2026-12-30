@@ -394,8 +394,6 @@ namespace SpaceJunkyard.Tests
                 var menu = document.rootVisualElement;
                 settings = document.panelSettings;
                 _root = menu;
-                // The studio intro plays first in a fresh editor.
-                yield return Within(60, () => GameObject.Find("Baiyuandian") == null);
                 yield return Within(10, () => menu.Q<Button>("settings").enabledInHierarchy);
                 SpaceJunkyardTests.Submit(menu.Q<Button>("settings"));
                 yield return null;

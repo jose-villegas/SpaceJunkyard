@@ -55,7 +55,6 @@ Button {
     right: 18px;
     width: 264px;
 }
-/* Snug, so that every language's figures, reasons, Open and Save fit a desktop without sliding. */
 #design {
     padding: 10px 10px 11px;
 }
@@ -112,6 +111,25 @@ Button {
     height: 60px;
     flex-shrink: 0;
     -unity-background-scale-mode: scale-to-fit;
+}
+/* While a place for the part is looked for, dots stand on its picture. */
+.card > .thumb {
+    transition-property: opacity;
+    transition-duration: 0.15s;
+}
+.card.placing > .thumb {
+    opacity: 0.35;
+}
+.card > .waiting-dots {
+    position: absolute;
+    left: 50%;
+    top: 17px;
+    width: 30px;
+    height: 30px;
+    margin-left: -15px;
+}
+.compact .card > .waiting-dots {
+    top: 10px;
 }
 /* Picture, this line and the price fill the card to the point. */
 .card #effect {
@@ -434,6 +452,96 @@ Button.glyph.active {
     background-repeat: no-repeat;
     -unity-background-image-tint-color: var(--text-quiet);
 }
+/* Reserve the same space above both current figures for the previous weight. */
+.refit .travel-pair > .spec {
+    padding-top: 21px;
+}
+.refit #weight-was {
+    display: flex;
+}
+.travel-pair .caption {
+    padding-left: 0;
+}
+.weight-controls .caption {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+.message-focus-sign {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    align-self: center;
+    margin-left: 4px;
+    background-image: url("Lucide/arrow-right.png");
+    -unity-background-image-tint-color: var(--error-text);
+}
+.message-focus:focus .message-focus-sign, .with-mouse .message-focus:hover .message-focus-sign {
+    -unity-background-image-tint-color: var(--text);
+}
+#weight-was {
+    position: absolute;
+    top: 0;
+    left: 25px;
+}
+#balance {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    margin: 0 0 0 3px;
+    padding: 0;
+}
+.compact #balance {
+    width: 44px;
+    height: 44px;
+}
+.state-sign {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 5px;
+    height: 26px;
+    flex-direction: row;
+    justify-content: center;
+}
+.compact .state-sign {
+    top: 4px;
+    height: 25px;
+}
+.state-picture {
+    width: 21px;
+    height: 100%;
+    background-size: contain;
+    -unity-background-image-tint-color: var(--button-ink);
+}
+.compact .state-picture {
+    width: 19px;
+}
+.state-fold {
+    overflow: hidden;
+}
+.balance-picture {
+    margin-right: 2px;
+    background-image: url("Icons/balance.png");
+}
+.balance-tools {
+    background-image: url("Icons/balance-tools.png");
+}
+.balance-always {
+    background-image: url("Icons/balance-always.png");
+}
+.balance-off {
+    background-image: url("Icons/balance-off.png");
+}
+.state-dots {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 33px;
+    height: 10px;
+}
+.compact .state-dots {
+    top: 29px;
+}
 /* What is wrong comes before the kind. */
 #left-row.over {
     color: var(--over);
@@ -457,6 +565,10 @@ Button.glyph.active {
     align-self: flex-end;
     margin-left: 6px;
     color: var(--text-quiet);
+}
+/* Keep file buttons in sight unless the panel needs all its height for the scroll area. */
+#design-actions {
+    flex-shrink: 0;
 }
 #save, #open, #cancel {
     flex-grow: 1;
@@ -552,7 +664,7 @@ Button.glyph.active {
     display: flex;
 }
 /* Covered by the list, so no key reaches them. They keep their place and scroll for when it closes. */
-.choosing #ship-name, .choosing #details {
+.choosing #ship-name, .choosing #details, .choosing #design-actions {
     visibility: hidden;
 }
 /* Slides where the panel is shorter than the list. Cancel stays below it. */

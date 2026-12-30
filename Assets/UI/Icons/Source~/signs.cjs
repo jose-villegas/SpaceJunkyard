@@ -77,6 +77,19 @@ const draw = (file, bodies) => {
   fs.writeFileSync(path.join(process.argv[2], file + '.png'), new Resvg(svg, { fitTo: { mode: 'height', value: 96 } }).render().asPng())
 }
 
+if (process.argv[3] === 'balance') {
+  for (const [file, source] of Object.entries(Balance)) draw(file, [inside(source)])
+  process.exit(0)
+}
+if (process.argv[3] === 'marks') {
+  for (const name of ['ball', 'shaft', 'tip', 'toward', 'away', 'load']) draw(name, [inside(`mark-${name}`)])
+  draw('thrust-fault', [
+    ...['shaft', 'tip', 'gap', 'towards', 'away'].map(name => inside(`mark-thrust-${name}`)),
+    ...['shaft', 'tip', 'toward', 'away', 'idle'].map(name => inside(`mark-${name}`))
+  ])
+  process.exit(0)
+}
+
 for (const [tool, sign] of Object.entries(Tools)) {
   const frames = Array.from({ length: Frames }, (_, i) => i / (Frames - 1)).map(u => sign(u * u * (3 - 2 * u)))
   for (const [frame, end] of [[frames[0], 0], [frames.at(-1), 1]]) {
