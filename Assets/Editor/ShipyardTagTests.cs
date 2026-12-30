@@ -127,13 +127,17 @@ namespace SpaceJunkyard.Tests
                 var tag = _root.Q<Label>("tag");
                 var name = _root.Q(Part(part).Id).tooltip;
                 yield return Within(3, () => tag.parent.style.opacity.value > 0 && tag.text == name);
-                var first = tag.worldBound;
+                var place = Hidden<PartLabelPlace>("_tag");
+                var first = place.Bead - place.Mark;
+                var size = tag.worldBound.size;
                 for (var i = 0; i < 5; i++)
                 {
                     yield return null;
+                    var bead = tag.parent.Q<OrbitBead>().worldBound.center;
+                    Assert.Less(Vector2.Distance(place.Bead, bead), 1, $"{name}: the drawn bead stays on its pointer");
+                    Assert.Less(Vector2.Distance(first, place.Bead - place.Mark), 1, $"{name}: no correction after showing");
                 }
-                Assert.Less(Vector2.Distance(first.center, tag.worldBound.center), 1, $"{name}: {first}, then {tag.worldBound}");
-                Assert.Less(Vector2.Distance(first.size, tag.worldBound.size), 1, name);
+                Assert.Less(Vector2.Distance(size, tag.worldBound.size), 1, name);
             }
         }
 

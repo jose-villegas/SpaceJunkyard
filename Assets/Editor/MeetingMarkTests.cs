@@ -424,14 +424,17 @@ namespace SpaceJunkyard.Tests
             Assert.IsNotNull(tail);
             Assert.IsNull(ClayFaces.Colour(label));
             Assert.AreEqual(PaletteTests.Named("panel"), (Color32)ClayFaces.Colour(tail).Value);
-            var bead = label.Query<Label>(className: "bead").Last().layout;
+            var bead = label.Query<OrbitBead>().Where(item => item.Sign == LabelSign.Timer).First().layout;
+            var left = label.ClassListContains("leans-left");
             Assert.AreEqual(21, bead.height, 1);
             Assert.AreEqual(18, tail.layout.height, 1);
-            Assert.AreEqual(bead.center.x, tail.layout.xMin, 1);
+            Assert.AreEqual(bead.center.x, left ? tail.layout.xMax : tail.layout.xMin, 1);
             Assert.AreEqual(bead.center.y, tail.layout.center.y, 1);
-            Assert.AreEqual(4, label.Q(className: "whole").layout.xMin - bead.xMax, 1);
+            var digits = label.Q(className: "whole").layout;
+            var fraction = label.Q(className: "fraction").layout;
+            Assert.AreEqual(4, left ? bead.xMin - fraction.xMax : digits.xMin - bead.xMax, 1);
             CheckSeparator(label);
-            return (tail.layout.width, tail.layout.xMax - label.Q(className: "fraction").layout.xMax);
+            return (tail.layout.width, left ? digits.xMin - tail.layout.xMin : tail.layout.xMax - fraction.xMax);
         }
 
         private static FloatingLabel CheckSpaceClock(VisualElement space, VisualElement mapClock)
