@@ -164,7 +164,7 @@ namespace SpaceJunkyard.Presentation
             _dots = new RingDots(_handleClay, _ship);
             MoveToYard(_dots.Root);
             _strays = new StrayClay(ClayInHand);
-            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform, _dots.Root.transform };
+            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform, _dots.Root.transform, _balanceMarks.Root.transform };
             foreach (var root in _strays.Roots)
             {
                 MoveToYard(root);

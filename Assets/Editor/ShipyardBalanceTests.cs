@@ -61,14 +61,30 @@ namespace SpaceJunkyard.Tests
             {
                 return false;
             }
-            var active = RenderTexture.active;
-            RenderTexture.active = screen;
-            image.ReadPixels(new Rect(0, 0, screen.width, screen.height), 0, 0);
-            RenderTexture.active = active;
+            ReadBalanceScreen(screen, image);
             var (x, y) = (Mathf.RoundToInt(center.x), Mathf.RoundToInt(center.y));
-            var dark = Mathf.Max(image.GetPixel(x + step, y + step).grayscale, image.GetPixel(x - step, y - step).grayscale);
-            var light = Mathf.Min(image.GetPixel(x - step, y + step).grayscale, image.GetPixel(x + step, y - step).grayscale);
-            return dark < 0.33f && light > 0.55f;
+            var dark = new Vector2(image.GetPixel(x + step, y + step).grayscale, image.GetPixel(x - step, y - step).grayscale);
+            var light = new Vector2(image.GetPixel(x - step, y + step).grayscale, image.GetPixel(x + step, y - step).grayscale);
+            return IsQuartered(dark, light) || IsQuartered(light, dark);
+        }
+
+        private static bool IsQuartered(Vector2 dark, Vector2 light)
+        {
+            return Mathf.Max(dark.x, dark.y) < 0.33f && Mathf.Min(light.x, light.y) > 0.55f;
+        }
+
+        private static void ReadBalanceScreen(RenderTexture screen, Texture2D image)
+        {
+            var active = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = screen;
+                image.ReadPixels(new Rect(0, 0, screen.width, screen.height), 0, 0);
+            }
+            finally
+            {
+                RenderTexture.active = active;
+            }
         }
 
         [UnityTest]

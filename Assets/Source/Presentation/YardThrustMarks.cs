@@ -49,6 +49,7 @@ namespace SpaceJunkyard.Presentation
             renderer.sharedMaterial = _material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            renderer.allowOcclusionWhenDynamic = false;
         }
 
         public void Dispose()

@@ -180,6 +180,7 @@ namespace SpaceJunkyard.Presentation
             renderer.sharedMaterial = _materials[order];
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            renderer.allowOcclusionWhenDynamic = false;
             _properties.Clear();
             _properties.SetTexture(Picture, Resources.Load<Texture2D>(Art + image));
             renderer.SetPropertyBlock(_properties);
