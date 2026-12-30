@@ -12,7 +12,7 @@ namespace SpaceJunkyard.Tests
     {
         private const uint Ships = 600;
         private static readonly string[] Modules =
-            { "drive.booster", "tank.standard", "collector.scoop", "hold.standard", "hold.large", "solar.wings", "frame.beam" };
+            { "drive.booster", "tank.standard", "collector.scoop", "hold.standard", "hold.large", "solar.wing", "frame.beam" };
 
         // An equality test against the check as it was: loose parts, blocked wings and the work the wings took.
         [Test]
@@ -131,7 +131,7 @@ namespace SpaceJunkyard.Tests
             ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
             for (var i = 0; i < count; i++)
             {
-                ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Wings, new Vector3(-5.6f + 11.2f * i / (count - 1), 0.4f, 0)));
+                ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Wing, new Vector3(-5.6f + 11.2f * i / (count - 1), 0.4f, 0)));
             }
             var expected = ShipCheckReference.Run(ship);
             Assert.IsTrue(expected.Blocked);
@@ -165,6 +165,18 @@ namespace SpaceJunkyard.Tests
         {
             var ship = name == "far from the hull" ? Spread() : BigShipTests.Full();
             var field = ShipClay.Build(ship);
+            var neighbours = Neighbours(field);
+            var inspection = default(ShipInspection);
+            new ShipCheck(ship, ShipBlueprintTests.Catalog()).Finish(ship, ref inspection);
+            TestContext.WriteLine($"{name}: {inspection.Pairs} contact tests, {neighbours} neighbouring pairs, " +
+                $"{field.Pieces.Length} pieces");
+            // Each neighbouring pair once and each piece against the hull once.
+            Assert.LessOrEqual(inspection.Pairs, neighbours + field.Pieces.Length);
+        }
+
+        // Pairs near enough to each other to be compared.
+        internal static int Neighbours(in ClayField field)
+        {
             var neighbours = 0;
             for (var i = 0; i < field.Pieces.Length; i++)
             {
@@ -176,14 +188,7 @@ namespace SpaceJunkyard.Tests
                     neighbours += gap <= 0.5f ? 1 : 0;
                 }
             }
-            var inspection = default(ShipInspection);
-            new ShipCheck(ship, ShipBlueprintTests.Catalog()).Finish(ship, ref inspection);
-            TestContext.WriteLine($"{name}: {inspection.Pairs} contact tests, {neighbours} neighbouring pairs, " +
-                $"{field.Pieces.Length} pieces");
-            // Each neighbouring pair once and each piece against the hull once. Each arm of a wing may also meet the hull
-            // and every piece once; the far design has no wings, so for it this is exactly the pairs and the pieces.
-            var arms = 2 * ship.Parts.FindAll(part => part.Id == ShipClay.Wings).Count;
-            Assert.LessOrEqual(inspection.Pairs, neighbours + field.Pieces.Length + arms * (field.Pieces.Length + 1));
+            return neighbours;
         }
 
         // Fifteen tanks in rows away from the hull, end to end along each row, so most of them are loose.
@@ -214,7 +219,7 @@ namespace SpaceJunkyard.Tests
             for (var i = 0; i < count; i++)
             {
                 var id = Modules[random.NextInt(Modules.Length)];
-                if (id == ShipClay.Wings && wings++ >= 3)
+                if (id == ShipClay.Wing && wings++ >= 3)
                 {
                     id = "tank.standard";
                 }

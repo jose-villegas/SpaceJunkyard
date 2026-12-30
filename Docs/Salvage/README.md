@@ -1,122 +1,160 @@
 # Orbital salvage
 
-![Mochi firing its engines as the dashed cyan orbit grows toward the amber ring](departure.webp)
+The flight: ships carry debris from stations to habitats on real orbits, and every trip is an order. This page is about the simulation in [World](../../Assets/Source/World).
 
-Tap a panel's icon to change its size. The game remembers it, separately for phones and desktops.
+![The ring around Earth from above: nine named stations in three colours, a patch of debris behind each, and a green path from the low orbit out to the debris of Dew](ring.webp)
 
-- **Money** (top left) shows your cash, also on its icon.
-- **Ship** (bottom left) shows the name, activity, fuel, energy, cargo and orders. It shrinks to its orders, then to its icon, whose sign tells what the ship is doing or what is wrong. Deselecting a ship leaves its cargo and current order intact.
-- **Time** (top right) is a clock with the current speed. It opens **pause** and the three speeds, which count for every ship and station, even with no selection.
-- **Orbit** (below the clock) opens the graph, the arrival time and, where there is room, a legend. Closed, it counts down to the arrival.
-- **Fleet** (bottom right) comes with the first sale. It opens a row with a picture of each ship in the order you bought them, each with the sign of its state. Tap one to look at that ship. The last, smaller picture with a **price** builds one more like the ship in view. A plus on it means you can have it now, struck-through coins that you cannot pay it yet. The icon shows how many ships you have, and its sign the worst state among the ships out of view.
+*Seen from above, all move clockwise. White: debris. Small green dots: berths. The green path is a first trip, with the ring as it stands when the ship arrives.*
 
-Drag in open space with one finger or the left mouse button to turn the view around the ship, also from below. Slide two fingers together, or drag with the right mouse button, to move the view. The ship always stays on the screen, and if you let go with it close to the middle, it settles there. Pinch, turn the mouse wheel, or hold **+** or **−** to come closer or draw back. Two fingers only do one of the two until you lift one, so a pinch leaves the ship where it is on the screen, even with a resting thumb. Tap open space twice, or press **Home**, to get the usual angle back with the ship in the middle. Only your finger turns the view. Where the planet would come between the camera and your ship, the turn feels heavier, and the camera slides along the planet to the ship, so you keep seeing it. Turn back and it slides out the same way. If your ship flies behind the planet by itself, the view stays as you left it and shows the planet from a distance. From far away nothing slides at all.
+| To change | Read |
+|---|---|
+| Stations, orders, orbits, energy, fuel | This page |
+| What the player sees and touches, the camera | [Flight panels](Panels.md) |
+| What is kept and when | [Saved games](Saves.md) |
+| Why orders and prices are as they are, what comes next | [Places and fuel](../Design/Places.md) |
+| In which order the systems run | [One step of the flight](../README.md#one-step-of-the-flight) |
 
-All of this works while paused and at any speed, and it never changes the simulation. Closest, the ship fills the view. Furthest, you see its whole orbit and the stations around it. The angle and the zoom you choose stay the same after a refit or when you switch ships. Fingers that move the view never press a button. The wheel over a panel scrolls the panel.
+## Stations and debris
 
-The icons of the panels and the sun and eclipse icons roll as their state changes. Cash, cargo, fuel, energy, arrival time and orbital radii turn digit by digit. The motion keeps the same pace at every simulation speed.
+| Role | Component on its prefab | Does | Today |
+|---|---|---|---|
+| **None** | | Only throws out debris | Cove, Fern, Pebble |
+| **Depot** | `FuelDepot` | Fills tanks | Reef, Dew, Moth |
+| **Habitat** | `CargoBuyer`, `ShipBuilder` | Buys cells, refits and builds ships | Kite, Owl, Wisp |
 
-Tap **Collect**. Mochi chooses the earliest reachable pocket, including the launch wait and both burns. **Matching orbit** covers the approach. **Arrival** counts down in simulation minutes and seconds.
+- **Every station has a pocket,** the place its debris drifts to, 10° behind it. Ships that collect wait there.
+- **Depots and habitats also have a berth,** 3.5 units ahead, or [more for a large ship](../Shipyard/README.md#blueprints-and-files). A station without a role has none.
+- **A role is not a kind of station.** `PlaceSearch` reads the components, so one station can have several roles, and a depot can have its own price.
+- **Debris:** a station starts with 7 cells and then sends 1 or 2 at a fixed pace of its own, between 2 and 20 seconds. A cell drifts for 6 seconds before it can be picked up. At 20 cells, those on their way included, the station pauses, and what it missed is not made up for (`GarbageSpawnSystem`).
+- **The numbers are random but seeded by the slot,** so every new game has the same debris.
+- **A station can be closed** by disabling it. Cells on their way still arrive, those not yet released are dropped, and an order bound for it ends when the ship gets there. Nothing in the game closes one yet; only tests do.
 
-The **amber dot** tracks the chosen pocket or station berth. The **diamond** marks the rendezvous. The dashed path shows the orbit Mochi would follow if its engines stopped now. The target orbit stays **solid amber**.
+## Orders
 
-On the map and in space, **long cyan dashes** show sunlight and **short blue-violet dashes** show shadow. They follow the current positions of planets and moons. The shadow can move before Mochi gets there.
-
-<img src="orbit.webp" width="49%" alt="Mochi in low Earth orbit before the order">
-<img src="transfer.webp" width="49%" alt="The dashed transfer orbit changes from cyan to blue-violet behind Earth">
-
-**Burn 1 · Raise apogee.** The farthest point (apogee) rises from 26 to 44. The closest point (perigee) stays at 26. Mochi coasts halfway around the ellipse.
-
-<img src="approach.webp" width="49%" alt="Mochi approaching the amber rendezvous diamond">
-<img src="circularization.webp" width="49%" alt="The second burn raises perigee toward the station orbit">
-
-**Burn 2 · Circularize.** At apogee Mochi is moving too slowly to stay on the ring. A second prograde burn raises perigee to 44 and matches the pocket’s speed and period.
-
-![The amber guide disappears as Mochi matches the pocket and loads the first cell](pickup.webp)
-
-## Cargo and sales
-
-<img src="loaded.webp" width="49%" alt="Mochi carrying 20 cells with Sell available and no cash earned">
-<img src="sold.webp" width="49%" alt="Mochi at a habitat with an empty hold and $200 in Resources">
-
-Mochi holds **24 cells**. Collecting fills the hold. Tap **Sell** while idle to fly to a habitat with a partial load. Once Mochi matches the buyer’s berth with power and folded wings, the habitat buys the entire load for **$10 per cell**.
-
-At capacity, Mochi makes the sale automatically. If cells from the original pickup remain, Mochi returns for them. Later arrivals wait for another **Collect** order. When that pickup is done, Mochi stops and keeps any partial load aboard.
-
-Messages about the ship stand on its panel: what a sale paid, an empty battery, or why an order is stuck. What the open panel already says under the ship's name brings no message. Each leaves by itself, or swipe it aside. The **speech bubble** counts what still lasts, and a tap shows it. While the ship waits at the habitat with an empty hold, **Refit** takes the place of **Sell** and opens the [yard](../Clay/README.md#refit-at-a-habitat).
-
-Fuel depots refill the ship. Habitats buy cargo. If a buyer goes offline, Mochi keeps the load and looks for another buyer.
-
-Tap the **clock** to show the speeds. Use **1×** to watch the burns. **20×** and **120×** advance the whole simulation, including production and pickup. The countdown uses simulation seconds. Keys **1** to **3** choose a speed too.
-
-**Pause** or **Space** stops the whole simulation. You can still look around, switch ships and give orders: a ship plans its trip at once and leaves when time goes on. Space goes back to the speed before, and any speed ends the pause.
-
-## Solar energy
-
-![Solar panels folded, partway open and tracking the light](../Rendering/wings.webp)
-
-Watch at **1×**. Mochi unfolds its wings while coasting, turns the blue faces toward the Sun and charges only when fully open in sunlight. Each movement from folded to ready takes **eight simulation seconds**. The wings retract before either burn, pickup, sale or refueling. They stay folded from braking through service.
-
-<img src="eclipse.webp" width="49%" alt="Mochi in Earth's shadow with an empty battery and Collect disabled">
-<img src="sunrise.webp" width="49%" alt="Mochi back in sunlight, charging with Collect available again">
-
-Leave Mochi in its starting orbit at **120×** to watch an eclipse. The yellow sun means sunlight reaches the ship, even with its panels folded. The blue eclipse means the ship is behind a planet or moon, or outside the Sun’s range. A full battery lasts **180 simulation seconds** in darkness and recharges in **90 seconds** of sunlight with open wings.
-
-Watch the shadow move across the station ring. Ships, stations and drifting cells darken as they cross it. Station windows and engine plumes stay visible on the night side.
-
-Each burn takes **10** of the battery’s 180 units. A trip has two, so a ship leaves only with energy for both. The first is paid at ignition. The second is set aside, and darkness cannot drain it, so every ship that leaves can brake. If nothing else is left, the gauge stops there. Fuel, or energy that work waits for, **beats** in its sign and bar from 20% down. A ship with too little for a trip keeps its order, shows **Low battery** and leaves by itself after charging.
-
-At **0%**, new commands are rejected. If power runs out during service, Mochi pauses, coasts to recover enough charge for one fold in shadow, then stows the wings and resumes. Missed launch windows are replanned.
-
-## Fuel
-
-![Mochi refilling beside a fuel depot with the selected ship’s fuel gauge visible](refueling.webp)
-
-Each ship starts full. Both acceleration and braking use fuel, more for a heavier ship. Parts, fuel and cargo all weigh something, so a full hold makes the way to the buyer dearer than the way to the pocket, and every further tank adds a little less range. Heavy ships also burn longer, and more boosters shorten that. A burn lasts at most 4% of the flight, so a very heavy ship with few boosters burns shorter than its weight asks for, for the same fuel. Coasting and pickup are free. The first trip uses about a quarter of Mochi’s tank.
-
-**Collect** keeps enough fuel to reach a depot after pickup, even with a full hold. If no stocked pocket fits that budget, **To depot** marks the trip to a refueling berth. Mochi fills up for free, then resumes the order automatically. **No fuel route** means the ship is holding its orbit and checking again for a safe route.
-
-## Station releases
-
-![A habitat releases spent cells that tumble away and settle behind it](release.webp)
-
-Watch at **1×**. Each station releases its first seven cells in sequence, then sends out fresh batches as space opens up. Each cell takes six simulation seconds to reach the pocket. If Mochi arrives first, it waits for the first cell to settle.
-
-When a station goes offline, cells already in flight keep drifting. The station cancels any releases still queued.
-
-## Flight plan
+**A ship does nothing without an order.** The screen writes a `CollectRequest` with an action and a place, and `CollectionSystem` turns it into the ship's `Collector`.
 
 ```mermaid
-flowchart LR
-    Order["Collect"] --> Scan["Find a pocket with fuel to spare"]
-    Scan -->|Needs fuel| Depot["Fly to depot"]
-    Depot --> Refill["Refuel"] --> Scan
-    Scan -->|Different radius| Burn["Departure burn"]
-    Burn --> Transfer["Half ellipse"]
-    Scan -->|Same radius| Phase["One phasing orbit"]
-    Phase --> Match["Circularization burn"]
-    Transfer --> Match
-    Match --> Pickup["Recover cells"]
-    Pickup -->|Full| Buyer["Fly to a habitat"]
-    Sell["Sell partial load"] --> Buyer
-    Buyer --> Paid["Unload and receive cash"]
-    Paid -->|Original cells remain| Phase
+flowchart TB
+    Ask["CollectRequest<br/>action and place"] --> Check{"Free, and<br/>place in reach?"}
+    Check -->|no| Drop["Dropped"]
+    Check -->|yes| Wait["Searching<br/>until there is energy for both burns"]
+    Wait -->|Collect| Pocket["Fly to the pocket"]
+    Wait -->|Refuel| Depot["Fly to the depot"]
+    Wait -->|Sell| Buyer["Fly to the habitat"]
+    Pocket --> Load["Pick up, wait for more"]
+    Load -->|hold full| Idle["Idle, stays where it is"]
+    Depot --> Fill["Pay, then fill"] --> Idle
+    Buyer --> Paid["Unload, get paid"] --> Idle
 ```
 
-Later trips change the ship’s period for one revolution. [OrbitTransfer](../../Assets/Source/World/Dynamics/Orbiting/Components/OrbitTransfer.cs) solves Kepler’s equation during coast and approximates each short burn with a cubic curve matching the position and velocity at both ends.
+- The place never changes. If it cannot be served any more, the order ends and the cargo stays aboard (`CollectionSystem.Depart`).
+- On its way and in a berth a ship finishes its order first. At its pocket it takes any other, which ends the pickup (`Collector.Takes`).
+- Collect ends with a full hold. In an empty pocket the ship waits (`CollectionSystem.Collect`).
+- A missed launch window is planned again, to the same place (`PowerInterval.MissedLaunch`).
+- Two ships may share a place. It is only marked as taken (`OccupiedPlace`).
+- A request without a place takes the soonest free one. The panels always name one (`PlaceList.Soonest`).
 
-## Tune [WorldSubScene](../../Assets/Scenes/WorldSubScene.unity)
+**One exception:** a ship from a saved game that no longer can fly (`Grounded`) borrows what it lacks and goes to a habitat by itself, the only place that can help it. It takes no orders.
 
-- **Configuration → Ship Selection** sets the initial ship. The camera, guides and Selection panel follow `ShipSelection.Ship`.
-- **Player → Collector** sets the ship name, cargo capacity, pickup interval, burn duration, fuel capacity (0.15 is one standard tank), dry weight in tonnes, battery settings and **Panel Fold Seconds**. Mochi stores 180 energy units, gains two per second while charging and loses one per second in darkness.
-- [Habitat](../../Assets/Prefabs/Habitat.prefab) → **Cargo Buyer** sets the berth distance ahead of the station and price per cell.
-- [Sun](../../Assets/Prefabs/Sun.prefab) → **Astronomical Body → Light Range** sets the reach of sunlight (1,400 world units). Planets and moons block the line to the Sun’s center. Their shadow radius is half their world diameter.
-- [Fuel Depot](../../Assets/Prefabs/Fuel%20Depot.prefab) sets the berth distance ahead of the station and the time to fill an empty tank (120 simulation seconds).
-- **Earth → Body** places nine stations across 72 invisible slots. Each reserves five slots. Production runs every 2–20 seconds, with a cap of 20 cells including those in transit. **Release Spacing** sets the delay between cells and **Drift Seconds** sets their travel time.
-- [FlightView](../../Assets/Source/Presentation/FlightView.cs) holds the zoom limits. The near limit follows the selected ship's size. The far limit follows the ship's orbit, the orbit it is heading for and the ring of stations and pockets: about 149 units in the parking orbit and 186 at the stations. The usual view is 34 units.
-- [Economy](../../Assets/Settings/Economy.asset) sets what cells and fuel weigh, the exhaust speed, the weight boosters are rated for and the energy each burn takes. [Modules](../../Assets/Ships/Resources/Modules.asset) sets what each part weighs.
-- **GameAssets** supplies the solar relay, fuel depot, habitat and spent cell prefabs.
+**One list for all.** `PlaceList` works out time, fuel, price and reason for each station. The buttons, the station list, the simulation and the yard's launch check all ask it, so none can promise what another refuses. There are two kinds of reasons:
 
-HUD icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt)
+| Reason | Type | Values |
+|---|---|---|
+| **About the ship** | `OrderBlock` | Busy, no energy, hold empty, hold full, tank full, cannot fly |
+| **About the place** | `PlaceBlock` | Closed, around another planet, no depot to go on to, not enough fuel now, not even with a full tank |
 
-[Showcase](../../README.md) · [Run the scene](../Setup/) · [Collection system](../../Assets/Source/World/Garbage/CollectionSystem.cs) · [Orbit guides](../../Assets/Source/Presentation/OrbitGuide.cs)
+## Trips
+
+`OrbitTransfer.Plan` knows two kinds of trips. Both begin and end with a burn, and the planner only knows trips around one body.
+
+- **To another radius:** half an ellipse, begun at the moment that makes ship and target meet. From the low orbit at radius 26 to the ring at 44 that takes 13 minutes and 24 % of Mochi's tank (**model**). The chance for one pocket comes back every 30 minutes.
+- **On the same ring:** one lap on another orbit, back to the point where it began, while the target gets there. A target up to 120° ahead is caught on the inside, one farther ahead is awaited on the outside. Otherwise the ship would dip too close to Earth.
+
+![Two rings from above: a target 95 degrees ahead is caught on a smaller lap in 27 minutes, one 215 degrees ahead on a larger lap in 51 minutes](trips.webp)
+
+*Drawn with the game's formulas. Green: the ship and its lap. Yellow: the target as the ship leaves.*
+
+From a pocket to a habitat with a full hold takes 27 to 59 minutes of game time and 3 to 26 % of Mochi's tank (**model**, on today's ring).
+
+- **A burn is no instant push.** It takes Mochi 8 seconds, longer for a heavier ship, but never more than 4 % of the trip: the curve that joins the two orbits is only exact for a short arc.
+- **Once ignited, both burns happen,** whatever comes. That is why their energy and fuel are checked before.
+- **On arrival the ship takes over the target's orbit exactly.** `StationBerth.InFormation` relies on it.
+
+## Energy
+
+`ShipEnergy` holds the battery and how far the wings are open. `SolarEnergySystem` finds light and shadow within a step.
+
+| | Mochi |
+|---|---|
+| Battery | 180 units |
+| In sunlight with fully open wings | + 2 per second, whatever the angle |
+| In shadow | − 1 per second |
+| Each ignition | 10 units |
+| Opening or folding the wings | 8 seconds |
+
+- **Wings are folded** for each burn, and from arrival until the work is done, also while the ship waits for debris. So a ship at work does not charge.
+- **A trip starts only with energy for both burns.** The first is paid at ignition, the second is set aside (`Kept`), and no shadow can drain it. Every ship that leaves can brake.
+- **An empty battery** stops work and takes no orders. The ship opens its wings, charges enough to survive folding them in the dark, folds and goes on.
+- **Shadow:** a ship is dark while a planet or moon covers the middle of the Sun. Beyond 1,400 units from the Sun there is no light.
+- **How the wings roll is only for the eye** (`SolarLeafSystem`).
+
+## Fuel and weight
+
+- **Every kilogram counts.** Parts, fuel and cargo make each burn dearer, by the rocket equation in `BurnCost`. A full hold makes the same trip cost a quarter more.
+- **No order strands a ship.** Collect and Sell need fuel for the trip and the way on to a depot. For Collect that is planned with a full hold. Refuel needs only the trip.
+- **Refuel** pays on arrival and then fills, 120 seconds for a whole tank. It always fills it up, [also into debt](../Design/Rescue.md#debt). What is paid for reaches the tank even if the depot closes.
+- **The bill** is in whole dollars, rounded up: $90 for Mochi's tank.
+
+## Money
+
+**Only `LedgerSystem` changes the balance.** Who wants something puts a `Deal` with a new number into the request and waits for the answer.
+
+- **The same number is never paid twice.** The ledger remembers 32 answers, also in a saved game, and refuses a number older than those.
+- **It looks again by itself:** a ship must be in its berth with the cells it offered.
+- **A sale or a refill** is settled in the step in which the ship asks for it, as the ledger runs a second time after `CollectionSystem`. That is not always the step it arrives: without power it waits first. Filling the tank then takes its time.
+- **Another ship** is built for the price the player said yes to (`ShipLaunch.Agreed`) or not at all. The fleet has at most two ships, and the new one needs a free berth at a habitat.
+
+## The same at every speed
+
+Speeds are 1, 20 and 120. At 120×, one step can cover 40 seconds, longer than a whole burn. So everything that takes time works out the whole step, with the moment each thing happens: cells are picked up one by one at their own time, work counts only while there was power, and light and shadow are split where they change. A pause and a refit make the step zero seconds long.
+
+## To tune
+
+| Where | What |
+|---|---|
+| [Economy](../../Assets/Settings/Economy.asset) | Money of a new game, price of a cell, most ships, weights, exhaust speed, energy of a burn |
+| [Fuel Depot](<../../Assets/Prefabs/Fuel Depot.prefab>) | Price per unit of fuel ($600, 0 is free), time for a whole tank, berth |
+| [Habitat](../../Assets/Prefabs/Habitat.prefab) | Berth |
+| [WorldSubScene](../../Assets/Scenes/WorldSubScene.unity), on Earth | Rings with their stations, pace and limit of debris |
+| WorldSubScene, `GameAssets` | The station prefabs, dealt out in turn along each ring |
+| [Sun](../../Assets/Prefabs/Sun.prefab) | Reach of its light |
+| [Ship](../../Assets/Prefabs/Ship.prefab) | Start orbit, and Mochi's numbers when a flight is opened without a yard. A built ship has those of [its parts](../Shipyard/Parts.md#the-catalogue) |
+
+## To extend
+
+**A new role for stations:** a component on the prefab, a flag in `StationRoles`, and its lines in `PlaceSearch.TrySurvey` and `PlaceList.Serves`.
+
+**A new order** also needs:
+
+1. A number at the end of `OrderAction`, after `None`, and of `CollectionPhase` if it has a phase of its own. Both are in saved games.
+2. The same in `GameSaves.IsSound`, which calls every number it does not know damaged, and a [higher version](Saves.md#versions).
+3. Its phase in `CollectionSystem.Depart` and what happens on arrival in `ServiceTarget`.
+4. If it costs or earns money, a deal of its own in `LedgerSystem`.
+5. Its reasons in `CollectRequest.Check` or `PlaceList`, and [a button](Panels.md#to-extend).
+
+**A station more, or a ring:** the scene, [its name](../../Assets/Settings/StationNames.asset), and the copy of the ring in `FirstTrip`, which the yard uses because the scene is not loaded there. More is told in [Places and fuel](../Design/Places.md#in-the-code).
+
+## Tests
+
+| Change | Run |
+|---|---|
+| What starts, ends or replaces an order | `OrderTests` |
+| Which places are offered, with time, fuel and reason | `PlaceListTests` |
+| Pickup, debris, pause, every speed | `CollectionTests` |
+| Orbits and burns | `OrbitTransferTests` |
+| Fuel and weight | `BurnCostTests`, `WeightTests` |
+| Light, shadow, wings | `SolarEnergyTests`, `SolarRollTests` |
+| Deals, several ships | `FleetTests` |
+| The ring against its copy | `ShipyardTests` |
+
+[Documentation](../) · [Flight panels](Panels.md) · [Saved games](Saves.md) · [Places and fuel](../Design/Places.md) · [Shipyard](../Shipyard/)

@@ -24,9 +24,10 @@ Material:
     serializedVersion: 3
     m_TexEnvs: []
     m_Ints: []
-    m_Floats:
-    - _Limb: 0.6
+    m_Floats: []
     m_Colors:
-    - _BaseColor: {r: 3, g: 1.9, b: 0.62, a: 1}
+    - _BaseColor: {r: 4.9, g: 4.2, b: 1.28, a: 1}
+    - _EdgeColor: {r: 4.9, g: 1.89, b: 0.345, a: 1}
+    - _GlowColor: {r: 0.128, g: 0.093, b: 0.033, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

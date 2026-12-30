@@ -14,7 +14,7 @@ namespace SpaceJunkyard.Presentation
     {
         [SerializeField] private ShipCatalog _catalog;
         [SerializeField] private Material _shipClay;
-        [SerializeField] private GameObject _shipWings;
+        [SerializeField] private GameObject _shipWing;
         [SerializeField, Tooltip("Flight deck, tail and radio, which every ship has.")] private GameObject[] _shipFittings;
 
         private Button _continue;
@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Presentation
                 _continuing = false;
                 Loading.Await(_fleet, _catalog);
                 _fleet = null;
-                SceneManager.LoadSceneAsync("SampleScene");
+                SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             }
         }
 
@@ -49,8 +49,7 @@ namespace SpaceJunkyard.Presentation
             _reason = _home.Q<Label>("continue-reason");
             _continue.clicked += Continue;
             _stored = null;
-            _unsaved = _unread = false;
-            _refused = Loading?.Failed ?? false;
+            _unsaved = _unread = _refused = false;
             ShowGame();
             _finding = FindGame();
         }
@@ -69,6 +68,7 @@ namespace SpaceJunkyard.Presentation
             try
             {
                 var stored = await GameStore.Auto.LoadAsync(_catalog);
+                _refused = stored.Revision != null && stored.Revision == Loading?.Refused;
                 if (_refused)
                 {
                     GameStore.Auto.Refuse();
@@ -84,7 +84,7 @@ namespace SpaceJunkyard.Presentation
                 _stored = stored;
                 _unread = stored.State == StoredState.Unknown;
                 _fleet?.Dispose();
-                _fleet = stored.Loadable && !_refused ? new FleetClay(stored.Save, Photograph) : null;
+                _fleet = stored.Loadable && !_refused ? new FleetClay(stored.Save, Photograph) { Revision = stored.Revision } : null;
                 ShowGame();
                 await CheckSaved();
             }
@@ -98,7 +98,7 @@ namespace SpaceJunkyard.Presentation
 
         private Texture2D Photograph(ShipBlueprint design, Mesh clay)
         {
-            return ShipPicture.Take(_camera, design, clay, _shipClay, _shipWings, _shipFittings);
+            return ShipPicture.Take(_camera, design, clay, _shipClay, _shipWing, _shipFittings);
         }
 
         // A game that cannot be loaded says why. Without any the menu is that of a new player.

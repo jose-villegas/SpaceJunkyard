@@ -23,6 +23,29 @@ namespace SpaceJunkyard.World.Ships
         public Vector3 Position = Vector3.positiveInfinity;
         public Quaternion Rotation;
         public ClayJoin Join;
+        // The copies of one part share a number and are edited together, in the order they stand around the ship. 0 is alone.
+        public int Group;
+        // Once a copy is removed its place stays free: how many places the ring has, and which one this part has. Both are 0
+        // before that.
+        public int Ring;
+        public int Slot;
+
+        internal ShipPart Copy()
+        {
+            return new ShipPart { Id = Id, Position = Position, Rotation = Rotation, Join = Join, Group = Group, Ring = Ring, Slot = Slot };
+        }
+
+        // A part of its own from now on.
+        internal void Free()
+        {
+            Group = Ring = Slot = 0;
+        }
+
+        // The same kind of part in the very same place.
+        internal bool StandsLike(ShipPart other)
+        {
+            return Id == other.Id && Position.Equals(other.Position) && Rotation.Equals(other.Rotation);
+        }
 
         internal bool Placed(bool root)
         {
@@ -42,11 +65,13 @@ namespace SpaceJunkyard.World.Ships
     internal sealed class ShipBlueprint
     {
         // Raise it with every new join or higher limit too, or older builds call such a ship damaged instead of newer.
-        // Version 1 had one join for the whole ship. Builds from then refuse this version rather than flatten it.
+        // A ship of an earlier version is refused.
         internal const int CurrentVersion = 2;
         // The command hull and 127 more, the most that the clay lists and the ship check hold: 127 pieces of 32 bytes fill
         // a FixedList4096Bytes.
         internal const int MaxParts = 128;
+        // Places in a ring of copies.
+        internal const int MaxRing = 32;
         internal const float SoftBlend = 0.48f;
         internal const float MaxBlend = 0.5f;
         // How far a part may be from the hull: in length, height and width.
@@ -54,31 +79,57 @@ namespace SpaceJunkyard.World.Ships
 
         public int Version;
         public string Name;
-        // How far soft neighbours flow together. Saves from before this field keep the soft joins.
+        // How far soft neighbours flow together.
         public float Blend = SoftBlend;
         // What new parts start with.
         public ClayJoin Join;
         public List<ShipPart> Parts = new();
 
-        // Expects a blueprint straight from a file. In version 1 a blend of zero made every join hard.
-        internal void Upgrade(ShipCatalog catalog)
+        // The part and its copies, as places in the list and in its order.
+        internal List<int> Copies(int index)
         {
-            var old = Version == 1;
-            if (old)
+            var part = Parts[index];
+            if (part.Group == 0)
             {
-                Version = CurrentVersion;
-                Join = Blend == 0 ? ClayJoin.Hard : ClayJoin.Soft;
-                Blend = Blend == 0 ? SoftBlend : Blend;
+                return new List<int> { index };
             }
-            foreach (var part in Parts)
+            var copies = new List<int>();
+            for (var i = 0; i < Parts.Count; i++)
             {
-                part.Join = old ? Join : part.Join;
-                if (part.Join == ClayJoin.Hard && catalog.TryFind(part.Id, out var module) && !module.HasJoin)
+                if (Parts[i].Group == part.Group && Parts[i].Id == part.Id)
                 {
-                    // Nobody could see it or change it back, but it would count as a change to the ship.
-                    part.Join = ClayJoin.Soft;
+                    copies.Add(i);
                 }
             }
+            return copies;
+        }
+
+        // Which of the places in their ring these copies have. They have all of them if none was removed, or if a damaged save makes
+        // no sense.
+        internal int[] Slots(IReadOnlyList<int> copies, out int ring)
+        {
+            var slots = new int[copies.Count];
+            ring = Parts[copies[0]].Ring;
+            var known = ring > copies.Count && ring <= MaxRing;
+            for (var i = 0; i < slots.Length; i++)
+            {
+                var part = Parts[copies[i]];
+                slots[i] = part.Slot;
+                known &= part.Ring == ring && part.Slot < ring && part.Slot > (i > 0 ? slots[i - 1] : -1);
+            }
+            for (var i = 0; i < slots.Length && !known; i++)
+            {
+                slots[i] = i;
+            }
+            ring = known ? ring : slots.Length;
+            return slots;
+        }
+
+        internal bool HasGap(int index)
+        {
+            var copies = Copies(index);
+            Slots(copies, out var ring);
+            return ring > copies.Count;
         }
 
         internal bool TryDerive(ShipCatalog catalog, out ShipSpecs specs, out string error)

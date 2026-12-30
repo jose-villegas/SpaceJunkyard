@@ -2,11 +2,30 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Runtime.CompilerServices;
+using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools.Constraints;
+using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace SpaceJunkyard.Tests
 {
+    internal static class NoGarbage
+    {
+        internal static void InFrames(int count, Action<int> run)
+        {
+            // A disabled recorder must fail the test, even when the measured loop makes no garbage.
+            Assert.That(() => GC.KeepAlive(new byte[64]), Is.AllocatingGCMemory(), "GC.Alloc missed a known allocation");
+            Assert.That(() =>
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    run(i);
+                }
+            }, Is.Not.AllocatingGCMemory());
+        }
+    }
+
     // Waits for the simulation without waiting for the real clock: every frame is one frame of a phone long for the world,
     // however soon this machine has drawn it. Nothing is skipped. Time without a scale goes on as ever, so presses, tips and
     // sound keep their real pace. Wait for those with Within. What follows the scaled time goes with the world, as does the
@@ -14,8 +33,8 @@ namespace SpaceJunkyard.Tests
     internal static class TestClock
     {
         internal const float Step = 1f / 60;
-        // Only ends a test whose frames stop coming. The framework gives up on any test after 180 s.
-        private const float Hang = 150;
+        // Only ends a test whose frames stop coming, before TestLimit does.
+        internal const float Hang = 150;
 
         // What this editor had before, while something is held.
         private static (float Step, int Rate)? _usual;

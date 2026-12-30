@@ -55,7 +55,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenTray();
             foreach (var (id, sign, number) in new[]
                 {
-                    ("drive.booster", "text", "text"), ("tank.standard", "fuel", "fuel"), ("solar.wings", "sunlight", "energy"),
+                    ("drive.booster", "text", "text"), ("tank.standard", "fuel", "fuel"), ("solar.wing", "sunlight", "energy"),
                     ("collector.scoop", "collect", "collect"), ("hold.standard", "cargo", "cargo"), ("hold.large", "cargo", "cargo"),
                     ("frame.beam", "text", "text")
                 })
@@ -123,7 +123,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
-            foreach (var (name, number, bar) in new[] { ("fuel", "fuel-percent", "fuel-bar"), ("energy", "energy-percent", "energy"), ("cargo", "cargo-count", "cargo") })
+            foreach (var (name, number, bar) in new[] { ("fuel", "fuel-value", "fuel-bar"), ("energy", "energy-value", "energy"), ("cargo", "cargo-value", "cargo") })
             {
                 AssertColour(PaletteTests.Named(name), _flight.Q(number).resolvedStyle.color, $"{name}: the number");
                 AssertColour(PaletteTests.Named(bar), PaletteTests.Face(_flight.Q($"{name}-fill")), $"{name}: the bar");
@@ -131,14 +131,18 @@ namespace SpaceJunkyard.Tests
             }
             foreach (var (sign, colour) in new[]
                 {
-                    ("tank", "fuel"), ("package", "cargo"), ("sun", "sunlight"), ("eclipse", "shadow"), ("sun-icon", "sunlight"), ("shadow-icon", "shadow")
+                    ("reading-fuel", "fuel"), ("reading-cargo", "cargo"), ("reading-sun", "sunlight"), ("reading-shadow", "shadow")
                 })
+            {
+                AssertColour(PaletteTests.Named(colour), _flight.Q(className: sign).resolvedStyle.unityBackgroundImageTintColor, sign);
+            }
+            foreach (var (sign, colour) in new[] { ("sun-icon", "sunlight"), ("shadow-icon", "shadow") })
             {
                 AssertColour(PaletteTests.Named(colour), _flight.Q(sign).resolvedStyle.unityBackgroundImageTintColor, sign);
             }
             foreach (var (word, colour) in new[]
                 {
-                    ("arrival-time", "text"), ("radii", "text"), ("current", "text"), ("target", "text"), ("sun-key", "sunlight"), ("shadow-key", "shadow")
+                    ("arrival-time", "text"), ("pe", "text"), ("current", "text"), ("target", "text"), ("sun-key", "sunlight"), ("shadow-key", "shadow")
                 })
             {
                 AssertColour(PaletteTests.Named(colour), _flight.Q(word).resolvedStyle.color, word);
@@ -147,16 +151,6 @@ namespace SpaceJunkyard.Tests
             // Closed, the orbit tells the time of arrival. Time has no colour.
             AssertColour(PaletteTests.Named("text"), _flight.Q("orbit-toggle").Q(className: "closed-face").Q(className: "fold-picture")
                 .resolvedStyle.unityBackgroundImageTintColor, "the sign of the arrival");
-
-            // In the sun and out of it, only the sign changes.
-            foreach (var sunlit in new[] { true, false })
-            {
-                _flight.Q("energy").EnableInClassList("sunlit", sunlit);
-                yield return null;
-                AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-percent").resolvedStyle.color, $"sunlit {sunlit}: the number");
-                AssertColour(PaletteTests.Named("energy"), _flight.Q("energy-label").resolvedStyle.color, $"sunlit {sunlit}: the label");
-                AssertColour(PaletteTests.Named("energy"), PaletteTests.Face(_flight.Q("energy-fill")), $"sunlit {sunlit}: the bar");
-            }
         }
 
         // Every state there is, against the badge beside it: with any charge, enough fuel or too little, at rest and on its way.
@@ -174,10 +168,9 @@ namespace SpaceJunkyard.Tests
                             var low = stranded && phase == CollectionPhase.Searching;
                             var empty = percent == 0 && (!flying || coasting);
                             var badge = FleetShip.State(phase, RunningLow.Energy(phase, flying, percent, low, false), thirsty, flying, empty);
-                            var state = SalvageHud.Activity(true, badge.Level, empty, low, flying, phase);
+                            var state = SalvageHud.Activity(true, empty, low, flying, false, phase);
                             // A battery or a tank that only runs low has its badge, and the line goes on telling what the ship does.
-                            var expected = badge.Level == MessageLevel.Error ? SalvageHud.Stuck :
-                                badge.Doing == BadgeSign.Empty || badge.Doing == BadgeSign.Energy && (empty || low) ? SalvageHud.OutOfEnergy : null;
+                            var expected = badge.Doing == BadgeSign.Empty || badge.Doing == BadgeSign.Energy && (empty || low) ? SalvageHud.OutOfEnergy : null;
                             var where = $"{phase} at {percent}%, stranded {low}, flying {flying}, coasting {coasting}: {state} beside {badge}";
                             Assert.AreEqual(expected, SalvageHud.Trouble(state), where);
                             Assert.IsFalse((empty || low) && expected == null, where);
@@ -185,7 +178,7 @@ namespace SpaceJunkyard.Tests
                     }
                 }
             }
-            Assert.IsNull(SalvageHud.Trouble(SalvageHud.Activity(false, MessageLevel.Info, false, false, false, CollectionPhase.Idle)), "No ship");
+            Assert.IsNull(SalvageHud.Trouble(SalvageHud.Activity(false, false, false, false, false, CollectionPhase.Idle)), "No ship");
         }
 
         [UnityTest]
@@ -200,9 +193,7 @@ namespace SpaceJunkyard.Tests
             foreach (var (phase, charge, words, colour, trouble) in new[]
                 {
                     (CollectionPhase.Idle, 0.9, "In orbit", "sign", false), (CollectionPhase.Idle, 0, "No energy", "energy", true),
-                    (CollectionPhase.NoFuelRoute, 0.9, "No fuel route", "error-text", true), (CollectionPhase.Idle, 0.9, "In orbit", "sign", false),
-                    (CollectionPhase.NoFuelRoute, 0, "No fuel route", "error-text", true), (CollectionPhase.NoBuyer, 0, "No buyer", "error-text", true),
-                    (CollectionPhase.NoBuyer, 0.9, "No buyer", "error-text", true), (CollectionPhase.Collecting, 0.9, "Collecting", "sign", false)
+                    (CollectionPhase.Collecting, 0.9, "Collecting", "sign", false)
                 })
             {
                 SetPhase(ship, phase);

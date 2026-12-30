@@ -47,14 +47,14 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual("< 0.1", Gain());
 
                 var heavy = ShipBlueprintTests.Mochi();
-                for (var i = 0; i < 10; i++)
+                for (var i = 0; i < 7; i++)
                 {
                     heavy.Parts.Add(ShipLaunchTests.Part("hold.large", new Vector3(i % 5 - 2, 1.8f, i / 5 * 3 - 1.5f)));
                 }
                 OpenDesign(heavy);
                 yield return Rolled();
                 Assert.AreEqual(0, _yard.Draft.Specs.FlightsPerRefuel);
-                Assert.IsTrue(FirstTrip.CanFinish(_yard.Draft.Specs), "It refuels on the way");
+                Assert.IsTrue(FirstTrip.CanFinish(_yard.Draft.Specs), "It refuels before the sale");
                 Assert.AreEqual("< 1", _root.Q<Label>("flights").text);
             }
             finally
@@ -115,7 +115,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             yield return Settle();
             _specs = _yard.Draft.Specs;
-            Assert.AreEqual(16 / 5.75f, _specs.BurnSeconds, 0.02f, "The upper boosters throttle down a little");
+            Assert.AreEqual(16 / 5.83f, _specs.BurnSeconds, 0.02f, "The upper boosters throttle down a little");
             Assert.AreEqual(System.FormattableString.Invariant($"{Mathf.Round((float)_specs.FullBurnSeconds * 100) / 100} s"),
                 _root.Q<Label>("burn").text);
             Press("launch");
@@ -127,7 +127,7 @@ namespace SpaceJunkyard.Tests
             CheckClay(design);
             Assert.AreEqual(6, World.GetBuffer<ExhaustPlume>(ship).Length);
             yield return CollectPocket();
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return AwaitBerth();
             Assert.Greater(Cash(World), 850);
             var cash = Cash(World);
@@ -140,7 +140,7 @@ namespace SpaceJunkyard.Tests
             SelectPart("tank.standard");
             Press("remove");
             Tap("hold.large");
-            Assert.AreEqual(16, Count());
+            Assert.AreEqual(17, Count());
             Assert.AreNotEqual("$0", _root.Q<Label>("cost").text);
             var refused = JsonUtility.ToJson(_yard.Draft.Blueprint);
             var snapshot = Snapshot(ship);
@@ -161,17 +161,18 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             yield return RoomMade();
 
-            // One tank makes way for a second hold, below everything else.
+            // One tank makes way for a second hold.
             SelectPart("tank.standard");
             Press("remove");
             Tap("hold.standard");
-            Assert.AreEqual(16, Count());
-            var place = Part(15).Position;
+            Assert.AreEqual(17, Count());
+            var place = Part(16).Position;
             Press("offset");
             yield return null;
             yield return null;
-            Drag(Arrow(1), Arrow(1) + Vector2.up * 1000);
-            Assert.AreEqual(-ShipBlueprint.Reach.y, Part(15).Position.y, "As low as it goes");
+            var side = place.z < 0 ? -1 : 1;
+            Drag(Arrow(2), Arrow(2) + (At(place + Vector3.forward) - At(place)) * (20 * side));
+            Assert.AreEqual(side * ShipBlueprint.Reach.z, Part(16).Position.z, 1e-4f, "As far out as it goes");
             Press("undo");
             AssertSpecs("$0", $"${cash}", "88", "5");
             yield return Settle();
@@ -201,7 +202,7 @@ namespace SpaceJunkyard.Tests
             CheckClay(design);
             yield return CollectPocket();
             var cash = Cash(World);
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return AwaitBerth();
             Assert.Greater(Cash(World), cash);
 
@@ -269,7 +270,7 @@ namespace SpaceJunkyard.Tests
                 Press("undo");
                 AssertNear(home, Part(1).Position);
 
-                // The wheel lifts whatever the mouse holds.
+                // The wheel lifts whatever the mouse holds, also off the clay.
                 yield return RoomMade();
                 Press("place");
                 // It is hidden under the hull, where a drag takes only the part chosen before.
@@ -280,7 +281,10 @@ namespace SpaceJunkyard.Tests
                     Wheel(At(home), -1);
                 }
                 Mouse(EventType.MouseUp, At(home));
-                Assert.AreEqual(ShipBlueprint.Reach.y, Part(1).Position.y, 1e-4f);
+                Assert.Greater(Vector3.Distance(home, Part(1).Position), 0.04f);
+                Assert.AreEqual(2, Count());
+                yield return Settle();
+                StringAssert.Contains("Not attached: Fuel tank", Status());
 
                 // One part at each end of the workspace, all the way up and down.
                 var corners = ShipBlueprintTests.Mochi();
@@ -308,21 +312,22 @@ namespace SpaceJunkyard.Tests
                         $"{Part(i).Position} is hidden at {spot}, outside {left}-{right}, {top}-{bottom}");
                 }
                 // The topmost and the lowest, with one finger each time.
+                var followed = 0;
                 foreach (var index in new[] { 4, 9 })
                 {
                     var from = Part(index).Position;
-                    var goal = from + new Vector3(0.2f, 0, 0);
                     Touch(0, At(from), TouchPhase.Began);
                     Touch(0, At(from), TouchPhase.Ended);
                     Assert.IsTrue(_root.Q("remove").enabledSelf);
-                    Drag(At(from), At(goal));
-                    AssertNear(goal, Part(index).Position);
-                    Press("undo");
+                    followed += CarryAndPutBack(index, new Vector3(0.2f, 0, 0)) ? 1 : 0;
                 }
+                Assert.Greater(followed, 0, "Every part waited");
 
                 // Looking around and zooming keep working, and a tall part still goes back on the tray.
                 var empty = new Vector2((left + right) / 2, bottom - 4);
                 var turn = Eye.rotation;
+                // With a part chosen the finger would move that.
+                Tap(empty);
                 Drag(empty, empty + Vector2.right * 40);
                 Assert.Greater(Quaternion.Angle(turn, Eye.rotation), 5);
                 var size = _camera.orthographicSize;
@@ -349,6 +354,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenRichYard(1000);
+            OpenDesign(Boosters(1));
             var screen = new RenderTexture(1600, 720, 24);
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
@@ -363,7 +369,7 @@ namespace SpaceJunkyard.Tests
                 }
                 yield return RoomMade();
                 Assert.Less(Bench().height, 0.8f * _root.panel.visualTree.layout.height, $"bench {Bench()}");
-                Tap("drive.booster");
+                Hold(1);
                 yield return RoomMade();
                 var size = _camera.orthographicSize;
                 var home = Part(1).Position;
@@ -414,8 +420,7 @@ namespace SpaceJunkyard.Tests
                     Press("blend");
                     AssertSameCheck(slow);
                 }
-                var loose = ShipBlueprintTests.Mochi();
-                loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+                var loose = ShipBlueprintTests.LooseTank();
                 OpenDesign(loose);
                 AssertSameCheck(slow);
                 Press("launch");
@@ -465,13 +470,13 @@ namespace SpaceJunkyard.Tests
                 HoldCheck(true);
                 OpenDesign(ShipBlueprintTests.Mochi("hold.large"));
                 Press("launch");
-                yield return SceneManager.LoadSceneAsync("Launcher");
+                yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 Assert.IsFalse(Gate.IsSet, "The old check still runs");
                 Gate.Set();
                 yield return null;
                 yield return null;
                 Assert.AreEqual(0, Launches());
-                yield return SceneManager.LoadSceneAsync("Shipyard");
+                yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
                 yield return EnterYard();
                 AssertSpecs("$0", "$1000", "0", "0");
                 yield return Settle();

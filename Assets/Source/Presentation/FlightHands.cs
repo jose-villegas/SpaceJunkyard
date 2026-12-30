@@ -24,10 +24,12 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _space;
         private readonly Camera _camera;
         private readonly FlightLook _look;
+        private readonly LabelTaps _labels;
         // How far apart two fingers on the controls were when the second landed.
         private float _spread;
         private Vector2 _pressed;
         private bool _turning;
+        private bool _covered;
         // There were two fingers since the first one landed. What is left of them does nothing.
         private bool _pinched;
         private TwoFingers _two;
@@ -43,12 +45,13 @@ namespace SpaceJunkyard.Presentation
         // A turn or a pinch is going on.
         internal bool Busy => _turning || _fingers.Count > 1;
 
-        internal FlightHands(VisualElement root, Camera camera, FlightLook look, VisualElement[] others)
+        internal FlightHands(VisualElement root, Camera camera, FlightLook look, VisualElement[] others, LabelTaps labels)
         {
             _roots = new List<VisualElement>(others) { root }.ToArray();
             _space = root.Q("space");
             _camera = camera;
             _look = look;
+            _labels = labels;
             foreach (var area in _roots)
             {
                 area.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
@@ -80,9 +83,23 @@ namespace SpaceJunkyard.Presentation
             _space.UnregisterCallback<WheelEvent>(Scroll);
         }
 
+        // Something lies over the whole flight, whose fingers and keys are not for it.
+        internal bool Covered
+        {
+            set
+            {
+                _covered = value;
+                if (value)
+                {
+                    LetGo();
+                }
+            }
+        }
+
         // Whatever covers the flight takes the fingers too. It never hears of them again.
         internal void LetGo()
         {
+            _labels.Close();
             _others.Clear();
             while (_fingers.Count > 0)
             {
@@ -162,7 +179,7 @@ namespace SpaceJunkyard.Presentation
         private void ReadKeys(float seconds)
         {
             var keys = Keyboard.current;
-            if (keys == null || !_space.enabledInHierarchy)
+            if (keys == null || _covered || !_space.enabledInHierarchy)
             {
                 return;
             }
@@ -188,7 +205,8 @@ namespace SpaceJunkyard.Presentation
         // Every finger passes here first, before any button sees it.
         private void Land(PointerDownEvent evt)
         {
-            if (evt.target == _space || evt.pointerType != PointerType.touch)
+            _labels.Elsewhere(evt.target as VisualElement);
+            if (_covered || evt.target == _space || evt.pointerType != PointerType.touch)
             {
                 return;
             }
@@ -308,7 +326,12 @@ namespace SpaceJunkyard.Presentation
             _pinched = _fingers.Count > 1;
             if (_pinched)
             {
+                _labels.Cancel();
                 _look.Hold();
+            }
+            else if (_labels.Begin(position))
+            {
+                _tap = default;
             }
             _pressed = position;
             Rest();
@@ -351,8 +374,9 @@ namespace SpaceJunkyard.Presentation
 
         private void Turn(Vector2 was, Vector2 now)
         {
-            if (!_turning && Vector2.Distance(now, _pressed) > ViewHands.TapSlop)
+            if (!_turning && Vector2.Distance(now, _pressed) > _labels.Slop)
             {
+                _labels.Cancel();
                 _turning = true;
                 _look.Hold();
             }
@@ -395,11 +419,13 @@ namespace SpaceJunkyard.Presentation
                 _space.ReleasePointer(pointer.pointerId);
                 return;
             }
-            var tapped = evt is PointerUpEvent && !_turning && !_pinched;
-            if (!Forget(pointer.pointerId))
+            if (!_fingers.ContainsKey(pointer.pointerId))
             {
                 return;
             }
+            var tapped = evt is PointerUpEvent && !_turning && !_pinched &&
+                !_labels.Release(Vector2.Distance(pointer.position, _pressed), pointer.pointerType == PointerType.touch);
+            Forget(pointer.pointerId);
             _space.ReleasePointer(pointer.pointerId);
             if (tapped && _tap.Tap(pointer.position))
             {
@@ -425,6 +451,7 @@ namespace SpaceJunkyard.Presentation
             }
             Follow();
             _fingers.Remove(pointer);
+            _labels.Cancel();
             Rest();
             return true;
         }

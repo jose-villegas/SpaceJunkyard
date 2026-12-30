@@ -1,10 +1,12 @@
 # Space Junkyard
 
-![Mochi, a hand-pressed clay salvage ship with a yellow cockpit and teal boosters](Docs/Clay/mochi.webp)
+![Mochi, a clay salvage ship with a yellow cockpit and teal boosters](Docs/Clay/mochi.webp)
 
-Command **Mochi** in low Earth orbit. Match a debris pocket’s orbit, load spent cells and sell the cargo at a habitat. Spend the earnings there on a better ship.
+Clear the debris around Earth with ships pressed from clay. Build one in the yard, match the orbit of a cloud of spent cells, load them and sell them at a habitat. The money buys better parts, or a second ship.
 
-<a href="Docs/Salvage/"><img src="Docs/Salvage/orbit.webp" width="49%" alt="Mochi orbiting Earth between a solar relay and a habitat"></a>
-<a href="Docs/Salvage/"><img src="Docs/Salvage/transfer.webp" width="49%" alt="Mochi following a dashed transfer ellipse with blue-violet shadow and cyan sunlight toward the solid amber station orbit"></a>
+![The yard: Mochi on its round dock, parts to the left, price and weight to the right](Docs/Clay/yard.webp)
 
-**[Run in Unity](Docs/Setup/)** · [Orbital salvage](Docs/Salvage/) · [Clay workshop](Docs/Clay/) · [Sound](Docs/Sound/)
+<img src="Docs/Salvage/flight.webp" width="60%" alt="Mochi in orbit above the night side of Earth, with stations ahead">
+<img src="Docs/Salvage/wings.webp" width="38%" alt="Mochi in flight, unfolding its solar panels and turning them to the Sun">
+
+**[Run in Unity](Docs/Setup/)** · **[Documentation](Docs/)**

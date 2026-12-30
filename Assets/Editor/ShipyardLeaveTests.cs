@@ -37,10 +37,11 @@ namespace SpaceJunkyard.Tests
             Press("cancel");
 
             // The check completes before the unloading yard gets its last update.
-            var deadline = Time.realtimeSinceStartup + 10;
-            while (!Hidden<ShipCheck>("_check").Done)
+            var check = Hidden<ShipCheck>("_check");
+            var deadline = System.Diagnostics.Stopwatch.StartNew();
+            while (!check.Done)
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "The check never finished");
+                Assert.Less(deadline.Elapsed.TotalSeconds, 10, "The check never finished before unloading");
                 Thread.Sleep(1);
             }
             _yard.SendMessage("Update");
@@ -84,7 +85,7 @@ namespace SpaceJunkyard.Tests
             CheckAssembly(World, ship, ShipDesign.Read(World, ship, "Mochi"), clay);
 
             // Leaving the flight releases it, and nothing of the refit reaches the next game.
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             yield return SpaceJunkyardTests.AwaitChange(() => clay == null);
             AssertSpecs("$0", "$1000", "0", "0");
@@ -97,7 +98,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(24, World.GetComponentData<ShipCargo>(ship).Capacity);
             Assert.IsFalse(World.HasComponent<LastRefit>(ship));
             Assert.AreEqual("", Said());
-            Assert.AreEqual(DisplayStyle.None, _flight.Q("refit").resolvedStyle.display);
+            Assert.IsFalse(_flight.Q("refit").enabledSelf, "Not in a berth");
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
             using var requests = World.CreateEntityQuery(typeof(ShipRefit));
             Assert.IsTrue(bays.IsEmpty);
@@ -228,7 +229,7 @@ namespace SpaceJunkyard.Tests
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return MoorMochi();
             var ship = Ship(World);
-            var percent = _flight.Q<Label>("energy-percent");
+            var percent = _flight.Q<Label>("energy-value");
             SetBattery(ship, 90, 0);
             yield return Within(5, () => percent.text == "50%");
             yield return Within(8, () => Said() == "");

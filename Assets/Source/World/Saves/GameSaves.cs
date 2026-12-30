@@ -10,15 +10,15 @@ namespace SpaceJunkyard.World.Saves
     // What makes a saved game one that can be loaded.
     internal static class GameSaves
     {
-        internal const int Version = 1;
+        internal const int Version = 3;
 
         internal static SaveType<GameSave> Named(string name)
         {
             return new SaveType<GameSave>(name, Version).Check(FindProblem);
         }
 
-        // Whether this version of the game has all that the ships are made of. Brings older designs up to date. A game with a
-        // fault is not damaged: never store another one over it.
+        // Whether this version of the game has all that the ships are made of. A game with a fault is not damaged: another
+        // version may load it. It stays until the player starts a new game in its place.
         internal static ShipFault FindFault(GameSave save, ShipCatalog catalog)
         {
             foreach (var design in save.Designs)
@@ -32,7 +32,6 @@ namespace SpaceJunkyard.World.Saves
                 {
                     return ShipFault.UnknownPart;
                 }
-                blueprint.Upgrade(catalog);
                 if (!blueprint.TryDerive(catalog, out _, out _))
                 {
                     return ShipFault.Damaged;
@@ -115,7 +114,22 @@ namespace SpaceJunkyard.World.Saves
         {
             return ship.Price >= 0 && ship.Cells >= 0 && NotNegative(ship.Fuel, ship.Charge, ship.Kept, ship.OpenSeconds) &&
                 ship.Kept <= ship.Charge &&
-                ship.Order.Phase <= CollectionPhase.NoBuyer && Finite(ship.Order.PickupCutoff, ship.Order.NextAction);
+                IsSound(ship.Order);
+        }
+
+        private static bool IsSound(in SavedOrder order)
+        {
+            var known = order.Phase switch
+            {
+                CollectionPhase.Idle or CollectionPhase.Searching => true,
+                CollectionPhase.FlyingToDepot or CollectionPhase.Refueling or CollectionPhase.PausedRefill =>
+                    order.Action == OrderAction.Refuel,
+                CollectionPhase.FlyingToBuyer => order.Action == OrderAction.Sell,
+                (CollectionPhase)8 or > CollectionPhase.FlyingToBuyer => false,
+                _ => order.Action == OrderAction.Collect
+            };
+            return known && order.Action < OrderAction.None && order.Asked < OrderAction.None &&
+                NotNegative(order.FuelDue, order.PickupIn);
         }
 
         private static bool IsSound(in SavedOrbit orbit)

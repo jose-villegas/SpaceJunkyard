@@ -103,7 +103,7 @@ namespace SpaceJunkyard.Tests
                     yield return Rested();
                     Assert.AreEqual(panel, _root.Q("parts").worldBound, $"{where}, open");
                     Assert.AreEqual(button, Box(_root.Q("parts-filter")), $"{where}, open");
-                    var choices = _root.Query<Button>(className: "filter-choice").ToList().Select(Box).ToList();
+                    var choices = _root.Q("filter-options").Query<Button>(className: "filter-choice").ToList().Select(Box).ToList();
                     var options = Rect.MinMaxRect(choices.Min(choice => choice.xMin), choices.Min(choice => choice.yMin),
                         choices.Max(choice => choice.xMax), choices.Max(choice => choice.yMax));
                     Assert.AreEqual(panel.center.x, options.center.x, pixel, where);
@@ -133,7 +133,7 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { "iPhone SE at 130%" }, covered, "Where the choices take the place of the cards");
         }
 
-        // Beside the panel, one above the other, and only for a chosen part. Neither moves when the part has no join, and
+        // Beside the panel, one above the other, and only for a chosen part. Neither moves from part to part, and
         // nothing lies on them, not even a badge on the bin.
         [UnityTest]
         public IEnumerator WhatCanBeDoneWithAPartShowsBesideThePanel()
@@ -148,7 +148,7 @@ namespace SpaceJunkyard.Tests
                 yield return Settle();
                 _root.Q("remove").Add(badge);
                 badge.Show(MessageLevel.Warning);
-                var wings = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "solar.wings");
+                var wing = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == ShipClay.Wing);
                 foreach (var (name, width, height, dpi, size) in YardScreens())
                 {
                     UiSize.Choose(size);
@@ -159,18 +159,18 @@ namespace SpaceJunkyard.Tests
                         yield return Open(drawer);
                         var where = $"{name} at {size}%, {drawer} open";
                         Hold(-1);
-                        yield return Rested();
+                        yield return Arrived();
                         Assert.IsFalse(Shown(_root.Q("blend")) || Shown(_root.Q("remove")), where);
                         Rect? first = null;
-                        foreach (var part in new[] { 1, wings })
+                        foreach (var part in new[] { 1, wing })
                         {
                             Hold(part);
-                            yield return Rested();
+                            yield return Arrived();
                             var column = _root.Q("side-left").worldBound;
                             var join = Box(_root.Q("blend"));
                             var bin = Box(_root.Q("remove"));
                             Assert.IsTrue(Shown(_root.Q("blend")) && Shown(_root.Q("remove")), where);
-                            Assert.AreEqual(part != wings, _root.Q("blend").enabledSelf, $"{where}: wings have no join");
+                            Assert.IsTrue(_root.Q("blend").enabledSelf, where);
                             Assert.IsTrue(_root.Q("remove").enabledSelf, where);
                             Assert.AreEqual(column.xMax + 6, join.xMin, pixel, where);
                             Assert.AreEqual(column.xMax + 6, bin.xMin, pixel, where);
@@ -191,13 +191,10 @@ namespace SpaceJunkyard.Tests
                             CheckFingers(_root.Q("actions"), where);
                         }
                         Hold(1);
-                        yield return Rested();
+                        yield return Arrived();
                         foreach (var id in new[] { "blend", "remove" })
                         {
-                            _root.Q(id).Focus();
-                            yield return null;
-                            yield return null;
-                            CheckGlyphName(id, where);
+                            yield return NameWithTheKeys(id, where);
                         }
                         _root.Q("space").Focus();
                     }
@@ -331,10 +328,7 @@ namespace SpaceJunkyard.Tests
                         Assert.Greater(words.Length, text.Get("filter." + kind).Length + 1, language.Code);
                         _root.Q("tray-toggle").Focus();
                         yield return null;
-                        _root.Q("parts-filter").Focus();
-                        yield return null;
-                        yield return null;
-                        CheckGlyphName("parts-filter", $"{language.Code}, {kind}");
+                        yield return NameWithTheKeys("parts-filter", $"{language.Code}, {kind}");
                     }
                     text.Use(text.Source);
                 }
@@ -360,13 +354,22 @@ namespace SpaceJunkyard.Tests
             return Mathf.Abs(place.x - goal.x) <= pixel && Mathf.Abs(place.y - goal.y) <= pixel ? goal : place;
         }
 
+        // Until the choices and what can be done with a part have come or gone. For where they stand, not for how they move:
+        // both draw themselves with an opacity of their own for exactly as long as they are on their way.
+        private IEnumerator Arrived()
+        {
+            yield return null;
+            yield return Within(5, () => new[] { "filter-options", "count-options", "actions" }.All(id => _root.Q(id).style.opacity.keyword == StyleKeyword.Null));
+            yield return LayoutSettles();
+        }
+
         // Until what comes, goes or slides on the panels is where it belongs.
         private IEnumerator Rested()
         {
             yield return null;
             yield return Linger(UiMotion.Long + 0.1f);
             // Slow frames make a motion longer.
-            yield return Within(5, () => new[] { "filter-options", "actions" }.All(id => _root.Q(id).style.opacity.keyword == StyleKeyword.Null));
+            yield return Within(5, () => new[] { "filter-options", "count-options", "actions" }.All(id => _root.Q(id).style.opacity.keyword == StyleKeyword.Null));
             yield return null;
         }
     }

@@ -17,6 +17,17 @@ namespace SpaceJunkyard.Tests
     public class ClayTouchTests
     {
         private readonly Motor _motor = new();
+        private string _folder;
+
+        [UnityTearDown]
+        public IEnumerator LeaveYard()
+        {
+            if (Application.isPlaying)
+            {
+                yield return new ExitPlayMode();
+            }
+            ShipyardTests.RemoveDraftFolder(ref _folder);
+        }
 
         [UnityTest]
         public IEnumerator Launcher_ButtonsGiveWayAndAreFelt()
@@ -24,7 +35,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             _motor.Pulses.Clear();
             GameHaptics.Use(new Haptics(_motor, () => Time.realtimeSinceStartupAsDouble));
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
             yield return new WaitUntil(() => menu.Q<Button>("play").enabledInHierarchy, TimeSpan.FromSeconds(30),
@@ -50,8 +61,7 @@ namespace SpaceJunkyard.Tests
             yield return Wait(0.1f);
             var pictures = FacePictures.Count;
             Send(settings, TouchPhase.Began);
-            Assert.AreEqual(1, _motor.Pulses.Count);
-            Assert.AreEqual((HapticPrimitive.LowTick, 0.6f), _motor.Pulses[0]);
+            Assert.AreEqual((HapticPrimitive.LowTick, 1f), _motor.Pulses.Single());
             yield return Wait(0.3f);
             Assert.Less(settings.resolvedStyle.scale.value.y, 0.95f, "It gives way");
             Assert.AreEqual(PaletteTests.Named("button"), (Color32)PaletteTests.Face(settings), "A finger points at nothing");
@@ -62,6 +72,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1, _motor.Pulses.Count, "Nothing on release");
             yield return Wait(0.6f);
             Assert.AreEqual(StyleKeyword.Null, settings.style.scale.keyword);
+            Assert.AreEqual(PaletteTests.Named("button"), (Color32)PaletteTests.Face(settings), "No finger is left over it");
             yield return new ExitPlayMode();
         }
 
@@ -69,11 +80,13 @@ namespace SpaceJunkyard.Tests
         public IEnumerator Yard_EveryButtonGivesWay_AndARefusalIsFeltOnce()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return null;
             yield return null;
             GameHaptics.Use(new Haptics(_motor, () => Time.realtimeSinceStartupAsDouble));
-            var root = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
+            var host = GameObject.Find("Shipyard");
+            ShipyardTests.UseDraftFolder(host.GetComponent<Shipyard>(), ref _folder);
+            var root = host.GetComponent<UIDocument>().rootVisualElement;
             var pressed = 0;
             foreach (var button in root.Query<Button>().ToList().Where(Shown))
             {
@@ -90,7 +103,14 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(pressed, 10);
             _motor.Pulses.Clear();
             GameSound.Act(GameSound.Book.Refuse);
-            Assert.AreEqual((HapticPrimitive.Thud, 0.35f), _motor.Pulses.Single());
+            Assert.AreEqual((HapticPrimitive.Thud, 0.8f), _motor.Pulses.Single());
+            yield return Wait(0.2f);
+            _motor.Pulses.Clear();
+            GameHaptics.Press();
+            GameSound.Act(GameSound.Book.Refuse);
+            GameHaptics.Press();
+            CollectionAssert.AreEqual(new[] { (HapticPrimitive.LowTick, 1f), (HapticPrimitive.Thud, 0.8f) }, _motor.Pulses,
+                "Felt though the stronger press still runs, and the next press does not cut it short");
             _motor.Pulses.Clear();
             GameSound.Play(GameSound.Book.Refuse);
             Assert.IsEmpty(_motor.Pulses, "Nobody asked for this one");

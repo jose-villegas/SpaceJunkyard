@@ -7,13 +7,16 @@ using UnityEngine.UIElements;
 namespace SpaceJunkyard.Presentation
 {
     // Puts the flight camera where the player's hands want it, around the ship its rig follows. In real time, so that it
-    // moves the same when paused and at 120x, and the simulation never hears of it.
-    internal sealed class FlightCamera : IDisposable
+    // moves the same when paused and at 120x, and the simulation never hears of it. The look is all in the
+    // frame of the rig, which is fixed in space, and turns with the ship once hands turned or moved the view.
+    internal sealed partial class FlightCamera : IDisposable
     {
         private readonly Camera _camera;
         private readonly CameraTracker _rig;
         private readonly SalvageHudSystem _bridge;
         private readonly FlightHands _hands;
+        private readonly SpaceMarks _marks;
+        private readonly LabelTaps _labels;
         // The zoom limits are for this tilt, whatever the view, so that turning never zooms.
         private readonly float _tilt;
         private Entity _followed;
@@ -24,7 +27,8 @@ namespace SpaceJunkyard.Presentation
         private Quaternion _turn;
 
         // Beside its own document, the others of the flight, whose buttons a pinch must not press either.
-        internal FlightCamera(VisualElement root, Camera camera, SalvageHudSystem bridge, params VisualElement[] others)
+        internal FlightCamera(VisualElement root, Camera camera, SalvageHudSystem bridge, OrbitMap map,
+            Material marks, params VisualElement[] others)
         {
             _camera = camera;
             _rig = camera.GetComponentInParent<CameraTracker>();
@@ -32,7 +36,9 @@ namespace SpaceJunkyard.Presentation
             var angles = camera.transform.localEulerAngles;
             _tilt = angles.x;
             Look = new FlightLook(angles.x, angles.y, camera.transform.localPosition.magnitude);
-            _hands = new FlightHands(root, camera, Look, others);
+            _marks = new SpaceMarks(root, others, camera, bridge, map.Meeting, marks);
+            _labels = new LabelTaps(root, map, _marks, bridge);
+            _hands = new FlightHands(root, camera, Look, others, _labels);
             _bridge.Updated += Update;
         }
 
@@ -41,11 +47,14 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             _hands.Dispose();
+            _labels.Dispose();
+            _marks.Dispose();
             _bridge.Updated -= Update;
             // A flight shown again later starts from the usual view, and so does the orbit guide.
             Look.Reset();
             if (_camera != null)
             {
+                _rig.Ride(false);
                 Show();
             }
         }
@@ -60,6 +69,39 @@ namespace SpaceJunkyard.Presentation
         internal void LetGo()
         {
             _hands.LetGo();
+        }
+
+        internal void Cover(bool covered)
+        {
+            _hands.Covered = covered;
+        }
+
+        internal Rect? ShipBounds(VisualElement area)
+        {
+            var screen = area.panel.visualTree.layout.size;
+            var radius = _bridge.ShipRadius;
+            if (_rig.Gliding || !(radius > 0))
+            {
+                return null;
+            }
+            var view = _camera.transform;
+            var centre = _rig.transform.position;
+            var low = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            var high = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            for (var corner = 0; corner < 8; corner++)
+            {
+                var world = centre + radius * (((corner & 1) == 0 ? -view.right : view.right) +
+                    ((corner & 2) == 0 ? -view.up : view.up) + ((corner & 4) == 0 ? -view.forward : view.forward));
+                var point = _camera.WorldToViewportPoint(world);
+                if (point.z <= 0)
+                {
+                    return null;
+                }
+                var at = new Vector2(point.x, 1 - point.y) * screen;
+                low = Vector2.Min(low, at);
+                high = Vector2.Max(high, at);
+            }
+            return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
         }
 
         private void Update()
@@ -77,8 +119,16 @@ namespace SpaceJunkyard.Presentation
             }
             // Otherwise the rig is on its way to another ship, or rides along with the planet.
             var there = ship != Entity.Null && ship == _followed && !_rig.Gliding;
-            Look.Step(seconds, there ? _bridge.PlanetFromShip : -_rig.FromHome, _bridge.PlanetRadius);
+            var planet = there ? _bridge.PlanetFromShip : -_rig.FromHome;
+            if (_rig.Rides != Look.ByHand)
+            {
+                Look.Reframe(_rig.Ride(Look.ByHand));
+            }
+            var turn = _rig.transform.rotation;
+            Look.Step(seconds, Quaternion.Inverse(turn) * planet, _bridge.PlanetRadius);
             Show();
+            _marks.Project(planet - turn * _place);
+            _labels.Update();
         }
 
         private void Frame(Entity ship)
@@ -93,7 +143,7 @@ namespace SpaceJunkyard.Presentation
                 if (_followed != Entity.Null)
                 {
                     _hands.Drop();
-                    Look.Arrive(_bridge.PlanetFromShip, _bridge.PlanetRadius, _held);
+                    Look.Arrive(_rig.ToShip * _bridge.PlanetFromShip, _bridge.PlanetRadius, _held);
                 }
                 _followed = ship;
             }

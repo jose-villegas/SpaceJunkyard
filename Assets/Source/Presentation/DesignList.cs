@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using Shared.Localization;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
@@ -9,11 +8,10 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // The designs Open lists over the figures: Mochi first, built in, then the player's own, and last those that do not
-    // open. These are grey, say why, and can only be deleted.
+    // The designs Open lists over the figures: Mochi first, built in, then the player's own. If that one does not open, it is
+    // grey, says why, and can only be deleted.
     internal sealed class DesignList
     {
-        private const string Moment = "yyyy-MM-dd HH:mm";
         private static readonly Dictionary<ShipFault, string> Reasons = new()
         {
             [ShipFault.Newer] = "yard.needsNewer", [ShipFault.UnknownPart] = "yard.unknownPart",
@@ -32,17 +30,16 @@ namespace SpaceJunkyard.Presentation
         // Names an icon for whoever asks, and presses it otherwise.
         private readonly Action<Button, Action> _connect;
         private ILocalizer _text;
-        private IReadOnlyList<ShipFile> _files;
-        // The row whose bin was pressed last. The keys return there.
-        private int _asked;
+        // Null if the player has saved none.
+        private ShipFile _file;
         // The bin the keys are being returned to.
         private Button _returned;
 
         internal bool IsOpen => _design.ClassListContains("choosing");
 
         internal event Action<ShipFile> Opened;
-        // With the name the player knows it by, and the time of a copy that may share its name.
-        internal event Action<ShipFile, string, string> Deleting;
+        // With the name the player knows it by.
+        internal event Action<ShipFile, string> Deleting;
         internal event Action Closed;
 
         internal DesignList(VisualElement root, VisualElement yard, Action<Button, Action> connect)
@@ -71,11 +68,11 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // Shown again while it is open, after a file is gone, it stays where it is.
-        internal void Show(string mochi, IReadOnlyList<ShipFile> files)
+        // Shown again while it is open, after the file is gone, it stays where it is.
+        internal void Show(string mochi, ShipFile file)
         {
             _mochi.text = mochi;
-            _files = files;
+            _file = file;
             Fill();
             if (IsOpen)
             {
@@ -102,10 +99,10 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The keys go back to the row that was asked about, or to the one now in its place.
+        // The keys go back to the design that was asked about, or to Mochi if it is gone.
         internal void Focus()
         {
-            var row = _rows.childCount > 0 ? _rows[Mathf.Min(_asked, _rows.childCount - 1)] : _choices.Q("design-mochi");
+            var row = _rows.childCount > 0 ? _rows[0] : _choices.Q("design-mochi");
             _returned = row.Query<Button>().Last();
             (_returned ?? row).Focus();
         }
@@ -121,18 +118,17 @@ namespace SpaceJunkyard.Presentation
         private void Fill()
         {
             _rows.Clear();
-            var copies = 0;
-            foreach (var file in _files.OrderBy(file => file.Fault != ShipFault.None))
+            if (_file != null)
             {
-                AddRow(file, file.Kept ? $"design-kept-{++copies}" : "design-saved");
+                AddRow(_file);
             }
         }
 
-        private void AddRow(ShipFile file, string name)
+        private void AddRow(ShipFile file)
         {
             var row = new VisualElement();
             row.AddToClassList("design-line");
-            var open = new Button { name = name };
+            var open = new Button { name = "design-saved" };
             open.AddToClassList("design-row");
             open.AddToClassList(ButtonRole.Plain);
             open.clicked += () =>
@@ -146,7 +142,7 @@ namespace SpaceJunkyard.Presentation
                 mark.AddToClassList("mark");
                 open.Add(mark);
             }
-            open.Add(Words(file, name));
+            open.Add(Words(file));
             row.Add(open);
             if (file.Fault is not (ShipFault.None or ShipFault.Busy))
             {
@@ -155,25 +151,24 @@ namespace SpaceJunkyard.Presentation
             }
             if (file.Deletable)
             {
-                AddBin(row, file, name);
+                AddBin(row, file);
             }
             _rows.Add(row);
             ClayFaces.Dress(row);
         }
 
-        private VisualElement Words(ShipFile file, string name)
+        private VisualElement Words(ShipFile file)
         {
             var words = new VisualElement { pickingMode = PickingMode.Ignore };
             words.AddToClassList("design-words");
-            words.Add(Line($"{name}-name", "design-name", file.Name ?? Written(file, "yyyy-MM-dd")));
-            // Copies often share the name of the design saved last.
-            if (file.Name == null || file.Kept)
+            words.Add(Line("design-saved-name", "design-name", file.Name ?? Written(file, "yyyy-MM-dd")));
+            if (file.Name == null)
             {
-                words.Add(Line($"{name}-time", "design-time", Written(file, file.Name == null ? "HH:mm" : Moment)));
+                words.Add(Line("design-saved-time", "design-time", Written(file, "HH:mm")));
             }
             if (file.Fault != ShipFault.None)
             {
-                words.Add(Line($"{name}-note", "design-note", _text.Get(Reasons[file.Fault])));
+                words.Add(Line("design-saved-note", "design-note", _text.Get(Reasons[file.Fault])));
             }
             return words;
         }
@@ -192,19 +187,13 @@ namespace SpaceJunkyard.Presentation
             return line;
         }
 
-        private void AddBin(VisualElement row, ShipFile file, string name)
+        private void AddBin(VisualElement row, ShipFile file)
         {
-            var bin = new Button { name = $"{name}-delete", tooltip = _text.Get("yard.delete") };
+            var bin = new Button { name = "design-saved-delete", tooltip = _text.Get("yard.delete") };
             bin.AddToClassList("glyph");
             bin.AddToClassList(ButtonRole.TakeLight);
             bin.AddToClassList("bin");
-            var written = Written(file, Moment);
-            var time = file.Name != null && file.Kept ? written : null;
-            _connect(bin, () =>
-            {
-                _asked = _rows.IndexOf(row);
-                Deleting?.Invoke(file, file.Name ?? written, time);
-            });
+            _connect(bin, () => Deleting?.Invoke(file, file.Name ?? Written(file, "yyyy-MM-dd HH:mm")));
             row.Add(bin);
         }
     }

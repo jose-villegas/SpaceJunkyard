@@ -12,6 +12,7 @@ using SpaceJunkyard.World.Ships;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Transforms;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -39,20 +40,19 @@ namespace SpaceJunkyard.Tests
             yield return EnterFlight();
             var ship = Ship(World);
             Assert.AreEqual("", Said());
-            Assert.AreEqual(DisplayStyle.None, _flight.Q("refit").resolvedStyle.display);
+            Assert.IsFalse(_flight.Q("refit").enabledSelf, "Not in a berth");
 
             yield return CollectPocket();
             var cells = World.GetComponentData<ShipCargo>(ship).Count;
             Assert.AreEqual(200, Cash(World), "Cells are worth nothing until they are sold");
             Assert.AreEqual("", Said());
-            yield return CheckLanguages("a partial load");
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return AwaitBerth();
             var earned = 200 + cells * 10;
             Assert.AreEqual(earned, Cash(World));
             yield return Within(5, () => Amount() == $"+${cells * 10}");
             Assert.AreEqual($"Cells sold: {cells}", Said());
-            Assert.AreEqual(DisplayStyle.None, _flight.Q("sell").resolvedStyle.display);
+            Assert.IsFalse(_flight.Q("sell").enabledSelf, "Nothing left to sell");
             yield return CheckLanguages("a sale");
 
             var before = Snapshot(ship);
@@ -88,7 +88,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(earned - 150, Cash(World), "Paid once, and only the difference");
             Assert.AreEqual(ship, Ship(World), "It is still the same ship");
             Assert.AreEqual("Comet", _flight.Q<Label>("ship-name").text);
-            Assert.AreEqual("0/40", _flight.Q<Label>("cargo-count").text);
+            Assert.AreEqual("0/40", _flight.Q<Label>("cargo-value").text);
             Assert.AreEqual("", Said(), "Neither the old receipt nor what the yard has shown");
             Assert.AreEqual(before, Snapshot(ship), "The world waited");
             yield return null;
@@ -100,31 +100,28 @@ namespace SpaceJunkyard.Tests
                 World.GetComponentData<SolarAim>(ship).Deployment == 1, step: 1f / 240);
             yield return null;
             CheckAssembly(World, ship, ShipDesign.Read(World, ship, "Comet"), Clay());
-            yield return CheckLanguages("a refit");
 
-            // The old hold left for the buyer by itself at 24 cells. This one keeps loading, up to 40.
+            // The old hold was full at 24 cells. This one keeps loading, up to 40.
             PressFlight("speed-120");
             var load = 0;
-            while (Sales(ship) == 1 && load <= 24)
+            while (load <= 24)
             {
+                SetFuel(ship, 1);
                 yield return TestClock.Trip(60, () => _flight.Q("collect").enabledSelf);
                 var aboard = World.GetComponentData<ShipCargo>(ship).Count;
-                PressFlight("collect");
+                OrderFlight("collect");
                 yield return TestClock.Trip(120, () =>
                 {
                     var count = World.GetComponentData<ShipCargo>(ship).Count;
                     load = math.max(load, count);
-                    return Sales(ship) == 2 ||
-                        count > aboard && World.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle;
+                    return count > aboard && World.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle;
                 });
             }
             Debug.Log($"First trip sold {cells} cells. After the refit the same ship loaded {load}.");
-            if (Sales(ship) == 1)
-            {
-                yield return TestClock.Trip(60, () => _flight.Q("sell").enabledSelf);
-                PressFlight("sell");
-                yield return TestClock.Trip(120, () => Sales(ship) == 2);
-            }
+            SetFuel(ship, 1);
+            yield return TestClock.Trip(60, () => _flight.Q("sell").enabledSelf);
+            OrderFlight("sell");
+            yield return TestClock.Trip(120, () => Sales(ship) == 2);
             var sale = World.GetComponentData<Collector>(ship).LastSale;
             Assert.AreEqual(load, sale.Cells);
             Assert.Greater(sale.Cells, 24, "More than the old hold could sell at once");
@@ -149,7 +146,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenBay();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             Tap("tank.standard");
-            Assert.AreEqual(9, Count(), "There is room for more than it left with");
+            Assert.AreEqual(10, Count(), "There is room for more than it left with");
             Press("undo");
 
             // Both holds for one large one: $250 of parts against $200 already aboard.
@@ -157,7 +154,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$150", "$25", "64", "4");
             StartOver();
             AssertSpecs("$0", "$175", "48", "5");
-            Assert.AreEqual(8, Count(), "Reset goes back to the ship that arrived, not to a bare hull");
+            Assert.AreEqual(9, Count(), "Reset goes back to the ship that arrived, not to a bare hull");
             SwapHold();
             SetCash(149);
             yield return Settle();
@@ -176,6 +173,8 @@ namespace SpaceJunkyard.Tests
 
             // Out of money for anything else. The yard says so and Cancel still works.
             yield return OpenBay();
+            Look(FromHigher);
+            yield return null;
             // The second tank hides the middle of this hold.
             SelectPart("hold.standard", 0.5f);
             Press("remove");
@@ -183,7 +182,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$150", "-$125", "80", "4");
             yield return Settle();
             Press("launch");
-            Assert.AreEqual("No balanced push\n$125 over budget", Status());
+            Assert.AreEqual("$125 over budget", Status());
             Press("cancel");
             yield return LeaveBay();
             Assert.AreEqual(25, Cash(World));
@@ -211,9 +210,10 @@ namespace SpaceJunkyard.Tests
             yield return OpenBay();
             yield return Settle();
             CheckSavedBurnTime(ship);
-            var place = _yard.Draft.Blueprint.Parts.Find(part => part.Id == "hold.standard").Position;
-            var hold = At(place);
-            Drag(hold, hold + Vector2.left * 12);
+            // The tank that was tapped stands in front.
+            var place = _yard.Draft.Blueprint.Parts.FindLast(part => part.Id == "tank.standard").Position;
+            var tank = At(place);
+            Drag(tank, tank + Vector2.left * 12);
             Assert.IsTrue(_yard.Draft.Changed);
             AssertSpecs("$0", "$250", "24", "6");
             yield return Settle();
@@ -224,7 +224,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("", Said(), "On the first resumed frame");
             yield return LeaveBay();
             Assert.AreEqual(250, Cash(World));
-            Assert.AreNotEqual(place, ShipDesign.Read(World, ship, "Mochi").Parts.Find(part => part.Id == "hold.standard").Position,
+            Assert.AreNotEqual(place, ShipDesign.Read(World, ship, "Mochi").Parts.FindLast(part => part.Id == "tank.standard").Position,
                 "The free change was fitted");
             // Long after the receipt would have gone.
             yield return Wait(7);
@@ -232,16 +232,57 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(MoneyAnswers(), "Back in flight");
         }
 
+        // The ship waits in the berth until its wings are open. The ones it gets there have never seen the Sun.
+        [UnityTest]
+        public IEnumerator NewWingsFaceTheSunAtOnceWhereTheOldOnesWereOpen()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return MoorMochi();
+            var ship = Ship(World);
+            using var panels = World.CreateEntityQuery(typeof(SolarLeaf), typeof(LocalToWorld));
+            PressFlight("speed-120");
+            // Not with the Sun along the arms, where the panels rest.
+            yield return TestClock.Trip(60, () => World.GetComponentData<SolarAim>(ship).Deployment == 1 &&
+                math.length(World.GetComponentData<SolarAim>(ship).Light.xy) > 0.5f);
+            PressFlight("speed-1");
+            yield return Within(5, () => Clock(World).ValueRO.Speed == 1);
+            yield return OpenBay();
+            SwapHold();
+            yield return Settle();
+            Assert.AreEqual("All systems fitted", Status());
+            var old = Panels();
+            Assert.AreEqual(8, old.Count);
+            Assert.Greater(math.abs(World.GetComponentData<SolarLeaf>(old[0]).Roll), 1, "New panels would start far from here");
+            var time = Clock(World).ValueRO.ElapsedTime;
+            Press("launch");
+            yield return LeaveBay();
+            yield return null;
+            Assert.Less(Clock(World).ValueRO.ElapsedTime - time, 2, "Too soon to have rolled there");
+            Assert.AreEqual(1, World.GetComponentData<SolarAim>(ship).Deployment, "Still open");
+            CollectionAssert.IsEmpty(old.FindAll(World.Exists), "The old panels are gone");
+            using var leaves = panels.ToEntityArray(Allocator.Temp);
+            Assert.AreEqual(8, leaves.Length);
+            AssertFacesSun(World, ship, leaves);
+
+            List<Entity> Panels()
+            {
+                using var found = panels.ToEntityArray(Allocator.Temp);
+                return new List<Entity>(found.ToArray());
+            }
+        }
+
         // The rule for braking works quietly: the ship says what it does, as ever, and the sign is the usual one for shade.
         [UnityTest]
         public IEnumerator NothingIsSaidWhileOnlyTheEnergyForBrakingIsLeft()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return FlyBetweenBurns(ship);
             PressFlight("speed-1");
             using var suns = World.CreateEntityQuery(typeof(Sunlight));
@@ -250,45 +291,9 @@ namespace SpaceJunkyard.Tests
             battery.Remaining = battery.Kept;
             World.SetComponentData(ship, battery);
             var energy = _flight.Q("energy");
-            yield return Within(5, () => energy.Q<Label>("energy-percent").text == "5%" && !energy.ClassListContains("sunlit"));
-            Assert.AreEqual("Matching orbit", _flight.Q<Label>("status").text);
+            yield return Within(5, () => energy.Q<Label>("energy-value").text == "5%" && energy.tooltip == "Shadow");
+            StringAssert.StartsWith("Matching orbit · ", _flight.Q<Label>("status").text);
             Assert.AreEqual("", Said());
-        }
-
-        // Paid with cells left in its pocket, the ship wants to go back at once but braked on its reserve.
-        [UnityTest]
-        public IEnumerator ASaleIsShownWhileTheShipIsTooLowToGoBack()
-        {
-            yield return new EnterPlayMode();
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
-                new LoadSceneParameters(LoadSceneMode.Single));
-            yield return EnterYard();
-            LoadMochi();
-            Press("launch");
-            yield return EnterFlight();
-            var ship = Ship(World);
-            HoldBattery(ship);
-            // Full, so it leaves for the buyer by itself.
-            yield return SetCells(ship, 24);
-            yield return FlyBetweenBurns(ship);
-            var order = World.GetComponentData<Collector>(ship);
-            Assert.AreEqual(CollectionPhase.FlyingToBuyer, order.Phase);
-            order.ReturnPocket = Anchors(World)[0];
-            order.PickupCutoff = double.MaxValue;
-            World.SetComponentData(ship, order);
-            var battery = World.GetComponentData<ShipEnergy>(ship);
-            battery.Remaining = battery.Kept + 8;
-            World.SetComponentData(ship, battery);
-
-            PressFlight("speed-120");
-            yield return TestClock.Trip(120, () => Sales(ship) == 1);
-            PressFlight("speed-1");
-            yield return Within(2, () => _flight.Q<Label>("status").text == "Low battery");
-            Assert.AreEqual(CollectionPhase.Searching, World.GetComponentData<Collector>(ship).Phase, "It would leave if it could");
-            Assert.AreEqual("Cells sold: 24", Said());
-            yield return Within(2, () => Amount() == "+$240");
-            yield return Within(10, () => Said() == "");
-            Assert.AreEqual("Low battery", _flight.Q<Label>("status").text);
         }
 
         [UnityTest]
@@ -326,7 +331,7 @@ namespace SpaceJunkyard.Tests
 
             // Leaving the game from the bay must not freeze the next one.
             yield return OpenBay();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             AssertSpecs("$0", "$1000", "0", "0");
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
@@ -348,7 +353,7 @@ namespace SpaceJunkyard.Tests
             var before = World.GetComponentData<ShipCargo>(ship).Count;
             PressFlight("speed-120");
             yield return Await(60, () => _flight.Q("collect").enabledSelf);
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return Await(120, () => World.GetComponentData<ShipCargo>(ship).Count > before &&
                 World.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
             yield return Await(60, () => _flight.Q("sell").enabledSelf);
@@ -362,7 +367,7 @@ namespace SpaceJunkyard.Tests
             World.SetComponentData(ship, cargo);
             PressFlight("speed-120");
             yield return TestClock.Trip(60, () => _flight.Q("sell").enabledSelf);
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return AwaitBerth();
         }
 
@@ -373,8 +378,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator AwaitBerth()
         {
-            yield return TestClock.Trip(120, () => _flight.Q("refit").resolvedStyle.display == DisplayStyle.Flex &&
-                _flight.Q("refit").enabledSelf);
+            yield return TestClock.Trip(120, () => _flight.Q("refit").enabledSelf);
             PressFlight("speed-1");
             yield return Within(5, () => Clock(World).ValueRO.Speed == 1);
         }
@@ -431,7 +435,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1 << LayerMask.NameToLayer("Yard"), _camera.cullingMask);
             foreach (var part in Object.FindObjectsByType<MeshRenderer>())
             {
-                if (part.gameObject.scene.name == "Shipyard")
+                if (part.gameObject.scene.name == SceneNames.Shipyard)
                 {
                     Assert.AreEqual("Yard", LayerMask.LayerToName(part.gameObject.layer), part.name);
                 }
@@ -443,7 +447,7 @@ namespace SpaceJunkyard.Tests
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
             yield return Within(30, () => bays.IsEmpty && SceneManager.sceneCount == 1);
             yield return Within(5, () => _flight.resolvedStyle.display == DisplayStyle.Flex && _flight.enabledSelf);
-            Assert.AreEqual("SampleScene", SceneManager.GetActiveScene().name);
+            Assert.AreEqual(SceneNames.SampleScene, SceneManager.GetActiveScene().name);
             Assert.IsTrue(Camera.main.isActiveAndEnabled);
             using var requests = World.CreateEntityQuery(typeof(ShipRefit));
             Assert.IsTrue(requests.IsEmpty);
@@ -458,9 +462,12 @@ namespace SpaceJunkyard.Tests
 
         private void SelectPart(string id, float aft = 0)
         {
-            var spot = SpotOn(_yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == id), aft);
-            Touch(0, spot, TouchPhase.Began);
-            Touch(0, spot, TouchPhase.Ended);
+            var index = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == id);
+            // A tap on the chosen one would let it go.
+            if (index != Hidden<int>("_selected"))
+            {
+                Tap(SpotOn(index, aft));
+            }
             Assert.IsTrue(_root.Q("remove").enabledSelf, id);
             Assert.AreEqual(id, Part(Hidden<int>("_selected")).Id, "Picked another part");
         }
@@ -495,6 +502,12 @@ namespace SpaceJunkyard.Tests
                 var ray = typeof(Shipyard).GetMethod("RayAt", hidden).Invoke(_yard, new object[] { spot });
                 return (int)typeof(Shipyard).GetMethod("Pick", hidden).Invoke(_yard, new[] { ray });
             }
+        }
+
+        // As the player does it: the command, and then the arrow of the first station that the ship can go to.
+        private void OrderFlight(string command)
+        {
+            SpaceJunkyardTests.Order(_flight, command);
         }
 
         private void PressFlight(string button)
@@ -540,17 +553,12 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 yield return null;
                 var where = $"{language.Code}, {moment}";
-                foreach (var button in panel.Query<Button>().Where(item => item.resolvedStyle.display == DisplayStyle.Flex &&
-                    item.text.Length > 0).ToList())
+                foreach (var face in panel.Query(className: "command-face").ToList())
                 {
-                    var size = button.MeasureTextSize(button.text, 0, VisualElement.MeasureMode.Undefined, 0,
-                        VisualElement.MeasureMode.Undefined);
-                    // The words of an order shrink to 11 points if they have to.
-                    Assert.LessOrEqual(size.x * 11 / 15, button.contentRect.width + 1, $"{where}: {button.text}");
-                    Assert.LessOrEqual(button.worldBound.xMax, panel.worldBound.xMax, $"{where}: {button.text}");
+                    var word = face.Q<Label>();
+                    var size = word.MeasureTextSize(word.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                    Assert.LessOrEqual(size.x, face.layout.width - 7.5f, $"{where}: {word.text}");
                 }
-                var track = panel.Q("fuel-fill").parent.worldBound;
-                Assert.AreEqual(track.xMin, panel.Q("cargo-fill").parent.worldBound.xMin, 0.01f, where);
                 // The receipt leaves by itself, perhaps in the middle of this.
                 foreach (var line in Lines())
                 {

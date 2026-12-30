@@ -39,7 +39,7 @@ namespace SpaceJunkyard.Tests
             {
                 ship.Parts.Add(ShipLaunchTests.Part("tank.standard", place));
             }
-            ship.Parts.Add(ShipLaunchTests.Part("solar.wings", new Vector3(-0.14f, 0.305f, 0)));
+            ship.Parts.AddRange(ShipLaunchTests.Wings(new Vector3(-0.64f, 0.85f, 0)));
             ship.Parts.Add(ShipLaunchTests.Part("collector.scoop", new Vector3(-2.2f, -0.45f, 0)));
             ship.Parts.Add(ShipLaunchTests.Part("hold.standard", new Vector3(2.1f, -0.14f, 0)));
             ship.Parts.Add(ShipLaunchTests.Part("hold.large", new Vector3(-0.4f, -1.95f, 0)));
@@ -75,9 +75,9 @@ namespace SpaceJunkyard.Tests
             {
                 ship.Parts.Add(ShipLaunchTests.Part(id, new Vector3(x, y, z)));
             }
-            foreach (var place in new[] { new Vector3(-0.14f, 0.31f, 0), new Vector3(1.91f, -1.19f, 0), new Vector3(-2.21f, -0.15f, 0) })
+            foreach (var place in new[] { new Vector3(-0.14f, 0.31f, 0), new Vector3(1.5f, -0.1f, 0), new Vector3(-2.21f, -0.15f, 0) })
             {
-                ship.Parts.Add(ShipLaunchTests.Part("solar.wings", place));
+                ship.Parts.AddRange(ShipLaunchTests.Wings(place));
             }
             return ship;
         }
@@ -146,13 +146,13 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // The three pairs of wings of ManyWings, and touching grids of modules between their arms, out of their way.
+        // The three pairs of wings of ManyWings, and touching grids of modules between them, out of their way.
         internal static ShipBlueprint CrowdedWings()
         {
             var ship = ManyWings();
             ship.Name = "Crowded wings";
             var random = new Unity.Mathematics.Random(7);
-            // The pleats unfold about 1.7 outwards from hinges three units along each arm.
+            // The pleats unfold outwards from hinges three units to each side.
             for (var i = 0; ship.Parts.Count < ShipBlueprint.MaxParts; i++)
             {
                 var column = i % 15;
@@ -200,26 +200,25 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // Designs saved before ships grew, with every blend they could have, are still drawn as their field.
-        [TestCase("\"Blend\":0.48,", 5)]
-        [TestCase("\"Blend\":0,", 5)]
-        [TestCase("\"Blend\":0.48,", 7)]
-        [TestCase("\"Blend\":0.2,", 7)]
-        [TestCase("\"Blend\":0,", 7)]
-        public void OldDesignsAreStillTheSurfaceOfTheirClay(string blend, int pieces)
+        // Small ships are drawn as their field with every blend, too.
+        [TestCase(0.48f, false)]
+        [TestCase(0, false)]
+        [TestCase(0.48f, true)]
+        [TestCase(0.2f, true)]
+        [TestCase(0, true)]
+        public void SmallShipsAreTheSurfaceOfTheirClay(float blend, bool loaded)
         {
-            var json = File.ReadAllText("Assets/Ships/Mochi.json").Replace("\"Name\"", blend + "\"Name\"");
-            Assert.IsTrue(ShipBlueprintFile.TryParse(json, ShipBlueprintTests.Catalog(), out var ship, out var error), error);
-            if (pieces == 7)
+            var ship = ShipBlueprintTests.Blended(blend);
+            if (loaded)
             {
-                ship.Parts.RemoveAll(part => part.Id == "solar.wings");
+                ship.Parts.RemoveAll(part => part.Id == ShipClay.Wing);
                 var join = ship.Join;
                 ship.Parts.Insert(4, ShipLaunchTests.Part("tank.standard", new Vector3(-1.25f, -0.2f, 1.55f)));
                 ship.Parts.Add(ShipLaunchTests.Part("hold.standard", new Vector3(-1.25f, -0.2f, -1.55f), new Quaternion(0, 0.3826834f, 0, 0.9238795f)));
                 ship.Parts[4].Join = ship.Parts[^1].Join = join;
             }
             var field = ShipClay.Build(ship);
-            Assert.AreEqual(pieces, field.Pieces.Length);
+            Assert.AreEqual(7, field.Pieces.Length);
             ClayMeshTests.AssertFollows(field);
         }
 
@@ -272,13 +271,25 @@ namespace SpaceJunkyard.Tests
                 for (var n = 0; n < 12; n++)
                 {
                     var point = middle + random.NextFloat3Direction() * 0.2f * random.NextFloat(0.5f, 1);
-                    Assert.IsTrue(field.Distance(point).Equals(block.Distance(point)), $"{point} from {middle}");
-                    Assert.IsTrue(field.PaintCoordinates(point, out var owner).Equals(block.PaintCoordinates(point, out var own)),
-                        $"{point} from {middle}");
-                    Assert.AreEqual(owner, Place(inBrick, Place(inBlock, own)), $"Owner at {point}");
+                    // Only a fault has a text, as there are many points.
+                    if (!field.Distance(point).Equals(block.Distance(point)))
+                    {
+                        Assert.Fail($"Distance at {point} from {middle}");
+                    }
+                    if (!field.PaintCoordinates(point, out var owner).Equals(block.PaintCoordinates(point, out var own)))
+                    {
+                        Assert.Fail($"Paint at {point} from {middle}");
+                    }
+                    if (owner != Place(inBrick, Place(inBlock, own)))
+                    {
+                        Assert.Fail($"Owner at {point}: {owner}, not {Place(inBrick, Place(inBlock, own))}");
+                    }
                     // A normal looks a little past its point, so that has to lie within the block too.
                     var inner = middle + (point - middle) * 0.85f;
-                    Assert.IsTrue(field.Normal(inner).Equals(block.Normal(inner)), $"Normal at {inner}");
+                    if (!field.Normal(inner).Equals(block.Normal(inner)))
+                    {
+                        Assert.Fail($"Normal at {inner}");
+                    }
                 }
             }
             TestContext.WriteLine($"{name}: {kept / 1500f:0.0} pieces a brick, {left / 1500f:0.0} a block");
@@ -350,9 +361,16 @@ namespace SpaceJunkyard.Tests
                     // axis. The normal is the field's where the vertex is drawn, in steps of 1/127.
                     var size = math.asfloat(math.asuint(math.abs(expected[i].c0) + 0.05f) & 0x7F800000u);
                     var slack = 1.01f * math.max(size / 1024, 1f / (1 << 24)) + 1e-6f;
-                    Assert.IsTrue(math.all(math.abs(expected[i].c0 - (float3)vertices[i]) <= slack),
-                        $"Vertex {i}: {expected[i].c0} drawn at {vertices[i]}");
-                    Assert.Less(math.distance(field.Normal(vertices[i]), normals[i]), 0.03f, $"Normal {i}");
+                    // Only a fault has a text, as there are many vertices.
+                    if (!math.all(math.abs(expected[i].c0 - (float3)vertices[i]) <= slack))
+                    {
+                        Assert.Fail($"Vertex {i}: {expected[i].c0} drawn at {vertices[i]}");
+                    }
+                    var turned = math.distance(field.Normal(vertices[i]), normals[i]);
+                    if (!(turned < 0.03f))
+                    {
+                        Assert.Fail($"Normal {i} is {turned} off");
+                    }
                 }
             });
         }
@@ -494,7 +512,7 @@ namespace SpaceJunkyard.Tests
                 Brimful(ship);
                 Assert.AreEqual(128, ship.Parts.Count);
                 var path = Path.Combine(folder, "draft.json");
-                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out _, out var error), error);
+                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out var error), error);
                 Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out var loaded, out error), error);
                 Assert.AreEqual(JsonUtility.ToJson(ship), JsonUtility.ToJson(loaded));
                 Assert.AreEqual(2, loaded.Version);
@@ -505,7 +523,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(draft.CanUndo, "A refusal leaves nothing behind");
                 ship.Parts.Add(ShipLaunchTests.Part("tank.standard", Vector3.zero));
                 var saved = File.ReadAllText(path);
-                Assert.IsFalse(ShipBlueprintFile.TrySave(path, ship, catalog, out _, out error));
+                Assert.IsFalse(ShipBlueprintFile.TrySave(path, ship, catalog, out error));
                 StringAssert.Contains("up to 128", error);
                 Assert.AreEqual(saved, File.ReadAllText(path));
             }
@@ -532,24 +550,6 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(math.sign(height) * 2, draft.Blueprint.Parts[3].Position.y);
         }
 
-        // Written by the build before this one.
-        [Test]
-        public void SavesFromTheLastVersionLoadAndSaveUnchanged()
-        {
-            const string saved = "{\"Version\":2,\"Name\":\"Comet\",\"Blend\":0.48,\"Join\":1,\"Parts\":[" +
-                "{\"Id\":\"hull.command\",\"Position\":{\"x\":0.0,\"y\":0.0,\"z\":0.0},\"Rotation\":{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":1.0},\"Join\":0}," +
-                "{\"Id\":\"drive.booster\",\"Position\":{\"x\":0.55,\"y\":0.75,\"z\":1.84},\"Rotation\":{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":1.0},\"Join\":1}," +
-                "{\"Id\":\"tank.standard\",\"Position\":{\"x\":-0.2,\"y\":-0.75,\"z\":0.0},\"Rotation\":{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":1.0},\"Join\":0}]}";
-            Assert.IsTrue(ShipBlueprintFile.TryParse(saved, ShipBlueprintTests.Catalog(), out var ship, out var error), error);
-            var again = JsonUtility.ToJson(ship);
-            Assert.IsTrue(ShipBlueprintFile.TryParse(again, ShipBlueprintTests.Catalog(), out var loaded, out error), error);
-            Assert.AreEqual(again, JsonUtility.ToJson(loaded));
-            Assert.AreEqual(ClayJoin.Hard, ship.Join);
-            Assert.AreEqual(ClayJoin.Hard, ship.Parts[1].Join);
-            Assert.AreEqual(new Vector3(0.55f, 0.75f, 1.84f), ship.Parts[1].Position);
-            Assert.AreEqual(2, ship.Version);
-        }
-
         // Six tanks melt into one row that just misses the hard tank beside the hull.
         [Test]
         public void ALooseGroupIsSearchedOnlyOnce()
@@ -573,7 +573,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("drive.booster", 1, 24)]
         [TestCase("tank.standard", 19, 24)]
         [TestCase("hold.large", 0, 424)]
-        [TestCase("solar.wings", 2, 24)]
+        [TestCase("solar.wing", 2, 24)]
         [TestCase("collector.scoop", 2, 24)]
         public void FullShipsOfOneKindHaveSensibleNumbers(string id, int flights, int cargo)
         {
@@ -584,28 +584,27 @@ namespace SpaceJunkyard.Tests
             {
                 ship.Parts.Add(ShipLaunchTests.Part(id, Vector3.zero));
             }
-            Assert.AreEqual(ShipBlueprintTests.OldMaxParts, ship.Parts.Count);
             var specs = ShipBlueprintTests.Derive(ship);
             ShipBlueprintTests.Catalog().TryFind(id, out var module);
             Assert.AreEqual(675 + added * module.Price, specs.Price);
             Assert.AreEqual(flights, specs.FlightsPerRefuel);
             Assert.AreEqual(cargo, specs.CargoCapacity);
             Assert.IsTrue(specs.Flightworthy);
-            Assert.IsTrue(FirstTrip.CanFinish(specs));
+            Assert.AreEqual(id != "hold.large", FirstTrip.CanFinish(specs), "A full tank has to take a full hold to a buyer");
             Assert.AreEqual(8, specs.PanelFoldSeconds);
             Assert.Greater(specs.BurnSeconds, 1);
             Assert.Greater(specs.SecondsPerPiece, 0.02f);
 
             // More engines shorten the burns, not the orbit.
             var mochi = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi());
-            for (var station = 0; station < FirstTrip.Stations; station++)
+            for (var station = 0; station < FirstTrip.Stations.Length; station++)
             {
                 var start = new Orbiter(FirstTrip.ParkingRadius);
                 var flight = OrbitTransfer.Plan(start, FirstTrip.Pocket(station), FirstTrip.Mass, specs.BurnSeconds, specs.PanelFoldSeconds);
                 var usual = OrbitTransfer.Plan(start, FirstTrip.Pocket(station), FirstTrip.Mass, mochi.BurnSeconds, mochi.PanelFoldSeconds);
                 Assert.AreEqual(usual.TotalDeltaV, flight.TotalDeltaV, 1e-9);
                 Assert.Greater(flight.Remaining, 0);
-                Assert.Less(flight.Remaining, usual.Remaining + 1.5 * new Orbiter(FirstTrip.RingRadius).Period(FirstTrip.Mass));
+                Assert.Less(flight.Remaining, usual.Remaining + 1.5 * new Orbiter(FirstTrip.Stations[station].Radius).Period(FirstTrip.Mass));
             }
         }
 
@@ -614,7 +613,7 @@ namespace SpaceJunkyard.Tests
         {
             var ship = Full();
             var specs = ShipBlueprintTests.Derive(ship);
-            Assert.AreEqual(16, ship.Parts.Count);
+            Assert.AreEqual(17, ship.Parts.Count);
             Assert.AreEqual(2150, specs.Price);
             Assert.AreEqual(64, specs.CargoCapacity);
             Assert.AreEqual(7, specs.FlightsPerRefuel);

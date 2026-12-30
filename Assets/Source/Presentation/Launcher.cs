@@ -40,12 +40,11 @@ namespace SpaceJunkyard.Presentation
         private Button _settings;
         private Button _back;
         private Button _automatic;
-        private SliderInt _effects;
-        private SliderInt _ambience;
+        private VolumeSteps _effects;
+        private VolumeSteps _ambience;
         private Button[] _sizes;
         private ChoiceRow _size;
         private ClayTouch _touch;
-        private float _nextPreview;
         private IDisposable _language;
 
         private void OnEnable()
@@ -79,8 +78,8 @@ namespace SpaceJunkyard.Presentation
             _play = _home.Q<Button>("play");
             _settings = _home.Q<Button>("settings");
             _back = _sheet.Q<Button>("back");
-            _effects = ShowVolume("effects", GameSound.Effects, ChangeEffects);
-            _ambience = ShowVolume("ambience", GameSound.Ambience, ChangeAmbience);
+            _effects = new VolumeSteps(_sheet.Q("effects"), GameSound.Effects);
+            _ambience = new VolumeSteps(_sheet.Q("ambience"), GameSound.Ambience);
             // The pop-up lies over the menu, not in it.
             _touch = new ClayTouch(root, gameObject.scene);
             _play.clicked += Play;
@@ -132,8 +131,8 @@ namespace SpaceJunkyard.Presentation
             }
             _language.Dispose();
             _touch.Dispose();
-            _effects.UnregisterValueChangedCallback(ChangeEffects);
-            _ambience.UnregisterValueChangedCallback(ChangeAmbience);
+            _effects.Dispose();
+            _ambience.Dispose();
             _menu.UnregisterCallback<GeometryChangedEvent>(FrameShip);
             _carousel.Dispose();
             _choices.Clear();
@@ -173,30 +172,6 @@ namespace SpaceJunkyard.Presentation
             ButtonLock.Set(_menu, true);
             // Leaves the studio intro its silence. Other scenes carry on with the same ambience.
             GameSound.StartAmbience();
-        }
-
-        private SliderInt ShowVolume(string name, string group, EventCallback<ChangeEvent<int>> change)
-        {
-            var slider = _sheet.Q<SliderInt>(name);
-            slider.SetValueWithoutNotify(Mathf.RoundToInt(GameSound.Player.GetVolume(group) * slider.highValue));
-            slider.RegisterValueChangedCallback(change);
-            return slider;
-        }
-
-        private void ChangeEffects(ChangeEvent<int> evt)
-        {
-            GameSound.Player.SetVolume(GameSound.Effects, (float)evt.newValue / _effects.highValue);
-            // Lets you hear how loud that is, without a rattle on a quick drag. The ambience is already playing.
-            if (Time.unscaledTime >= _nextPreview)
-            {
-                _nextPreview = Time.unscaledTime + 0.03f;
-                GameSound.Tap();
-            }
-        }
-
-        private void ChangeAmbience(ChangeEvent<int> evt)
-        {
-            GameSound.Player.SetVolume(GameSound.Ambience, (float)evt.newValue / _ambience.highValue);
         }
 
         private void FrameShip(GeometryChangedEvent evt)

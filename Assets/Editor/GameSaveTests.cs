@@ -5,9 +5,9 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Persistence;
+using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
@@ -48,10 +48,13 @@ namespace SpaceJunkyard.Tests
         public void EveryPartOfATripGoesOnBitForBit()
         {
             var game = Working();
-            // Just enough for the pocket it is bound for and a depot after that, so it cannot go to a buyer first.
+            // Just enough for the pocket it is bound for and a depot after that, so it soon has to refuel.
             var first = game.ShipAt(1);
             var fuel = game.Manager.GetComponentData<ShipFuel>(first);
-            fuel.Remaining = SafeFuel.Find(game.Manager, first, false) + 1e-4;
+            using (var offers = new PlaceSearch(game.Manager).List(game.Manager, first, OrderAction.Collect, 0))
+            {
+                fuel.Remaining = offers[PlaceList.Find(offers.AsArray(), game.Work(first).Target)].Needed + 1e-4;
+            }
             game.Manager.SetComponentData(first, fuel);
             var seen = new HashSet<string>();
             var copies = new List<(FleetTests Fleet, string Moment, int Until)>();
@@ -102,6 +105,18 @@ namespace SpaceJunkyard.Tests
             AssertGoesOn(game);
         }
 
+        // Between two cells, and with none in reach.
+        [Test]
+        public void AShipAtItsPocketGoesOnBitForBit([Values] bool waiting)
+        {
+            var game = Working();
+            var ship = game.ShipAt(1);
+            Until(game, () => game.Work(ship).AtPocket && (waiting
+                ? game.Work(ship).Phase == CollectionPhase.WaitingForDebris
+                : game.Work(ship).PickupIn > 0));
+            AssertGoesOn(game);
+        }
+
         [Test]
         public void ARefittedShipGoesOnBitForBit()
         {
@@ -110,6 +125,59 @@ namespace SpaceJunkyard.Tests
             game.Moor(ship, game.Buyer);
             Refit(game, ship, ShipBlueprintTests.Mochi("hold.large"));
             AssertGoesOn(game);
+        }
+
+        [TestCase(OrderAction.Collect, 48)]
+        [TestCase(OrderAction.Refuel, 32)]
+        public void AnOrderKeepsItsPlaceThroughASave(object asked, int slot)
+        {
+            var action = (OrderAction)asked;
+            var game = Fleet();
+            var ship = game.Launch();
+            game.Manager.SetComponentData(ship, new ShipFuel(0.15) { Remaining = 0.14 });
+            var place = game.Manager.GetBuffer<OrbitalAreaBufferEntry>(game.Body)[slot].Entity;
+            Assert.IsTrue(game.Manager.HasComponent<GarbageSpawnControl>(place));
+            game.Order(ship, action, place);
+            // Once as a tap that the ship has yet to follow, and once on its way.
+            foreach (var seconds in new[] { 0, 1 })
+            {
+                if (seconds > 0)
+                {
+                    CollectionTests.SolarTick(game.World, seconds);
+                }
+                var copy = Load(Stored(game));
+                CollectionTests.SolarTick(copy.World, 1);
+                var order = copy.Work(copy.ShipAt(1));
+                Assert.AreEqual((action, copy.Manager.GetBuffer<OrbitalAreaBufferEntry>(copy.Body)[slot].Entity), (order.Action, order.Target));
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PaidFuelArrivesAfterASaveWithoutAnotherBill(bool gone)
+        {
+            var game = Fleet();
+            var ship = game.Launch();
+            var station = CollectionTests.DepotStation(game.Manager, game.Body, 8);
+            var depot = game.Manager.GetComponentData<FuelDepot>(station);
+            depot.Price = 600;
+            game.Manager.SetComponentData(station, depot);
+            game.Cash = 30;
+            game.Manager.SetComponentData(ship, new ShipFuel(0.15) { Remaining = 0 });
+            game.Manager.SetComponentData(ship, CollectionTests.DepotBerth(game.Manager, game.Body, 8));
+            game.Order(ship, OrderAction.Refuel);
+            Until(game, () => game.Manager.GetComponentData<ShipFuel>(ship).Remaining > 0, false);
+            Assert.AreEqual(-60, game.Cash, "A debt");
+            var save = Stored(game);
+            if (gone)
+            {
+                save.Ships[0].Order.Target.Ring = 7;
+            }
+            var copy = Load(save);
+            var loaded = copy.ShipAt(1);
+            Until(copy, () => copy.Work(loaded).Phase == CollectionPhase.Idle, false);
+            Assert.AreEqual(0.15, copy.Manager.GetComponentData<ShipFuel>(loaded).Remaining, 1e-9);
+            Assert.AreEqual(-60, copy.Cash);
         }
 
         // As the cheat that fills the pockets leaves them early in a game.
@@ -261,7 +329,7 @@ namespace SpaceJunkyard.Tests
             RefitBay.Close(game.Manager);
 
             game.Load(first, 7);
-            game.Order(first, true);
+            game.Order(first, OrderAction.Sell);
             game.Answering(false);
             Until(game, () => game.Work(first).Offer.Deal.Waiting, false);
             AssertMoment(game, SaveMoment.Settling);
@@ -296,11 +364,52 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((CollectionPhase.Idle, 24), (copy.Work(ship).Phase, copy.Load(ship)));
             var flight = copy.Manager.GetComponentData<OrbitTransfer>(ship);
             Assert.Greater(flight.Remaining, 5);
-            copy.Order(ship, true);
+            var hud = copy.World.GetOrCreateSystemManaged<SalvageHudSystem>();
+            hud.ShowShip(ship);
+            hud.Update();
+            Assert.AreEqual(ship, hud.Selected);
+            Assert.IsTrue(hud.TryOrderBlock(OrderAction.Collect, out var collect));
+            Assert.IsTrue(hud.TryOrderBlock(OrderAction.Sell, out var sell));
+            Assert.AreEqual((OrderBlock.HoldFull, OrderBlock.None), (collect, sell));
+            Assert.IsFalse(hud.Request(OrderAction.Collect));
+            Assert.IsTrue(hud.Request(OrderAction.Sell));
             CollectionTests.SolarTick(copy.World, 1);
             Assert.IsTrue(copy.Manager.GetComponentData<CollectRequest>(ship).Pending, "An order waits until it arrives");
             Assert.AreEqual(flight.Remaining - 1, copy.Manager.GetComponentData<OrbitTransfer>(ship).Remaining, 1e-6, "Not turned round in flight");
-            Until(copy, () => copy.Cash > game.Cash);
+            Until(copy, () => copy.Work(ship).LastSale.Number > saved.LastSale.Number, false);
+        }
+
+        [Test]
+        public void GivingAnOrderUsesTheLiveShipAndDoesNotReplaceAnAcceptedRequest()
+        {
+            var game = Working();
+            var ship = game.ShipAt(1);
+            var manager = game.Manager;
+            manager.SetComponentData(ship, default(CollectRequest));
+            manager.SetComponentData(ship, default(OrbitTransfer));
+            var order = manager.GetComponentData<Collector>(ship);
+            order.Finish();
+            manager.SetComponentData(ship, order);
+            var cargo = manager.GetComponentData<ShipCargo>(ship);
+            cargo.Count = 1;
+            manager.SetComponentData(ship, cargo);
+            var hud = game.World.GetOrCreateSystemManaged<SalvageHudSystem>();
+            hud.ShowShip(ship);
+            hud.Update();
+            Assert.IsTrue(hud.Can(OrderAction.Sell));
+
+            cargo.Count = 0;
+            manager.SetComponentData(ship, cargo);
+            Assert.IsFalse(hud.Request(OrderAction.Sell), "The displayed hold has already been emptied");
+            Assert.IsTrue(hud.Request(OrderAction.Collect));
+            cargo.Count = 1;
+            manager.SetComponentData(ship, cargo);
+            Assert.IsFalse(hud.Request(OrderAction.Sell), "The accepted request is still pending");
+            var request = manager.GetComponentData<CollectRequest>(ship);
+            Assert.IsTrue(request.Pending && request.Action == OrderAction.Collect);
+
+            hud.ShowShip(game.ShipAt(2));
+            Assert.IsFalse(hud.Request(OrderAction.Collect), "The displayed ship is no longer selected");
         }
 
         [Test]
@@ -345,9 +454,9 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(copy.Cash, cash);
         }
 
-        // Saved at every part of a trip with next to no fuel, so that only what loading adds takes the ships to a depot.
+        // Saved at every part of a trip, by ships that parts of today make too heavy for the fuel they have left.
         [Test]
-        public void HeavierPartsStrandNobody()
+        public void LoadingGivesBackTheFuelThatWasSavedAndNoMore()
         {
             var game = Working();
             var heavier = Catalog((ref ShipModule part) => part.Weight *= 1.6f);
@@ -365,14 +474,10 @@ namespace SpaceJunkyard.Tests
                     ship.Fuel = 0.001;
                 }
                 var copy = Load(save, heavier);
-                Assert.IsFalse(GameWorld.Has<Grounded>(copy.Manager), "It still makes a first trip");
-                var dry = new List<int> { 1, 2 };
-                for (var i = 0; i < 7200 && dry.Count > 0; i++)
+                foreach (var number in new[] { 1, 2 })
                 {
-                    Work(copy, 1);
-                    dry.RemoveAll(number => copy.Work(copy.ShipAt(number)).Phase == CollectionPhase.Refueling);
+                    Assert.AreEqual(0.001, copy.Manager.GetComponentData<ShipFuel>(copy.ShipAt(number)).Remaining, Moment(game));
                 }
-                Assert.IsEmpty(dry, $"Saved while {Moment(game)}: {string.Join(", ", dry.Select(number => State(copy, number)))}");
                 copy.TearDown();
                 _fleets.Remove(copy);
             }
@@ -396,20 +501,6 @@ namespace SpaceJunkyard.Tests
             copy.Cash = 10000;
             AssertBurn(copy, copy.Buy(copy.ShipAt(1)), Balanced, Balanced);
             AssertGoesOn(game);
-        }
-
-        [Test]
-        public void ADesignSavedWithoutABurnTimeFliesWithAllItsEnginesAtFull()
-        {
-            var save = Stored(Working(Balanced));
-            var text = Text(save);
-            var older = Regex.Replace(text, "\"BurnSeconds\"\\s*:\\s*[0-9.]+,", "");
-            Assert.AreNotEqual(text, older);
-            var copy = Load(new JsonSaveFormat().Read<GameSave>(Encoding.UTF8.GetBytes(older)));
-            var full = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi()).BurnSeconds;
-            Assert.IsFalse(copy.Manager.HasComponent<Grounded>(copy.ShipAt(1)));
-            AssertBurn(copy, copy.ShipAt(1), full, 0);
-            Assert.AreEqual(0, Stored(copy).Designs.Single().BurnSeconds, "Still not known");
         }
 
         // It flies to its habitat with borrowed engines, whose time must not become its own.
@@ -450,17 +541,17 @@ namespace SpaceJunkyard.Tests
         [TestCase("no drive")]
         [TestCase("no battery")]
         [TestCase("no tank")]
-        [TestCase("far too heavy")]
+        // It still has the fuel for this trip.
+        [TestCase("too heavy")]
         public void AShipThatCanNoLongerFlyEndsItsFlightAndWaitsAtAHabitatForARefit(string change)
         {
             var game = Working();
             Until(game, () => Moment(game).Contains("Transferring coast"));
-            var changed = Catalog((ref ShipModule part) =>
+            var changed = change == "too heavy" ? JustTooHeavy() : Catalog((ref ShipModule part) =>
             {
                 part.BurnSeconds = change == "no drive" ? 0 : part.BurnSeconds;
                 part.EnergyCapacity = change == "no battery" ? 0 : part.EnergyCapacity;
                 part.FuelCapacity = change == "no tank" ? 0 : part.FuelCapacity;
-                part.Weight *= change == "far too heavy" ? 30 : 1;
             });
             var copy = Load(Stored(game), changed);
             var ship = copy.ShipAt(1);
@@ -478,6 +569,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(flight.Arrival.Radius, end.Radius);
             // It sets off for the habitat within the same step, so its orbit changes from the next one on.
             Assert.Greater(copy.Manager.GetComponentData<OrbitTransfer>(ship).Remaining, 0);
+            var hud = copy.World.GetOrCreateSystemManaged<SalvageHudSystem>();
+            hud.ShowShip(ship);
+            hud.Update();
+            Assert.IsTrue(hud.TryOrderBlock(OrderAction.Refuel, out var underway) && underway == OrderBlock.Busy, "On its way");
             var ships = new[] { ship, copy.ShipAt(2) };
             var (sales, cash, cells) = (copy.Work(ship).LastSale.Number, copy.Cash, copy.Load(ship) + copy.Load(ships[1]));
             Assert.AreEqual(0, copy.Load(ship), "On its way to its first pocket");
@@ -490,11 +585,19 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((sales, 0), (copy.Work(ship).LastSale.Number, copy.Work(ship).LastSale.Cells), "An empty hold is no sale");
             Assert.AreEqual(cash + 13 * cells, copy.Cash);
             Assert.AreEqual(Refusal.Unfit, Refused(copy, ship), "No second one like it");
+            hud.Update();
+            foreach (var action in new[] { OrderAction.Collect, OrderAction.Sell, OrderAction.Refuel })
+            {
+                Assert.IsTrue(hud.TryOrderBlock(action, out var everywhere));
+                Assert.IsTrue(hud.TryOrderBlock(action, out var here, copy.Work(ship).Target));
+                Assert.AreEqual((OrderBlock.Unfit, OrderBlock.Unfit, false), (everywhere, here, hud.Can(action)), action.ToString());
+            }
+            Assert.IsTrue(hud.TryOrderBlock(OrderAction.Refit, out var refit) && refit == OrderBlock.None, "Rebuild stays");
 
             copy.Cash = 10000;
             Refit(copy, ship, ShipBlueprintTests.Mochi());
             Assert.IsFalse(copy.Manager.HasComponent<Grounded>(ship));
-            copy.Order(ship, false);
+            copy.Order(ship, CollectionTests.Next(copy.Manager, ship));
             CollectionTests.SolarTick(copy.World, 1);
             Assert.AreNotEqual(Entity.Null, copy.Work(ship).Target, "Works again");
         }
@@ -564,6 +667,7 @@ namespace SpaceJunkyard.Tests
             foreach (var (fault, damage) in new (ShipFault, Action<ShipBlueprint>)[]
             {
                 (ShipFault.Newer, ship => ship.Version = ShipBlueprint.CurrentVersion + 1),
+                (ShipFault.Damaged, ship => ship.Version = ShipBlueprint.CurrentVersion - 1),
                 (ShipFault.UnknownPart, ship => ship.Parts[1].Id = "drive.warp"),
                 (ShipFault.Damaged, ship => ship.Parts[1].Position.x = 99),
                 (ShipFault.Damaged, ship => ship.Parts.RemoveAt(0))
@@ -606,7 +710,12 @@ namespace SpaceJunkyard.Tests
                 save => save.Ships[0].Charge = double.PositiveInfinity,
                 save => save.Ships[0].Kept = -1,
                 save => save.Ships[0].Kept = (double)save.Ships[0].Charge + 1,
-                save => save.Ships[0].Order.Phase = CollectionPhase.NoBuyer + 1,
+                save => save.Ships[0].Order.Phase = CollectionPhase.FlyingToBuyer + 1,
+                save => save.Ships[0].Order.Phase = (CollectionPhase)8,
+                save => (save.Ships[0].Order.Phase, save.Ships[0].Order.Action) = (CollectionPhase.Refueling, OrderAction.Collect),
+                save => save.Ships[0].Order.Asked = OrderAction.None,
+                save => save.Ships[0].Order.FuelDue = -1,
+                save => save.Ships[0].Order.PickupIn = -1,
                 save => save.Ships[0].Orbit.Radius = 0,
                 save => save.Ships[0].Flight = new SavedFlight { Duration = 5 },
                 save => save.Ships[0].Flight.Heading = double.NaN,
@@ -751,7 +860,6 @@ namespace SpaceJunkyard.Tests
             _ = saves.FlushAsync();
             Assert.IsTrue(loading.Result.TryGetCurrent(out var stored));
             Assert.AreEqual(Text(save), Text(stored.Value));
-            GameSaves.Named("auto").RequireStepsFrom(1);
         }
 
         [Test]
@@ -776,45 +884,6 @@ namespace SpaceJunkyard.Tests
 
             Assert.AreEqual(SaveStatus.Failed, Ask(saves, GameSaves.Named("save-1"), slot => slot.SaveAsync(damaged)).Status);
             Assert.AreEqual(SaveStatus.Missing, backend.ReadAsync("save-1", false).Result.Status);
-        }
-
-        // What players of version 1 have on their devices. Once a version is out its text stays as it is, and the next one gets
-        // a text of its own. A field that is not in it was renamed, or came without a new version.
-        [Test]
-        public void AGameStoredByVersionOneCanStillBeLoaded()
-        {
-            var backend = new MemoryBackend();
-            var text = "save 1 json 1 0123456789abcdef0123456789abcdef 1766620800000\n" + File.ReadAllText("Assets/Editor/GameSaveVersion1.json");
-            Assert.AreEqual(SaveStatus.Done, backend.WriteAsync("auto", Encoding.UTF8.GetBytes(text), null).Result.Status);
-            var loaded = Ask(new Saves(backend), GameSaves.Named("auto"), slot => slot.LoadAsync());
-            Assert.AreEqual(SaveStatus.Done, loaded.Status, loaded.Detail);
-            Assert.IsTrue(loaded.TryGetCurrent(out var stored));
-            var save = stored.Value;
-            var (lost, found) = (new HashSet<string>(), new HashSet<string>());
-            FindValues(save, lost, found);
-            lost.ExceptWith(found);
-            CollectionAssert.IsEmpty(lost, "Never read from the text");
-
-            Assert.AreEqual(ShipFault.None, GameSaves.FindFault(save, ShipBlueprintTests.Catalog()));
-            var copy = Load(save);
-            Assert.AreEqual((1234L, 2, 5000.5), (copy.Cash, copy.Ships(), GameWorld.Get<GameDynamics>(copy.Manager).ElapsedTime));
-            Assert.AreEqual(9, copy.Load(copy.ShipAt(2)));
-            Assert.AreEqual(9.3f, copy.Work(copy.ShipAt(2)).BurnSeconds);
-            Assert.AreEqual("Mochi 2", copy.Manager.GetComponentData<ShipName>(copy.ShipAt(2)).Value.ToString());
-            Assert.AreEqual(copy.ShipAt(2), GameWorld.Get<ShipSelection>(copy.Manager).Ship);
-
-            // Ring 0 is there. Ring 1 is gone, as after an update.
-            var pocket = copy.Manager.GetComponentData<GarbageSpawnControl>(copy.Buyer);
-            Assert.AreEqual((3141592653u, 12.5, 5010.5, 5002.25, 4999.5),
-                (pocket.Random.state, (double)pocket.Interval, pocket.NextSpawnTime, pocket.NextReleaseTime, pocket.LastActiveTime));
-            var cell = copy.Manager.GetBuffer<GarbageInstanceEntry>(copy.Buyer, true).AsNativeArray().Single().Entity;
-            Assert.AreEqual(0.375f, copy.Manager.GetComponentData<LocalTransform>(cell).Scale);
-            Assert.AreEqual(1000.25, copy.Manager.GetComponentData<Orbiter>(copy.Buyer).Time);
-            var order = copy.Work(copy.ShipAt(1));
-            Assert.AreEqual((CollectionPhase.Transferring, copy.Buyer, copy.Buyer), (order.Phase, order.Target, order.LastSale.Buyer));
-            Assert.AreEqual("Earth/0/24", copy.Manager.GetComponentData<StationId>(order.ReturnPocket).ToString());
-            Work(copy, 0, false);
-            Assert.AreEqual((copy.Buyer, true), (copy.Work(copy.ShipAt(2)).LastSale.Buyer, copy.Work(copy.ShipAt(2)).Berthed));
         }
 
         // Asked for in one step, a ship is answered before a cell is paid, whatever came first.
@@ -886,6 +955,45 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("hold.large", fourth.Designs.Single().Blueprint.Parts.Single(part => part.Id.StartsWith("hold")).Id);
         }
 
+        // A save with other fields would load halfway, with zeros. Whoever changes a field raises GameSaves.Version, and for a
+        // ship ShipBlueprint.CurrentVersion as well, and only then writes the new fields here. The copies of a part did not
+        // raise that one: zeros mean a part of its own, which is what an older design has.
+        [Test]
+        public void EveryStoredFieldBelongsToItsVersion()
+        {
+            Assert.AreEqual((3, 2), (GameSaves.Version, ShipBlueprint.CurrentVersion));
+            var classes = new HashSet<Type>();
+            Collect(typeof(GameSave), classes);
+            CollectionAssert.AreEqual(new[]
+            {
+                "Exact: Int64 Bits",
+                "GameSave: Int64 Game, Boolean Cheated, Int32 OwnSave, Exact Elapsed, Int64 Cash, Int64 LastDeal, " +
+                    "Int32 LastShip, Int32 LastDesign, Int32 Chosen, SavedDeal[] Deals, SavedDesign[] Designs, " +
+                    "SavedShip[] Ships, SavedAge[] Ages, SavedPocket[] Pockets",
+                "SavedAge: String Body, Int32 Ring, Exact Time",
+                "SavedCell: Exact Release, Vector3 Destination, Quaternion Rotation, Single Scale",
+                "SavedDeal: Int64 Id, DealState State, Refusal Reason",
+                "SavedDesign: Int32 Number, Single BurnSeconds, ShipBlueprint Blueprint",
+                "SavedFlight: Exact HalfBurn, Exact Duration, Exact Elapsed, Exact Departure, Exact Axis, " +
+                    "Exact Eccentricity, Exact Sweep, Exact FirstImpulse, Exact SecondImpulse, Boolean Ignited, " +
+                    "SavedOrbit Arrival, SavedShape Shape, Exact Speed, Exact Heading",
+                "SavedOrbit: Exact Radius, Exact Start, Exact Angle, Exact Time",
+                "SavedOrder: CollectionPhase Phase, OrderAction Action, Exact PickupIn, SavedStation Target, Exact FuelDue, " +
+                    "Boolean Pending, OrderAction Asked, SavedStation Place",
+                "SavedPocket: SavedStation Station, UInt32 Random, Exact Interval, Exact NextSpawnTime, " +
+                    "Exact NextReleaseTime, Exact LastActiveTime, SavedCell[] Cells",
+                "SavedSale: Int32 Number, Int32 Cells, Int64 Paid, SavedStation Buyer",
+                "SavedShape: Exact Axis, Exact Eccentricity, Exact Angle",
+                "SavedShip: Int32 Number, String Name, Int32 Design, Int32 Price, SavedOrbit Orbit, SavedFlight Flight, " +
+                    "Exact Fuel, Exact Charge, Exact Kept, Exact OpenSeconds, Boolean Recovering, Int32 Cells, " +
+                    "SavedOrder Order, SavedSale LastSale, Boolean Berthed, Boolean Refitted, Int32 RefitSale",
+                "SavedStation: String Body, Int32 Ring, Int32 Slot",
+                "ShipBlueprint: Int32 Version, String Name, Single Blend, ClayJoin Join, List`1 Parts",
+                "ShipPart: String Id, Vector3 Position, Quaternion Rotation, ClayJoin Join, Int32 Group, Int32 Ring, Int32 Slot"
+            }, classes.OrderBy(type => type.Name, StringComparer.Ordinal).Select(type => $"{type.Name}: " + string.Join(", ",
+                type.GetFields(BindingFlags.Instance | BindingFlags.Public).Select(field => $"{field.FieldType.Name} {field.Name}"))));
+        }
+
         // JsonUtility looks for the fields of these at run time only, so a player may have lost them.
         [Test]
         public void TheLinkerKeepsEveryClassOfADocument()
@@ -955,6 +1063,21 @@ namespace SpaceJunkyard.Tests
             return catalog;
         }
 
+        // Parts that weigh a little more than those with which Mochi still passes the yard.
+        private ShipCatalog JustTooHeavy()
+        {
+            for (var times = 1.1f; times < 30; times += 0.1f)
+            {
+                var catalog = Catalog((ref ShipModule part) => part.Weight *= times);
+                Assert.IsTrue(ShipBlueprintTests.Mochi().TryDerive(catalog, out var specs, out _));
+                if (!FirstTrip.CanFinish(specs))
+                {
+                    return catalog;
+                }
+            }
+            throw new AssertionException("Never too heavy");
+        }
+
         private FleetTests Fleet()
         {
             var fleet = new FleetTests();
@@ -1004,7 +1127,7 @@ namespace SpaceJunkyard.Tests
                 var ship = ordering ? fleet.ShipAt(number) : Entity.Null;
                 if (ship != Entity.Null && fleet.Work(ship).Phase == CollectionPhase.Idle)
                 {
-                    fleet.Order(ship, false);
+                    fleet.Order(ship, CollectionTests.Next(fleet.Manager, ship));
                 }
             }
             CollectionTests.SolarTick(fleet.World, seconds);
@@ -1075,31 +1198,6 @@ namespace SpaceJunkyard.Tests
             _ = saves.FlushAsync();
             Assert.IsTrue(answer.IsCompleted, "A store in memory answers at once");
             return answer.Result;
-        }
-
-        // Sorts every field below by whether it has another value than in a new object.
-        private static void FindValues(object item, HashSet<string> same, HashSet<string> changed)
-        {
-            var type = item.GetType();
-            var fresh = Activator.CreateInstance(type);
-            foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public))
-            {
-                var value = field.GetValue(item);
-                var list = value as System.Collections.IList;
-                // The field itself too: what it holds has the names of its own type, which others share.
-                (list?.Count == 0 || Equals(value, field.GetValue(fresh)) ? same : changed).Add($"{type.Name}.{field.Name}");
-                if (list != null)
-                {
-                    foreach (var entry in list)
-                    {
-                        FindValues(entry, same, changed);
-                    }
-                }
-                else if (field.FieldType.Assembly == typeof(GameSave).Assembly && !field.FieldType.IsEnum)
-                {
-                    FindValues(value, same, changed);
-                }
-            }
         }
 
         private void AssertGoesOn(FleetTests game, Func<ShipBlueprint, float> measure = null)
@@ -1249,8 +1347,8 @@ namespace SpaceJunkyard.Tests
             }
             foreach (var field in value.GetType().GetFields(Everything))
             {
-                // An offer that was answered is over. It is only kept until the next one.
-                if (field.FieldType != typeof(CargoOffer))
+                // A deal that was answered is over. It is only kept until the next one. What a depot still owes counts.
+                if (field.FieldType != typeof(CargoOffer) && !(value is FuelPurchase && field.Name != nameof(FuelPurchase.Due)))
                 {
                     text.Append($" {field.Name}");
                     Describe(text, field.GetValue(value), manager);

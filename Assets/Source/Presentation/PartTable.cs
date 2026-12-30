@@ -137,6 +137,10 @@ namespace SpaceJunkyard.Presentation
         // Middle, corner radius and inner half size of the space cut out of a bowl.
         internal float4 Bowl;
         internal float3 BowlBlock;
+        // Points spread evenly through its clay, and how wide the clay is that each of them stands for.
+        internal int FirstPoint;
+        internal int Points;
+        internal float Grain;
         // Which of the painted looks it wears. Until paint comes from the definition too.
         internal int Paint;
     }
@@ -155,6 +159,7 @@ namespace SpaceJunkyard.Presentation
             internal UnsafeList<TableShape> Shapes;
             internal UnsafeList<PartDent> Dents;
             internal UnsafeList<SolidPart> Solids;
+            internal UnsafeList<float3> Points;
 
             internal void Dispose()
             {
@@ -162,6 +167,7 @@ namespace SpaceJunkyard.Presentation
                 Shapes.Dispose();
                 Dents.Dispose();
                 Solids.Dispose();
+                Points.Dispose();
             }
         }
 
@@ -189,17 +195,7 @@ namespace SpaceJunkyard.Presentation
             {
                 throw new ArgumentException("The ship check only knows a hull of one block.");
             }
-            var lists = new Lists
-            {
-                Rows = new UnsafeList<PartRow>(parts.Count, Allocator.Persistent),
-                Shapes = new UnsafeList<TableShape>(parts.Sum(part => part.Shapes.Length), Allocator.Persistent),
-                Dents = new UnsafeList<PartDent>(math.max(parts.Sum(part => part.Dents.Length), 1), Allocator.Persistent),
-                Solids = new UnsafeList<SolidPart>(parts.Sum(part => part.Solids.Length + part.HalfFilled.Length), Allocator.Persistent)
-            };
-            foreach (var part in parts)
-            {
-                Add(ref lists, part);
-            }
+            var lists = Build(parts);
             if (Fills.All.Count == 0)
             {
                 AppDomain.CurrentDomain.DomainUnload += (_, _) =>
@@ -211,6 +207,32 @@ namespace SpaceJunkyard.Presentation
             }
             Fills.All.Add(lists);
             Shared.Data = lists;
+        }
+
+        // The centre of mass of the clay of a part that need not be in the table.
+        internal static float3 Mass(BakedPart part)
+        {
+            var lists = Build(new[] { part });
+            var mass = ClayMass.Middle(p => Distance(ref lists, 0, p), part.Size);
+            lists.Dispose();
+            return mass;
+        }
+
+        private static Lists Build(IReadOnlyList<BakedPart> parts)
+        {
+            var lists = new Lists
+            {
+                Rows = new UnsafeList<PartRow>(parts.Count, Allocator.Persistent),
+                Shapes = new UnsafeList<TableShape>(parts.Sum(part => part.Shapes.Length), Allocator.Persistent),
+                Dents = new UnsafeList<PartDent>(math.max(parts.Sum(part => part.Dents.Length), 1), Allocator.Persistent),
+                Solids = new UnsafeList<SolidPart>(parts.Sum(part => part.Solids.Length + part.HalfFilled.Length), Allocator.Persistent),
+                Points = new UnsafeList<float3>(ClayMass.Points * parts.Count, Allocator.Persistent)
+            };
+            foreach (var part in parts)
+            {
+                Add(ref lists, part);
+            }
+            return lists;
         }
 
         private static void Add(ref Lists lists, BakedPart part)
@@ -244,6 +266,14 @@ namespace SpaceJunkyard.Presentation
             {
                 lists.Solids.AddNoResize(solid);
             }
+            var (filled, place) = (lists, lists.Rows.Length - 1);
+            var points = ClayMass.Spread(p => Distance(ref filled, place, p), part.Size, out var grain);
+            ref var row = ref lists.Rows.ElementAt(place);
+            (row.FirstPoint, row.Points, row.Grain) = (lists.Points.Length, points.Count, grain);
+            foreach (var point in points)
+            {
+                lists.Points.AddNoResize(point);
+            }
         }
 
         internal static ref readonly PartRow Row(int part)
@@ -261,6 +291,11 @@ namespace SpaceJunkyard.Presentation
             return ref Shared.Data.Dents.ElementAt(index);
         }
 
+        internal static ref readonly float3 Point(int index)
+        {
+            return ref Shared.Data.Points.ElementAt(index);
+        }
+
         internal static SolidPart Solid(int index)
         {
             return Shared.Data.Solids.ElementAt(index);
@@ -270,7 +305,12 @@ namespace SpaceJunkyard.Presentation
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static float Distance(int part, float3 p)
         {
-            ref var lists = ref Shared.Data;
+            return Distance(ref Shared.Data, part, p);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float Distance(ref Lists lists, int part, float3 p)
+        {
             ref var row = ref lists.Rows.ElementAt(part);
             var distance = row.Plain ? ClayPiece.RoundedBlock(p - row.Middle, row.Block.xyz, row.Block.w)
                 : lists.Shapes.ElementAt(row.FirstShape).Distance(p);

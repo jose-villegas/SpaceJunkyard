@@ -338,16 +338,19 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(fresh.Highest, earth.Highest);
             CollectionAssert.AreEqual(Drawn(fresh.Ground), Drawn(earth.Ground));
             CollectionAssert.AreEqual(Drawn(fresh.Clouds), Drawn(earth.Clouds));
+            RequireBc7(earth.Map);
             for (var side = 0; side < 6; side++)
             {
                 // Compressed, so nearly the same. One bad block would hide in the average. The limits are a little above what BC7
                 // makes of the pale line along a coast, where three colours meet in a block.
-                foreach (var (mip, average, most) in new[] { (0, 0.5f, 72), (4, 6, 110) })
+                foreach (var (mip, average, most, block) in new[] { (0, 0.5f, 72, 34), (4, 6, 110, 49) })
                 {
                     var apart = Apart(fresh.Map.GetPixelData<Color32>(mip, (CubemapFace)side).ToArray(), Read(earth.Map, side, mip));
+                    var worstBlock = WorstBc7Block(apart, earth.Map.width >> mip);
                     TestContext.WriteLine($"Side {side}, level {mip}: {apart.Average():0.00}, at most {apart.Max()}");
                     Assert.Less(apart.Average(), average, $"Side {side}, level {mip}");
                     Assert.Less(apart.Max(), most, $"Side {side}, level {mip}");
+                    Assert.Less(worstBlock, block, $"Worst block on side {side}, level {mip}");
                 }
             }
 
@@ -485,6 +488,7 @@ namespace SpaceJunkyard.Tests
 
             // And the finished colours, as they come out of the import.
             var map = AssetDatabase.LoadAssetAtPath<BakedPlanet>(Earth).Map;
+            RequireBc7(map);
             var (here, there) = (Read(map, side), Read(map, other));
             var apart = Along(map.width, (one, two) => Apart(here[one.Row * map.width + one.Column], there[two.Row * map.width + two.Column])).ToArray();
             TestContext.WriteLine($"{apart.Average():0.00}, at most {apart.Max()}");
@@ -576,6 +580,26 @@ namespace SpaceJunkyard.Tests
             var planet = PlanetBake.Bake(definition ?? Definition(), size);
             _made.AddRange(new Object[] { planet, planet.Ground, planet.Clouds, planet.Map });
             return planet;
+        }
+
+        private static void RequireBc7(Cubemap map)
+        {
+            if (map.format != TextureFormat.BC7)
+            {
+                Assert.Ignore($"Map error limits are measured for BC7; this target imports {map.format}.");
+            }
+        }
+
+        private static float WorstBc7Block(float[] errors, int width)
+        {
+            const int Side = 4;
+            var across = width / Side;
+            var totals = new float[errors.Length / (Side * Side)];
+            for (var i = 0; i < errors.Length; i++)
+            {
+                totals[i / width / Side * across + i % width / Side] += errors[i];
+            }
+            return totals.Max() / (Side * Side);
         }
 
         // In the value that differs most.

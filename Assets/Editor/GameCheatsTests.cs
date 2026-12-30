@@ -44,7 +44,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator OneMenuStaysOpenFromTheLauncherThroughTheYardIntoTheFlight()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var play = Root("Launcher").Q<Button>("play");
             yield return new WaitUntil(() => play.enabledInHierarchy, System.TimeSpan.FromSeconds(25), () => Assert.Fail("No launcher"));
@@ -55,7 +55,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(play.enabledInHierarchy, "Nothing under the menu answers");
             menu.RestoreStars(new[] { "game.money", "yard.parts" });
 
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return SpaceJunkyardTests.AwaitChange(() => Headings().FirstOrDefault() == "Yard");
             Assert.AreSame(menu, GameCheats.Menu);
             Assert.IsTrue(menu.IsOpen);
@@ -68,7 +68,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("yard.parts", Sheet.Q(className: "cheats-chip").userData);
 
             menu.Open();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return SpaceJunkyardTests.AwaitChange(() => Headings().FirstOrDefault() == "Flight");
             Assert.IsTrue(menu.IsOpen);
             var flight = Root("Commands");
@@ -77,7 +77,7 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => flight.Q("speed-20").enabledInHierarchy);
             CollectionAssert.AreEqual(new[] { "game.money", "yard.parts" }, menu.ExportStars());
 
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             Assert.IsTrue(Root("Launcher").Q("home").enabledInHierarchy);
             Assert.AreSame(menu, GameCheats.Menu);
@@ -87,11 +87,11 @@ namespace SpaceJunkyard.Tests
         public IEnumerator FlightCheatsReachTheShipAndGeneralOnesAreNeverSaved()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
             var manager = world.EntityManager;
             var bridge = world.GetExistingSystemManaged<SalvageHudSystem>();
-            yield return SpaceJunkyardTests.AwaitChange(() => bridge.CanCollect);
+            yield return SpaceJunkyardTests.AwaitChange(() => bridge.Can(OrderAction.Collect));
             var ship = bridge.Selected;
             GameCheats.Menu.Open();
             yield return SpaceJunkyardTests.AwaitChange(() => Headings().FirstOrDefault() == "Flight");
@@ -127,6 +127,7 @@ namespace SpaceJunkyard.Tests
             yield return TestClock.Trip(15, () => bridge.Berthed);
             Assert.IsTrue(StationBerth.Waiting(manager, ship));
             Press("flight.cargo", "Full");
+            Assert.IsTrue(bridge.Request(OrderAction.Sell));
             yield return TestClock.Trip(15, () => bridge.Sale.Number > 0);
             var earned = GameCheats.Cash;
             Assert.Greater(earned, 0, "A full hold sells where it is");
@@ -147,7 +148,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Press("game.language", "es-419");
             Assert.AreEqual("es-419", LocalizerHost.Current.Language.Code);
-            Assert.AreEqual("Recolectar", Root("Commands").Q<Button>("collect").text);
+            Assert.AreEqual("Recolectar", SpaceJunkyardTests.Word(Root("Commands"), "collect"));
             Assert.IsFalse(store.Has("SpaceJunkyard.Language"), "The player chose no language");
             Assert.IsNull(GameLanguage.Selection.Choice);
         }
@@ -156,21 +157,23 @@ namespace SpaceJunkyard.Tests
         public IEnumerator OpeningTheMenuPutsAVolumeBackThatAFingerMoved()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var root = Root("Launcher");
             yield return new WaitUntil(() => root.Q("play").enabledInHierarchy, System.TimeSpan.FromSeconds(25), () => Assert.Fail("No launcher"));
             SpaceJunkyardTests.Submit(root.Q<Button>("settings"));
             yield return null;
             yield return null;
-            var slider = root.Q<SliderInt>("effects");
-            var before = slider.value;
-            Land(root, 0, slider.worldBound.center);
-            slider.value = before > 0 ? 0 : slider.highValue;
+            var less = root.Q<Button>("effects-less");
+            var before = GameSound.Player.GetVolume(GameSound.Effects);
+            Assert.AreEqual(1, before, 0.01f);
+            Land(root, 0, less.worldBound.center);
+            SpaceJunkyardTests.Submit(less);
+            Assert.AreEqual(0.8f, GameSound.Player.GetVolume(GameSound.Effects), 0.01f);
             Land(root, 1, root.worldBound.center);
             yield return ThreeFingers(true);
-            Assert.AreEqual(before, slider.value);
-            Assert.AreEqual((float)before / slider.highValue, GameSound.Player.GetVolume(GameSound.Effects), 0.01f);
+            Assert.AreEqual(before, GameSound.Player.GetVolume(GameSound.Effects), 0.01f);
+            Assert.AreEqual(before, ShipyardTests.Bar(root, "effects"), 0.01f, "Seen too");
         }
 
         private static void Land(VisualElement root, int finger, Vector2 position)
@@ -261,6 +264,8 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();
+            Look(FromHigher);
+            yield return null;
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
             foreach (var overPart in new[] { true, false })
             {
@@ -290,6 +295,8 @@ namespace SpaceJunkyard.Tests
                 yield return SpaceJunkyardTests.AwaitChange(() => _root.enabledInHierarchy);
             }
             // The fingers work again, and a pinch that lasted is the player's own.
+            Look(new Vector2(YardDock.Pitch, YardDock.Yaw));
+            yield return null;
             var usual = ShipRoot.rotation;
             Touch(0, empty, TouchPhase.Began);
             Touch(0, empty + Vector2.right * 60, TouchPhase.Moved);
@@ -327,7 +334,8 @@ namespace SpaceJunkyard.Tests
             GameCheats.Menu.Open();
             yield return SpaceJunkyardTests.AwaitChange(() => GameCheatsTests.Headings().FirstOrDefault() == "Yard");
             GameCheatsTests.Press("yard.load", "Mochi");
-            foreach (var size in new[] { 128, 16, 64 })
+            // The last leaves room for one more part.
+            foreach (var size in new[] { 64, 128, 16 })
             {
                 GameCheatsTests.Press("yard.fill", size.ToString());
                 Assert.AreEqual(size, Count());
@@ -357,7 +365,7 @@ namespace SpaceJunkyard.Tests
             var own = File.ReadAllText(_yard.DraftPath);
             Assert.AreEqual(1, JsonUtility.FromJson<ShipBlueprint>(own).Parts.Count, "A fresh start is no cheat");
             Press("undo");
-            Assert.AreEqual(64, Count());
+            Assert.AreEqual(16, Count());
             Press("save");
             Assert.AreEqual(own, File.ReadAllText(_yard.DraftPath), "Undo brought the cheated ship back");
             Tap("tank.standard");
@@ -370,7 +378,7 @@ namespace SpaceJunkyard.Tests
             // The list only offers what it could read.
             File.WriteAllText(_yard.DraftPath, "broken");
             Press("design-saved");
-            Assert.AreEqual(65, Count(), "The ship on the bench stays");
+            Assert.AreEqual(17, Count(), "The ship on the bench stays");
             Press("save");
             Assert.AreEqual("broken", File.ReadAllText(_yard.DraftPath));
             var folder = _yard.DraftPath;
@@ -424,7 +432,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator UnlimitedMoneyIsOnlyLent([Values("Start", "Yard", "Flight")] string from)
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return SwitchMoney(from == "Start", null);
             yield return OpenYard();
             var funds = Money();
@@ -447,7 +455,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => _flight.Q("again").enabledSelf);
             CheckMoney(true);
             var offer = int.Parse(_flight.Q<Label>("again-price").text[1..]);
-            PressFlight("again");
+            yield return BuyAnother();
             yield return Within(10, () => Ship(World) != first);
             var second = Ship(World);
             yield return CheckBerths(first, second);
@@ -455,6 +463,9 @@ namespace SpaceJunkyard.Tests
             // Both cheats and sales are for the ship in view.
             var other = World.GetComponentData<ShipCargo>(first).Count;
             FlightCheats.SetCargo(World, second, true);
+            // In its berth it still sells only when told to.
+            var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
+            yield return Within(5, () => bridge.Request(OrderAction.Sell));
             yield return TestClock.Trip(20, () => Sales(second) > 0);
             Assert.AreEqual(other, World.GetComponentData<ShipCargo>(first).Count);
             var paid = World.GetComponentData<Collector>(second).LastSale.Paid;
@@ -483,6 +494,7 @@ namespace SpaceJunkyard.Tests
             yield return SwitchMoney(true, "Flight");
             var menu = GameCheats.Menu;
             menu.RestoreStars(new[] { "flight.phase" });
+            PressesTakeNoTime();
             var again = _root.Q("again");
             var controls = new[] { _root.Q("fleet-panel"), _root.Q("selection-panel"), _root.Q("orbit-panel"), _root.Q("simulation-panel"),
                 resources.Q("resources-panel") };
@@ -506,8 +518,9 @@ namespace SpaceJunkyard.Tests
                     foreach (var row in new[] { PanelSize.Icon, PanelSize.Open })
                     {
                         yield return Fold(resources, "fleet-toggle", row);
-                        // It looks for room four times a second.
-                        yield return new WaitForSecondsRealtime(0.6f);
+                        // It looks for room four times a second, and then lays itself out.
+                        yield return Linger(0.25f);
+                        yield return LayoutSettles();
                         Assert.AreEqual(row == PanelSize.Open, Shown(again), $"{where}: the offer");
                         var room = GameCheatsTests.Sheet.Q(className: "cheats-chips");
                         var area = room.worldBound;
@@ -539,7 +552,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator ARefitFollowsTheLoanButNoOtherMoney()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return MoorMochi();
             var own = Cash(World);
             yield return SwitchMoney(true, "Flight");
@@ -660,7 +673,7 @@ namespace SpaceJunkyard.Tests
             yield return Fly();
             yield return Settled();
             var menu = GameCheats.Menu;
-            var rests = new[] { Middle(_hud.Q("ship-name")), Middle(_hud.Q("status")) };
+            var rests = _hud.Query(className: "command-pair").ToList().Select(Middle).ToArray();
             for (var finger = 0; finger < resting; finger++)
             {
                 Touch(5 + finger, rests[finger], FingerPhase.Began);
@@ -690,7 +703,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(held, Distance, 0.001f, "One finger zoomed");
 
             yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("collect").enabledInHierarchy);
-            yield return Tap(9, Middle(_hud.Q("collect")));
+            yield return TapOrder(9);
             var ship = _tracker.TrackedEntity;
             yield return SpaceJunkyardTests.AwaitChange(() => Manager.GetComponentData<Collector>(ship).Target != Entity.Null);
         }
@@ -714,12 +727,14 @@ namespace SpaceJunkyard.Tests
                 motor.Pulses.Clear();
                 var at = Middle(button);
                 Touch(1, at, FingerPhase.Began);
-                yield return SpaceJunkyardTests.AwaitChange(() => button.style.scale.keyword != StyleKeyword.Null);
+                // Some have a face of their own that gives way.
+                var face = button.Q(className: Shared.Press.Presses.FaceClass) ?? button;
+                yield return SpaceJunkyardTests.AwaitChange(() => face.style.scale.keyword != StyleKeyword.Null);
                 Assert.AreEqual(1, motor.Pulses.Count, $"{button.name} is felt");
                 motor.Pulses.Clear();
                 menu.Open(MenuTab.Cheats);
                 // The finger still rests on it.
-                yield return SpaceJunkyardTests.AwaitChange(() => button.style.scale.keyword == StyleKeyword.Null);
+                yield return SpaceJunkyardTests.AwaitChange(() => face.style.scale.keyword == StyleKeyword.Null);
                 Touch(1, at, FingerPhase.Ended);
                 yield return null;
                 yield return null;

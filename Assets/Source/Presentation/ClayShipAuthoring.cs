@@ -18,7 +18,7 @@ namespace SpaceJunkyard.Presentation
         [SerializeField, Tooltip("Scale and heading for blueprint poses.")] private Transform _frame;
         [SerializeField, Tooltip("Removed when a design arrives.")] private Transform[] _replaced = Array.Empty<Transform>();
         [SerializeField] private GameObject _shell;
-        [SerializeField] private GameObject _wings;
+        [SerializeField] private GameObject _wing;
         [SerializeField] private GameObject _plume;
         [SerializeField, Tooltip("Where the plume is modelled to leave a nozzle, along x.")] private float _nozzleX = 1.05f;
 
@@ -31,10 +31,9 @@ namespace SpaceJunkyard.Presentation
                 {
                     Frame = GetEntity(authoring._frame, TransformUsageFlags.Dynamic),
                     Shell = GetEntity(authoring._shell, TransformUsageFlags.Dynamic),
-                    Wings = GetEntity(authoring._wings, TransformUsageFlags.Dynamic),
+                    Wing = GetEntity(authoring._wing, TransformUsageFlags.Dynamic),
                     Plume = GetEntity(authoring._plume,
                         TransformUsageFlags.Dynamic | TransformUsageFlags.NonUniformScale),
-                    WingRoot = ShipClay.WingRoot(authoring._wings),
                     NozzleX = authoring._nozzleX
                 });
                 var replaced = AddBuffer<ReplacedClay>(ship);
@@ -53,9 +52,8 @@ namespace SpaceJunkyard.Presentation
     {
         public Entity Frame;
         public Entity Shell;
-        public Entity Wings;
+        public Entity Wing;
         public Entity Plume;
-        public float3 WingRoot;
         public float NozzleX;
     }
 
@@ -114,6 +112,7 @@ namespace SpaceJunkyard.Presentation
     // Puts the lighter clay on ships that left the yard before it was made. Whatever is left when the world goes is
     // finished then, so nothing is lost on the workers.
     [UpdateInGroup(typeof(PresentationSystemGroup))]
+    [UpdateAfter(typeof(EntitiesGraphicsSystem))]
     internal partial class ClayDeliverySystem : SystemBase
     {
         protected override void OnUpdate()
@@ -164,9 +163,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         // One more ship like this one, in a copy of its clay.
-        internal static Entity SendTwin(EntityManager manager, Entity model, StationId station)
+        internal static Entity SendTwin(EntityManager manager, Entity model, StationId station, int agreed)
         {
-            var request = ShipLaunch.RequestTwin(manager, model, station);
+            var request = ShipLaunch.RequestTwin(manager, model, station, agreed);
             if (TryGetClay(manager, model, out var worn))
             {
                 var clay = UnityEngine.Object.Instantiate(worn);
@@ -404,9 +403,9 @@ namespace SpaceJunkyard.Presentation
             foreach (var part in parts)
             {
                 var pose = LocalTransform.FromPositionRotation(part.Position, math.normalize(part.Rotation));
-                if (part.Id == ShipClay.Wings)
+                if (PartLibrary.TryFindMast(part.Id.ToString(), out var mast))
                 {
-                    fitted.Add(AddWings(ship, rig, pose));
+                    fitted.Add(AddWing(ship, rig, pose.TransformTransform(LocalTransform.FromPositionRotation(mast.Hinge.pos, mast.Hinge.rot))));
                 }
                 else if (PartLibrary.TryFindNozzle(part.Id.ToString(), out var nozzle))
                 {
@@ -445,21 +444,21 @@ namespace SpaceJunkyard.Presentation
             return shell;
         }
 
-        private Entity AddWings(Entity ship, in ClayShip rig, in LocalTransform pose)
+        private Entity AddWing(Entity ship, in ClayShip rig, in LocalTransform hinge)
         {
-            // The prefab is modelled around the hull. Hang it from the point where the module attaches.
-            var wings = Attach(rig.Wings, rig.Frame, pose.Translate(-math.rotate(pose.Rotation, rig.WingRoot)));
-            var mount = math.mul(SystemAPI.GetComponent<LocalTransform>(rig.Frame).Rotation, pose.Rotation);
-            foreach (var entry in SystemAPI.GetBuffer<LinkedEntityGroup>(wings))
+            var wing = Attach(rig.Wing, rig.Frame, hinge);
+            var mount = math.mul(SystemAPI.GetComponent<LocalTransform>(rig.Frame).Rotation, hinge.Rotation);
+            foreach (var entry in SystemAPI.GetBuffer<LinkedEntityGroup>(wing))
             {
                 if (SystemAPI.HasComponent<SolarLeaf>(entry.Value))
                 {
                     var leaf = SystemAPI.GetComponentRW<SolarLeaf>(entry.Value);
                     leaf.ValueRW.Ship = ship;
+                    leaf.ValueRW.Roll = float.NaN;
                     leaf.ValueRW.Mount = math.mul(mount, leaf.ValueRO.Mount);
                 }
             }
-            return wings;
+            return wing;
         }
 
         private Entity Attach(Entity prefab, Entity frame, in LocalTransform pose)

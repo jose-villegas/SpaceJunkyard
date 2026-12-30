@@ -5,6 +5,7 @@ using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
 using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
@@ -494,21 +495,6 @@ namespace SpaceJunkyard.Tests
             return tank;
         }
 
-        // Wings well away from the hull, each arm resting on a beam of its own that a beam from the hull carries. The
-        // hull and the beam out to them stay clear of the arms, so without either beam under them the wings come loose.
-        [Test]
-        public void WingsAwayFromTheHullNeedTheBeamsUnderBothArms()
-        {
-            var reach = Beam(new Vector3(2.4f, -0.15f, 0), 0, ClayJoin.Soft);
-            var left = Beam(new Vector3(3.3f, -0.15f, 1.4f), 90, ClayJoin.Soft);
-            var right = Beam(new Vector3(3.3f, -0.15f, -1.4f), 90, ClayJoin.Soft);
-            var wings = ShipLaunchTests.Part("solar.wings", new Vector3(3.3f, 0.09f, 0));
-            CollectionAssert.IsEmpty(Loose(reach, left, right, wings));
-            CollectionAssert.AreEqual(new[] { wings }, Loose(reach, left, wings), "Without the right beam");
-            CollectionAssert.AreEqual(new[] { wings }, Loose(reach, right, wings), "Without the left beam");
-            CollectionAssert.AreEquivalent(new[] { left, right, wings }, Loose(left, right, wings), "Without the beam from the hull");
-        }
-
         private static ShipPart Beam(Vector3 place, float turn, ClayJoin join)
         {
             var beam = ShipLaunchTests.Part("frame.beam", place, Quaternion.Euler(0, turn, 0));
@@ -597,8 +583,9 @@ namespace SpaceJunkyard.Tests
                 }
                 var edge = (int3)math.ceil((reach + 0.2f) / Step);
                 var size = 2 * edge + 1;
-                var seen = new NativeBitArray(size.x * size.y * size.z, Allocator.Temp);
-                var open = new NativeList<int3>(4096, Allocator.Temp);
+                // Let go of below. Temp memory may stay until the job is done with every ship, and each takes tens of megabytes.
+                var seen = new UnsafeBitArray(size.x * size.y * size.z, Allocator.Persistent);
+                var open = new UnsafeList<int3>(4096, Allocator.Persistent);
                 open.Add(edge);
                 seen.Set(Index(edge, size), true);
                 while (open.Length > 0)
@@ -629,6 +616,8 @@ namespace SpaceJunkyard.Tests
                     var center = (int3)math.round(field.Pieces[i].Center / Step) + edge;
                     found |= seen.IsSet(Index(center, size)) ? 1u << i : 0;
                 }
+                open.Dispose();
+                seen.Dispose();
                 return found;
             }
 

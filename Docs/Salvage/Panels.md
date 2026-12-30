@@ -1,0 +1,120 @@
+# Flight panels
+
+What the player sees and touches in flight, and how it stays apart from [the simulation](README.md). A drawing of the ship panel is in [Places and fuel](../Design/Places.md).
+
+```mermaid
+flowchart TB
+    Sim["Simulation"] -->|"read once a frame"| Bridge["SalvageHudSystem"]
+    Bridge -->|"events"| Panels["Panels, map,<br/>signs in space, sound"]
+    Panels -->|"Request, RequestSpeed, BuyAgain"| Bridge
+    Bridge -->|"CollectRequest, ShipLaunch"| Sim
+```
+
+**`SalvageHudSystem` is the only bridge to ships and orders.** Only whether saving works comes from elsewhere, from `AutoSaveSystem`. The bridge reads after the step is over and raises an event when a value changed. Panels never look into the simulation themselves. Under the yard it falls silent, and catches up when the yard closes.
+
+## Where it lives
+
+| On the screen | Types |
+|---|---|
+| **Everything together** | `SalvageHud`, with `SalvageHud.Refusals.cs` for reasons and `SalvageHudSaves.cs` for saving on the way out |
+| **Money**, top left | `SalvageHud`, `NumberDrum` |
+| **Ship**, bottom left | `ShipFrame`: `PanelHead`, `ShipCommands`, `ShipReadings`, `StationList` |
+| **Messages** above it | `ShipMessages`, `MessageList` |
+| **Time**, top right | `TimeControls` |
+| **Map** below it | `MapFrame`: `OrbitMap` and `MapStations` |
+| **Fleet**, bottom right, from the first sale on | `FleetControls`, `FleetList`, `BuyQuestion` |
+| **Paths and signs in space** | `OrbitGuide`, `SpaceMarks`, `LabelTaps`, fed by `TripPrediction` |
+| **View** | `FlightCamera`, `FlightLook`, `FlightHands`, `CameraTracker` |
+
+## Room on the screen
+
+- **Every panel shrinks to its icon,** and the icon is what opens it (`IconToggle`). It never moves. The ship has a size in between: a line with the commands.
+- **The choice is kept between games,** apart for small screens, which are narrower than 1,000 or lower than 560 points. Which page a panel is on (`PanelFrame`) is the same on every screen.
+- **Three widths:** 206 points on screens narrower than 530, 276 on large ones, 236 in between.
+- **Whoever came last has the room.** On a small phone an open ship panel becomes a line while there is a message, and a tap on the rocket brings it back (`ShipRoom`). Map and fleet share the right side in the same way (`FleetControls.MakeRoom`).
+- **Giving way changes no choice.** `IconToggle.GiveWay` keeps what the player had chosen.
+- **An open list of stations is never taken away.** Messages wait.
+
+## Sending a ship
+
+A command opens a list and sends nobody. The arrow of a row sends the ship.
+
+| Rule | Reason |
+|---|---|
+| An order is only sent if the row still shows what it did as the finger came down. If fuel, price or reason have changed, it shows the new offer and waits for another tap (`PlaceRows.Agrees`) | No surprise in the last moment |
+| That fixes neither trip nor price. The trip is planned again when the ship leaves, and a depot bills on arrival for what the tank lacks then | The ship may have waited for energy |
+| Figures follow four times a second, but rows change places only when the player sorts | Nothing jumps away under a finger |
+| Fuel is rounded up, and for Collect and Sell it includes the way on to a depot | The figure decides whether the order works |
+| A row out of reach stays, in grey | A missing row would explain nothing |
+| Choosing a row draws the way in space and on the map | The player sees the trip before giving the order |
+| **Rebuild** has no list and opens the yard at once | The ship is there already |
+
+**What is grey says why.** A tap on it asks `TryOrderBlock` for the ship's reason and the row for that of the place. The ship's comes first, as no other place would help. If the reason is already in sight, such as the ship being busy, that place beats instead of a second message.
+
+## Signs of trouble
+
+- **One limit for all:** `RunningLow` calls fuel low from 20 % down. Energy is low from 20 % until it is back at 30 %, but only while work waits for it, as every long shadow drains the battery. A ship that has too little for its trip is short at any level.
+- **Badges** come from `FleetShip.State`, for the rocket and the fleet alike: energy first, then fuel, then what the ship is doing. The fleet's icon shows the worst of the ships that are not in view.
+- **Messages** leave after 3 seconds and 0.06 for each letter, twice that for warnings and errors, in real time (`MessageTime`). Their reason still counts on the speech bubble.
+- **What the open panel says already** is not said again as a message.
+
+## Paths and signs
+
+The same signs stand in space and on the small map:
+
+| Sign | Means |
+|---|---|
+| Four corners | The pocket or berth the ship is bound for |
+| Ring, in space with the clock as a pin in it | Where they meet |
+| Dashed path, amber path | The way of the ship, and that of its target |
+| Flame, clock | Time until the engines start, and until they meet |
+| **Pe**, **Ap** | Lowest and highest point of the orbit |
+
+- **Long dashes are sunlight, short ones shadow,** for where planets and moons are now. A shadow can move before the ship gets there.
+- **Both paths are cut from one set of points** and shorten as the ship flies. They are only worked out again when trip, light or bodies change.
+- **In space the ring lies around the paths,** in the plane of the orbit and 33 points wide at any distance (`MeetingRing`). In a low view it is raised, so that it never looks flatter than 1 to 4. The paths run over its far side and under its near side: the order of drawing decides that, not the depth. The map has a small round ring.
+- **The clock stands above the ring where there is room,** and its point ends in the middle. Another side it had to take is kept for a second (`LabelSeats`).
+- **What is covered turns dark and does not go.** That is the part of the ring or of the dots of Pe and Ap behind a planet, a ship or a station, and the part of a path behind a planet. The corners turn dark as a whole, and only behind a planet. Labels stay as they are. For this [the shader of a planet marks its pixels](../Clay/README.md#what-the-shader-of-a-planet-has-to-write).
+
+## The view
+
+- **It never touches the simulation** and runs in real time, so it works the same in a pause and at 120×.
+- **Two frames.** The usual view stands still in space and the ship turns under it. Once hands turn or move it, it keeps its angle to the ship all the way round (`CameraTracker.Rides`), until two taps, **Home** or a tap on the ship's picture. A zoom changes neither.
+- **Only hands turn the view.** Another ship keeps the angle, unless the planet would hide it and no hand holds the view.
+- **The camera stays out of the planet.** Where it comes between, a turn gets heavier and the camera slides along it.
+- **Limits follow the ship and the ring** (`FlightView`): near enough for any ship to fit, far enough to see the whole orbit and all stations.
+- **Two fingers either zoom or move,** until one is lifted. A finger that lands in space takes over those on buttons, so a pinch never presses one.
+
+| Keys | |
+|---|---|
+| **Space**, **1** to **3** | Pause, speed |
+| **+**, **−**, wheel | Zoom |
+| **Home** | The usual view |
+
+## To extend
+
+**A panel:** an icon with the class `fold`, an `IconToggle` with a key of its own, and `PanelFrame` if it has pages. Then decide with whom it shares its side of the screen.
+
+**A command:** a button in `ShipCommands`, its title in `StationList`, its reason in `SalvageHud.Refusals.cs`, and its words in every file of [Localization](../../Assets/Localization). [The order behind it](README.md#to-extend) comes first.
+
+**A message about the ship:** a line in `ShipMessages`. Check first whether the panel already says it.
+
+## Tests
+
+| Change | File |
+|---|---|
+| Sizes and pages of the ship panel | `ShipFrameTests.cs` |
+| Lists of stations | `StationListTests.cs`, `PlaceRowsTests.cs`, `MapFrameTests.cs` |
+| Reasons for grey buttons | `FlightRefusalTests.cs` |
+| Messages, low fuel and energy | `MessageListTests.cs`, `MessageTimeTests.cs`, `LowPulseTests.cs` |
+| Fleet | `FleetListTests.cs`, `ShipyardFleetTests.cs` |
+| Paths and numbers of the map | `TripPredictionTests.cs`, `OrbitBeadTests.cs`, `OrbitBeadPanelTests.cs` |
+| Ring, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `LabelSeatsTests.cs`, `LabelTapTests.cs` |
+| View and hands | `FlightViewTests.cs`, `FlightTurnTests.cs`, `FlightLookTests.cs`, `FlightZoomLimitTests.cs` |
+| Whether all of it fits | `FlightPanelTests.cs`, `PhoneSizeTests.cs` |
+
+Some of these files belong to [one class with many files](../Setup/README.md#verify).
+
+HUD icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt)
+
+[Orbital salvage](README.md) · [Saved games](Saves.md) · [Sound](../Sound/) · [Documentation](../)

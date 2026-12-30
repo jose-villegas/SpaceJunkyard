@@ -22,12 +22,15 @@
                     </ui:VisualElement>
                     <!-- The kinds of parts, above the cards while the filter is open, and over those still on their way. -->
                     <ui:ScrollView name="filter-options" mode="Vertical" horizontal-scroller-visibility="Hidden" />
+                    <!-- In the same place, how many of a part the list gives. -->
+                    <ui:ScrollView name="count-options" mode="Vertical" horizontal-scroller-visibility="Hidden" />
                 </ui:VisualElement>
                 <!-- Above the list, but after it, so that its shadow lies on what slides below. The keys still come here first. -->
                 <ui:VisualElement name="build" class="icons" picking-mode="Ignore">
                     <!-- Only in the compact layout, where the side panels fold away. -->
                     <ui:Button name="tray-toggle" tabindex="1" class="choice fold glyph" />
                     <ui:Button name="parts-filter" tabindex="1" class="choice glyph" />
+                    <ui:Button name="parts-count" tabindex="1" class="choice glyph" />
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="modes">

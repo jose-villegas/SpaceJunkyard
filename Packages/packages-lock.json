@@ -10,6 +10,13 @@
       },
       "hash": "0b5574ee76286e45ff7ef76d71416e9d7da4356c"
     },
+    "com.sharedkit.base": {
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.base#base/v0.1.0",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "4d77f8a042276422ee9e74bc13424fc8e9b3860b"
+    },
     "com.sharedkit.cheats": {
       "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.cheats#cheats/v0.2.0",
       "depth": 0,
@@ -21,11 +28,11 @@
       "hash": "1581df9e3930cf5d3bad9921d21a5cbcd9a97adb"
     },
     "com.sharedkit.haptics": {
-      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.haptics#haptics/v0.2.0",
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.haptics#haptics/v0.3.0",
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "415ec25878505b29899f4ca122429de9ddf5bbc1"
+      "hash": "4c2a7b1b7df70dac76562c942b1ae8f6c8cdb337"
     },
     "com.sharedkit.introvideo": {
       "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.introvideo#introvideo/v0.2.0",
@@ -48,41 +55,42 @@
       "hash": "7b37ee0c6c5a5c8984a170c6d83345d82962c257"
     },
     "com.sharedkit.odometer": {
-      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.odometer#odometer/v0.1.0",
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.odometer#odometer/v0.1.1",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.unity.modules.uielements": "1.0.0",
         "com.unity.ugui": "2.0.0"
       },
-      "hash": "5caeb40fc05c1c82cc30e22087412f4254206ba4"
+      "hash": "ece65f3a1437c637fe8a3f53d810e6798143e005"
     },
     "com.sharedkit.persistence": {
-      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.persistence#persistence/v0.1.0",
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.persistence#a4e4ba4e0f1c2502e8837028220e12280c5d42fb",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.unity.modules.jsonserialize": "1.0.0"
       },
-      "hash": "dd6ad676e3030b5896c6da72659be38ecededebc"
+      "hash": "a4e4ba4e0f1c2502e8837028220e12280c5d42fb"
     },
     "com.sharedkit.press": {
-      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.press#b21501a9f2a9930d0bbb0092a1511949627d1174",
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.press#463d236190255dc0581e451024f60b9a50249c0a",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.unity.modules.uielements": "1.0.0"
       },
-      "hash": "b21501a9f2a9930d0bbb0092a1511949627d1174"
+      "hash": "463d236190255dc0581e451024f60b9a50249c0a"
     },
     "com.sharedkit.sound": {
-      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.sound#sound/v0.1.0",
+      "version": "https://github.com/jose-villegas/unity-shared.git?path=/Packages/com.sharedkit.sound#sound/v0.2.0",
       "depth": 0,
       "source": "git",
       "dependencies": {
+        "com.sharedkit.base": "0.1.0",
         "com.unity.modules.audio": "1.0.0"
       },
-      "hash": "d268ffb9b1b89e436fe6d93e2b822c1706db13e5"
+      "hash": "0d9734c38bb70a0f1d3188a374550e4f324eb45d"
     },
     "com.unity.ai.navigation": {
       "version": "2.0.16",

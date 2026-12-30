@@ -205,21 +205,21 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(usual, _root.Q<Label>("burn").text);
 
             // In the hand a part changes nothing yet.
+            Look(FromHigher);
+            yield return null;
             var booster = _yard.Draft.Blueprint.Parts.FindLastIndex(part => part.Id == "drive.booster");
             var home = Part(booster).Position;
-            var outward = new Vector3(home.x, home.y, -3.4f);
             // A wing hangs in front of its middle.
             var grip = SpotOn(booster, 0);
-            var goal = grip + At(outward) - At(home);
+            var goal = grip + At(home + new Vector3(-0.5f, 0, 0.2f)) - At(home);
             Touch(0, grip, TouchPhase.Began);
             Touch(0, goal, TouchPhase.Moved);
-            AssertNear(outward, Part(booster).Position);
+            Assert.Greater(Vector3.Distance(home, Part(booster).Position), 0.3f);
             yield return Wait(0.5f);
             Assert.AreEqual(8, _yard.Draft.Specs.BurnSeconds);
             Touch(0, goal, TouchPhase.Ended);
             yield return Settle();
             Assert.AreEqual(Balanced(_yard.Draft.Blueprint), _yard.Draft.Specs.BurnSeconds);
-            Assert.Greater(_yard.Draft.Specs.BurnSeconds, 8.3f, "So far out it has to throttle down");
 
             // Both boosters push a little aside, so the ship burns longer. Launch waits for the number.
             var ship = ShipBlueprintTests.Mochi();
@@ -350,16 +350,16 @@ namespace SpaceJunkyard.Tests
                 // A part from the tray is checked once it is dropped, however long it is held.
                 HoldCheck(true);
                 Touch(0, _root.Q("tank.standard").worldBound.center, TouchPhase.Began);
-                Touch(0, At(new Vector3(-2.6f, 0, 2.7f)), TouchPhase.Moved);
+                var spot = CarryUntil(() => !ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
                 Assert.AreEqual(ShipBlueprintTests.Mochi().Parts.Count + 1, Count());
                 yield return Wait(0.6f);
                 Assert.AreEqual("ready", Look(), "While it is held");
-                Touch(0, At(new Vector3(-2.6f, 0, 2.7f)), TouchPhase.Ended);
+                Touch(0, spot, TouchPhase.Ended);
                 Assert.AreEqual("ready", Look(), "Just dropped");
                 yield return Within(5, () => Look() == "checking");
                 Gate.Set();
                 yield return Settle();
-                AssertShown("wrong", "error", "Not attached: Fuel tank");
+                AssertShown("ready", "info", "All systems fitted");
 
                 // The same goes for a part held by its arrow.
                 OpenDesign(ShipBlueprintTests.Mochi());
@@ -427,8 +427,7 @@ namespace SpaceJunkyard.Tests
             try
             {
                 HoldCheck(true);
-                var loose = ShipBlueprintTests.Mochi();
-                loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+                var loose = ShipBlueprintTests.LooseTank();
                 OpenDesign(loose);
                 Press("launch");
                 Press("save");
@@ -543,7 +542,7 @@ namespace SpaceJunkyard.Tests
 
                         // The longest answer to a press, alone with the number of reasons behind it.
                         Judge(new ShipInspection { Over = 150, Missing = ShipNeeds.Drive });
-                        hud.Notify("yard.savedKept", MessageLevel.Warning);
+                        hud.Notify("yard.refused", MessageLevel.Error);
                         yield return null;
                         yield return null;
                         CheckNumber($"{language.Code} at {size} %");

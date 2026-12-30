@@ -9,6 +9,10 @@ namespace SpaceJunkyard.World.Ships
     // centre of mass always lies between those of four loads, tanks full or empty and holds full or empty.
     internal struct ShipBalance
     {
+        // Both ways along each of the hull's.
+        private const int Axes = 6;
+        // A quick look tries the ways of no more engines than this, or a ship full of them would keep it busy for long.
+        private const int FewEngines = 12;
         // Directions to begin from: all around, and in the level plane, where most engines lie.
         private const int Around = 60;
         private const int Level = 36;
@@ -47,7 +51,7 @@ namespace SpaceJunkyard.World.Ships
             Span<double> throttles, Span<int> stop)
         {
             var search = new Search(engines, centres, throttles, stackalloc double3[64]);
-            for (var i = 0; i < 6 && !Stopped(stop); i++)
+            for (var i = 0; i < Axes && !Stopped(stop); i++)
             {
                 var axis = Axis(i, out var favour);
                 search.Look(axis, favour);
@@ -67,6 +71,30 @@ namespace SpaceJunkyard.World.Ships
                 search.Climb(Start(i));
             }
             return Stopped(stop) ? default : search.Finish(fastest);
+        }
+
+        // A quick look along the hull's axes and along the engines, all together and the first ones alone. A ship that only just
+        // balances may need the whole search.
+        internal static bool FliesAtOnce(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres)
+        {
+            Span<double> throttles = stackalloc double[engines.Length];
+            for (var i = 0; i < Axes; i++)
+            {
+                if (Throttles.Solve(engines, centres, Axis(i, out _), throttles) > Least)
+                {
+                    return true;
+                }
+            }
+            double3 sum = 0;
+            for (var i = 0; i < engines.Length; i++)
+            {
+                sum += engines[i].Push;
+                if (i < FewEngines && Throttles.Solve(engines, centres, math.normalize(engines[i].Push), throttles) > Least)
+                {
+                    return true;
+                }
+            }
+            return math.length(sum) > Least && Throttles.Solve(engines, centres, math.normalize(sum), throttles) > Least;
         }
 
         private static bool Stopped(Span<int> stop)

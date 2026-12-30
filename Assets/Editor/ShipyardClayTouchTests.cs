@@ -1,10 +1,10 @@
 using System.Collections;
-using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Shared.Haptics;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -56,37 +56,20 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator Flight_ARefusalIsFelt_OnlyWhenItAnswersAFinger()
+        public IEnumerator Yard_AQuickTapOnACard_IsRefusedInTheHand_WhenTheShipIsFull()
         {
             yield return new EnterPlayMode();
+            yield return OpenYard();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
-            yield return EnterFlight();
-            _root = _flight;
+            yield return FillYard(ShipBlueprint.MaxParts);
             var motor = new ClayTouchTests.Motor();
             GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
-            var ship = Ship(World);
-            HoldBattery(ship);
-            SetFuel(ship, 0);
-            yield return Within(5, () => _root.Q("collect").enabledInHierarchy);
-            // As long as a finger rests at least. A thud during the stronger tick is dropped.
-            var collect = _root.Q("collect").worldBound.center;
-            Touch(0, collect, TouchPhase.Began);
-            yield return Pass(0.05f);
-            Assert.AreEqual(HapticPrimitive.LowTick, motor.Pulses.Single().Item1, "The press");
-            Touch(0, collect, TouchPhase.Ended);
+            Tap("hold.large");
             yield return Within(5, () => Count("Refuse") == 1);
-            yield return null;
-            Assert.AreEqual(1, motor.Pulses.Count(pulse => pulse.Item1 == HapticPrimitive.Thud), "Collect without fuel");
-
-            motor.Pulses.Clear();
-            SetPhase(ship, CollectionPhase.Idle);
-            yield return Pass(0.3f);
-            _heard.Clear();
-            SetPhase(ship, CollectionPhase.NoFuelRoute);
-            yield return Within(5, () => Count("Refuse") == 1);
-            yield return null;
-            Assert.IsEmpty(motor.Pulses, "The ship got stuck by itself");
+            yield return Pass(0.2f);
+            Assert.AreEqual(ShipBlueprint.MaxParts, Count());
+            Assert.AreEqual((HapticPrimitive.Thud, 0.8f), motor.Pulses.Last(), "Felt last, and nothing cuts it short");
+            Assert.AreEqual(1, motor.Pulses.Count(pulse => pulse.Item1 == HapticPrimitive.Thud));
         }
 
         [UnityTest]
@@ -102,26 +85,34 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, tool.resolvedStyle.backgroundColor.a, "Nothing lies behind it");
             Touch(0, tool.worldBound.center, TouchPhase.Canceled);
             yield return Pass(0.6f);
-            WriteBrokenShips();
-            for (var number = 4; number <= 9; number++)
-            {
-                File.WriteAllText(CopyPath(number), "damaged");
-            }
-            Press("open");
-            yield return null;
-            yield return null;
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
             var list = _root.Q<ScrollView>("choices");
             var bench = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            foreach (var name in new[] { "design-kept-1", "design-kept-2-delete" })
+            foreach (var name in new[] { "design-saved-delete", "design-saved" })
             {
+                if (name == "design-saved")
+                {
+                    WriteDesign("Pebble");
+                }
+                else
+                {
+                    WriteBrokenShip("damaged");
+                }
+                Press("open");
+                LengthenList();
+                yield return null;
+                yield return null;
                 list.scrollOffset = Vector2.zero;
                 yield return Pass(0.1f);
                 var button = _root.Q(name);
                 Assert.IsTrue(Shown(button), name);
                 var at = button.worldBound.center;
+                motor.Pulses.Clear();
                 Touch(0, at, TouchPhase.Began);
                 yield return Pass(0.2f);
                 Assert.AreNotEqual(StyleKeyword.Null, button.style.scale.keyword, $"{name} gives way");
+                Assert.AreEqual(1, motor.Pulses.Count, $"{name} is felt once");
                 for (var step = 1; step <= 6; step++)
                 {
                     Touch(0, at + 10 * step * Vector2.down, TouchPhase.Moved);
@@ -137,6 +128,75 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(Shown(_root.Q("ask")), $"{name}: sliding asks nothing");
                 Assert.AreEqual(bench, JsonUtility.ToJson(_yard.Draft.Blueprint), name);
             }
+
+            list.scrollOffset = Vector2.zero;
+            yield return Pass(0.1f);
+            var start = _root.Q("design-saved").worldBound.center;
+            motor.Pulses.Clear();
+            Touch(0, start, TouchPhase.Began);
+            Touch(0, start + 30 * Vector2.down, TouchPhase.Moved);
+            yield return null;
+            Touch(0, start + 60 * Vector2.down, TouchPhase.Moved);
+            yield return Pass(0.2f);
+            Assert.Greater(list.scrollOffset.y, 0, "The list slides");
+            Touch(0, start + 60 * Vector2.down, TouchPhase.Ended);
+            yield return Pass(0.1f);
+            Assert.IsEmpty(motor.Pulses, "A quick slide is not felt");
+        }
+
+        // Unity's list keeps its speed then, and would take the tap itself.
+        [UnityTest]
+        public IEnumerator ATapRightAfterAListWasSlid_ReachesItsButton([Values] bool toTheEnd)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            WriteBrokenShip("damaged");
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
+            Press("open");
+            var list = _root.Q<ScrollView>("choices");
+            Assert.Greater(list.scrollDecelerationRate, 0, "It runs out");
+            // The bin has to be in sight where the list comes to rest, and its end near enough to run there.
+            var filler = LengthenList(toTheEnd);
+            yield return null;
+            yield return null;
+            if (toTheEnd)
+            {
+                filler.style.height = filler.layout.height - list.verticalScroller.highValue + 300;
+                yield return null;
+                yield return null;
+                Assert.AreEqual(300, list.verticalScroller.highValue, 1);
+            }
+            var at = (toTheEnd ? list.contentViewport : _root.Q("design-saved")).worldBound.center;
+            var reach = toTheEnd ? 40 : 10;
+            Touch(0, at, TouchPhase.Began);
+            for (var step = 1; step <= 5; step++)
+            {
+                yield return null;
+                Touch(0, at + reach * step * Vector2.down, TouchPhase.Moved);
+            }
+            if (!toTheEnd)
+            {
+                yield return Pass(0.5f);
+            }
+            var lifted = list.scrollOffset.y;
+            Touch(0, at + 5 * reach * Vector2.down, TouchPhase.Ended);
+            if (toTheEnd)
+            {
+                yield return Within(3, () => list.scrollOffset.y >= list.verticalScroller.highValue - 0.01f);
+                Assert.Greater(list.scrollOffset.y, lifted + 5, "It ran out to its end");
+            }
+            yield return Pass(0.15f);
+            var bin = _root.Q("design-saved-delete");
+            Assert.IsTrue(list.contentViewport.worldBound.Contains(bin.worldBound.center), "The bin is in sight");
+            motor.Pulses.Clear();
+            Touch(0, bin.worldBound.center, TouchPhase.Began);
+            yield return Pass(0.15f);
+            Touch(0, bin.worldBound.center, TouchPhase.Ended);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(1, motor.Pulses.Count, "It is felt");
+            Assert.IsTrue(Shown(_root.Q("ask")), "The bin asks");
         }
 
         // The press runs on this time, also while the game is stopped.

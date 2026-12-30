@@ -50,17 +50,15 @@ namespace SpaceJunkyard.Presentation
         // The side that an answer hit which was dropped, or -1. The next look begins there.
         private int _hit = -1;
         // What shows, or side -1 once it has faded away.
-        private PanelSpace.Finding _found = new() { Side = -1 };
+        private PanelSpace.Finding _found = new() { Side = -1, Other = -1 };
         // The set of wings that it is about.
-        private ClayPiece _mount;
+        private SolarMast _mount;
         // It is about the design as it is now. Otherwise it is only on its way out.
         private bool _sure;
         // How long the space and the mark last before they fade. Only an answer makes them last, a part at rest keeps up
         // what is still there, and any change can only cut them short. So nothing comes back without a new answer.
         private float _spaceUntil;
         private float _markUntil;
-        // The map on the graphics card is the one for this mount.
-        private float3 _pole;
         private float _now;
         private float _shown;
         private float _marked;
@@ -96,6 +94,13 @@ namespace SpaceJunkyard.Presentation
             _ghost = Item("Space", Root, _space, _ghostClay);
             _mark = Item("Blocked clay", Root, ship.sharedMesh, _markClay);
             _job = new PanelSpace(Allocator.Persistent);
+            var map = new half[PanelSpace.Count];
+            for (var i = 0; i < map.Length; i++)
+            {
+                map[i] = (half)_job.Reach[i];
+            }
+            _map.SetPixelData(map, 0);
+            _map.Apply(false);
         }
 
         public void Dispose()
@@ -110,7 +115,7 @@ namespace SpaceJunkyard.Presentation
 
         // The part in hand moved. Looks at one set of wings against all the clay, or at one piece of the clay against all
         // wings. The grip is the pose of the clay in hand.
-        internal void Follow(in ClayField clay, in FixedList4096Bytes<ClayPiece> wings, int wing, int piece, Pose grip)
+        internal void Follow(in ClayField clay, in FixedList4096Bytes<SolarMast> wings, int wing, int piece, Pose grip)
         {
             Release();
             _grain = Matrix4x4.TRS(grip.position, grip.rotation, Vector3.one).inverse;
@@ -144,7 +149,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The answer shows where the panels are blocked for a while, and the mark until something changes.
-        internal void Refuse(in ClayField clay, in FixedList4096Bytes<ClayPiece> wings)
+        internal void Refuse(in ClayField clay, in FixedList4096Bytes<SolarMast> wings)
         {
             _stale = _busy;
             // The drag is over, and the next one counts for itself.
@@ -156,14 +161,14 @@ namespace SpaceJunkyard.Presentation
 
         // The design is no longer the one that was looked at. What shows fades if its set of wings is still there, whatever
         // its place in the list is now, and otherwise goes at once.
-        internal void Forget(in FixedList4096Bytes<ClayPiece> wings)
+        internal void Forget(in FixedList4096Bytes<SolarMast> wings)
         {
             var side = _found.Side;
             _found.Side = -1;
             for (var i = 0; i < wings.Length && side >= 0 && _found.Side < 0; i++)
             {
-                var same = math.all(wings[i].Center == _mount.Center) && math.all(wings[i].Rotation.value == _mount.Rotation.value);
-                _found.Side = same ? 2 * i + side % 2 : -1;
+                var same = wings[i].Hinge.Equals(_mount.Hinge);
+                _found.Side = same ? i : -1;
             }
             if (_found.Side < 0)
             {
@@ -176,15 +181,15 @@ namespace SpaceJunkyard.Presentation
             _spaceUntil = _markUntil = 0;
         }
 
-        internal void Update(in FixedList4096Bytes<ClayPiece> wings, float now, float step)
+        internal void Update(in FixedList4096Bytes<SolarMast> wings, float now, float step)
         {
             _now = now;
             if (_busy && _running.IsCompleted)
             {
                 Finish(now);
             }
-            // A set of wings may have been taken off since.
-            var there = _found.Side >= 0 && _found.Side < 2 * wings.Length;
+            // A wing may have been taken off since.
+            var there = _found.Side >= 0 && _found.Side < wings.Length;
             // The colour only changes while there is something to see. Otherwise the space comes in the right one.
             _warmth = _shown > 0 ? Fade(_warmth, _found.Inside, step) : _found.Inside ? 1 : 0;
             _shown = Fade(_shown, there && now < _spaceUntil, step);
@@ -197,8 +202,8 @@ namespace SpaceJunkyard.Presentation
                 _sure = false;
                 return;
             }
-            _mount = wings[_found.Side / 2];
-            var mount = PanelSpace.Mount(_mount, _found.Side);
+            _mount = wings[_found.Side];
+            var mount = new PanelDrum(_mount).Hinge;
             _ghost.transform.SetLocalPositionAndRotation(mount.pos, mount.rot);
             _ghostClay.SetFloat(Shown, _shown);
             _ghostClay.SetFloat(Blocked, _warmth);
@@ -313,15 +318,10 @@ namespace SpaceJunkyard.Presentation
             _found = found;
             _sure = !late;
             _spaceUntil = now + (_judging ? RefusedSeconds : LingerSeconds);
-            _markUntil = !found.Inside ? now : _judging ? float.PositiveInfinity : _spaceUntil;
+            // Stripes go on clay, not on other panels.
+            _markUntil = !found.Inside || found.Other >= 0 ? now : _judging ? float.PositiveInfinity : _spaceUntil;
             _space.SetVertexBufferData(_job.Surface, 0, 0, PanelSpace.Count, 0, MeshUpdateFlags.DontRecalculateBounds);
             _space.RecalculateBounds();
-            if (math.any(_pole != found.Pole))
-            {
-                _pole = found.Pole;
-                _map.SetPixelData(_job.Map, 0);
-                _map.Apply(false);
-            }
         }
 
         private static float Fade(float value, bool on, float step)
@@ -362,8 +362,8 @@ namespace SpaceJunkyard.Presentation
         private struct Request
         {
             internal ClayField Clay;
-            internal FixedList4096Bytes<ClayPiece> Wings;
-            // The set of wings or the piece of clay in hand, or -1.
+            internal FixedList4096Bytes<SolarMast> Wings;
+            // The wing or the piece of clay in hand, or -1.
             internal int Wing;
             internal int Piece;
             internal bool Judging;

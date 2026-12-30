@@ -1,4 +1,5 @@
 using SpaceJunkyard.World.Dynamics.Orbiting;
+using SpaceJunkyard.World.Garbage;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
@@ -57,6 +58,7 @@ namespace SpaceJunkyard.Presentation
 
     [UpdateInGroup(typeof(TransformSystemGroup))]
     [UpdateAfter(typeof(OrbitingSystem))]
+    [UpdateBefore(typeof(CollectionSystem))]
     [UpdateBefore(typeof(LocalToWorldSystem))]
     internal partial struct EngineExhaustSystem : ISystem
     {

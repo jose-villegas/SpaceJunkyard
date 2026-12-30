@@ -19,7 +19,6 @@ namespace SpaceJunkyard.Tests
     // What the ship in view has to say, on top of its panel.
     public partial class ShipyardTests
     {
-        private const string Stuck = "No fuel route";
         private const string Flat = "No energy";
         private const string Sold = "Cells sold: 7";
 
@@ -43,67 +42,58 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Said() == Sold);
             Assert.AreEqual("+$70", Amount());
             Assert.IsTrue(Says(badge, "info"));
-            SetPhase(ship, CollectionPhase.NoFuelRoute);
             yield return SetCharge(ship, 0);
-            yield return Within(5, () => Said() == $"{Sold} | {Flat} | {Stuck}");
+            yield return Within(5, () => Said() == $"{Sold} | {Flat}");
             yield return Arrive();
-            Assert.IsTrue(Says(badge, "error"), "The worst of them");
-            Assert.AreEqual("3", MessageCount);
-            Assert.AreEqual(MessageIcon.worldBound.center.y, Lines()[2].worldBound.center.y, 1, "The worst beside the icon");
-            Assert.Less(Lines()[1].worldBound.yMax, Lines()[2].worldBound.yMin);
+            Assert.IsTrue(Says(badge, "warning"), "The worse of them");
+            Assert.AreEqual("2", MessageCount);
+            Assert.AreEqual(MessageIcon.worldBound.center.y, Lines()[1].worldBound.center.y, 1, "The worse beside the icon");
             Assert.Less(Lines()[0].worldBound.yMax, Lines()[1].worldBound.yMin);
 
-            // Each in its own time, and the others move down.
-            var above = Lines()[1].worldBound.y;
-            Release();
-            PassLines(MessageTime.Seconds(MessageLevel.Info, Sold + "+$70", false) + 0.1);
-            Assert.AreEqual($"{Flat} | {Stuck}", Said());
-            Assert.AreEqual("2", MessageCount, "A receipt is over with its line");
-            PassLines(MessageTime.Seconds(MessageLevel.Error, Stuck, false));
-            Assert.AreEqual("", Said());
-            Assert.IsTrue(Shown(panel) && Says(badge, "error"), "It still cannot go on");
-            Assert.AreEqual(("2", PanelSize.Icon), (MessageCount, SizeOf(panel)));
-
-            // A tap brings back what still lasts. With one of them pushed away, the next tap brings that one back.
-            SpaceJunkyardTests.Submit(MessageIcon);
-            Assert.AreEqual($"{Flat} | {Stuck}", Said());
-            Assert.AreEqual(PanelSize.Open, SizeOf(panel));
-            yield return Arrive();
-            // To the pixel, which is 1.7 points in the small window of a test.
-            Assert.AreEqual(above, Lines()[0].worldBound.y, 2);
-            var (at, under) = (Lines()[1].worldBound.center, Lines()[1].worldBound.y);
+            // With one of them pushed away the other moves down, and the next tap brings that one back.
+            var (at, under) = (Lines()[1].worldBound.center, Lines()[1].worldBound.yMax);
             var pixel = 1 / Lines()[1].scaledPixelsPerPoint;
             Touch(0, at, TouchPhase.Began);
             Touch(0, at - new Vector2(80, 0), TouchPhase.Moved);
             Touch(0, at - new Vector2(80, 0), TouchPhase.Ended);
-            Assert.AreEqual((Flat, "2"), (Said(), MessageCount));
+            Assert.AreEqual((Sold, "2"), (Said(), MessageCount));
             var place = Lines()[0].worldBound.y;
             yield return null;
             yield return null;
             Assert.Less(Lines()[0].worldBound.y, place + 45, "It moves, it does not jump");
-            yield return Within(2, () => Mathf.Abs(Lines()[0].worldBound.y - under) < pixel);
+            yield return Within(2, () => Mathf.Abs(Lines()[0].worldBound.yMax - under) < pixel);
             SpaceJunkyardTests.Submit(MessageIcon);
-            Assert.AreEqual($"{Flat} | {Stuck}", Said());
+            Assert.AreEqual($"{Sold} | {Flat}", Said());
 
-            // With all of them there, a tap closes the list. Closed is closed.
-            SpaceJunkyardTests.Submit(MessageIcon);
-            Assert.AreEqual(("", "2", PanelSize.Icon), (Said(), MessageCount, SizeOf(panel)));
-            SetPhase(ship, CollectionPhase.NoBuyer);
-            yield return SetCharge(ship, 0.9);
-            yield return Within(5, () => MessageCount == "1");
+            // Each in its own time.
+            yield return LayoutSettles();
+            Release();
+            PassLines(MessageTime.Seconds(MessageLevel.Info, Sold + "+$70", false) + 0.1);
+            Assert.AreEqual((Flat, "1"), (Said(), MessageCount), "A receipt is over with its line");
+            PassLines(MessageTime.Seconds(MessageLevel.Warning, Flat, false));
             Assert.AreEqual("", Said());
-            Assert.IsTrue(Says(badge, "error"));
-            SetPhase(ship, CollectionPhase.Idle);
+            Assert.IsTrue(Shown(panel) && Says(badge, "warning"), "It still cannot go on");
+            Assert.AreEqual(("1", PanelSize.Icon), (MessageCount, SizeOf(panel)));
+
+            // A tap brings back what still lasts, and the next one closes the list. Closed is closed.
+            SpaceJunkyardTests.Submit(MessageIcon);
+            Assert.AreEqual((Flat, PanelSize.Open), (Said(), SizeOf(panel)));
+            SpaceJunkyardTests.Submit(MessageIcon);
+            Assert.AreEqual(("", "1", PanelSize.Icon), (Said(), MessageCount, SizeOf(panel)));
+            yield return SetCharge(ship, 0.9);
             yield return Within(5, () => !Shown(panel));
+            yield return SetCharge(ship, 0);
+            yield return Within(5, () => MessageCount == "1" && Shown(panel));
+            Assert.AreEqual("", Said());
 
             // It stays closed in the next game, until it is opened.
             yield return LaunchMochi();
             HoldBattery(Ship(World));
-            SetPhase(Ship(World), CollectionPhase.NoFuelRoute);
+            yield return SetCharge(Ship(World), 0);
             yield return Within(5, () => MessageCount == "1");
             Assert.AreEqual("", Said());
             SpaceJunkyardTests.Submit(MessageIcon);
-            Assert.AreEqual(Stuck, Said());
+            Assert.AreEqual(Flat, Said());
         }
 
         // A line that says it is shown can still be cut off by the list around it, and then nobody sees it.
@@ -115,18 +105,25 @@ namespace SpaceJunkyard.Tests
             yield return CloseShip();
             var ship = Ship(World);
             HoldBattery(ship);
-            SetPhase(ship, CollectionPhase.NoFuelRoute);
+            yield return SetCharge(ship, 0);
             yield return Within(5, () => Lines().Count == 1);
             yield return Arrive();
             CheckSeen(Lines()[0], "one line");
             SetSale(ship);
-            yield return SetCharge(ship, 0);
-            yield return Within(5, () => Lines().Count == 3);
+            yield return Within(5, () => Lines().Count == 2);
             yield return Arrive();
             foreach (var line in Lines())
             {
-                CheckSeen(line, "three lines");
+                CheckSeen(line, "two lines");
             }
+
+            // With all of them in sight there is nothing to scroll, so up and down on a line is for the game.
+            var at = Lines()[^1].worldBound.center;
+            Touch(0, at, TouchPhase.Began);
+            Touch(0, at + new Vector2(0, 12), TouchPhase.Moved);
+            Assert.IsTrue(_flight.Q("space").HasPointerCapture(PointerId.touchPointerIdBase), "The game gets the finger");
+            Touch(0, at + new Vector2(0, 12), TouchPhase.Ended);
+            Assert.AreEqual(2, Lines().Count);
         }
 
         // The state line on the open panel says it, so the same words do not also come as a message.
@@ -143,40 +140,42 @@ namespace SpaceJunkyard.Tests
             var panel = _flight.Q("message-panel");
             var badge = _flight.Q("message-state");
             var status = _flight.Q<Label>("status");
-            IEnumerator Quiet(string says, string where)
+            IEnumerator Quiet(string where)
             {
-                yield return Within(5, () => status.text == says && Shown(panel));
+                yield return Within(5, () => status.text == Flat && Shown(panel));
                 yield return Holds(() => Said() == "", where);
-                Assert.IsTrue(Shown(badge) && Says(badge, "error"), $"{where}: its sign stays");
+                Assert.IsTrue(Shown(badge) && Says(badge, "warning"), $"{where}: its sign stays");
                 Assert.AreEqual(("1", PanelSize.Icon), (MessageCount, SizeOf(panel)), where);
             }
 
-            SetPhase(ship, CollectionPhase.NoFuelRoute);
-            yield return Quiet(Stuck, "Open");
+            yield return SetCharge(ship, 0);
+            yield return Quiet("Open");
             using var selection = World.CreateEntityQuery(typeof(ShipSelection));
             selection.SetSingleton(new ShipSelection { Ship = other });
             yield return Within(5, () => status.text == "In orbit" && !Shown(panel));
             selection.SetSingleton(new ShipSelection { Ship = ship });
-            yield return Quiet(Stuck, "Another ship and back");
+            yield return Quiet("Another ship and back");
 
             // A tap shows it all the same, with all of its time.
             SpaceJunkyardTests.Submit(MessageIcon);
-            Assert.AreEqual(Stuck, Said(), "Asked for");
+            Assert.AreEqual(Flat, Said(), "Asked for");
             yield return LayoutSettles();
-            PassLines(MessageTime.Seconds(MessageLevel.Error, Stuck, false) - 1.5);
-            Assert.AreEqual(Stuck, Said(), "Its time began with the tap");
-            // Stuck for another reason, the panel says that one.
-            SetPhase(ship, CollectionPhase.NoBuyer);
-            yield return Within(5, () => status.text == "No buyer" && Said() == "");
-            yield return Quiet("No buyer", "Another reason");
+            PassLines(MessageTime.Seconds(MessageLevel.Warning, Flat, false) - 1.5);
+            Assert.AreEqual(Flat, Said(), "Its time began with the tap");
+            yield return SetCharge(ship, 0.9);
+            yield return Within(5, () => status.text == "In orbit" && !Shown(panel));
+            yield return SetCharge(ship, 0);
+            yield return Quiet("Once more");
 
             foreach (var size in new[] { PanelSize.Line, PanelSize.Icon })
             {
                 yield return Fold(null, "ship-toggle", size);
-                yield return Quiet("No buyer", $"Closing is no news, {size}");
+                yield return Quiet($"Closing is no news, {size}");
             }
-            SetPhase(ship, CollectionPhase.NoFuelRoute);
-            yield return Within(5, () => Said() == Stuck);
+            yield return SetCharge(ship, 0.9);
+            yield return Within(5, () => !Shown(panel));
+            yield return SetCharge(ship, 0);
+            yield return Within(5, () => Said() == Flat);
         }
 
         // The lines of one ship have folded the panel, and it opens again for the next ship, whose trouble it says.
@@ -200,25 +199,26 @@ namespace SpaceJunkyard.Tests
                 UiSize.Choose(130);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                SetPhase(first, CollectionPhase.NoFuelRoute);
-                SetPhase(second, CollectionPhase.NoFuelRoute);
-                yield return Within(5, () => MessageCount == "1" && Shown(MessageIcon));
-                SpaceJunkyardTests.Submit(MessageIcon);
+                yield return SetCharge(first, 0);
+                yield return SetCharge(second, 0);
+                yield return Within(5, () => MessageCount == "1");
                 SetSale(first);
+                yield return Within(5, () => Said() == Sold);
+                SpaceJunkyardTests.Submit(MessageIcon);
                 yield return Within(5, () => Lines().Count == 2);
                 yield return Arrive();
-                Assert.AreEqual(PanelSize.Line, SizeOf(ship), "Two lines take the room");
+                Assert.AreEqual(PanelSize.Line, SizeOf(ship), "What there is to read takes the room");
 
                 using var selection = World.CreateEntityQuery(typeof(ShipSelection));
                 selection.SetSingleton(new ShipSelection { Ship = second });
                 yield return Within(5, () => MessageCount == "1");
                 yield return Holds(() => Said() == "", "The state line says it");
-                Assert.AreEqual((PanelSize.Open, Stuck, "1"), (SizeOf(ship), status.text, MessageCount));
+                Assert.AreEqual((PanelSize.Open, Flat, "1"), (SizeOf(ship), status.text, MessageCount));
 
                 // Read while the panel was closed, it does not come back with a layout whose panel is open.
                 yield return Fold(resources, "ship-toggle", PanelSize.Line);
                 SpaceJunkyardTests.Submit(MessageIcon);
-                Assert.AreEqual(Stuck, Said());
+                Assert.AreEqual(Flat, Said());
                 yield return LayoutSettles();
                 PassLines(20);
                 Assert.AreEqual("", Said());
@@ -232,47 +232,6 @@ namespace SpaceJunkyard.Tests
                 Camera.main.targetTexture = null;
                 LeavePhone(saved);
             }
-        }
-
-        // The state line has room for one of them, so the other comes as a message.
-        [UnityTest]
-        public IEnumerator WhatTheOpenPanelDoesNotSayStillComes()
-        {
-            yield return new EnterPlayMode();
-            yield return LaunchMochi();
-            _root = _flight;
-            var ship = Ship(World);
-            HoldBattery(ship);
-            var status = _flight.Q<Label>("status");
-            SetPhase(ship, CollectionPhase.NoFuelRoute);
-            yield return Within(5, () => status.text == Stuck && MessageCount == "1");
-            Assert.AreEqual("", Said());
-            yield return SetCharge(ship, 0);
-            yield return Within(5, () => MessageCount == "2");
-            Assert.AreEqual((Stuck, Flat), (status.text, Said()), "The state line keeps the worse one");
-            yield return LayoutSettles();
-            PassLines(20);
-            Assert.AreEqual(("", "2"), (Said(), MessageCount));
-            SpaceJunkyardTests.Submit(MessageIcon);
-            Assert.AreEqual($"{Flat} | {Stuck}", Said(), "Asked for");
-
-            // The other way round, and what has come once does not come again.
-            SetPhase(ship, CollectionPhase.Idle);
-            yield return SetCharge(ship, 0.9);
-            yield return Within(5, () => Said() == "" && !Shown(_flight.Q("message-panel")));
-            yield return SetCharge(ship, 0);
-            yield return Within(5, () => status.text == Flat && MessageCount == "1");
-            Assert.AreEqual("", Said());
-            SetPhase(ship, CollectionPhase.NoFuelRoute);
-            yield return Within(5, () => status.text == Stuck && MessageCount == "2");
-            Assert.AreEqual(Flat, Said(), "It lost its place to the worse one");
-            yield return LayoutSettles();
-            PassLines(20);
-            SetPhase(ship, CollectionPhase.Idle);
-            yield return Within(5, () => status.text == Flat);
-            SetPhase(ship, CollectionPhase.NoFuelRoute);
-            yield return Within(5, () => status.text == Stuck);
-            yield return Holds(() => Said() == "", "Seen before");
         }
 
         // The yard has just covered the flight, which goes with a message on it. The list changes no looks then: Unity would begin a
@@ -336,40 +295,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
-        public IEnumerator ARefusedOrderSaysWhyThoughTheListIsClosed()
-        {
-            yield return new EnterPlayMode();
-            yield return LaunchMochi();
-            yield return CloseShip();
-            var ship = Ship(World);
-            var panel = _flight.Q("message-panel");
-            HoldBattery(ship);
-            SetPhase(ship, CollectionPhase.NoFuelRoute);
-            yield return Within(5, () => Said() == Stuck);
-            SpaceJunkyardTests.Submit(MessageIcon);
-            Assert.AreEqual("", Said());
-            var order = World.GetComponentData<Collector>(ship);
-            order.Finish();
-            World.SetComponentData(ship, order);
-            yield return SetCells(ship, 5);
-            SetFuel(ship, 0);
-            yield return Within(5, () => _flight.Q("collect").enabledSelf && !Shown(panel));
-
-            PressFlight("collect");
-            yield return Within(5, () => Said() == Stuck);
-            Assert.AreEqual(PanelSize.Open, SizeOf(panel));
-            yield return LayoutSettles();
-
-            // The next try fails for another reason, which takes the place of the first.
-            SetPhase(ship, CollectionPhase.NoBuyer);
-            yield return Within(3, () => Said() == "No buyer");
-            Assert.AreEqual("1", MessageCount);
-            yield return LayoutSettles();
-            PassLines(20);
-            Assert.AreEqual(("", "1", PanelSize.Icon), (Said(), MessageCount, SizeOf(panel)), "Closed again");
-        }
-
-        [UnityTest]
         public IEnumerator EachShipHasItsOwnMessages()
         {
             yield return new EnterPlayMode();
@@ -379,14 +304,14 @@ namespace SpaceJunkyard.Tests
             HoldBattery(ship);
             var other = AddShip(ship);
             HoldBattery(other);
-            SetPhase(ship, CollectionPhase.NoFuelRoute);
-            yield return Within(5, () => Said() == Stuck);
+            yield return SetCharge(ship, 0);
+            yield return Within(5, () => Said() == Flat);
             using var selection = World.CreateEntityQuery(typeof(ShipSelection));
             selection.SetSingleton(new ShipSelection { Ship = other });
             yield return Within(5, () => Said() == "");
             Assert.IsEmpty(_flight.Q("messages").Query<PopUp>().Where(line => line.Running).ToList(), "At once");
             selection.SetSingleton(new ShipSelection { Ship = ship });
-            yield return Within(5, () => Said() == Stuck);
+            yield return Within(5, () => Said() == Flat);
             for (var frame = 0; frame < 4; frame++)
             {
                 yield return null;
@@ -422,7 +347,7 @@ namespace SpaceJunkyard.Tests
 
         // Its words run for longer than it takes to read them, and until they are through it is news.
         [UnityTest]
-        public IEnumerator ALongReceiptComesBackWhileItStillRuns()
+        public IEnumerator AnUnreadReceiptComesBackBeforeItsTimeEnds()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
@@ -444,10 +369,8 @@ namespace SpaceJunkyard.Tests
                 SetSale(ship);
                 yield return Within(5, () => Lines().Count == 1);
                 var said = Said();
-                yield return Seconds((float)MessageTime.Seconds(MessageLevel.Info, said + "+$70", false) + 0.3f);
-                Assert.AreEqual(said, Said(), "Its words still run");
                 yield return Visit(other, ship);
-                Assert.AreEqual(said, Said(), "Not read to its end");
+                Assert.AreEqual(said, Said(), "Its time has not ended");
                 yield return LayoutSettles();
                 PassLines(20);
                 Assert.AreEqual("", Said());
@@ -480,7 +403,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // On a small phone the list and the ship share little height: whichever came last has it.
+        // The open ship leaves no line any room on a small phone: whichever came last has it. A list of stations is never taken away.
         [UnityTest]
         public IEnumerator TheShipAndItsMessagesMakeRoomForEachOther()
         {
@@ -496,165 +419,54 @@ namespace SpaceJunkyard.Tests
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
-                SetPhase(entity, CollectionPhase.NoFuelRoute);
-                yield return Within(5, () => MessageCount == "1" && Shown(MessageIcon));
+                yield return SetCharge(entity, 0);
                 UiSize.Choose(130);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                yield return Holds(() => Said() == "", "Another layout is no news");
-                SpaceJunkyardTests.Submit(MessageIcon);
-                Assert.AreEqual(Stuck, Said());
-                yield return Arrive();
-                Assert.AreEqual(PanelSize.Open, SizeOf(ship), "One line always has room");
-                CheckLeftColumn(resources, rows, ship, "one line");
+                yield return Holds(() => Said() == "" && !Shown(MessageIcon), "The panel says it, so there is nothing to read");
+                Assert.AreEqual(PanelSize.Open, SizeOf(ship));
 
                 SetSale(entity);
-                yield return Within(5, () => Lines().Count == 2);
+                yield return Within(5, () => Said() == Sold);
                 yield return Arrive();
                 Assert.AreEqual(PanelSize.Line, SizeOf(ship), "It gives way");
                 Assert.IsTrue(Shown(_root.Q("collect")) && Shown(_root.Q("sell")));
+                CheckLeftColumn(resources, rows, ship, "one line");
+                SpaceJunkyardTests.Submit(MessageIcon);
+                yield return Within(5, () => Lines().Count == 2);
+                yield return Arrive();
                 CheckLeftColumn(resources, rows, ship, "two lines");
 
-                // The player wants the ship, so the messages get shorter. The worst stays in sight, and the rest scrolls.
+                // The player wants the ship, so the messages wait, and have all of their time once there is room.
                 SpaceJunkyardTests.Submit(_root.Q<Button>("ship-toggle"));
+                yield return LayoutSettles();
+                Assert.AreEqual((PanelSize.Open, "", false), (SizeOf(ship), Said(), Shown(MessageIcon)));
+                yield return Fold(resources, "ship-toggle", PanelSize.Icon);
+                Assert.AreEqual($"{Sold} | {Flat}", Said(), "They have waited");
                 yield return Arrive();
-                Assert.AreEqual(PanelSize.Open, SizeOf(ship));
-                Assert.AreEqual(52, rows.layout.height, 0.6f);
-                Assert.IsTrue(Inside(rows.worldBound, Lines()[1].worldBound), "The worst");
-                CheckLeftColumn(resources, rows, ship, "scrolls");
-                Assert.IsFalse(Shown(rows.verticalScroller), "No scroll bar");
-                Assert.IsNull(rows.hierarchy.Children().FirstOrDefault(part => part.ClassListContains("fade")), "No box on the sky");
+                Release();
+                PassLines(MessageTime.Seconds(MessageLevel.Info, Sold + "+$70", false) - 1.5);
+                StringAssert.StartsWith(Sold, Said(), "With all of its time");
+                PassLines(20);
+                yield return Within(2, () => MessageCount == "1");
+                Assert.AreEqual(PanelSize.Icon, SizeOf(ship), "Closed by the player it stays closed");
 
-                // The ship's panel goes on with the worse one, so this one comes. It takes the room again.
-                yield return SetCharge(entity, 0);
-                yield return Within(5, () => MessageCount == "3");
-                Assert.AreEqual(3, Lines().Count);
-                yield return Arrive();
-                Assert.AreEqual(PanelSize.Line, SizeOf(ship));
-                CheckLeftColumn(resources, rows, ship, "three lines");
+                // A receipt that comes over an open list waits until the player is done with it.
                 yield return SetCharge(entity, 0.9);
+                yield return SetCells(entity, 5);
+                yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                yield return Within(5, () => _root.Q("sell").enabledSelf);
+                PressFlight("sell");
+                SetSale(entity, 2);
+                var list = _root.Q(className: "station-list");
+                yield return Within(1, () => Shown(list));
+                yield return Holds(() => Said() == "" && Shown(list) && SizeOf(ship) == PanelSize.Open, "The list stays");
+                SpaceJunkyardTests.Submit(_root.Q<Button>(className: "station-back"));
+                yield return Within(5, () => Said() == Sold && !Shown(list));
+                Assert.AreEqual(PanelSize.Line, SizeOf(ship), "Now it gives way");
                 Release();
                 PassLines(20);
-                yield return Within(2, () => SizeOf(ship) == PanelSize.Open);
-                Assert.AreEqual("1", MessageCount);
-
-                // Closed by the player it stays closed.
-                yield return Fold(resources, "ship-toggle", PanelSize.Icon);
-                SpaceJunkyardTests.Submit(MessageIcon);
-                yield return Arrive();
-                Assert.AreEqual(Stuck, Said());
-                Assert.AreEqual(PanelSize.Icon, SizeOf(ship));
-            }
-            finally
-            {
-                commands.panelSettings.targetTexture = null;
-                Camera.main.targetTexture = null;
-                LeavePhone(saved);
-            }
-        }
-
-        // A line that opens passes every height, also the one where the list begins to scroll. The open panel of the ship gives
-        // way to the lines on it, which moves them. It folds on the smallest phone.
-        [UnityTest]
-        public IEnumerator TheOpenShipSettlesWhereItFolds()
-        {
-            yield return new EnterPlayMode();
-            yield return SweepOpenShip(Phones[0], 130);
-            Assert.IsTrue(_swept.Folds && _swept.Opens, "Both sizes");
-        }
-
-        // With more room it cuts its values first.
-        [UnityTest]
-        public IEnumerator TheOpenShipSettlesWhereItCutsItsValues()
-        {
-            yield return new EnterPlayMode();
-            yield return SweepOpenShip(Phones[2], 100);
-            Assert.IsTrue(_swept.Cuts, "Some values out of sight");
-        }
-
-        // With less motion the lines are as high as their words need. Only around the limit of the list, as the rest is the same.
-        [UnityTest]
-        public IEnumerator TheOpenShipSettlesUnderWrappedLines()
-        {
-            yield return new EnterPlayMode();
-            var reduced = UiMotion.Reduced;
-            UiMotion.Reduced = true;
-            try
-            {
-                yield return SweepOpenShip(Phones[0], 130, 2);
-                Assert.IsTrue(_swept.Wraps, "More than one row of words");
-            }
-            finally
-            {
-                UiMotion.Reduced = reduced;
-            }
-        }
-
-        private (bool Folds, bool Opens, bool Cuts, bool Wraps) _swept;
-
-        // Three lines on the ship, through every height up to the limit of the list and back, a little further between two
-        // pixels each time. Or only from so many pixels below that limit. The layout settles at once.
-        private IEnumerator SweepOpenShip((string Name, int Width, int Height, float Dpi) phone, int size, int? below = null)
-        {
-            yield return LaunchMochi();
-            _root = _flight;
-            _swept = default;
-            var entity = Ship(World);
-            HoldBattery(entity);
-            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
-            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
-            var ship = _root.Q("selection-panel");
-            var values = _root.Q<ScrollView>("ship-values");
-            var rows = _root.Q<ScrollView>("messages");
-            var lines = _root.Q("message-lines");
-            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            var heights = new List<string>();
-            try
-            {
-                UiSize.Choose(size);
-                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, phone.Width, phone.Height, phone.Dpi);
-                yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                SetPhase(entity, CollectionPhase.NoFuelRoute);
-                yield return SetCharge(entity, 0);
-                SetSale(entity);
-                yield return Within(5, () => MessageCount == "3");
-                if (Lines().Count < 3)
-                {
-                    SpaceJunkyardTests.Submit(MessageIcon);
-                }
-                yield return Arrive();
-                Assert.AreEqual(3, Lines().Count);
-                _swept.Wraps = Lines().Select(line => line.Q<RoleText>(className: "words"))
-                    .Any(words => words.layout.height > 1.8f * words.resolvedStyle.fontSize);
-                var pixel = _root.panel.visualTree.layout.width / phone.Width;
-                var most = 0.4f * _root.Q<SafeArea>().layout.height + 4;
-                lines.RegisterCallback<GeometryChangedEvent>(evt =>
-                {
-                    heights.Add($"{evt.newRect.height} ({SizeOf(ship)} {ship.layout.height}, values {values.layout.height})");
-                    if (heights.Count == 5)
-                    {
-                        Debug.Log($"HEIGHTS {string.Join(" ", heights)}");
-                    }
-                });
-                var least = below == null ? 50 : most - below.Value * pixel;
-                var steps = Mathf.CeilToInt(3 * (most - least) / pixel) + 6;
-                for (var way = 0; way < 4; way++)
-                {
-                    ship.style.bottom = 8 + 0.25f * way * pixel;
-                    for (var step = 0; step <= steps; step++)
-                    {
-                        lines.style.height = least + (way % 2 == 0 ? step : steps - step) * pixel / 3;
-                        heights.Clear();
-                        yield return null;
-                        var where = $"way {way}, {lines.style.height.value.value} high";
-                        Assert.Less(heights.Count, 4, $"{where}: {string.Join(" ", heights)}");
-                        Assert.AreEqual(Mathf.Min(most, lines.layout.height), rows.layout.height, 1.1f * pixel, $"{where}: the list");
-                        var open = SizeOf(ship) == PanelSize.Open;
-                        _swept.Opens |= open;
-                        _swept.Folds |= !open;
-                        _swept.Cuts |= open && values.layout.height < values.Q("meters").layout.height - 1;
-                    }
-                }
+                yield return Within(5, () => SizeOf(ship) == PanelSize.Open, "It comes back by itself");
             }
             finally
             {
@@ -673,8 +485,8 @@ namespace SpaceJunkyard.Tests
             yield return CloseShip();
             var ship = Ship(World);
             HoldBattery(ship);
-            SetPhase(ship, CollectionPhase.NoFuelRoute);
-            yield return Within(5, () => Said() == Stuck);
+            yield return SetCharge(ship, 0);
+            yield return Within(5, () => Said() == Flat);
             yield return Arrive();
             var line = Lines()[0];
             var close = line.Q("pop-up-out");
@@ -772,53 +584,47 @@ namespace SpaceJunkyard.Tests
             line.RemoveFromHierarchy();
         }
 
-        // The receipt of a full hold on the smallest phone, in every language. Its last letter stands clear of the soft edge for
-        // a moment before it leaves. Three of the longest take the time they take in the game, and the others are stepped.
         [UnityTest]
-        public IEnumerator AFullHoldIsReadToItsEndOnTheSmallestPhone()
+        public IEnumerator AFullHoldReceiptKeepsWordsWholeOnBothPhonesInEveryLanguage()
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
             _root = _flight;
             var ship = Ship(World);
             HoldBattery(ship);
-            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
             var text = (Localizer)LocalizerHost.Current;
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var reduced = UiMotion.Reduced;
             try
             {
-                UiSize.Choose(130);
-                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                _flight.Query<PopUp>().ForEach(message => message.Closable = false);
-                var sales = 0;
-                foreach (var language in text.Set.All)
+                UiMotion.Reduced = true;
+                var order = World.GetComponentData<Collector>(ship);
+                order.LastSale = new CargoSale { Number = 1, Cells = 24, Paid = 240 };
+                World.SetComponentData(ship, order);
+                yield return Within(5, () => Lines().Count == 1);
+                var receipt = Lines()[0];
+                receipt.Closable = false;
+                yield return Arrive();
+                var screens = FlightScreens().Where(screen => screen.Name == "iPhone SE" && screen.Size == 130 ||
+                    screen.Name == "Pixel 9 Pro" && screen.Size == 100);
+                foreach (var screen in screens)
                 {
-                    text.Use(language);
-                    yield return LayoutSettles();
-                    yield return LinesAreGone();
-                    var order = World.GetComponentData<Collector>(ship);
-                    order.LastSale = new CargoSale { Number = ++sales, Cells = 24, Paid = 240 };
-                    World.SetComponentData(ship, order);
-                    yield return Within(5, () => Lines().Count == 1);
-                    var line = Lines()[0];
-                    Assert.AreEqual("+$240", line.Q<RoleText>(className: "value").Words, language.Code);
-                    if (language.Code is "de" or "pl" or "ru")
+                    yield return UseFlightScreen(screen, resources);
+                    foreach (var language in text.Set.All)
                     {
-                        yield return CheckReadToItsEnd(line, language.Code);
-                        continue;
+                        text.Use(language);
+                        yield return LayoutSettles();
+                        CheckReceiptLayout(receipt, text.Format("tip.paid", "n", 24), $"{screen.Name} {screen.Size}% {language.Code}");
                     }
-                    yield return null;
-                    yield return null;
-                    StepToItsEnd(line, language.Code);
                 }
-                Assert.AreEqual(text.Set.All.Count, sales);
             }
             finally
             {
                 text.Use(text.Source);
-                commands.panelSettings.targetTexture = null;
-                Camera.main.targetTexture = null;
-                LeavePhone(saved);
+                UiMotion.Reduced = reduced;
+                LeaveFlightScreen(settings, saved);
             }
         }
 
@@ -942,7 +748,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Shown(again) && again.enabledSelf);
             var photo = picture.style.backgroundImage;
             Unity.Entities.World.DefaultGameObjectInjectionWorld.Unmanaged.ResolveSystemStateRef(ledger).Enabled = false;
-            PressFlight("again");
+            yield return BuyAnother();
             yield return Within(5, () => _flight.Q<WaitingDots>("again-buying").Moving);
             var other = AddShip(ship);
             World.AddComponentData(other, new ShipNumber { Value = 9 });
@@ -953,69 +759,32 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(photo, picture.style.backgroundImage);
         }
 
-        private static void StepToItsEnd(PopUp line, string where)
+        private static void CheckReceiptLayout(PopUp receipt, string expected, string where)
         {
-            const float step = 0.02f;
-            var words = line.Q(className: "words");
-            var window = line.Q(className: "window");
-            var runs = words.layout.width > window.layout.width + 0.5f;
-            // Words that fit are in sight all the time.
-            var right = runs ? line.Q("fade-right").layout.xMin : window.layout.width + 0.5f;
-            var clear = 0f;
-            for (var passed = 0f; line.Shown; passed += step)
+            var words = receipt.Q<RoleText>(className: "words");
+            var amount = receipt.Q<RoleText>(className: "value");
+            var mark = receipt.Q(className: "mark");
+            Assert.AreEqual((expected, "+$240"), (words.Words, amount.Words), where);
+            var word = RoleText.WidestWord(words, words.Words);
+            Assert.GreaterOrEqual(words.layout.width + 0.5f, word, $"{where}: a word breaks");
+            var inline = receipt.contentRect.width - mark.layout.width - mark.resolvedStyle.marginRight -
+                amount.layout.width - amount.resolvedStyle.marginLeft;
+            var line = RoleText.SizeOf(words, words.Words).y;
+            var below = inline < word + 0.5f || RoleText.SizeOf(words, words.Words, inline).y > 2 * line + 0.5f;
+            Assert.AreEqual(below, amount.worldBound.yMin >= words.worldBound.yMax - 0.5f, where);
+            if (!below)
             {
-                Assert.Less(passed, 30, $"{where}: it never leaves");
-                clear += words.layout.width + words.style.translate.value.x.value < right ? step : 0;
-                line.Pass(step);
+                Assert.AreEqual(inline, words.layout.width, 1, $"{where}: use the space beside the amount");
             }
-            Assert.Greater(clear, 1, $"{where}: {words.layout.width} points of words in {window.layout.width}, read to their end");
-            if (runs)
-            {
-                CheckNumberIsClear(line, where);
-            }
+            Assert.IsTrue(Inside(receipt.worldBound, words.worldBound) && Inside(receipt.worldBound, amount.worldBound),
+                $"{where}: receipt at {receipt.worldBound} clips words at {words.worldBound} or amount at {amount.worldBound}");
         }
 
-        // Where the words rest at their end, which is also where they are when the line leaves.
-        private static void CheckNumberIsClear(PopUp line, string where)
-        {
-            var words = line.Q<RoleText>(className: "words");
-            var number = words.MeasureTextSize("24", 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
-            var right = words.layout.width + words.style.translate.value.x.value;
-            var (from, to) = (line.Q("fade-left").layout.xMax, line.Q("fade-right").layout.xMin);
-            Assert.Greater(number, 8, where);
-            Assert.IsTrue(right - number >= from && right <= to,
-                $"{where}: the number from {right - number} to {right} is not clear of the soft edges at {from} and {to}");
-        }
-
-        private static IEnumerator CheckReadToItsEnd(PopUp line, string where)
-        {
-            StringAssert.EndsWith("24", line.Q<RoleText>(className: "words").Words, where);
-            var words = line.Q(className: "words");
-            var window = line.Q(className: "window");
-            var (before, after) = (line.Q("fade-left"), line.Q("fade-right"));
-            yield return null;
-            yield return null;
-            Assert.Greater(words.layout.width, window.layout.width + 1, $"{where}: it fits, so it shows nothing");
-            Assert.AreEqual(window.worldBound.xMin, words.worldBound.xMin, 0.6f, $"{where}: it begins with its first letter");
-            Assert.IsFalse(before.ClassListContains("shown"), $"{where}: no soft edge on the first letter");
-            var end = Time.realtimeSinceStartup + 30;
-            var clear = 0f;
-            while (line.Shown)
-            {
-                Assert.Less(Time.realtimeSinceStartup, end, $"{where}: it never leaves");
-                Assert.IsFalse(line.Kept || line.Held, where);
-                clear += words.worldBound.xMax < after.worldBound.xMin ? Time.unscaledDeltaTime : 0;
-                yield return null;
-            }
-            Assert.Greater(clear, 1, $"{where}: the last letter stands clear of the soft edge");
-            CheckNumberIsClear(line, where);
-        }
-
-        // As a line it does not show its state, so every trouble comes as a message.
+        // Closed it does not say its state, so every trouble comes as a message.
         private IEnumerator CloseShip()
         {
             _root = _flight;
-            yield return Fold(null, "ship-toggle", PanelSize.Line);
+            yield return Fold(null, "ship-toggle", PanelSize.Icon);
         }
 
         // The lines in sight, the least important first.
@@ -1039,12 +808,6 @@ namespace SpaceJunkyard.Tests
         {
             var refusal = _flight.Q<PopUp>("refusal");
             return refusal.Shown ? refusal.Q<RoleText>(className: "words").Words : "";
-        }
-
-        // A line on its way out keeps its words, also while the next one already waits for its place.
-        private IEnumerator LinesAreGone()
-        {
-            yield return Within(5, () => _flight.Q("messages").Query<PopUp>().ToList().All(line => !line.Running));
         }
 
         // Every line in its place, and there to stay.
@@ -1082,7 +845,9 @@ namespace SpaceJunkyard.Tests
         {
             var list = _flight.Q<ScrollView>("messages").contentViewport.worldBound;
             var words = line.Q<RoleText>(className: "words");
-            var window = line.Q(className: "window").worldBound;
+            var scroll = line.Q(className: "window");
+            Assert.AreEqual(line.parent.ClassListContains("receipt"), scroll == null, $"{where}: only a receipt wraps without a window");
+            var window = scroll?.worldBound ?? words.worldBound;
             Assert.Greater(list.height, 40, $"{where}: the list is closed");
             Assert.IsTrue(Inside(list, line.worldBound), $"{where}: the list at {list} cuts off '{words.Words}' at {line.worldBound}");
             Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, list), $"{where}: the list at {list} leaves the screen");
@@ -1091,10 +856,19 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(words.worldBound.width, 10, $"{where}: no words");
             var value = line.Q(className: "value");
             Assert.LessOrEqual(value.layout.height, value.resolvedStyle.fontSize * 1.8f, $"{where}: an amount is on one line");
-            Assert.AreEqual(window.xMin, words.worldBound.xMin, 0.6f, $"{where}: it begins with its first word");
-            Assert.AreEqual(window.center.y, words.worldBound.center.y, 1, $"{where}: '{words.Words}' is off its line");
-            Assert.AreEqual(words.worldBound.xMax > window.xMax + 1, line.Q("fade-right").ClassListContains("shown"),
-                $"{where}: '{words.Words}' ends at a soft edge if it goes on");
+            if (scroll != null)
+            {
+                Assert.AreEqual(window.xMin, words.worldBound.xMin, 0.6f, $"{where}: it begins with its first word");
+                Assert.AreEqual(window.center.y, words.worldBound.center.y, 1, $"{where}: '{words.Words}' is off its line");
+                Assert.AreEqual(words.worldBound.xMax > window.xMax + 1, line.Q("fade-right").ClassListContains("shown"),
+                    $"{where}: '{words.Words}' ends at a soft edge if it goes on");
+            }
+            else
+            {
+                Assert.GreaterOrEqual(words.layout.height + 1, RoleText.SizeOf(words, words.Words, words.layout.width + 0.5f).y,
+                    $"{where}: '{words.Words}' needs more height");
+                Assert.IsTrue(Inside(line.worldBound, value.worldBound), $"{where}: the amount leaves its receipt");
+            }
             for (VisualElement part = words; part != null; part = part.parent)
             {
                 Assert.IsTrue(Shown(part) && part.resolvedStyle.opacity > 0.9f, $"{where}: {part.name} hides '{words.Words}'");
@@ -1106,7 +880,8 @@ namespace SpaceJunkyard.Tests
         {
             var at = line.worldBound;
             CheckSeen(line, where);
-            Assert.AreEqual(panels[0].worldBound.xMax, at.xMax, 0.6f, $"{where}: as far as the column goes");
+            // The money is as wide as the column. The ship's panel is wider in a line.
+            Assert.AreEqual(panels[3].worldBound.xMax, at.xMax, 0.6f, $"{where}: as far as the column goes");
             Assert.LessOrEqual(at.yMax, panels[0].worldBound.yMin, $"{where}: on the ship's panel");
             Assert.LessOrEqual(MessageIcon.worldBound.xMax, at.xMin, $"{where}: on its icon");
             Assert.IsFalse(at.Overlaps(ship), $"{where}: the message at {at} covers the ship at {ship}");
@@ -1115,9 +890,9 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(at.Overlaps(panel.worldBound), $"{where}: the message at {at} covers {panel.name} at {panel.worldBound}");
                 Assert.IsFalse(MessageIcon.worldBound.Overlaps(panel.worldBound), $"{where}: the icon of the messages covers {panel.name}");
             }
-            var (words, window) = (line.Q<Label>(className: "words"), line.Q(className: "window"));
-            // Beside an amount on the smallest phone they run.
-            Assert.Greater(window.layout.width, 50, $"{where}: hardly any room for '{words.text}'");
+            var words = line.Q<Label>(className: "words");
+            var visibleWords = line.Q(className: "window") ?? words;
+            Assert.Greater(visibleWords.layout.width, 50, $"{where}: hardly any room for '{words.text}'");
             Assert.LessOrEqual(words.layout.height, line.contentRect.height, $"{where}: '{words.text}' is cut");
         }
     }

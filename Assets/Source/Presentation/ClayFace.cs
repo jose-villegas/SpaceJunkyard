@@ -8,6 +8,8 @@ namespace SpaceJunkyard.Presentation
     // that each pixel is drawn once. Without a kind it draws nothing.
     internal sealed class ClayFace
     {
+        // The outermost pixels of clay are half clear. What ends this far inside, in points, does not shine through them.
+        internal const float Inset = 1;
         // Between the clay and the frame of what the keys are on, in points.
         private const float FrameGap = 2;
 
@@ -46,6 +48,8 @@ namespace SpaceJunkyard.Presentation
         internal bool Flat => _flatSince != null;
         // Its scene has no room for its picture. It is drawn anew once pictures are dropped.
         internal bool Refused { get; private set; }
+        // There is room again, or no face any more. Told once, and maybe while it is drawn.
+        internal event Action Served;
         internal bool Follows => _follow is { isActive: true };
         private FacePictures.Album Album => _album is { Closed: false } ? _album : _album = ClayFaces.AlbumOf(_element);
 
@@ -111,7 +115,19 @@ namespace SpaceJunkyard.Presentation
         {
             _follow?.Pause();
             _again?.Pause();
-            (_flatSince, Refused) = (null, false);
+            _flatSince = null;
+            Refuse(false);
+        }
+
+        private void Refuse(bool refused)
+        {
+            Refused = refused;
+            if (!refused)
+            {
+                var served = Served;
+                Served = null;
+                served?.Invoke();
+            }
         }
 
         internal void Stretch(Vector2 scale)
@@ -129,6 +145,16 @@ namespace SpaceJunkyard.Presentation
             return HasFace(out var size, out var corners) && Album is { } album
                 ? FacePictures.Cover(context, album, _kind, _tone, _face, _element.resolvedStyle.borderTopColor, size, corners, _element.scaledPixelsPerPoint, place, strip)
                 : null;
+        }
+
+        // How round a piece of this clay has to be at each corner, so that it nowhere reaches past the curve. A piece that ends
+        // by the inset inside keeps it all along the curve.
+        internal Vector4 Round(Rect piece)
+        {
+            HasFace(out var size, out var corners);
+            var (left, top, right, bottom) = (piece.xMin, piece.yMin, size.x - piece.xMax, size.y - piece.yMax);
+            var inside = new Vector4(Mathf.Max(left, top), Mathf.Max(right, top), Mathf.Max(right, bottom), Mathf.Max(left, bottom));
+            return Vector4.Max(Vector4.zero, corners - Vector4.Max(Vector4.zero, inside - Inset * Vector4.one));
         }
 
         // Its picture is gone. One in a folded panel is made again before the panel opens.
@@ -225,7 +251,7 @@ namespace SpaceJunkyard.Presentation
             var refused = false;
             var drawn = album == null ? null
                 : FacePictures.Draw(context, album, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint, _stretch, flat, out refused);
-            Refused = refused;
+            Refuse(refused);
             if (drawn == null)
             {
                 _flatSince ??= Time.frameCount;

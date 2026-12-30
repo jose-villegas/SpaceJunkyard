@@ -1,0 +1,346 @@
+/* The panel below the clock: 48 for its switch and icon, then the orbit or the stations. MapFrame.cs says which.
+   Salvage.uss, PanelHead.uss, Readings.uss, PanelFrame.uss and StationList.uss come before it. */
+#orbit-panel .frame-switch {
+    left: 32px;
+    top: 2px;
+    bottom: auto;
+}
+.compact #orbit-panel .frame-switch {
+    left: 12px;
+    width: 160px;
+}
+.compact.narrow #orbit-panel .frame-switch {
+    left: 2px;
+    width: 150px;
+}
+.map-to-orbit {
+    background-image: url("Icons/map-orbit.png");
+}
+.map-to-stations {
+    background-image: url("Icons/map-stations.png");
+}
+
+/* As high as the panel, and the switch lies on it. */
+#orbit-page {
+    height: 326px;
+    padding-top: 48px;
+}
+.compact #orbit-page {
+    height: 206px;
+}
+.compact.slim #orbit-page {
+    height: 146px;
+}
+.compact.narrow #orbit-page {
+    height: 120px;
+}
+/* Its padding sets the line of the clocks. */
+#arrival {
+    flex-shrink: 0;
+    height: 56px;
+    margin: 0 12px;
+    padding-bottom: 12px;
+}
+.compact #arrival {
+    height: 28px;
+    margin: 0 10px;
+    padding-bottom: 2px;
+    justify-content: center;
+}
+.compact.narrow #arrival {
+    height: 26px;
+    margin: 0 8px;
+}
+/* What the ship does when no clock runs. */
+#arrival-state {
+    min-height: 18px;
+    max-width: 100%;
+    padding: 0 8px;
+    justify-content: center;
+    border-radius: var(--round-hollow);
+    --kind: "hollow";
+    --face: var(--hollow);
+    font-size: 13px;
+}
+.compact #arrival-state {
+    font-size: 12px;
+}
+#arrival-state > #arrival-time {
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+#arrival-state.wraps > #arrival-time {
+    white-space: normal;
+}
+#map-times {
+    display: none;
+    flex-direction: row;
+    flex-grow: 1;
+    align-items: center;
+}
+#arrival.flying > #map-times, #arrival.burn > #map-times {
+    display: flex;
+}
+#arrival.flying > #arrival-state, #arrival.burn > #arrival-state, #arrival #map-clock, #arrival #map-burn {
+    display: none;
+}
+#arrival.flying #map-clock, #arrival.burn #map-burn {
+    display: flex;
+}
+/* Both keep their place when the other is not there. */
+#map-burn {
+    width: 104px;
+}
+#map-clock {
+    width: 136px;
+    margin-left: auto;
+}
+.compact #map-burn {
+    width: 82px;
+}
+.compact #map-clock {
+    width: 126px;
+}
+.compact.narrow #map-burn {
+    width: 65px;
+}
+.compact.narrow #map-clock {
+    width: 118px;
+}
+.floating-label > .label-word {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    margin: 0 4px 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    -unity-text-align: middle-left;
+}
+.floating-label.wordless > .label-word {
+    position: absolute;
+    visibility: hidden;
+}
+#map-times > .floating-label > .numbered {
+    margin-right: 4px;
+}
+#map-times > .floating-label > .prefix {
+    margin-right: -3px;
+}
+#arrival .fraction {
+    width: 17px;
+}
+.compact #arrival .fraction {
+    width: 16px;
+}
+.compact.narrow #arrival .fraction {
+    width: 14px;
+}
+/* A wait of a thousand minutes has no room for the flame there. */
+.compact.narrow #map-burn.long > .bead {
+    display: none;
+}
+
+/* The largest orbit fills what the padding leaves: 53, 33, 27 and 15 around the planet. */
+#tracks {
+    flex-shrink: 0;
+    height: 152px;
+    padding: 23px 0;
+}
+.compact #tracks {
+    height: 82px;
+    padding: 8px 0;
+}
+.compact.slim #tracks {
+    height: 68px;
+    padding: 7px 0;
+}
+.compact.narrow #tracks {
+    height: 44px;
+    padding: 7px 0;
+}
+#tracks > .floating-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    opacity: 0;
+}
+#tracks.live > .floating-label {
+    transition-property: opacity;
+    transition-duration: 0.15s;
+}
+#tracks > .floating-label.shown {
+    opacity: 1;
+}
+/* The number away from the orbit, 5 beyond its bead on either side. */
+#tracks > .floating-label.leans-left > .numbered {
+    margin-right: 0;
+    margin-left: 5px;
+}
+/* No wider than its digit, or the number would stand farther from a bead at its right. */
+#tracks > .floating-label > .fraction {
+    width: 8px;
+}
+.compact #tracks > .floating-label > .fraction {
+    width: 7.5px;
+}
+.compact.narrow #tracks > .floating-label > .fraction {
+    width: 7px;
+}
+#tracks.live > .floating-label > .bead {
+    transition-property: opacity;
+    transition-duration: 0.15s;
+}
+#tracks.round > .floating-label > .bead {
+    opacity: 0;
+}
+#orbit-key {
+    height: 32px;
+    margin: 4px 12px 0;
+    padding-top: 7px;
+    border-top-width: 1px;
+    border-top-color: var(--line);
+    justify-content: center;
+}
+.compact #orbit-key {
+    height: 22px;
+    margin: 4px 10px 0;
+    padding-top: 4px;
+}
+#light-key {
+    height: 21px;
+    justify-content: center;
+}
+.compact #light-key {
+    height: 17px;
+}
+#light-key .icon {
+    width: 15px;
+    height: 15px;
+    margin-right: 2px;
+}
+
+/* The stations: half a row shows that there are more. */
+.map-stations {
+    padding-top: 48px;
+}
+/* A point inside the panel: ClayFace.Inset. */
+.map-station-rows {
+    margin-bottom: 1px;
+    max-height: 241px;
+}
+.compact .map-station-rows {
+    max-height: 153px;
+}
+.compact.slim .map-station-rows {
+    max-height: 109px;
+}
+/* On the smallest screen only the half row lies under the folded fleet. At the end the last whole one is above it and its badge. */
+.compact.narrow .map-station-rows #unity-content-container {
+    padding-bottom: 25px;
+}
+.compact.narrow.explains .map-station-rows, .compact.narrow.explains .map-place {
+    max-height: 71px;
+}
+.compact.narrow.explains .map-place {
+    margin-bottom: 1px;
+}
+/* A class of its own, so the rules for Button do not reach it. */
+.station-list .map-station {
+    flex-direction: row;
+    flex-shrink: 0;
+    padding: 0;
+    border-width: 0;
+    align-items: center;
+    height: 44px;
+    margin: 0 5px;
+    border-radius: var(--round-row);
+    --kind: "none";
+    background-color: rgba(0, 0, 0, 0);
+}
+.station-list .map-station.well {
+    background-color: var(--hollow);
+}
+.station-list .map-station.off {
+    background-color: var(--row-off);
+}
+.map-station-sign {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+}
+.map-station-words {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    padding: 0 6px 0 2px;
+}
+/* The buyer takes cells, and its coin stands at the price. */
+.map-station-sign > .station-bead.for-sell {
+    background-image: url("Lucide/package.png");
+}
+.map-station .station-figure.kind-time > .icon, .reading-time {
+    background-image: url("Icons/hourglass.png");
+}
+.map-no-stations {
+    height: 158px;
+    font-size: 13px;
+    color: var(--text-quiet);
+    -unity-text-align: middle-center;
+}
+.compact.slim .map-no-stations {
+    height: 98px;
+}
+.compact.narrow .map-no-stations {
+    height: 72px;
+}
+
+/* One station: 50 for its head beside the arrow, then its readings. */
+.map-place-head {
+    flex-direction: row;
+    height: 50px;
+}
+.map-place-head > .station-back {
+    margin-top: 3px;
+}
+.map-place-head > .panel-head {
+    flex-grow: 1;
+    margin-left: 4px;
+}
+.head-picture.for-refuel {
+    background-image: url("Places/depot.png");
+}
+.head-picture.for-sell {
+    background-image: url("Places/buyer.png");
+}
+.head-picture.for-collect {
+    background-image: url("Places/debris.png");
+}
+/* 113 less than the panel, whose width does not go by the height of the screen as that of the ship does. */
+.map-place .head-state {
+    max-width: 163px;
+}
+.compact .map-place .head-state, .compact.slim .map-place .head-state {
+    max-width: 123px;
+    font-size: 13px;
+}
+.compact.narrow .map-place .head-state {
+    max-width: 93px;
+    font-size: 12px;
+}
+.compact.slim .map-place .readings {
+    font-size: 13px;
+}
+.compact.narrow .map-place .readings {
+    font-size: 11px;
+}
+.map-place .reading > .reading-value, .compact.slim .map-place .reading > .reading-value {
+    margin-left: auto;
+}
+/* Their values end where the folded fleet begins. */
+.compact.narrow .map-place .reading.lower {
+    margin-right: 54px;
+}

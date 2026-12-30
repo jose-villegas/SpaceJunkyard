@@ -72,6 +72,8 @@ namespace SpaceJunkyard.Tests
         [TestCase("button")]
         [TestCase("tile-chosen")]
         [TestCase("badge")]
+        [TestCase("bead")]
+        [TestCase("corner")]
         public void ClayIsLitFromTheUpperLeft(string name)
         {
             foreach (var layer in Skin.Find(name).Layers.Where(layer => layer.Offset != Vector2.zero))
@@ -137,6 +139,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("fuel")]
         [TestCase("energy")]
         [TestCase("cargo")]
+        [TestCase("volume")]
         public void LightKeepsTheHueOfTheFace(string name)
         {
             var tone = Skin.Tone(name).Value;
@@ -211,6 +214,7 @@ namespace SpaceJunkyard.Tests
         [TestCase("fuel")]
         [TestCase("energy")]
         [TestCase("cargo")]
+        [TestCase("volume")]
         public void TheLightOfABarIsTheSameAllAlongIt(string name)
         {
             var tone = Skin.Tone(name).Value;
@@ -233,6 +237,148 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(below, above);
             Assert.Greater(paint.Outside(1, Vector2.up).a, paint.Outside(1, Vector2.down).a);
             Assert.AreEqual(0, paint.Outside(below + 0.1f, Vector2.up).a);
+        }
+
+        [TestCase(21, 21, 1f)]
+        [TestCase(24, 18, 2.84f)]
+        [TestCase(26, 21, 2.36f)]
+        public void ThePictureKeepsTheWholeShadowOfABead(int width, int height, float scale)
+        {
+            var kind = Skin.Find("bead");
+            var shadow = kind.Layers.Single(layer => layer.Part == LightPart.Outside);
+            var color = shadow.Own;
+            color.a = shadow.Strength;
+            Assert.AreEqual(PaletteTests.Named("bead-shadow"), (Color32)color);
+            var paint = new FacePaint(kind, null, PaletteTests.Named("text"), Color.clear, new Vector2(width, height), 1 / scale);
+            var room = new FacePictures.RectOffsets(paint, scale);
+            Assert.Greater(room.Right, room.Left);
+            Assert.Greater(room.Bottom, room.Top);
+            Check(Vector2.left, room.Left);
+            Check(Vector2.right, room.Right);
+            Check(Vector2.down, room.Top);
+            Check(Vector2.up, room.Bottom);
+
+            void Check(Vector2 way, int pixels)
+            {
+                var near = paint.Outside(1, way).a;
+                var far = paint.Outside(3, way).a;
+                Assert.Greater(near, far);
+                Assert.Greater(far, 0);
+                Assert.AreEqual(0, paint.Outside((pixels - 0.5f) / scale, way).a);
+            }
+        }
+
+        [TestCase(1)]
+        [TestCase(3)]
+        public void AllFourTargetCornersTakeTheSameLight(int scale)
+        {
+            var size = 34 * scale;
+            var paint = new FacePaint(Skin.Find("corner"), null, PaletteTests.Named("bead-tip"), Color.clear, 34 * Vector2.one, 1f / scale);
+            using var pixels = new NativeArray<uint>(size * size, Allocator.Temp);
+            var square = Vector2Int.one * size;
+            var rows = new FaceRows(pixels, paint, false, square, Vector2Int.zero, square, Vector4.zero, scale);
+            for (var y = 0; y < size; y++)
+            {
+                rows.Execute(y);
+            }
+            foreach (var x in new[] { 10, 24 })
+            {
+                foreach (var y in new[] { 3, 31 })
+                {
+                    Assert.Greater(Red(x, y - 1), Red(x, y + 1), $"Light above at {x},{y}");
+                    Assert.Greater(Red(y - 1, x), Red(y + 1, x), $"Light at the left at {y},{x}");
+                    Assert.AreEqual(0, Red(17, y), "A gap between rolls");
+                    Assert.AreEqual(0, Red(y, 17), "A gap between rolls");
+                }
+            }
+
+            uint Red(int x, int y) => pixels[(size - y * scale) * size + x * scale] & 255;
+        }
+
+        [Test]
+        public void ADotTakesTheLightOfTheCorners()
+        {
+            const int scale = 4;
+            const int size = 24 * scale;
+            var kind = Skin.Find("dot");
+            var paint = new FacePaint(kind, null, PaletteTests.Named("bead-tip"), Color.clear, 24 * Vector2.one, 1f / scale);
+            using var pixels = new NativeArray<uint>(size * size, Allocator.Temp);
+            var rows = new FaceRows(pixels, paint, false, size * Vector2Int.one, Vector2Int.zero, size * Vector2Int.one, Vector4.zero, scale);
+            for (var y = 0; y < size; y++)
+            {
+                rows.Execute(y);
+            }
+            var (edge, side) = (kind.Round, kind.Round - 0.6f);
+            foreach (var way in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right, new Vector2(0.6f, 0.8f), new Vector2(-0.8f, 0.6f) })
+            {
+                Assert.AreEqual(255, At(way * (edge - 0.3f)) >> 24, $"Solid to its edge at {way}");
+                // Its dark shadow begins right there.
+                Assert.Less(At(way * (edge + 0.3f)) & 255, 40, $"Ends at {way}");
+            }
+            Assert.Greater(At(new Vector2(0, side)) & 255, At(new Vector2(0, -side)) & 255, "Light above");
+            Assert.Greater(At(new Vector2(-side, 0)) & 255, At(new Vector2(side, 0)) & 255, "Light at the left");
+            Assert.AreEqual(255, At(Vector2.zero) >> 24, "Solid in the middle");
+
+            // Points from the middle, up and to the right.
+            uint At(Vector2 place) => pixels[Mathf.FloorToInt(size / 2 + place.y * scale) * size + Mathf.FloorToInt(size / 2 + place.x * scale)];
+        }
+
+        [Test]
+        public void CoveredCornersKeepTheSameLightWithOnlyAThinContour()
+        {
+            var face = PaletteTests.Named("bead-tip");
+            var ghost = new FacePaint(Skin.Find("corner-ghost"), null, face, Color.clear, 34 * Vector2.one, 1f / 3);
+            var lit = new FacePaint(Skin.Find("corner"), null, face, Color.clear, 34 * Vector2.one, 1f / 3);
+            Assert.IsTrue(ghost.Corner);
+            foreach (var way in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right })
+            {
+                Assert.AreEqual(lit.Inside(Vector2.zero, 1, way), ghost.Inside(Vector2.zero, 1, way));
+                Assert.Greater(ghost.Outside(1, way).a, 0);
+                Assert.AreEqual(0, ghost.Outside(1.5f, way).a);
+            }
+        }
+
+        [Test]
+        public void TargetPicturesStayOffThePagesAndLeaveWithTheirAlbum()
+        {
+            var budget = FacePictures.Budget;
+            var album = FacePictures.Open(default);
+            Texture2D small = null, large = null, pale = null;
+            try
+            {
+                var kind = Skin.Find("corner");
+                var face = PaletteTests.Named("bead-tip");
+                FacePictures.Budget = 0;
+                Assert.IsNull(FacePictures.Mark(album, kind, face, true));
+                FacePictures.Budget = double.PositiveInfinity;
+                var map = FacePictures.Mark(album, kind, face, true);
+                var space = FacePictures.Mark(album, kind, face, false);
+                var ghost = FacePictures.Mark(album, Skin.Find("corner-ghost"), face, false);
+                // Finish the jobs before checking how the album publishes them.
+                map.Work.Complete();
+                space.Work.Complete();
+                ghost.Work.Complete();
+                album.Watch(1, "en");
+                small = map.Single;
+                large = space.Single;
+                pale = ghost.Single;
+                Assert.IsTrue(small != null && large != null && small != large);
+                Assert.IsTrue(pale != null && pale != large);
+                Assert.IsNull(ghost.Page);
+                Assert.IsNull(map.Page);
+                Assert.IsNull(space.Page);
+                Assert.AreSame(map, FacePictures.Mark(album, kind, face, true));
+                Assert.AreSame(space, FacePictures.Mark(album, kind, face, false));
+                Assert.AreSame(ghost, FacePictures.Mark(album, Skin.Find("corner-ghost"), face, false));
+                Assert.LessOrEqual(4 * pale.width * pale.height, 52 * 1024);
+                Assert.LessOrEqual(4 * (small.width * small.height + large.width * large.height), 80 * 1024);
+            }
+            finally
+            {
+                FacePictures.Budget = budget;
+                FacePictures.Close(album);
+            }
+            Assert.IsTrue(small == null && large == null && pale == null);
         }
 
         // The rows work out four pixels at a time, with the colours that the tests above ask for one by one.

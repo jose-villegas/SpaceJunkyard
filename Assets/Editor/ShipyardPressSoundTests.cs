@@ -24,10 +24,9 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
-            var loose = ShipBlueprintTests.Mochi();
-            loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+            var loose = ShipBlueprintTests.LooseTank();
             OpenDesign(loose);
             PressWaitingLaunch();
             yield return Settle();
@@ -81,7 +80,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();
@@ -113,14 +112,13 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();
             try
             {
-                var loose = ShipBlueprintTests.Mochi();
-                loose.Parts[3].Position = new Vector3(-2.6f, 0.4f, 2.7f);
+                var loose = ShipBlueprintTests.LooseTank();
                 foreach (var good in new[] { false, true })
                 {
                     // The old verdict is always the opposite of the one that counts.
@@ -161,10 +159,10 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return MoorMochi();
-            // Open, Mochi, two speeds and Sell are taps. The launch waited for its check.
-            Assert.AreEqual((5, 1, 1, 1, 0), (Count("Tap"), Count("Launch"), Count("Cell"), Count("Sale"), Count("Refuse")));
+            // Open, Mochi, two speeds, Sell and the arrow of a habitat are taps. The launch waited for its check.
+            Assert.AreEqual((6, 1, 1, 1, 0), (Count("Tap"), Count("Launch"), Count("Cell"), Count("Sale"), Count("Refuse")));
             _heard.Clear();
             PressFlight("speed-20");
             PressFlight("speed-1");
@@ -209,7 +207,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
@@ -219,37 +217,20 @@ namespace SpaceJunkyard.Tests
             SetFuel(ship, 0);
             yield return Hear("getting ready", "Tap", "Cell");
 
+            // No station is in reach, so there is no arrow to press.
             PressFlight("collect");
-            yield return Hear("Collect without fuel", "Refuse");
-            Assert.AreEqual(CollectionPhase.NoFuelRoute, World.GetComponentData<Collector>(ship).Phase);
-            yield return Retry(ship);
-            yield return Hear("a retry without fuel");
-            var order = World.GetComponentData<Collector>(ship);
-            order.Finish();
-            World.SetComponentData(ship, order);
+            Assert.IsFalse(_flight.Query<StationListRow>().ToList().Exists(row => row.Send.enabledSelf));
+            yield return Hear("the list without fuel", "Tap");
+            SpaceJunkyardTests.Submit(_flight.Q<Button>(className: "station-back"));
+            yield return Hear("back", "Tap");
+            Assert.AreEqual(CollectionPhase.Idle, World.GetComponentData<Collector>(ship).Phase);
             SetFuel(ship, 1);
             yield return Within(2, () => _flight.Q("sell").enabledSelf);
             yield return null;
             _heard.Clear();
-
-            OpenBuyers(false);
-            PressFlight("sell");
-            yield return Hear("Sell without a buyer", "Refuse");
-            yield return Retry(ship);
-            yield return Hear("a retry without a buyer");
-            OpenBuyers(true);
-            yield return TestClock.Trip(10, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.FlyingToBuyer);
-            yield return null;
-            Assert.AreEqual(0, Count("Tap") + Count("Refuse"), "A retry that works out is no press");
-            if (speed == 1)
-            {
-                yield break;
-            }
-            OpenBuyers(false);
-            yield return TestClock.Trip(120, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.NoBuyer);
-            yield return null;
-            yield return null;
-            Assert.AreEqual((0, 1), (Count("Tap"), Count("Refuse")), "The buyer left during the trip");
+            OrderFlight("sell");
+            yield return Within(5, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.FlyingToBuyer);
+            yield return Hear("a command and its station", "Tap", "Tap");
         }
 
         [UnityTest]
@@ -257,7 +238,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
@@ -265,11 +246,11 @@ namespace SpaceJunkyard.Tests
             var world = Unity.Entities.World.DefaultGameObjectInjectionWorld.Unmanaged;
             var orders = world.GetExistingUnmanagedSystem<CollectionSystem>();
             world.ResolveSystemStateRef(orders).Enabled = false;
-            PressFlight("collect");
-            yield return Hear("nobody there to answer", "Tap");
+            OrderFlight("collect");
+            yield return Hear("nobody there to answer", "Tap", "Tap");
             SetFuel(ship, 0);
             world.ResolveSystemStateRef(orders).Enabled = true;
-            yield return Hear("a late refusal", "Refuse");
+            yield return Hear("the ship cannot go");
 
             var order = World.GetComponentData<Collector>(ship);
             order.Finish();
@@ -280,8 +261,8 @@ namespace SpaceJunkyard.Tests
             _heard.Clear();
             Time.timeScale = 0;
             yield return null;
-            PressFlight("collect");
-            yield return Hear("an order while paused", "Tap");
+            OrderFlight("collect");
+            yield return Hear("an order while paused", "Tap", "Tap");
             Time.timeScale = 1;
         }
 
@@ -294,7 +275,7 @@ namespace SpaceJunkyard.Tests
             try
             {
                 // The first one brings a listener along, as a new scene does. The last one is a second Play in a row.
-                foreach (var scene in new[] { "", "Launcher", "Shipyard", "SampleScene", "SampleScene" })
+                foreach (var scene in new[] { "", SceneNames.Launcher, SceneNames.Shipyard, SceneNames.SampleScene, SceneNames.SampleScene })
                 {
                     if (scene == "")
                     {
@@ -310,7 +291,7 @@ namespace SpaceJunkyard.Tests
                     yield return null;
                     yield return null;
                     Assert.AreEqual(1, Listeners(), $"'{scene}' after two frames");
-                    yield return SceneManager.LoadSceneAsync("Shipyard");
+                    yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
                     Assert.AreEqual(1, Listeners(), $"'{scene}' replaced by the yard");
                     yield return null;
                     Assert.AreEqual(1, Listeners(), $"'{scene}' replaced by the yard, a frame later");
@@ -361,11 +342,11 @@ namespace SpaceJunkyard.Tests
         {
             UseDefaultSettings();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
-            PressFlight("collect");
+            OrderFlight("collect");
             PressFlight("speed-120");
             try
             {
@@ -407,7 +388,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
@@ -486,10 +467,12 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();
+            Look(FromHigher);
+            yield return null;
             _heard.Clear();
             var spot = At(Part(1).Position);
             var height = Part(1).Position.y;
@@ -551,24 +534,6 @@ namespace SpaceJunkyard.Tests
             energy.ChargeRate = energy.DrainRate = 0;
             energy.Remaining = energy.Capacity * 0.9;
             World.SetComponentData(ship, energy);
-        }
-
-        private static IEnumerator Retry(Entity ship)
-        {
-            var next = World.GetComponentData<Collector>(ship).NextAction;
-            yield return TestClock.Trip(15, () => World.GetComponentData<Collector>(ship).NextAction > next);
-        }
-
-        private static void OpenBuyers(bool open)
-        {
-            foreach (var anchor in Anchors(World))
-            {
-                var station = World.GetComponentData<GarbageSpawnControl>(anchor).Station;
-                if (World.HasComponent<CargoBuyer>(station))
-                {
-                    World.SetEnabled(station, open);
-                }
-            }
         }
 
         // Enough of a ship for the panels to show it.

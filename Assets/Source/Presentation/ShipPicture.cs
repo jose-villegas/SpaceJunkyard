@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SpaceJunkyard.World.Ships;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -18,12 +19,14 @@ namespace SpaceJunkyard.Presentation
         private const float Fill = 0.94f;
         // Nothing else is ever on it, so nothing else is in the picture.
         private const int Layer = 30;
+        // The ship turns around this point in the yard.
+        internal static readonly Vector3 Middle = Vector3.up * 0.26f;
         // The way the yard's camera looks.
         internal static readonly Quaternion Facing = new(0.32885814f, 0.18877406f, -0.0672682f, 0.9228714f);
 
         // A ship that stands nowhere, built for its picture only. The scene needs the light of the yard, as the start screen has.
         // The fittings are what every ship has besides its clay.
-        internal static Texture2D Take(Camera camera, ShipBlueprint design, Mesh mesh, Material clay, GameObject wings,
+        internal static Texture2D Take(Camera camera, ShipBlueprint design, Mesh mesh, Material clay, GameObject wing,
             GameObject[] fittings)
         {
             var ship = new GameObject("Ship for its picture") { hideFlags = HideFlags.HideAndDontSave };
@@ -43,13 +46,13 @@ namespace SpaceJunkyard.Presentation
                 }
                 foreach (var part in design.Parts)
                 {
-                    if (part.Id == ShipClay.Wings)
+                    if (ShipClay.TryMount(part, out var mast))
                     {
-                        ShipClay.HangWings(wings, ship.transform).SetLocalPositionAndRotation(part.Position, part.Rotation);
+                        ShipClay.Hang(UnityEngine.Object.Instantiate(wing, ship.transform).transform, mast);
                     }
                 }
-                return Take(camera, ship.transform, Array.Empty<Transform>(), Facing, Shipyard.Middle,
-                    Shipyard.PartsInView(design, Facing, true));
+                return Take(camera, ship.transform, Array.Empty<Transform>(), Facing, Middle,
+                    PartsInView(design, Facing, true));
             }
             finally
             {
@@ -105,6 +108,63 @@ namespace SpaceJunkyard.Presentation
                     Debug.Log($"Ship picture: {1000 * (Time.realtimeSinceStartupAsDouble - start):F0} ms");
                 }
             }
+        }
+
+        // The box around all parts as an eye turned this way sees them, from the middle. Of the hull only the
+        // antenna can come close to the edge of a view, seen from the side, so the rest counts only if asked for. Soft parts melt
+        // into seams that swell past them.
+        internal static Rect PartsInView(ShipBlueprint blueprint, Quaternion rotation, bool hull = false)
+        {
+            var (right, up) = (rotation * Vector3.right, rotation * Vector3.up);
+            var soft = 0;
+            foreach (var part in blueprint.Parts)
+            {
+                soft += Melts(part) ? 1 : 0;
+            }
+            // The hull melts first.
+            var seam = Swell(soft + 1, blueprint.Blend);
+            var antenna = ShipSolid.AntennaBounds;
+            var tip = (Vector3)antenna.Piece.Center - Middle;
+            var thick = (Vector3)antenna.Block.xyz + Vector3.one * antenna.Block.w;
+            var top = new float2(Vector3.Dot(tip, right), Vector3.Dot(tip, up));
+            var around = new float2(Vector3.Dot(thick, Abs(right)), Vector3.Dot(thick, Abs(up)));
+            var low = math.min(float2.zero, top - around);
+            var high = math.max(float2.zero, top + around);
+            foreach (var part in blueprint.Parts)
+            {
+                if (hull || part.Id != ShipClay.Hull)
+                {
+                    var swell = Melts(part) || part.Id == ShipClay.Hull ? seam : 0;
+                    var across = ShipClay.Span(part, right, swell) - Vector3.Dot(Middle, right);
+                    var along = ShipClay.Span(part, up, swell) - Vector3.Dot(Middle, up);
+                    low = math.min(low, new float2(across.x, along.x));
+                    high = math.max(high, new float2(across.y, along.y));
+                }
+            }
+            return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
+        }
+
+        private static bool Melts(ShipPart part)
+        {
+            return part.Id != ShipClay.Hull && part.Join == ClayJoin.Soft;
+        }
+
+        // How far this many soft pieces, melted one after another, swell past the nearest of them at most. That is when
+        // they all lie in one place, each melt adding less than the one before, and it never reaches the blend.
+        internal static float Swell(int soft, float blend)
+        {
+            var swell = 0f;
+            for (var i = 1; i < soft && blend > 0; i++)
+            {
+                var left = 1 - swell / blend;
+                swell += left * left * blend / 4;
+            }
+            return swell;
+        }
+
+        internal static Vector3 Abs(Vector3 v)
+        {
+            return new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
         }
 
         private static Camera Aim(GameObject eye, Camera yard, Quaternion facing, Vector3 middle, Rect frame)

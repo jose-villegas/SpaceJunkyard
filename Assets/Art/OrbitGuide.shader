@@ -4,23 +4,22 @@ Shader "SpaceJunkyard/Orbit Guide"
     {
         _Tint ("Color", Color) = (1,1,1,1)
         _Dashed ("Dashed", Float) = 0
-        _Marker ("Rendezvous marker", Float) = 0
+        _Route ("Remaining path", Float) = 0
+        _Strength ("Opacity", Float) = 1
         _Exposure ("Orbit sunlight", 2D) = "white" {}
         _ShadowTint ("Shadow", Color) = (0.63,0.69,1,1)
         _DashCount ("Dashes", Float) = 1
+        _Covered ("Fill over a planet", Color) = (1,1,1,1)
     }
 
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
-        Pass
-        {
-            Blend SrcAlpha OneMinusSrcAlpha
-            Cull Off
-            ZWrite Off
-            HLSLPROGRAM
-            #pragma vertex Vertex
-            #pragma fragment Fragment
+        Blend SrcAlpha OneMinusSrcAlpha
+        Cull Off
+        ZWrite Off
+
+        HLSLINCLUDE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             TEXTURE2D(_Exposure);
@@ -31,7 +30,9 @@ Shader "SpaceJunkyard/Orbit Guide"
                 float4 _Exposure_TexelSize;
                 float _DashCount;
                 float _Dashed;
-                float _Marker;
+                float _Route;
+                float _Strength;
+                half4 _Covered;
             CBUFFER_END
 
             struct Output
@@ -44,31 +45,79 @@ Shader "SpaceJunkyard/Orbit Guide"
             {
                 Output o;
                 o.position = TransformObjectToHClip(position);
-                // A station can cross the predicted rendezvous just before arrival.
-                o.position.z = lerp(o.position.z, UNITY_NEAR_CLIP_VALUE * o.position.w, _Marker);
                 o.uv = uv;
                 return o;
             }
 
-            half4 Fragment(Output i) : SV_Target
+            // The colour, and how much of the pixel lies on the line and on one of its dashes.
+            half4 Line(Output i, out half cover)
             {
                 float dash = i.uv.x * _DashCount;
                 float2 aa = max(fwidth(float2(dash, i.uv.y)), 0.001);
                 float edge = abs(i.uv.y - 0.5);
-                half core = saturate((0.32 - edge) / aa.y + 0.5);
+                cover = saturate((0.32 - edge) / aa.y + 0.5);
                 if (_Dashed > 0)
                 {
                     // Texel zero sits on vertex zero. Wrap around the closing segment.
-                    float2 uv = float2(i.uv.x + 0.5 * _Exposure_TexelSize.x, 0.5);
+                    float2 uv = float2(i.uv.x * (1 - _Route * _Exposure_TexelSize.x) + 0.5 * _Exposure_TexelSize.x, 0.5);
                     half light = SAMPLE_TEXTURE2D(_Exposure, sampler_Exposure, uv).r;
-                    half4 tint = lerp(_ShadowTint, _Tint, light);
                     float gap = abs(frac(dash) - 0.5);
                     float length = lerp(0.20, 0.31, light);
-                    tint.a *= core * saturate((length - gap) / aa.x + 0.5);
-                    return tint;
+                    cover *= saturate((length - gap) / aa.x + 0.5);
+                    return lerp(_ShadowTint, _Tint, light);
                 }
-                half alpha = lerp(core, 1, _Marker);
-                return half4(lerp(_Tint.rgb, half3(0.02, 0.02, 0.06), _Marker * (1 - core)), alpha * _Tint.a);
+                return _Tint;
+            }
+        ENDHLSL
+
+        Pass
+        {
+            Name "In the open"
+            // The second bit: no dark fill of a line or a mark may cover this. See SpaceMark.
+            Stencil
+            {
+                Ref 2
+                WriteMask 2
+                Pass Replace
+            }
+            HLSLPROGRAM
+            #pragma vertex Vertex
+            #pragma fragment Fragment
+
+            half4 Fragment(Output i) : SV_Target
+            {
+                half cover;
+                half4 seen = Line(i, cover);
+                half alpha = seen.a * cover * _Strength;
+                clip(alpha - 0.01);
+                return half4(seen.rgb, alpha);
+            }
+            ENDHLSL
+        }
+
+        // The far side, where a planet covers it and never over a ship: the shader of a planet marks its pixels, see Docs/Clay. A dark
+        // fill that lets a little through: a light one would make the planet look like glass. Faint orbits stay fainter, but not as
+        // much as in the open.
+        Pass
+        {
+            Name "Behind a planet"
+            Tags { "LightMode"="UniversalForward" }
+            ZTest Greater
+            Stencil
+            {
+                Ref 1
+                ReadMask 3
+                Comp Equal
+            }
+            HLSLPROGRAM
+            #pragma vertex Vertex
+            #pragma fragment Fragment
+
+            half4 Fragment(Output i) : SV_Target
+            {
+                half cover;
+                half4 seen = Line(i, cover);
+                return half4(seen.rgb * _Covered.rgb, _Covered.a * cover * sqrt(_Strength));
             }
             ENDHLSL
         }

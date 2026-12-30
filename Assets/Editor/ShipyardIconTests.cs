@@ -101,7 +101,7 @@ namespace SpaceJunkyard.Tests
                             var build = Row("build");
                             var history = Row("history");
                             var listed = Shown(_root.Q("tray"));
-                            Assert.AreEqual(!compact ? new[] { "parts-filter" } : listed ? new[] { "tray-toggle", "parts-filter" } : new[] { "tray-toggle" },
+                            Assert.AreEqual(!compact ? new[] { "parts-filter", "parts-count" } : listed ? new[] { "tray-toggle", "parts-filter", "parts-count" } : new[] { "tray-toggle" },
                                 build.Select(item => item.name).ToArray(), where);
                             Assert.AreEqual(compact ? new[] { "undo", "reset", "design-toggle" } : new[] { "undo", "reset" },
                                 history.Select(item => item.name).ToArray(), where);
@@ -397,7 +397,7 @@ namespace SpaceJunkyard.Tests
                 LoadMochi();
                 Tap("tank.standard");
                 // Set free, they brighten softly.
-                yield return Seconds(0.4f);
+                yield return Within(3, () => (Color32)_root.Q("remove").resolvedStyle.unityBackgroundImageTintColor is var now && now.r == takes.r && now.g == takes.g && now.b == takes.b);
                 foreach (var (name, colour, picture) in new[]
                          {
                              ("remove", takes, "trash-2"), ("undo", ink, "undo-2"),
@@ -472,10 +472,7 @@ namespace SpaceJunkyard.Tests
                     text.Use(language);
                     foreach (var name in Glyphs)
                     {
-                        _root.Q(name).Focus();
-                        yield return null;
-                        yield return null;
-                        CheckGlyphName(name, $"{language.Code}: {name} with the keys");
+                        yield return NameWithTheKeys(name, $"{language.Code}: {name} with the keys");
                     }
                 }
             }
@@ -724,7 +721,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsFalse(Shown(ask), "Submit answered the question");
             Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint));
-            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+            Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
 
             // A part on the move when a second finger asks to start over.
             var from = At(Part(1).Position);
@@ -855,10 +852,7 @@ namespace SpaceJunkyard.Tests
                     text.Use(language);
                     foreach (var (name, _) in folds)
                     {
-                        _root.Q(name).Focus();
-                        yield return null;
-                        yield return null;
-                        CheckGlyphName(name, $"{language.Code}: {name} with the keys");
+                        yield return NameWithTheKeys(name, $"{language.Code}: {name} with the keys");
                     }
                 }
             }
@@ -905,8 +899,8 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Mochi stays the game's own whatever is saved under its name: an edited Mochi, another design renamed Mochi, and
-        // an old save of version 1 named Mochi each open as the saved design, and Mochi opens as built.
+        // Mochi stays the game's own whatever is saved under its name: an edited Mochi and another design renamed Mochi each
+        // open as the saved design, one of an earlier version does not open, and Mochi opens as built.
         [UnityTest]
         public IEnumerator MochiStaysBuiltInWhateverIsSavedUnderItsName()
         {
@@ -933,17 +927,15 @@ namespace SpaceJunkyard.Tests
 
             var old = ShipBlueprintTests.Mochi();
             old.Parts.RemoveAt(old.Parts.Count - 1);
-            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, old, ShipBlueprintTests.Catalog(), out _, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, old, ShipBlueprintTests.Catalog(), out var error), error);
             File.WriteAllText(_yard.DraftPath, Regex.Replace(File.ReadAllText(_yard.DraftPath), "\"Version\":\\s*\\d+", "\"Version\": 1"));
             StringAssert.IsMatch("\"Version\":\\s*1\\b", File.ReadAllText(_yard.DraftPath));
             Press("open");
             yield return null;
             Assert.AreEqual("Mochi", _root.Q<Label>("design-saved-name").text, "an old save");
+            Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "an old save is refused");
             Press("design-mochi");
             Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), "an old save left Mochi as built");
-            OpenSaved();
-            Assert.AreEqual(old.Parts.Count, Count(), "the old save opens");
-            Assert.AreEqual("Mochi", name.value);
         }
 
         private IEnumerator CheckMochiAndSaved(string mochi, string saved, string what)
@@ -993,6 +985,18 @@ namespace SpaceJunkyard.Tests
         {
             Press("reset");
             Press("ask-yes");
+        }
+
+        // Two frames of a busy PC can take longer than a name stays, so meanwhile its clock stands still.
+        private IEnumerator NameWithTheKeys(string name, string where)
+        {
+            _root.Q(name).Focus();
+            var end = Field<IVisualElementScheduledItem>(Hidden<ShipyardHud>("_hud"), "_nameEnd");
+            end.Pause();
+            yield return null;
+            yield return null;
+            CheckGlyphName(name, where);
+            end.Resume();
         }
 
         // The name of an icon shows under it, on the screen, lined up with the icon's outer edge. That of Join or Remove

@@ -135,7 +135,7 @@ namespace SpaceJunkyard.Presentation
         // Space belongs to the time. It never presses the button that was tapped last.
         private static void KeepSpace(NavigationSubmitEvent evt)
         {
-            if (Keyboard.current != null && Keyboard.current.spaceKey.isPressed)
+            if (Keyboard.current != null && Keyboard.current.spaceKey.isPressed && !ClayTouch.FromPointer(evt))
             {
                 evt.StopImmediatePropagation();
             }

@@ -20,8 +20,8 @@ namespace SpaceJunkyard.Tests
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
             AssertJoin(null);
-            Tap("drive.booster");
-            Tap("drive.booster");
+            OpenDesign(Boosters(2));
+            Hold(2);
             AssertJoin(true);
             yield return Settle();
             var revision = _yard.Draft.Revision;
@@ -36,7 +36,9 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsFalse(_yard.Checking, "One check is enough");
 
-            // The same with a mouse, on the other booster.
+            // The same with a mouse, on the other booster. The hull hides that, so the first click only lets go.
+            Click(At(Part(1).Position));
+            AssertJoin(null);
             Click(At(Part(1).Position));
             AssertJoin(true);
             Click(_root.Q("blend").worldBound.center);
@@ -72,11 +74,10 @@ namespace SpaceJunkyard.Tests
             AssertJoin(false);
             Assert.AreEqual(ClayJoin.Hard, Part(3).Join);
 
-            // Wings have no join, and neither they nor the hull touch what is remembered.
-            Tap("solar.wings");
-            AssertJoin(null);
-            Tap("blend");
-            Assert.AreEqual(ClayJoin.Soft, Part(4).Join);
+            // The foot of a wing is clay like any other. The hull has no join.
+            Tap("solar.wing");
+            AssertJoin(false);
+            Assert.AreEqual(ClayJoin.Hard, Part(4).Join);
             Assert.AreEqual(ClayJoin.Soft, Part(0).Join);
             Tap("collector.scoop");
             AssertJoin(false);
@@ -181,14 +182,14 @@ namespace SpaceJunkyard.Tests
             // Behind the hold, where it pushes in balance.
             ship.Parts.Find(part => part.Id == "drive.booster").Position = new Vector3(3.2f, -0.14f, 0.22f);
             ship.Parts.Find(part => part.Id == "tank.standard").Position =
-                new Vector3(-0.9f, -0.14f, 1.27f + 0.55f + PartJoinTests.Gap);
+                new Vector3(0.5f, -0.14f, 1.27f + 0.55f + PartJoinTests.Gap);
             OpenDesign(ship);
             yield return Settle();
             Assert.AreEqual("All systems fitted", Status());
             SelectPart("tank.standard");
             Press("blend");
             yield return AssertRejected("Not attached: Fuel tank");
-            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+            Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
             Press("blend");
             yield return Settle();
             Assert.IsTrue(_root.Q("launch").ClassListContains("ready"));

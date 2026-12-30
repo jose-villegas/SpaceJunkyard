@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using SpaceJunkyard.World.Ships;
 using Unity.Jobs;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
@@ -14,6 +15,8 @@ namespace SpaceJunkyard.Presentation
     {
         private static Dictionary<string, ushort> _places = new();
         private static Dictionary<string, float> _nozzles = new();
+        private static Dictionary<string, SolarMast> _masts = new();
+        private static Dictionary<string, PartStand> _stands = new();
         private static JobHandle _reading;
 
         // The Editor has done this before, unless parts could not be loaded then.
@@ -46,7 +49,7 @@ namespace SpaceJunkyard.Presentation
                     throw new InvalidOperationException($"Two parts have the id {part.name}.");
                 }
             }
-            var modules = catalog.Modules.ToArray().Where(module => module.Root || module.HasJoin).OrderBy(module => !module.Root).ToArray();
+            var modules = catalog.Modules.ToArray().OrderBy(module => !module.Root).ToArray();
             var missing = modules.Where(module => !baked.ContainsKey(module.Id)).Select(module => module.Id).ToArray();
             if (missing.Length > 0)
             {
@@ -56,6 +59,22 @@ namespace SpaceJunkyard.Presentation
             PartTable.Fill(modules.Select(module => baked[module.Id]).ToArray());
             _places = modules.Select((module, place) => (module.Id, Place: (ushort)place)).ToDictionary(entry => entry.Id, entry => entry.Place);
             _nozzles = modules.Where(module => baked[module.Id].Flame.x != 0).ToDictionary(module => module.Id, module => baked[module.Id].Flame.x);
+            _masts = modules.Where(module => !string.IsNullOrEmpty(baked[module.Id].Rig)).ToDictionary(module => module.Id, module => Mast(baked[module.Id]));
+            _stands = modules.Where(module => !module.Root).ToDictionary(module => module.Id, module => Stand(baked[module.Id]));
+        }
+
+        private static SolarMast Mast(BakedPart part)
+        {
+            return new SolarMast { Hinge = new RigidTransform(Stand(part).Frame, part.RigPlace), Length = math.length(part.RigPlace) };
+        }
+
+        private static PartStand Stand(BakedPart part)
+        {
+            return new PartStand
+            {
+                Out = part.Out, Front = part.Front, Pivot = part.Pivot, Ends = part.Ends, Engine = part.Flame.x != 0,
+                Mass = part.Mass, Rig = !string.IsNullOrEmpty(part.Rig)
+            };
         }
 
         // For jobs that read the table and may be left to end on their own. The game never fills it again, so it need not know.
@@ -65,7 +84,7 @@ namespace SpaceJunkyard.Presentation
             _reading = JobHandle.CombineDependencies(_reading, job);
         }
 
-        // False for parts that are not clay, such as wings, which unfold.
+        // False for parts that the catalogue does not have.
         internal static bool TryFind(string id, out ushort place)
         {
             return _places.TryGetValue(id, out place);
@@ -75,6 +94,18 @@ namespace SpaceJunkyard.Presentation
         internal static bool TryFindNozzle(string id, out float x)
         {
             return _nozzles.TryGetValue(id, out x);
+        }
+
+        // The mast on a wing, seen from the middle of its foot. False for all other parts.
+        internal static bool TryFindMast(string id, out SolarMast mast)
+        {
+            return _masts.TryGetValue(id, out mast);
+        }
+
+        // How a part stands on the clay. False for the hull, which stands on nothing.
+        internal static bool TryFindStand(string id, out PartStand stand)
+        {
+            return _stands.TryGetValue(id, out stand);
         }
     }
 }

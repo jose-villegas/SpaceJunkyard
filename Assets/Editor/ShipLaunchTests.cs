@@ -17,9 +17,7 @@ namespace SpaceJunkyard.Tests
     {
         private const int Funds = 1000;
         // Distance calculations allowed for one inspection.
-        private const int MostWork = 215000;
-        // Panels that scrape past each other need a closer look.
-        private const int MostWorkTouching = 500000;
+        private const int MostWork = 20000;
 
         [Test]
         public void ReferenceAndItsUpgradesAreReadyToFly()
@@ -52,7 +50,7 @@ namespace SpaceJunkyard.Tests
             specs.FuelCapacity = 0.0295f;
             Assert.IsFalse(FirstTrip.CanFinish(specs), "Cannot even reach the ring");
             specs.FuelCapacity = 0.0305f;
-            Assert.IsTrue(FirstTrip.CanFinish(specs), "Refuels on the way");
+            Assert.IsFalse(FirstTrip.CanFinish(specs), "Reaches the ring, but no depot after a pickup");
             specs.FuelCapacity = 0.15f;
             Assert.IsTrue(FirstTrip.CanFinish(specs));
             var inspection = Check(ShipBlueprintTests.Mochi(), new ShipSpecs
@@ -88,7 +86,7 @@ namespace SpaceJunkyard.Tests
         public void SoftClayBridgesASmallGapButCrispClayDoesNot()
         {
             var ship = ShipBlueprintTests.Mochi();
-            ship.Parts.RemoveAll(part => part.Id == "drive.booster");
+            ship.Parts.RemoveAll(part => part.Id is "drive.booster" or ShipClay.Wing);
             var tank = ship.Parts.FindIndex(part => part.Id == "tank.standard");
             // The hull ends at z 1.27 and the tank is 0.55 thick.
             ship.Parts[tank].Position = new Vector3(-0.9f, -0.14f, 1.27f + 0.55f + 0.15f);
@@ -98,12 +96,77 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void LooseWingsAreReportedAndHoldNothingUp()
+        public void AWingOffTheShipIsLoose()
         {
             var ship = ShipBlueprintTests.Mochi();
-            var wings = ship.Parts.FindIndex(part => part.Id == "solar.wings");
-            ship.Parts[wings].Position = new Vector3(2.7f, 0.75f, 2.7f);
-            Assert.AreNotEqual(0u, Inspect(ship).Loose.Mask & 1u << wings);
+            var wing = ship.Parts.FindIndex(part => part.Id == ShipClay.Wing);
+            ship.Parts[wing].Position = new Vector3(2.7f, 0.75f, 2.7f);
+            Assert.AreEqual(1u << wing, Inspect(ship).Loose.Mask);
+        }
+
+        // Nothing but the mast gets in the way here, as the panels open far beyond these parts.
+        [TestCase("drive.booster", 0.55f, -0.13f, -0.9f)]
+        [TestCase("tank.standard", -1.3f, 0.6f, -1.3f)]
+        public void AMastNeedsClearSpace(string id, float x, float y, float wing)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id is "drive.booster" or ShipClay.Wing);
+            ship.Parts.AddRange(Wings(new Vector3(wing, -0.14f, 0)));
+            Assert.IsFalse(Inspect(ship).WingsBlocked);
+            ship.Parts.Add(Part(id, new Vector3(x, y, 2)));
+            Assert.IsTrue(Inspect(ship).WingsBlocked);
+        }
+
+        // The pleats hang on a bar that is wider than the mast. The ball touches neither the mast nor the panels.
+        [Test]
+        public void TheBarAcrossAMastNeedsClearSpace([Values(0, 1)] int side)
+        {
+            var clearance = new WingClearance();
+            clearance.Wings.Add(Mast(Wings(new Vector3(0, 20, 0), Quaternion.Euler(25, 40, 15))[side]));
+            var (hull, ball) = (PartLaneTests.Part(new PartShape { Round = 1, Copies = 1 }), PartLaneTests.Part(new PartShape { Round = 0.24f, Copies = 1 }));
+            hull.Hull = true;
+            try
+            {
+                PartTable.Fill(new[] { hull, ball });
+                foreach (var (x, hits) in new[] { (0.45f, true), (-0.45f, true), (0.6f, false), (-0.6f, false) })
+                {
+                    var place = math.transform(clearance.Wings[0].Hinge, new float3(x, 0.037f, -0.34f));
+                    clearance.Field = ClayField.Lone(new ClayPiece { Part = 1, Center = place, Rotation = quaternion.identity });
+                    Assert.AreEqual(hits, clearance.Hits(0), $"{x}");
+                }
+            }
+            finally
+            {
+                PartLibrary.Load();
+                UnityEngine.Object.DestroyImmediate(hull);
+                UnityEngine.Object.DestroyImmediate(ball);
+            }
+        }
+
+        [Test]
+        public void TheMastThatIsCheckedHoldsTheOneThatIsDrawn()
+        {
+            var mast = Mast(Part(ShipClay.Wing, Vector3.zero));
+            mast.Hinge = RigidTransform.identity;
+            var model = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Clay/Solar wing.prefab").transform.Find("Hinge/Mast");
+            foreach (var vertex in model.GetComponent<MeshFilter>().sharedMesh.vertices)
+            {
+                Assert.Less(mast.Distance(model.TransformPoint(vertex)), 0.001f, $"{vertex:F3}");
+            }
+        }
+
+        [Test]
+        public void CrossingMastsAreBlocked()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
+            foreach (var lean in new[] { -40, 40 })
+            {
+                ship.Parts.Add(Part(ShipClay.Wing, new Vector3(-0.02f * lean, -0.14f, 1.27f), Quaternion.Euler(0, lean, 0) * Quaternion.Euler(90, 0, 0)));
+            }
+            var clearance = new WingClearance { Wings = ShipClay.Masts(ship) };
+            Assert.IsTrue(clearance.Hits(0));
+            Assert.Less(math.abs(clearance.Contact.x), SolarMast.Radius * 2, "Where they cross");
         }
 
         [Test]
@@ -112,25 +175,24 @@ namespace SpaceJunkyard.Tests
             var ship = ShipBlueprintTests.Mochi();
             Assert.IsFalse(Inspect(ship).WingsBlocked);
             var booster = ship.Parts.FindIndex(part => part.Id == "drive.booster");
-            ship.Parts[booster].Position = new Vector3(-0.14f, 0.5f, 2.75f);
+            ship.Parts[booster].Position = new Vector3(-1.1f, 0.5f, 3);
             Assert.IsTrue(Inspect(ship).WingsBlocked, "A booster where the panels fold");
             Assert.IsFalse(Inspect(ship).Ready);
 
             ship = ShipBlueprintTests.Mochi();
-            ship.Parts.Add(Part("solar.wings", new Vector3(0.4f, 0.305f, 0)));
-            Assert.IsTrue(Inspect(ship).WingsBlocked, "Two sets of panels through each other");
+            ship.Parts.AddRange(Wings(new Vector3(-1.3f, 0.3f, 0)));
+            Assert.IsTrue(Inspect(ship).WingsBlocked, "Panels through each other");
         }
 
-        // The tank's round side comes up between points that lie a third of a panel apart.
         [Test]
         public void ATankThatOnlyGrazesThePanelsBlocksThem()
         {
             var ship = ShipBlueprintTests.Harden(ShipBlueprintTests.Mochi());
-            var tank = Part("tank.standard", new Vector3(-1, 1.9f, 2.4f));
+            var tank = Part("tank.standard", new Vector3(-2.16f, 1.415f, 4.6f));
             tank.Join = ClayJoin.Hard;
             ship.Parts.Add(tank);
             Assert.IsTrue(Inspect(ship).WingsBlocked);
-            tank.Position.z = 2.2f;
+            tank.Position.y = 1.475f;
             Assert.IsFalse(Inspect(ship).WingsBlocked, "The panels just pass it");
         }
 
@@ -140,7 +202,7 @@ namespace SpaceJunkyard.Tests
         {
             foreach (var (ship, most) in new[]
             {
-                (ShipBlueprintTests.Mochi(), 5000), (Traveller(), 4000), (BigShipTests.Full(), 5000), (BigShipTests.ManyWings(), 17000)
+                (ShipBlueprintTests.Mochi(), 100), (Traveller(), 100), (BigShipTests.Full(), 100), (BigShipTests.ManyWings(), 1000)
             })
             {
                 var inspection = Inspect(ship);
@@ -210,15 +272,15 @@ namespace SpaceJunkyard.Tests
 
         [TestCase(true)]
         [TestCase(false)]
-        public void SteepWingsThatSwingThroughTheHullAreBlocked(bool crisp)
+        public void PanelsThatWouldOpenInsideTheHoldAreBlocked(bool crisp)
         {
-            var inspection = Inspect(SteepWings(crisp));
-            Assert.AreEqual(0u, inspection.Loose.Mask, "Both arms reach the hull");
+            var inspection = Inspect(WingsAlongTheShip(crisp));
+            Assert.AreEqual(0u, inspection.Loose.Mask, "Both feet reach the hull");
             Assert.IsTrue(inspection.WingsBlocked);
             Assert.IsFalse(inspection.Ready);
         }
 
-        // Follows the flight formulas in half-degree steps and ignores everything but the panel centres.
+        // Rolls the open panels all the way round in steps of two degrees and ignores everything but their centres.
         [Test]
         public void NoMountHidesAPanelThatPassesThroughTheShip()
         {
@@ -227,36 +289,40 @@ namespace SpaceJunkyard.Tests
             for (var i = 0; i < 60; i++)
             {
                 var ship = ShipBlueprintTests.Mochi();
-                var wings = ship.Parts.Find(part => part.Id == "solar.wings");
-                wings.Position = random.NextFloat3(new float3(-1, -0.3f, -0.4f), new float3(1, 0.5f, 0.4f));
-                wings.Rotation = i % 2 == 0 ? random.NextQuaternionRotation()
-                    : Quaternion.Euler(random.NextFloat(80, 100), random.NextFloat(360), 0);
-                if (DeepestPanel(ship, wings) < -0.06f)
+                Vector3 middle = random.NextFloat3(new float3(-1, -0.3f, -0.4f), new float3(1, 0.5f, 0.4f));
+                Quaternion turn = random.NextQuaternionRotation();
+                if (i % 2 == 0)
+                {
+                    // Along the ship, with one hinge near the hold.
+                    middle.x -= 1;
+                    turn = Quaternion.Euler(random.NextFloat(-15, 15), random.NextFloat(75, 105), 0);
+                }
+                ship.Parts.RemoveAll(part => part.Id == ShipClay.Wing);
+                ship.Parts.AddRange(Wings(middle, turn));
+                if (DeepestPanel(ship) < -0.06f)
                 {
                     blocked++;
-                    Assert.IsTrue(Inspect(ship).WingsBlocked, $"{i}: {wings.Position:F3} {wings.Rotation.eulerAngles:F2}");
+                    Assert.IsTrue(Inspect(ship).WingsBlocked, $"{i}: {middle:F3} {turn.eulerAngles:F2}");
                 }
             }
             Assert.Greater(blocked, 10);
         }
 
         [Test]
-        public void WingsThatCrossInAnySunlightAreBlocked()
+        public void WingsThatCrossAreBlocked()
         {
             var random = new Unity.Mathematics.Random(5);
             var ship = ShipBlueprintTests.Mochi();
-            ship.Parts.RemoveAll(part => part.Id != "hull.command");
-            ship.Parts.Add(Part("solar.wings", default));
-            ship.Parts.Add(Part("solar.wings", default));
             var crossed = 0;
             for (var i = 0; i < 12; i++)
             {
-                foreach (var wings in ship.Parts.GetRange(1, 2))
+                ship.Parts.RemoveAll(part => part.Id != ShipClay.Hull);
+                for (var pair = 0; pair < 2; pair++)
                 {
-                    wings.Position = random.NextFloat3(new float3(-2, 0, -0.5f), new float3(2, 0.7f, 0.5f));
-                    wings.Rotation = Quaternion.Euler(random.NextFloat3(-25, 25));
+                    ship.Parts.AddRange(Wings(random.NextFloat3(new float3(-2, 0, -0.5f), new float3(2, 0.7f, 0.5f)),
+                        Quaternion.Euler(random.NextFloat3(-25, 25))));
                 }
-                if (Cross(ship.Parts[1], ship.Parts[2]))
+                if (Cross(ship.Parts.GetRange(1, 2), ship.Parts.GetRange(3, 2)))
                 {
                     crossed++;
                     Assert.IsTrue(Inspect(ship).WingsBlocked, $"Pair {i}");
@@ -265,15 +331,15 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(crossed, 2);
         }
 
-        // Panels side by side almost touch, but they swing together. Every design here costs at most $1,000.
+        // Side by side with hardly any room between them. Sets that are turned alike also roll alike and need less of it.
+        // Every design here costs at most $1,000.
         [TestCase(2, 1.6f, 0, false)]
         [TestCase(3, 1.58f, 0, true)]
         [TestCase(2, 1.6f, 0.02f, false)]
-        [TestCase(2, 1.7f, 0.5f, false)]
-        [TestCase(2, 1.95f, 2, true)]
-        [TestCase(3, 1.7f, 0.5f, true)]
-        [TestCase(2, 2.4f, 5, false)]
-        public void PanelsThatSwingTogetherTakeLittleWork(int count, float spacing, float turn, bool crisp)
+        [TestCase(2, 2.32f, 0.1f, true)]
+        [TestCase(2, 2.4f, 0.5f, false)]
+        [TestCase(2, 3, 5, false)]
+        public void PanelsThatHardlyPassEachOtherTakeLittleWork(int count, float spacing, float turn, bool crisp)
         {
             var ship = SideBySide(count, spacing, turn, crisp);
             var inspection = Inspect(ship);
@@ -287,28 +353,62 @@ namespace SpaceJunkyard.Tests
             Assert.Less(inspection.Work, MostWork);
         }
 
-        [Test]
-        public void NearlyAlignedPanelsThatTouchAreStillBlocked()
+        [TestCase(1.56f, 0)]
+        [TestCase(2.25f, 0.5f)]
+        public void PanelsJustTooCloseToEachOtherAreBlocked(float spacing, float turn)
         {
-            var random = new Unity.Mathematics.Random(9);
-            var touching = 0;
-            for (var i = 0; i < 24; i++)
+            Assert.IsTrue(Inspect(SideBySide(2, spacing, turn, false)).WingsBlocked);
+        }
+
+        // Sets turned alike, anywhere beside each other, every other one shifted along the arm. Looks at the real panels at every stage of opening and rolling.
+        [Test]
+        public void SetsThatRollAlikeAreBlockedWhereverTheyTouch()
+        {
+            var random = new Unity.Mathematics.Random(13);
+            var (touching, free) = (0, 0);
+            for (var i = 0; i < 120; i++)
             {
-                var ship = SideBySide(2, random.NextFloat(1.1f, 1.7f), 0, i % 2 == 0);
-                foreach (var wings in ship.Parts.FindAll(part => part.Id == "solar.wings"))
-                {
-                    wings.Rotation = Quaternion.Euler(random.NextFloat3(-4, 4));
-                }
-                var pair = ship.Parts.FindAll(part => part.Id == "solar.wings");
-                var inspection = Inspect(ship);
-                Assert.Less(inspection.Work, MostWorkTouching, $"Pair {i}");
-                if (Cross(pair[0], pair[1]))
+                var angle = random.NextFloat(2 * math.PI);
+                var apart = random.NextFloat(1.2f, 2) * new Vector3(math.cos(angle), math.sin(angle), 0);
+                apart.z = i % 2 == 0 ? 0 : random.NextFloat(-3.5f, 3.5f);
+                var blocked = BlockedAlike(apart);
+                free += blocked ? 0 : 1;
+                if (TouchAlike(apart))
                 {
                     touching++;
-                    Assert.IsTrue(inspection.WingsBlocked, $"Pair {i}");
+                    Assert.IsTrue(blocked, $"{apart:F3} apart");
                 }
             }
-            Assert.Greater(touching, 4);
+            Assert.Greater(touching, 30);
+            Assert.Greater(free, 30);
+        }
+
+        // Folded, the stacks are too short to reach each other. Open far enough for that, they are too flat.
+        [Test]
+        public void SetsThatRollAlikeMayPassEachOtherAlongTheArm()
+        {
+            var apart = new float3(1.5f, 0.75f, 3.25f);
+            Assert.IsFalse(TouchAlike(apart));
+            Assert.IsFalse(BlockedAlike(apart));
+            Assert.IsTrue(BlockedAlike(new float3(apart.xy, 0.5f)), "Side by side they meet");
+        }
+
+        [Test]
+        public void PanelsWithoutRoomBetweenThemAreBlocked()
+        {
+            var random = new Unity.Mathematics.Random(9);
+            for (var i = 0; i < 24; i++)
+            {
+                var spacing = random.NextFloat(1.1f, 1.7f);
+                var ship = SideBySide(0, 0, 0, i % 2 == 0);
+                foreach (var side in new[] { -0.5f, 0.5f })
+                {
+                    ship.Parts.AddRange(Wings(new Vector3(side * spacing, 0, 0), Quaternion.Euler(random.NextFloat3(-4, 4))));
+                }
+                var inspection = Inspect(ship);
+                Assert.Less(inspection.Work, MostWork, $"Pair {i}");
+                Assert.IsTrue(inspection.WingsBlocked, $"Pair {i}");
+            }
         }
 
         // The yard inspects after each edit. Clear designs take longest, so look for many of them.
@@ -318,18 +418,19 @@ namespace SpaceJunkyard.Tests
             var random = new Unity.Mathematics.Random(3);
             var designs = new List<ShipBlueprint>
             {
-                ShipBlueprintTests.Mochi(), Traveller(), SteepWings(false), SideBySide(2, 1.6f, 0, false),
-                SideBySide(3, 1.58f, 0, true)
+                ShipBlueprintTests.Mochi(), Traveller(), WingsAlongTheShip(false), SideBySide(2, 1.6f, 0, false),
+                SideBySide(3, 1.58f, 0, true), SideBySide(2, 2.32f, 0.1f, false)
             };
             for (var i = 0; i < 400; i++)
             {
                 var ship = ShipBlueprintTests.Mochi();
                 ship.Name = $"Random {i}";
-                ship.Parts.RemoveAll(part => part.Id == "solar.wings" || (i % 2 == 0 && part.Id != "hull.command"));
-                for (var wings = 0; wings <= i % 3 && ship.Parts.Count < ShipBlueprint.MaxParts; wings++)
+                ship.Parts.RemoveAll(part => part.Id == ShipClay.Wing || (i % 2 == 0 && part.Id != "hull.command"));
+                for (var wings = 0; wings <= i % 3; wings++)
                 {
-                    ship.Parts.Add(Part("solar.wings", random.NextFloat3(-ShipBlueprint.Reach, ShipBlueprint.Reach),
-                        Quaternion.Euler(random.NextFloat3(-30, 30))));
+                    // Their feet have to stay within the area.
+                    var reach = ShipBlueprint.Reach - new float3(0.7f, 0.7f, 1.3f);
+                    ship.Parts.AddRange(Wings(random.NextFloat3(-reach, reach), Quaternion.Euler(random.NextFloat3(-30, 30))));
                 }
                 designs.Add(ship);
             }
@@ -360,7 +461,7 @@ namespace SpaceJunkyard.Tests
             }
             Debug.Log($"{clear} of {designs.Count} designs had clear wings. Most calculations: {most}");
             Assert.Less(most, MostWork);
-            Assert.Less(slowest, 50);
+            MachineTime.Under(50, slowest, "The slowest inspection");
         }
 
         [Test]
@@ -437,11 +538,11 @@ namespace SpaceJunkyard.Tests
                 Part("drive.booster", new Vector3(3, -0.2f, -0.9f), Quaternion.Euler(0, 12, 0)),
                 Part("tank.standard", new Vector3(-0.2f, -0.75f, 0)),
                 Part("tank.standard", new Vector3(-1.25f, -0.2f, -1.55f)),
-                Part("solar.wings", new Vector3(0, 0.36f, 0), Quaternion.Euler(0, 8, 0)),
                 Part("collector.scoop", new Vector3(-2.2f, -0.45f, 0)),
                 Part("hold.standard", new Vector3(2.1f, -0.14f, 0)),
                 Part("hold.standard", new Vector3(0.55f, -0.2f, -1.7f))
             });
+            ship.Parts.AddRange(Wings(new Vector3(-0.15f, 0.65f, 0), Quaternion.Euler(0, 8, 0)));
             return ship;
         }
 
@@ -454,45 +555,41 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // Nearly upright mounts whip the panels round within a few degrees of sunlight.
-        internal static ShipBlueprint SteepWings(bool crisp)
+        // Mochi with its wings turned to nose and tail, so that one hinge is in the hold.
+        internal static ShipBlueprint WingsAlongTheShip(bool crisp)
         {
             var ship = ShipBlueprintTests.Mochi();
             ship = crisp ? ShipBlueprintTests.Harden(ship) : ship;
-            var wings = ship.Parts.Find(part => part.Id == "solar.wings");
-            wings.Position = crisp ? new Vector3(-0.9f, -0.14f, 0) : Vector3.zero;
-            wings.Rotation = Quaternion.Euler(crisp ? 85 : 87, 7.5f, 0);
+            ship.Parts.RemoveAll(part => part.Id == ShipClay.Wing);
+            ship.Parts.AddRange(Wings(new Vector3(-0.6f, 0.1f, 0), Quaternion.Euler(0, 90, 0)));
             return ship;
         }
 
+        // Pairs of wings along the ship. The one booster left pushes from behind the hold, in balance and clear of the masts.
         internal static ShipBlueprint SideBySide(int count, float spacing, float turn, bool crisp)
         {
             var ship = ShipBlueprintTests.Mochi();
             ship = crisp ? ShipBlueprintTests.Harden(ship) : ship;
-            ship.Parts.RemoveAll(part => part.Id == "solar.wings");
-            if (count > 2)
-            {
-                ship.Parts.Remove(ship.Parts.Find(part => part.Id == "drive.booster"));
-                // Behind the hold, so that the one left pushes in balance.
-                ship.Parts.Find(part => part.Id == "drive.booster").Position = new Vector3(3.2f, -0.14f, 0);
-            }
+            ship.Parts.RemoveAll(part => part.Id == ShipClay.Wing);
+            ship.Parts.Remove(ship.Parts.Find(part => part.Id == "drive.booster"));
+            ship.Parts.Find(part => part.Id == "drive.booster").Position = new Vector3(3.2f, -0.14f, 0);
             for (var i = 0; i < count; i++)
             {
-                var place = new Vector3(spacing * (i - (count - 1) / 2f), count > 2 ? 0 : 0.305f, 0);
-                ship.Parts.Add(Part("solar.wings", place, Quaternion.Euler(0, i * turn, i * turn / 2)));
+                ship.Parts.AddRange(Wings(new Vector3(spacing * (i - (count - 1) / 2f), 0, 0), Quaternion.Euler(0, i * turn, i * turn / 2)));
             }
             return ship;
         }
 
-        private static float DeepestPanel(ShipBlueprint ship, ShipPart wings)
+        private static float DeepestPanel(ShipBlueprint ship)
         {
             var field = ShipClay.Build(ship);
+            var wings = ship.Parts.FindAll(part => part.Id == ShipClay.Wing);
             var deepest = float.MaxValue;
             foreach (var deployment in new[] { 0.55f, 0.7f, 0.85f, 1 })
             {
-                for (var angle = 0f; angle < 360; angle += 0.5f)
+                for (var roll = 0f; roll < 360; roll += 2)
                 {
-                    foreach (var panel in Panels(wings, deployment, angle))
+                    foreach (var panel in Panels(wings, deployment, roll))
                     {
                         deepest = math.min(deepest, field.Distance(panel.Center));
                     }
@@ -501,15 +598,65 @@ namespace SpaceJunkyard.Tests
             return deepest;
         }
 
-        // True if the middle of one wing's panel passes well inside a panel of the other.
-        private static bool Cross(ShipPart a, ShipPart b)
+        // What the launch check says about two wings that are turned alike, far above the ship.
+        private static bool BlockedAlike(float3 apart)
+        {
+            var wing = Mast(Part(ShipClay.Wing, new Vector3(0, 20, 0), Quaternion.Euler(90, 0, 0)));
+            var clearance = new WingClearance();
+            clearance.Wings.Add(wing);
+            wing.Hinge.pos += apart;
+            clearance.Wings.Add(wing);
+            return clearance.Blocked();
+        }
+
+        // Whether any two leaves of wings that are turned alike ever overlap.
+        private static bool TouchAlike(float3 apart)
+        {
+            for (var open = 0f; open <= 1; open += 0.05f)
+            {
+                var leaves = new LocalTransform[SolarLeaf.Count];
+                for (var i = 0; i < leaves.Length; i++)
+                {
+                    leaves[i] = new SolarLeaf { Index = i, Pitch = SolarLeaf.DefaultPitch }.Pose(open, 0);
+                }
+                // They only roll once they are open far enough.
+                for (var roll = -180; roll < (SolarAim.RollShare(open) > 0 ? 180 : -179); roll += 5)
+                {
+                    // Turns the way to the other set instead of all the leaves.
+                    var way = math.rotate(quaternion.RotateZ(-math.radians(roll) * SolarAim.RollShare(open)), apart);
+                    if (math.abs(way.x) < 2 * SolarLeaf.Size.x && Array.Exists(leaves, one => Array.Exists(leaves, other => Overlap(one, other, way))))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // Seen along the hinges, two leaves are apart if a side of one of them has the other one beyond it.
+        private static bool Overlap(in LocalTransform one, in LocalTransform other, float3 way)
+        {
+            foreach (var axis in new[] { one.Up(), one.Forward(), other.Up(), other.Forward() })
+            {
+                var reach = SolarLeaf.Size.y * (math.abs(math.dot(axis, one.Up())) + math.abs(math.dot(axis, other.Up()))) +
+                    SolarLeaf.Size.z * (math.abs(math.dot(axis, one.Forward())) + math.abs(math.dot(axis, other.Forward())));
+                if (math.abs(math.dot(axis, other.Position + way - one.Position)) >= reach)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // True if the middle of one pair's panel passes well inside a panel of the other.
+        private static bool Cross(List<ShipPart> a, List<ShipPart> b)
         {
             var inside = SolarLeaf.Size - 0.06f * new float3(1, 0.5f, 1);
-            for (var angle = 0f; angle < 360; angle += 0.5f)
+            for (var roll = 0f; roll < 360; roll += 0.5f)
             {
-                foreach (var one in Panels(a, 1, angle))
+                foreach (var one in Panels(a, 1, roll))
                 {
-                    foreach (var other in Panels(b, 1, angle))
+                    foreach (var other in Panels(b, 1, roll))
                     {
                         if (math.all(math.abs(one.Local(other.Center)) < inside))
                         {
@@ -521,25 +668,36 @@ namespace SpaceJunkyard.Tests
             return false;
         }
 
-        private static List<ClayPiece> Panels(ShipPart wings, float deployment, float angle)
+        private static List<ClayPiece> Panels(List<ShipPart> wings, float deployment, float roll)
         {
-            var sun = Quaternion.Euler(0, angle, 0) * Vector3.forward;
             var panels = new List<ClayPiece>();
-            foreach (var turn in new[] { 0, 180 })
+            foreach (var wing in wings)
             {
-                var mount = wings.Rotation * Quaternion.Euler(0, turn, 0);
-                var tilt = SolarAim.Tilt(Quaternion.Inverse(mount) * sun, deployment);
+                var hinge = Mast(wing).Hinge;
                 for (var leaf = 0; leaf < 4; leaf++)
                 {
-                    var pose = new SolarLeaf { Index = leaf, Pitch = 0.84f }.Pose(deployment, tilt);
-                    panels.Add(new ClayPiece
-                    {
-                        Center = wings.Position + mount * (Vector3.forward * 3 + (Vector3)pose.Position),
-                        Rotation = mount * (Quaternion)pose.Rotation
-                    });
+                    var pose = new SolarLeaf { Index = leaf, Pitch = 0.84f }.Pose(deployment, math.radians(roll));
+                    panels.Add(new ClayPiece { Center = math.transform(hinge, pose.Position), Rotation = math.mul(hinge.rot, pose.Rotation) });
                 }
             }
             return panels;
+        }
+
+        // Two wings out to both sides of this middle, right and left, as Mochi carries them.
+        internal static ShipPart[] Wings(Vector3 middle, Quaternion? turn = null, float reach = 1.27f)
+        {
+            var around = turn ?? Quaternion.identity;
+            return Array.ConvertAll(new[] { 0, 180 }, side =>
+            {
+                var way = around * Quaternion.Euler(0, side, 0);
+                return Part(ShipClay.Wing, middle + way * new Vector3(0, 0, reach), way * Quaternion.Euler(90, 0, 0));
+            });
+        }
+
+        internal static SolarMast Mast(ShipPart wing)
+        {
+            Assert.IsTrue(ShipClay.TryMount(wing, out var mast), wing.Id);
+            return mast;
         }
 
         internal static ShipPart Part(string id, Vector3 position, Quaternion? rotation = null)

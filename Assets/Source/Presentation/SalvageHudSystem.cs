@@ -3,15 +3,22 @@ using System.Collections.Generic;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Garbage.Spawning;
 using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
+using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Rendering;
 using Unity.Transforms;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
+    // The order there always was. Without it the names of the types decide.
     [UpdateInGroup(typeof(PresentationSystemGroup))]
+    [UpdateBefore(typeof(AutoSaveSystem))]
+    [UpdateBefore(typeof(ClayDeliverySystem))]
     internal partial class SalvageHudSystem : SystemBase
     {
         internal event System.Action<long> CashChanged;
@@ -30,6 +37,8 @@ namespace SpaceJunkyard.Presentation
         internal event Action<Refusal> Bought;
         // Unless something changes, how often to look for an empty berth.
         private const float PriceSeconds = 0.25f;
+        // How fast the farthest view comes back once a wide way is no longer looked at, in world units per second.
+        private const float RoomPerSecond = 60;
         // Every ship that was short of energy when last looked at.
         private readonly HashSet<Entity> _short = new();
         private ShipName _name;
@@ -40,13 +49,16 @@ namespace SpaceJunkyard.Presentation
         private BerthSearch _berths;
         private (Entity Ship, long Cash, int Ships) _priced;
         private float _nextPrice;
+        private float _room;
         private LastRefit _refit;
         private ClayShipSystem _clay;
         private List<FleetShip> _fleet = new();
         private List<FleetShip> _counted = new();
         private Entity _inView;
+        private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit, OrderBlock Refuel) _orders;
 
         internal OrbitExposure Exposure { get; } = new();
+        internal List<float4> Stations { get; } = new(12);
         // From the screen, for what is drawn in space.
         internal OrbitColors Colors { get; set; }
         internal int Speed { get; private set; } = GameDynamics.Speeds[0];
@@ -66,17 +78,15 @@ namespace SpaceJunkyard.Presentation
         // The change of speed that the last step began, even if the burn was over within it.
         internal double Ignition { get; private set; }
         internal ShipCargo Cargo { get; private set; }
-        private bool Ready => Selected != Entity.Null && Phase == CollectionPhase.Idle && EnergyPercent > 0;
-        internal bool CanCollect => Ready && !Cargo.Full;
-        internal bool CanSell => Ready && Cargo.Count > 0;
-        internal bool CanRefit => Ready && AtYard;
+        // At its pocket it takes other orders all the same.
+        internal bool Busy => Phase != CollectionPhase.Idle || _orders.Collect == OrderBlock.Busy;
         // Waiting in a habitat's berth with a design it can change.
         internal bool AtYard => Berthed && _designed;
         internal bool Berthed { get; private set; }
         internal CargoSale Sale { get; private set; }
         // A refit is done with the sale that came before it.
         internal bool Paid => Sale.Number > _refit.Sale;
-        internal Orbiter Destination { get; private set; }
+        internal TripPrediction Trip { get; } = new();
         // How far the selected ship's parts reach from its centre, or 0 before they are measured.
         internal float ShipRadius { get; private set; }
         // How far from the selected ship the farthest view must see, in world units. See FlightView.Reach.
@@ -107,16 +117,21 @@ namespace SpaceJunkyard.Presentation
         internal bool FleetKnown { get; private set; }
         // The charge of the player's other ships in percent, and whether their work waits for more.
         internal List<(Entity Ship, int Charge, bool Short)> Others { get; } = new();
-        // For one more ship like the one in view, or 0 if there is no such thing, or no room in the fleet.
+        // For one more ship like the one in view, or 0 without a design to build from. A full fleet has one too.
         internal int AgainPrice { get; private set; }
         // There is the money and a free berth for it.
-        internal bool CanBuyAgain { get; private set; }
-        internal bool AgainTooDear { get; private set; }
+        internal bool CanBuyAgain => AgainBlock == Refusal.None;
+        internal bool AgainTooDear => AgainBlock == Refusal.Money;
+        // What is in the way of it, or nothing at all without a design.
+        internal Refusal? AgainBlock { get; private set; }
         internal bool Buying => _purchase != Entity.Null;
 
         protected override void OnCreate()
         {
             _berths = new BerthSearch(EntityManager);
+            _places = new PlaceSearch(EntityManager);
+            _stations = GetEntityQuery(new EntityQueryBuilder(Allocator.Temp).WithAll<StationId, GarbageSpawnControl>()
+                .WithOptions(EntityQueryOptions.IncludeDisabledEntities));
         }
 
         protected override void OnUpdate()
@@ -143,7 +158,7 @@ namespace SpaceJunkyard.Presentation
                     _name = default;
                     Cargo = default;
                     ReadBusiness(entity, default);
-                    Destination = default;
+                    Trip.Update(default);
                     Phase = default;
                     ShipRadius = 0;
                     Reach = 0;
@@ -177,42 +192,11 @@ namespace SpaceJunkyard.Presentation
             SystemAPI.GetSingletonRW<GameDynamics>().ValueRW.Paused = paused;
         }
 
-        internal bool RequestCollection()
-        {
-            return Request(false);
-        }
-
-        internal bool RequestSale()
-        {
-            return Request(true);
-        }
-
         // The simulation has not looked at this ship's order yet.
         internal bool HasOrder(Entity ship)
         {
             return EntityManager.HasComponent<CollectRequest>(ship) &&
                 EntityManager.GetComponentData<CollectRequest>(ship).Pending;
-        }
-
-        internal bool OpenYard()
-        {
-            return CanRefit && RefitBay.TryOpen(EntityManager, Selected);
-        }
-
-        private bool Request(bool sell)
-        {
-            if ((sell ? CanSell : CanCollect) && SystemAPI.TryGetSingleton<ShipSelection>(out var selection) &&
-                selection.Resolve(EntityManager) == Selected && SystemAPI.HasComponent<CollectRequest>(Selected) &&
-                SystemAPI.GetComponent<ShipEnergy>(Selected).Powered)
-            {
-                var request = SystemAPI.GetComponentRW<CollectRequest>(Selected);
-                if (!request.ValueRO.Pending)
-                {
-                    request.ValueRW = new CollectRequest { Pending = true, Sell = sell };
-                    return true;
-                }
-            }
-            return false;
         }
 
         private void UpdateGlobals()
@@ -246,12 +230,16 @@ namespace SpaceJunkyard.Presentation
             var available = SystemAPI.TryGetSingletonEntity<Sunlight>(out var sun) &&
                 SystemAPI.TryGetComponent(sun, out source) && source.Available;
             var range = available ? SystemAPI.GetComponent<Sunlight>(sun).Range : 0;
-            UpdateMeters(entity, range > 0);
             var ship = SystemAPI.GetComponent<Collector>(entity);
+            var battery = SystemAPI.GetComponent<ShipEnergy>(entity);
+            SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight);
+            UpdateMeters(entity, range > 0, ship.Phase, battery, flight);
             var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
+            var orders = ReadOrders(entity);
+            Destination = ship.Target;
             SystemAPI.TryGetComponent<ShipName>(entity, out var name);
             if (entity != Selected || ship.Phase != Phase || cargo.Count != Cargo.Count ||
-                cargo.Capacity != Cargo.Capacity || ReadBusiness(entity, ship) || name.Value != _name.Value)
+                cargo.Capacity != Cargo.Capacity || _orders != orders || ReadBusiness(entity, ship) || name.Value != _name.Value)
             {
                 _name = name;
                 SelectedName = name.Value.ToString();
@@ -259,18 +247,18 @@ namespace SpaceJunkyard.Presentation
                 Selected = entity;
                 Cargo = cargo;
                 Phase = ship.Phase;
+                _orders = orders;
                 SelectionChanged?.Invoke();
             }
             if (OrbitChanged != null)
             {
                 var orbit = SystemAPI.GetComponent<Orbiter>(entity);
-                Destination = ReadDestination(ship, entity);
                 var position = SystemAPI.GetComponent<LocalToWorld>(entity).Position;
                 var center = position - orbit.CalculateCurrentEllipticalPosition(default);
-                var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
+                ReadTrip(ship, entity, orbit, flight);
                 Exposure.Begin(flight.Remaining > 0 ? flight.Shape : new OrbitShape(orbit.Radius),
                     source.Center - center, range);
-                UpdateExposure(center, range);
+                UpdateExposure(center);
                 OrbitChanged(center, orbit, flight);
             }
         }
@@ -288,17 +276,42 @@ namespace SpaceJunkyard.Presentation
             var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
             var moving = flight.Remaining > 0;
             SystemAPI.TryGetComponent<OrbiterPoint>(entity, out var home);
+            var center = SystemAPI.GetComponent<LocalToWorld>(entity).Position + (float3)PlanetFromShip;
+            Stations.Clear();
             var ring = 0.0;
-            foreach (var (pocket, pocketEntity) in SystemAPI.Query<RefRO<Orbiter>>().WithAll<GarbageSpawnControl>()
+            foreach (var (pocket, source, pocketEntity) in SystemAPI.Query<RefRO<Orbiter>, RefRO<GarbageSpawnControl>>()
                 .WithEntityAccess())
             {
                 if (!SystemAPI.TryGetComponent<OrbiterPoint>(pocketEntity, out var point) || point.Body == home.Body)
                 {
                     ring = System.Math.Max(ring, pocket.ValueRO.Radius);
+                    if (Trip.Approaching)
+                    {
+                        IncludeStation(source.ValueRO.Station, center);
+                    }
                 }
             }
             Reach = FlightView.Reach(moving ? flight.Shape : new OrbitShape(orbit.Radius),
-                moving ? flight.Arrival.Radius : 0, ring);
+                moving ? System.Math.Max(flight.Arrival.Radius, Trip.PlannedReach) : RoomToLook(), ring);
+        }
+
+        // A way that is only looked at gets the room of a flight. It goes again little by little, or a view from far away would jump.
+        private float RoomToLook()
+        {
+            var room = Trip.Previewed ? (float)Trip.PlannedReach : 0;
+            _room = Mathf.Max(room, _room - RoomPerSecond * UnityEngine.Time.unscaledDeltaTime);
+            return _room;
+        }
+
+        private void IncludeStation(Entity station, float3 center)
+        {
+            if (!SystemAPI.HasComponent<Disabled>(station) &&
+                SystemAPI.TryGetComponent<RenderBounds>(station, out var bounds) &&
+                SystemAPI.TryGetComponent<LocalToWorld>(station, out var world))
+            {
+                var radius = math.length(bounds.Value.Extents) * math.length(world.Value.c0.xyz);
+                Stations.Add(new float4(math.transform(world.Value, bounds.Value.Center) - center, radius));
+            }
         }
 
         private void UpdateBurn(Entity entity)
@@ -324,22 +337,20 @@ namespace SpaceJunkyard.Presentation
             return changed;
         }
 
-        private void UpdateExposure(Unity.Mathematics.float3 center, float range)
+        private void UpdateExposure(Unity.Mathematics.float3 center)
         {
-            if (range > 0)
+            // Even in darkness these bodies can come between the eye and the destination.
+            foreach (var (body, shadow) in SystemAPI.Query<RefRO<Orbitable>, RefRO<ShadowCaster>>())
             {
-                foreach (var (body, shadow) in SystemAPI.Query<RefRO<Orbitable>, RefRO<ShadowCaster>>())
+                if (body.ValueRO.Available)
                 {
-                    if (body.ValueRO.Available)
-                    {
-                        Exposure.Include(body.ValueRO.Center - center, shadow.ValueRO.Radius);
-                    }
+                    Exposure.Include(body.ValueRO.Center - center, shadow.ValueRO.Radius);
                 }
             }
-            Exposure.Sample();
+            Exposure.Sample(Trip);
         }
 
-        private void UpdateMeters(Entity entity, bool hasSun)
+        private void UpdateMeters(Entity entity, bool hasSun, CollectionPhase phase, in ShipEnergy battery, in OrbitTransfer flight)
         {
             var percent = Percent(SystemAPI.GetComponent<ShipFuel>(entity));
             if (percent != FuelPercent)
@@ -347,12 +358,9 @@ namespace SpaceJunkyard.Presentation
                 FuelPercent = percent;
                 FuelChanged?.Invoke(percent);
             }
-            var battery = SystemAPI.GetComponent<ShipEnergy>(entity);
             var charge = Percent(battery);
             // Suspended orbital ancestry freezes the last battery reading.
             var sunlit = hasSun && battery.Sunlit;
-            var phase = SystemAPI.GetComponent<Collector>(entity).Phase;
-            SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight);
             var low = LowFor(phase, battery);
             var wanting = IsShort(entity, phase, battery, flight);
             if (charge != EnergyPercent || sunlit != Sunlit || low != LowBattery || wanting != ShortOfEnergy)
@@ -365,28 +373,53 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private Orbiter ReadDestination(Collector order, Entity entity)
+        private void ReadTrip(Collector order, Entity entity, Orbiter orbit, OrbitTransfer flight)
         {
-            var target = order.Target;
-            if (target == Entity.Null || !SystemAPI.TryGetComponent<GarbagePatch>(target, out var patch) ||
-                !SystemAPI.TryGetComponent<Orbiter>(target, out var station))
+            SystemAPI.TryGetComponent<OrbiterPoint>(entity, out var point);
+            var home = point.Body;
+            SystemAPI.TryGetComponent<Orbitable>(home, out var body);
+            var trip = new TripSnapshot
             {
-                return default;
-            }
-            if (!order.VisitingDepot && order.Phase != CollectionPhase.FlyingToBuyer)
+                Ship = entity, Orbit = orbit, Body = home, Mass = body.Mass, Flight = flight,
+                Anchor = order.Target, Goal = order.VisitingDepot ? TripGoal.Depot :
+                    order.Phase == CollectionPhase.FlyingToBuyer ? TripGoal.Buyer : TripGoal.Pocket
+            };
+            if (order.Target != Entity.Null && order.Phase != CollectionPhase.Searching && StationBerth.InOrbit(EntityManager, entity))
             {
-                return patch.PocketOrbit(station);
+                Aim(ref trip);
             }
-            if (!SystemAPI.TryGetComponent<GarbageSpawnControl>(target, out var source))
+            if (flight.Remaining <= 0)
             {
-                return default;
+                Preview(ref trip);
             }
-            var reach = SystemAPI.TryGetComponent<ShipDesign>(entity, out var design) ? design.Reach : 0;
-            if (order.VisitingDepot)
+            Trip.Update(trip, Speed);
+        }
+
+        // At the place of its anchor, if that is still there.
+        private void Aim(ref TripSnapshot trip)
+        {
+            if (SystemAPI.TryGetComponent<OrbiterPoint>(trip.Anchor, out var target) &&
+                SystemAPI.TryGetComponent<GarbagePatch>(trip.Anchor, out var patch) && patch.Body == target.Body)
             {
-                return SystemAPI.TryGetComponent<FuelDepot>(source.Station, out var depot) ? depot.Berth(station, reach) : default;
+                trip.TargetBody = target.Body;
+                trip.Destination = ReadDestination(trip.Goal, trip.Anchor, trip.Ship);
             }
-            return SystemAPI.TryGetComponent<CargoBuyer>(source.Station, out var buyer) ? buyer.Berth(station, reach) : default;
+        }
+
+        private Orbiter ReadDestination(TripGoal goal, Entity target, Entity entity)
+        {
+            if (goal == TripGoal.Pocket)
+            {
+                // Also an empty one, as a ship may wait there.
+                return StationBerth.Online(EntityManager, target, out _)
+                    ? SystemAPI.GetComponent<GarbagePatch>(target).PocketOrbit(SystemAPI.GetComponent<Orbiter>(target))
+                    : default;
+            }
+            var reach = StationBerth.Reach(EntityManager, entity);
+            var open = goal == TripGoal.Depot
+                ? StationBerth.TryDepot(EntityManager, target, reach, out var berth, out _)
+                : StationBerth.TryBuyer(EntityManager, target, reach, out berth, out _);
+            return open ? berth : default;
         }
 
         // Looks at this ship. The orders of all go on as they are.
@@ -405,7 +438,14 @@ namespace SpaceJunkyard.Presentation
                 : "";
         }
 
-        internal void BuyAgain()
+        // Without the number the game gave it.
+        internal string ModelNameOf(Entity ship)
+        {
+            return EntityManager.HasComponent<ShipName>(ship) ? ShipLaunch.ModelName(EntityManager, ship) : "";
+        }
+
+        // For the price that the player said yes to.
+        internal void BuyAgain(int agreed)
         {
             if (!CanBuyAgain || Buying || !ClayShipSystem.TryGetClay(EntityManager, Selected, out _))
             {
@@ -417,7 +457,7 @@ namespace SpaceJunkyard.Presentation
                 Bought?.Invoke(Refusal.NoYard);
                 return;
             }
-            _purchase = ClayShipSystem.SendTwin(EntityManager, Selected, berth.Station);
+            _purchase = ClayShipSystem.SendTwin(EntityManager, Selected, berth.Station, agreed);
             FleetChanged?.Invoke();
         }
 
@@ -426,18 +466,18 @@ namespace SpaceJunkyard.Presentation
             FollowPurchase();
             var known = CountFleet(selected);
             var ships = _counted.Count;
-            var offer = (Price: AgainPrice, Possible: CanBuyAgain, TooDear: AgainTooDear);
+            var offer = (Price: AgainPrice, Block: AgainBlock);
             if (!Buying && (_priced != (selected, Cash, ships) || UnityEngine.Time.unscaledTime >= _nextPrice))
             {
                 _priced = (selected, Cash, ships);
                 _nextPrice = UnityEngine.Time.unscaledTime + PriceSeconds;
                 offer = PriceAgain(selected, ships);
             }
-            if (known != FleetKnown || selected != _inView || offer != (AgainPrice, CanBuyAgain, AgainTooDear) || !SameFleet())
+            if (known != FleetKnown || selected != _inView || offer != (AgainPrice, AgainBlock) || !SameFleet())
             {
                 FleetKnown = known;
                 _inView = selected;
-                (AgainPrice, CanBuyAgain, AgainTooDear) = offer;
+                (AgainPrice, AgainBlock) = offer;
                 (_fleet, _counted) = (_counted, _fleet);
                 FleetChanged?.Invoke();
             }
@@ -491,17 +531,18 @@ namespace SpaceJunkyard.Presentation
             return true;
         }
 
-        private (int Price, bool Possible, bool TooDear) PriceAgain(Entity selected, int ships)
+        private (int Price, Refusal? Block) PriceAgain(Entity selected, int ships)
         {
             if (!SystemAPI.HasComponent<ShipDesign>(selected) || !SystemAPI.TryGetSingleton<ShipSlip>(out var slip) ||
-                ships >= slip.MostShips || !ClayShipSystem.TryGetClay(EntityManager, selected, out _))
+                !ClayShipSystem.TryGetClay(EntityManager, selected, out _))
             {
                 return default;
             }
             var price = SystemAPI.GetComponent<ShipDesign>(selected).Price;
             var free = _berths.TryNearest(EntityManager, selected, out var berth);
             price += free ? berth.Fee : 0;
-            return (price, free && Cash >= price, Cash < price);
+            // No money would help a full fleet.
+            return (price, ships >= slip.MostShips ? Refusal.FleetFull : Cash < price ? Refusal.Money : free ? Refusal.None : Refusal.NoYard);
         }
 
         // The answer may take a while. A ship that arrived has used up its request.

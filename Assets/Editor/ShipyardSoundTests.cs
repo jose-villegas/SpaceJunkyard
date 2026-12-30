@@ -50,7 +50,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(field.Name == "Ambience" ? GameSound.Ambience : "", sound.Group, field.Name);
                 Assert.That(sound.Volume, NUnit.Framework.Is.InRange(0.1f, 1f), field.Name);
             }
-            foreach (var scene in new[] { "Launcher", "Shipyard", "SampleScene" })
+            foreach (var scene in new[] { SceneNames.Launcher, SceneNames.Shipyard, SceneNames.SampleScene })
             {
                 StringAssert.DoesNotContain("AudioListener:", System.IO.File.ReadAllText($"Assets/Scenes/{scene}.unity"), scene);
             }
@@ -61,7 +61,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             yield return Hear("opening the yard");
 
@@ -112,7 +112,7 @@ namespace SpaceJunkyard.Tests
                 yield return Hear("a design that does not read", "Refuse");
             }
             Press("save");
-            yield return Hear("a save that keeps the old file", "Tap");
+            yield return Hear("a save over what does not read", "Tap");
 
             Press("reset");
             yield return Hear("reset", "Tap");
@@ -127,6 +127,8 @@ namespace SpaceJunkyard.Tests
             yield return Hear("carrying it");
             Touch(0, At(spot), TouchPhase.Ended);
             yield return Hear("letting it go", "Place");
+            Tap(At(spot));
+            yield return Hear("a tap on the chosen one");
             Touch(0, At(spot), TouchPhase.Began);
             Touch(0, At(spot), TouchPhase.Ended);
             yield return Hear("selecting it", "Pick");
@@ -156,7 +158,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             UseDefaultSettings();
             Listen();
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
             while (!menu.Q("play").enabledInHierarchy)
@@ -172,7 +174,7 @@ namespace SpaceJunkyard.Tests
             try
             {
                 yield return Within(6, () => _space.volume > 0.1f);
-                yield return SceneManager.LoadSceneAsync("Shipyard");
+                yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
                 yield return MoorMochi();
                 _heard.Clear();
                 yield return OpenBay();
@@ -188,7 +190,7 @@ namespace SpaceJunkyard.Tests
                 Press("cancel");
                 yield return LeaveBay();
                 yield return Hear("a look around", "Tap", "Tap");
-                yield return SceneManager.LoadSceneAsync(0);
+                yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 yield return null;
                 yield return Hear("back in the launcher");
             }
@@ -207,7 +209,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             yield return Hear("a ship that was already there");
@@ -247,10 +249,6 @@ namespace SpaceJunkyard.Tests
             }
             SetFuel(ship, 1);
             yield return Hear("a refill", "Refuel");
-            SetPhase(ship, CollectionPhase.NoBuyer);
-            yield return Hear("an order nobody can take", "Refuse");
-            SetPhase(ship, CollectionPhase.Idle);
-            yield return Hear("giving up");
 
             yield return SetCharge(ship, 0.1);
             yield return SetCharge(ship, 0);
@@ -292,10 +290,10 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
-            PressFlight("collect");
+            OrderFlight("collect");
             PressFlight("speed-120");
             yield return TestClock.Trip(120, () => Burning(ship, 60));
             PressFlight("speed-20");
@@ -340,7 +338,7 @@ namespace SpaceJunkyard.Tests
 
             PressFlight("speed-120");
             yield return Within(60, () => Source("Burn") != null);
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return Within(3, () => Source("Burn") == null);
             _heard.Clear();
             yield return Hear("the launcher");
@@ -352,11 +350,11 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return FlyBetweenBurns(ship);
             // The burn takes 8 s. A step is at most 40 s long at 120x and 7 s at 20x, so neither can skip its goal.
             PressFlight("speed-120");
@@ -396,11 +394,11 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             // In real time on purpose, see TestClockTests.
             yield return CollectPocket(realTime: true);
-            PressFlight("sell");
+            OrderFlight("sell");
             var ship = Ship(World);
             yield return Within(120, () => Sales(ship) == 1);
             yield return Within(5, () => Source("Burn") == null);
@@ -411,7 +409,8 @@ namespace SpaceJunkyard.Tests
             Assert.LessOrEqual(Count("BatteryLow"), 1 + (int)((_heard[^1].Time - _heard[0].Time) / 30));
             foreach (var (_, time) in _heard)
             {
-                Assert.LessOrEqual(_heard.Count(sound => sound.Time >= time && sound.Time < time + 1), 6, "In one second");
+                // Without the taps, which are the player's own.
+                Assert.LessOrEqual(_heard.Count(sound => sound.Name != "Tap" && sound.Time >= time && sound.Time < time + 1), 6, "In one second");
             }
         }
 
@@ -423,39 +422,51 @@ namespace SpaceJunkyard.Tests
             Listen();
             yield return OpenSettings();
             yield return Hear("Settings", "Tap");
-            var effects = _root.Q<SliderInt>("effects");
-            var ambience = _root.Q<SliderInt>("ambience");
-            Assert.AreEqual((10, 10), (effects.value, ambience.value));
+            Assert.AreEqual(1, Loud("effects"), 0.001f);
+            Assert.AreEqual(1, Loud("ambience"), 0.001f);
             yield return Within(6, () => Source("Ambience") != null && Source("Ambience").volume > 0.2f);
 
-            foreach (var slider in new[] { effects, ambience })
+            // At the end already.
+            Press("effects-more");
+            yield return Hear("no louder", "Refuse");
+            Assert.AreEqual(1, Loud("effects"), 0.001f);
+            foreach (var volume in new[] { "effects", "ambience" })
             {
-                var area = slider.Q("unity-drag-container").worldBound;
-                Assert.GreaterOrEqual(area.height, 69, "44 points on a phone 390 points high");
-                Assert.GreaterOrEqual(area.width, 120);
-                Touch(0, new Vector2(area.xMin + area.width * 0.4f, area.yMax - 4), TouchPhase.Began);
-                Touch(0, new Vector2(area.xMin + area.width * 0.4f, area.yMax - 4), TouchPhase.Ended);
-                Assert.That(slider.value, NUnit.Framework.Is.InRange(3, 5), slider.name);
-                yield return Hear(slider.name, slider == effects ? new[] { "Tap" } : Array.Empty<string>());
+                var area = _root.Q(volume + "-less").worldBound;
+                // To the nearest pixel.
+                Assert.GreaterOrEqual(Mathf.Min(area.width, area.height), 44 - 0.5f / _root.scaledPixelsPerPoint);
+                Touch(0, area.center, TouchPhase.Began);
+                Touch(0, area.center, TouchPhase.Ended);
+                Assert.AreEqual(0.8f, Loud(volume), 0.001f, volume);
+                yield return Hear(volume, "Tap");
             }
-            ambience.value = 0;
-            effects.value = 3;
+            for (var i = 0; i < 4; i++)
+            {
+                Press("ambience-less");
+            }
+            Press("effects-less");
+            _heard.Clear();
+            Press("effects-less");
             yield return Hear("a quieter tap", "Tap");
+            Assert.AreEqual(0, Loud("ambience"), "Nothing, not nearly");
+            yield return Within(2, () => Bar(_root, "ambience") == 0 && Mathf.Abs(Bar(_root, "effects") - 0.4f) < 0.001f);
+            Assert.IsTrue(_root.Q("ambience-less").ClassListContains(ButtonRole.Refused));
+            Assert.IsFalse(_root.Q("ambience-more").ClassListContains(ButtonRole.Refused));
             Assert.AreEqual(0, Source("Ambience").volume);
             Assert.IsTrue(Source("Ambience").isPlaying, "Silent, but ready to come back");
             Assert.IsFalse(Preferences.Store.Has(EffectsVolume) || Preferences.Store.Has(AmbienceVolume), "Not at every step");
             var launcher = GameObject.Find("Launcher");
             launcher.SendMessage("OnApplicationPause", true, SendMessageOptions.DontRequireReceiver);
-            Assert.AreEqual(0.3f, Preferences.Store.GetFloat(EffectsVolume, 1), 0.001f, "The app may never come back");
+            Assert.AreEqual(0.4f, Preferences.Store.GetFloat(EffectsVolume, 1), 0.001f, "The app may never come back");
             Assert.AreEqual(0, Preferences.Store.GetFloat(AmbienceVolume, 1));
-            effects.value = 4;
+            Press("effects-more");
             yield return Hear("a little louder", "Tap");
-            Assert.AreEqual(0.3f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f);
+            Assert.AreEqual(0.4f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f);
             launcher.SetActive(false);
-            Assert.AreEqual(0.4f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f, "Quitting or leaving the scene");
+            Assert.AreEqual(0.6f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f, "Quitting or leaving the scene");
             yield return OpenSettings();
             yield return Hear("Settings after that", "Tap");
-            _root.Q<SliderInt>("effects").value = 3;
+            Press("effects-less");
             yield return Hear("and back", "Tap");
 
             var text = (Localizer)LocalizerHost.Current;
@@ -481,15 +492,23 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(DisplayStyle.None, _root.Q("language-popup").resolvedStyle.display, "A pick closes the languages");
             Press("back");
             yield return Hear("Back", "Tap");
-            Assert.AreEqual(0.3f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f, "Back saves");
+            Assert.AreEqual(0.4f, Preferences.Store.GetFloat(EffectsVolume, 0), 0.001f, "Back saves");
+            // Between two steps, as the slider of older games left it.
+            Preferences.Store.SetFloat(EffectsVolume, 0.3f);
 
             // As after a restart: a new player that reads what was saved.
             GameSound.Use(GameSound.Book);
             Assert.AreEqual(0.3f, GameSound.Player.GetVolume(GameSound.Effects), 0.001f);
             yield return OpenSettings();
-            Assert.AreEqual((3, 0), (_root.Q<SliderInt>("effects").value, _root.Q<SliderInt>("ambience").value));
+            Assert.AreEqual(0.3f, Loud("effects"), 0.001f);
+            Assert.AreEqual((0.3f, 0f), (Bar(_root, "effects"), Bar(_root, "ambience")), "Shown at once");
+            Assert.AreEqual(0, Loud("ambience"), 0.001f);
             yield return Hear("Settings again", "Tap");
-            _root.Q<SliderInt>("effects").value = 0;
+            Press("effects-more");
+            Assert.AreEqual(0.4f, Loud("effects"), 0.001f, "The next step up");
+            Press("effects-less");
+            Press("effects-less");
+            Assert.AreEqual(0, Loud("effects"));
             Press("back");
             Press("play");
             var play = _root.Q<Button>("play");
@@ -505,13 +524,19 @@ namespace SpaceJunkyard.Tests
             yield return Hear("the yard at zero volume", "Tap", "Tap");
         }
 
+        // As it is heard, from 0 to 1.
+        private static float Loud(string volume)
+        {
+            return GameSound.Player.GetVolume(volume == "effects" ? GameSound.Effects : GameSound.Ambience);
+        }
+
         [UnityTest]
         public IEnumerator MissingClipsLeaveTheGameSilentAndWhole()
         {
             yield return new EnterPlayMode();
             GameSound.Use(null);
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             Press("launch");
             Tap("drive.booster");
@@ -521,7 +546,7 @@ namespace SpaceJunkyard.Tests
             Press("launch");
             yield return EnterFlight();
             yield return CollectPocket();
-            PressFlight("sell");
+            OrderFlight("sell");
             yield return AwaitBerth();
             Assert.Greater(Cash(World), 200);
             Assert.IsEmpty(_heard);
@@ -631,7 +656,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator OpenSettings()
         {
-            var load = SceneManager.LoadSceneAsync(0);
+            var load = SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return Within(30, () => load.isDone);
             yield return null;
             _root = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
@@ -669,7 +694,7 @@ namespace SpaceJunkyard.Tests
         {
             var order = World.GetComponentData<Collector>(ship);
             order.Phase = phase;
-            order.NextAction = double.MaxValue;
+            order.PickupIn = double.MaxValue;
             World.SetComponentData(ship, order);
         }
 

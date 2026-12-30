@@ -67,7 +67,7 @@ namespace SpaceJunkyard.Tests
             var first = Launch();
             Assert.AreEqual(200, Cash);
             Cash = 1000;
-            Order(first, false);
+            Order(first, OrderAction.Collect);
             CollectionTests.SolarTick(_world, 1);
             var target = Work(first).Target;
             Assert.AreNotEqual(Entity.Null, target);
@@ -104,7 +104,7 @@ namespace SpaceJunkyard.Tests
         {
             var first = Launch();
             Moor(first, _buyer);
-            Order(first, false);
+            Order(first, OrderAction.Collect);
             for (var i = 0; i < 3600 && !Flight(first).Burning; i++)
             {
                 CollectionTests.SolarTick(_world, 1);
@@ -184,7 +184,7 @@ namespace SpaceJunkyard.Tests
             Cash = 1000;
             Answering(false);
             var request = Ask(first);
-            Order(first, false);
+            Order(first, OrderAction.Collect);
             for (var i = 0; i < 5; i++)
             {
                 CollectionTests.SolarTick(_world, 1);
@@ -221,6 +221,27 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AShipIsOnlyPaidAtThePriceThePlayerSaidYesTo([Values(0, 500)] int later)
+        {
+            var first = Launch();
+            Cash = 5000;
+            void Charge(int fee)
+            {
+                foreach (var slot in new[] { 16, 40 })
+                {
+                    _manager.SetComponentData(Station(Anchor(slot)), new ShipBuilder { Fee = fee });
+                }
+            }
+            Charge(100);
+            var request = Ask(first);
+            Charge(later);
+            Settle();
+            var deal = _manager.GetComponentData<ShipLaunch>(request).Deal;
+            Assert.AreEqual((DealState.Refused, Refusal.Price), (deal.State, deal.Reason));
+            Assert.AreEqual((5000L, 1), (Cash, Ships()));
+        }
+
+        [Test]
         public void NewGameCountsFromOne()
         {
             var first = Launch();
@@ -240,7 +261,7 @@ namespace SpaceJunkyard.Tests
             Cash = 0;
             Moor(ship, _buyer);
             Load(ship, 7);
-            Order(ship, true);
+            Order(ship, OrderAction.Sell);
             Answering(false);
             CollectionTests.SolarTick(_world, 1);
             CollectionTests.SolarTick(_world, 10);
@@ -261,13 +282,13 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void RefusedCargoStaysAboardAndIsOfferedAgain()
+        public void RefusedCargoStaysAboardUntilTheNextOrder()
         {
             var ship = Launch();
             Cash = 0;
             Moor(ship, _buyer);
             Load(ship, 7);
-            Order(ship, true);
+            Order(ship, OrderAction.Sell);
             Answering(false);
             CollectionTests.SolarTick(_world, 1);
             CollectionTests.SolarTick(_world, 10);
@@ -278,8 +299,12 @@ namespace SpaceJunkyard.Tests
             Answering(true);
             Settle();
             Assert.AreEqual((0L, 7), (Cash, Load(ship)));
-            Assert.AreEqual((CollectionPhase.NoBuyer, Refusal.NotDocked), (Work(ship).Phase, Work(ship).Offer.Deal.Reason));
+            Assert.AreEqual((CollectionPhase.Idle, Refusal.NotDocked), (Work(ship).Phase, Work(ship).Offer.Deal.Reason));
             _manager.SetEnabled(Station(_buyer), true);
+            CollectionTests.SolarTick(_world, 20);
+            Assert.AreEqual((0L, 7), (Cash, Load(ship)));
+            Order(ship, OrderAction.Sell);
+            // It folds its panels first.
             for (var i = 0; i < 20; i++)
             {
                 CollectionTests.SolarTick(_world, 1);
@@ -307,7 +332,7 @@ namespace SpaceJunkyard.Tests
                 {
                     if (Work(ship).Phase == CollectionPhase.Idle)
                     {
-                        Order(ship, false);
+                        Order(ship, CollectionTests.Next(_manager, ship));
                     }
                 }
                 CollectionTests.SolarTick(_world, 5);
@@ -356,13 +381,25 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(700, Cash);
         }
 
-        [TestCase("Mochi", 2, "Mochi 2")]
-        [TestCase("Mochi 2", 3, "Mochi 3")]
-        [TestCase("Apollo 13 B", 2, "Apollo 13 B 2")]
-        [TestCase("7", 2, "7 2")]
-        public void TwinsCountUp(string name, int number, string expected)
+        // The number of the ship that is copied, and that of its twin.
+        [TestCase("Mochi", 1, 2, "Mochi 2")]
+        [TestCase("Mochi 2", 2, 3, "Mochi 3")]
+        [TestCase("Area 51", 1, 2, "Area 51 2")]
+        [TestCase("Apollo 13 B", 1, 2, "Apollo 13 B 2")]
+        [TestCase("7", 1, 2, "7 2")]
+        public void TwinsCountUp(string name, int own, int number, string expected)
         {
-            Assert.AreEqual(expected, ShipLaunch.Number(name, number));
+            Assert.AreEqual(expected, ShipLaunch.Number(ShipLaunch.Unnumbered(name, own), number));
+        }
+
+        [TestCase("Mochi 2", 2, "Mochi")]
+        [TestCase("Area 51", 1, "Area 51")]
+        [TestCase("Area 51", 2, "Area 51")]
+        [TestCase("Apollo 1", 1, "Apollo 1")]
+        [TestCase("Area 51 3", 3, "Area 51")]
+        public void OnlyTheNumberOfTheGameComesOff(string name, int number, string expected)
+        {
+            Assert.AreEqual(expected, ShipLaunch.Unnumbered(name, number));
         }
 
         [Test]
@@ -385,8 +422,8 @@ namespace SpaceJunkyard.Tests
             Cash = 1000;
             var second = Buy(first);
             Load(second, 5);
-            Order(first, false);
-            Order(second, true);
+            Order(first, OrderAction.Collect);
+            Order(second, OrderAction.Sell);
             using var query = _manager.CreateEntityQuery(typeof(ShipSelection));
             for (var i = 0; i < 1800; i++)
             {
@@ -428,7 +465,7 @@ namespace SpaceJunkyard.Tests
         internal Entity Ask(Entity model, bool settle = false)
         {
             new BerthSearch(_manager).TryNearest(_manager, model, out var berth);
-            var request = ShipLaunch.RequestTwin(_manager, model, berth.Station);
+            var request = ShipLaunch.RequestTwin(_manager, model, berth.Station, Design(model).Price + berth.Fee);
             if (settle)
             {
                 Settle();
@@ -485,9 +522,9 @@ namespace SpaceJunkyard.Tests
             _manager.SetComponentData(ship, BerthOf(buyer));
         }
 
-        internal void Order(Entity ship, bool sell)
+        internal void Order(Entity ship, OrderAction action, Entity place = default)
         {
-            _manager.SetComponentData(ship, new CollectRequest { Pending = true, Sell = sell });
+            _manager.SetComponentData(ship, new CollectRequest { Pending = true, Action = action, Place = place });
         }
 
         internal void Load(Entity ship, int cells)
@@ -509,7 +546,7 @@ namespace SpaceJunkyard.Tests
 
         private static bool Berth(in Collector order)
         {
-            return order.VisitingDepot || order.Phase == CollectionPhase.FlyingToBuyer;
+            return order.ToBerth;
         }
 
         private bool Resting(Entity ship)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
@@ -63,7 +64,7 @@ namespace SpaceJunkyard.Tests
 
         [TestCase("drive.booster", ShipNeeds.Drive)]
         [TestCase("tank.standard", ShipNeeds.Fuel)]
-        [TestCase("solar.wings", ShipNeeds.Power)]
+        [TestCase("solar.wing", ShipNeeds.Power)]
         [TestCase("collector.scoop", ShipNeeds.Collector)]
         [TestCase("hold.standard", ShipNeeds.Hold)]
         [TestCase("hold.large", ShipNeeds.Hold)]
@@ -113,9 +114,9 @@ namespace SpaceJunkyard.Tests
         public void TheFirstPartThatMeetsANeedStandsForIt()
         {
             var catalog = ShipBlueprintTests.Catalog();
-            CollectionAssert.AreEqual(new[] { "drive.booster", "tank.standard", "solar.wings", "collector.scoop", "hold.standard" },
+            CollectionAssert.AreEqual(new[] { "drive.booster", "tank.standard", "solar.wing", "collector.scoop", "hold.standard" },
                 catalog.Fillers(Everything));
-            CollectionAssert.AreEqual(new[] { "solar.wings", "hold.standard" }, catalog.Fillers(ShipNeeds.Power | ShipNeeds.Hold));
+            CollectionAssert.AreEqual(new[] { "solar.wing", "hold.standard" }, catalog.Fillers(ShipNeeds.Power | ShipNeeds.Hold));
             CollectionAssert.IsEmpty(catalog.Fillers(ShipNeeds.None));
         }
 
@@ -140,6 +141,63 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(draft.CanUndo);
             draft.Undo();
             Assert.AreEqual(1, draft.Blueprint.Parts.Count);
+        }
+
+        // As if it had never been picked up, but for the balance, which knows no steps.
+        [Test]
+        public void ACancelledDragLeavesNothingBehind()
+        {
+            var draft = Draft(true);
+            draft.Balance(new ShipBalance { BurnSeconds = 10 });
+            draft.Trial = true;
+            var (before, revision) = (Json(draft), draft.Revision);
+            draft.Begin();
+            draft.Cancel();
+            Assert.AreEqual(revision, draft.Revision, "Nothing moved");
+            foreach (var fresh in new[] { false, true })
+            {
+                draft.Begin();
+                Assert.IsTrue(fresh ? draft.TryAdd("hold.large", Vector3.one) : draft.Place(1, Vector3.one, Quaternion.identity));
+                draft.Cancel();
+                Assert.AreEqual(before, Json(draft));
+                Assert.Greater(draft.Revision, revision, "Work on the cancelled ship is out of date");
+                Assert.AreEqual((800, 10f, true), (draft.Specs.Price, draft.Specs.BurnSeconds, draft.Trial));
+            }
+            Assert.IsFalse(draft.End(), "It is over");
+            draft.Undo();
+            Assert.AreEqual(1, draft.Blueprint.Parts.Count, "The step before the drag");
+        }
+
+        // Only a step that is kept takes the place of the oldest one.
+        [Test]
+        public void ADragThatComesToNothingCostsNoUndoStep()
+        {
+            var draft = Draft();
+            var steps = new List<string>();
+            for (var i = 0; i < ShipDraft.MaxSteps; i++)
+            {
+                steps.Add(Json(draft));
+                draft.Rename($"Ship {i}");
+            }
+            foreach (var cancelled in new[] { true, false })
+            {
+                draft.Begin();
+                Assert.IsTrue(draft.TryAdd("hold.large", Vector3.one));
+                if (cancelled)
+                {
+                    draft.Cancel();
+                    continue;
+                }
+                draft.Remove(1);
+                Assert.IsFalse(draft.End());
+            }
+            for (var i = steps.Count - 1; i >= 0; i--)
+            {
+                Assert.IsTrue(draft.CanUndo, $"{i}");
+                draft.Undo();
+                Assert.AreEqual(steps[i], Json(draft), $"{i}");
+            }
+            Assert.IsFalse(draft.CanUndo);
         }
 
         [Test]
@@ -246,8 +304,8 @@ namespace SpaceJunkyard.Tests
             {
                 var draft = Draft(true);
                 Assert.IsTrue(draft.TryAdd("hold.large", new Vector3(0.3f, 0.6f, -1.1f)));
-                draft.Place(7, new Vector3(0.3f, 0.6f, -1.1f), Quaternion.Euler(12, 34, 56));
-                for (var i = 1; i < 8; i++)
+                draft.Place(8, new Vector3(0.3f, 0.6f, -1.1f), Quaternion.Euler(12, 34, 56));
+                for (var i = 1; i < 9; i++)
                 {
                     draft.ToggleJoin(i);
                 }
@@ -255,7 +313,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(1050, draft.Specs.Price);
                 var path = Path.Combine(folder, "draft.json");
                 var catalog = ShipBlueprintTests.Catalog();
-                Assert.IsTrue(ShipBlueprintFile.TrySave(path, draft.Blueprint, catalog, out _, out var error), error);
+                Assert.IsTrue(ShipBlueprintFile.TrySave(path, draft.Blueprint, catalog, out var error), error);
                 Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out var loaded, out error), error);
                 var reopened = Draft();
                 reopened.Load(loaded);
@@ -293,9 +351,7 @@ namespace SpaceJunkyard.Tests
             foreach (var module in ShipBlueprintTests.Catalog().Modules)
             {
                 var part = new ShipPart { Id = module.Id, Position = new Vector3(1, 0, 0), Rotation = Quaternion.Euler(0, 90, 0) };
-                // Turning the wings by 90 degrees swings the spars from the sides to the bow and stern.
-                var offset = module.Id == ShipClay.Wings ? new Vector3(2, 0, 0) : Vector3.zero;
-                var ray = new Ray(part.Position + offset + Vector3.up * 10, Vector3.down);
+                var ray = new Ray(part.Position + Vector3.up * 10, Vector3.down);
                 Assert.AreEqual(!module.Root, ShipClay.Hit(ray, part, 40) < 40, module.Id);
                 ray.origin += Vector3.forward * 4;
                 Assert.AreEqual(40, ShipClay.Hit(ray, part, 40), module.Id);
@@ -321,7 +377,7 @@ namespace SpaceJunkyard.Tests
                 () => draft.End(),
                 () => draft.ToggleJoin(part),
                 () => draft.ToggleJoin(-1),
-                () => draft.ToggleJoin(draft.Blueprint.Parts.FindIndex(item => item.Id == ShipClay.Wings)),
+                () => draft.ToggleJoin(draft.Blueprint.Parts.FindIndex(item => item.Id == ShipClay.Wing)),
                 () => draft.Rename("Comet"),
                 () => draft.Remove(part),
                 () => Assert.IsTrue(draft.TryAdd("hold.standard", Vector3.one)),

@@ -38,40 +38,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void ADraggedPartFollowsTheFingerAtASensiblePace([ValueSource(nameof(Pitches))] float pitch, [ValueSource(nameof(Yaws))] float yaw)
-        {
-            var view = Quaternion.Euler(pitch, yaw, 0);
-            var part = new Vector3(1, -1.2f, 0.5f);
-            var plane = YardView.DragPlane(view, part);
-            var eye = part - view * Vector3.forward * 20;
-            Assert.Less(Vector3.Distance(part, YardView.PointAt(new Ray(eye, view * Vector3.forward), plane)), 1e-3f, "It stays when nothing moves");
-            foreach (var step in new[] { Vector3.right, Vector3.up, new Vector3(-2, -1, 0) })
-            {
-                var moved = YardView.PointAt(new Ray(eye + view * step, view * Vector3.forward), plane) - part;
-                var seen = Quaternion.Inverse(view) * moved;
-                Assert.Less(Vector2.Distance(step, seen), 1e-3f, $"{step}: under the finger");
-                Assert.LessOrEqual(moved.magnitude, step.magnitude / Mathf.Sin(20 * Mathf.Deg2Rad) + 1e-3f, $"{step}: no leap");
-            }
-        }
-
-        [Test]
-        public void FromTheSideADragLiftsAndFromAboveAndBelowItDoesNot([ValueSource(nameof(Pitches))] float pitch, [ValueSource(nameof(Yaws))] float yaw)
-        {
-            var view = Quaternion.Euler(pitch, yaw, 0);
-            var plane = YardView.DragPlane(view, Vector3.zero);
-            var up = YardView.PointAt(new Ray(view * new Vector3(0, 1, -20), view * Vector3.forward), plane);
-            if (Mathf.Abs(pitch) < YardView.Shallow)
-            {
-                Assert.AreEqual(1 / Mathf.Cos(pitch * Mathf.Deg2Rad), up.y, 1e-3f);
-                Assert.Less(new Vector2(up.x, up.z).magnitude, 1e-3f, "Straight up");
-            }
-            else
-            {
-                Assert.AreEqual(0, up.y, 1e-3f);
-            }
-        }
-
-        [Test]
         public void TheViewStaysAtTheAreaAndDoesNotCreep([ValueSource(nameof(Pitches))] float pitch, [ValueSource(nameof(Yaws))] float yaw)
         {
             var view = Quaternion.Euler(pitch, yaw, 0);
@@ -182,7 +148,7 @@ namespace SpaceJunkyard.Tests
             {
                 var point = Middle + offset;
                 Vector2? last = null;
-                for (var pitch = YardView.Steepest; pitch >= -YardView.Steepest; pitch -= 0.5f)
+                for (var pitch = ViewHands.Steepest; pitch >= -ViewHands.Steepest; pitch -= 0.5f)
                 {
                     var view = Quaternion.Euler(pitch, yaw, 0);
                     point = YardView.Keep(point, view, Middle, Reach);

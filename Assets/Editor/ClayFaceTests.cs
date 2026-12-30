@@ -33,6 +33,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
+            yield return ShowPage("details");
             yield return AssertClay(_flight, "ship-toggle", "ship-state", "fuel-fill", "energy-fill", "cargo-fill");
             // Pushed in like the round button that is on. On its way it uses the picture it has. A place may be a pixel wider than
             // another, which takes one more.
@@ -53,8 +54,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(PaletteTests.Named(colour), (Color32)ClayTouch.Soft.DentLight, $"The hollow of a press on {name}");
             }
             // It comes to the row later than the screen.
-            Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile-picture").parent), "The tile of the ship");
-            Assert.IsNotNull(ClayFaces.Colour(_flight.Q(className: "tile")), "The first tile");
+            Assert.IsNotNull(ClayFaces.Colour(ShipTiles()[0]), "The tile of the ship");
 
             int Wide() => Mathf.RoundToInt(lump.layout.width * lump.scaledPixelsPerPoint);
         }
@@ -144,7 +144,7 @@ namespace SpaceJunkyard.Tests
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Open("tray");
                 var space = _root.Q("space");
-                var order = new[] { space, _root.Q("tray-toggle"), _root.Q("parts-filter"), _root.Q("modules").Query<Button>().First() };
+                var order = new[] { space, _root.Q("tray-toggle"), _root.Q("parts-filter"), _root.Q("parts-count"), _root.Q("modules").Query<Button>().First() };
                 space.Focus();
                 for (var i = 1; i < order.Length; i++)
                 {
@@ -205,7 +205,8 @@ namespace SpaceJunkyard.Tests
                 yield return Listed(CheckTurns("orbit-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
                 yield return Listed(CheckTurns("ship-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Line, PanelSize.Icon));
                 yield return Listed(CheckTurns("fleet-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
-                SetPhase(Ship(World), CollectionPhase.NoFuelRoute);
+                HoldBattery(Ship(World));
+                yield return SetCharge(Ship(World), 0);
                 yield return Within(5, () => Shown(MessageIcon));
                 yield return Listed(CheckTurns("message-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
                 // The money is a document of its own.
@@ -226,7 +227,7 @@ namespace SpaceJunkyard.Tests
                 yield return Fold(resources, name, sizes[0]);
                 foreach (var size in sizes.Skip(1))
                 {
-                    yield return Listed(CheckTurn((Button)Icon(resources, name), size));
+                    yield return Listed(CheckTurn(resources, (Button)Icon(resources, name), size));
                 }
             }
         }
@@ -265,15 +266,24 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private IEnumerator CheckTurn(Button icon, PanelSize size)
+        // How long a sign turns, as IconDrum has it, and how long a tap is seen on its button, in seconds.
+        private const float TurnSeconds = 0.32f;
+        private const float TapSeconds = 0.5f;
+
+        // Until the button is at rest. One that never comes to rest is found by what is asked afterwards.
+        private static bool Moves(VisualElement window, float since)
         {
-            var where = $"{icon.name} to {size}";
+            var gone = Time.realtimeSinceStartup - since;
+            return gone < TapSeconds || gone < 3 && window.ClassListContains("turning");
+        }
+
+        private IEnumerator CheckTurn(VisualElement resources, Button icon, PanelSize size)
+        {
+            var (where, before) = ($"{icon.name} to {size}", SizeOf(icon.parent));
             var window = icon.Q(className: "fold-window");
             var (closed, open) = (icon.Q(className: "closed-face"), icon.Q(className: "open-face"));
-            yield return Seconds(0.5f);
-            Assert.IsFalse(window.ClassListContains("turning"), $"{where}: at rest it needs no window");
-            SpaceJunkyardTests.Submit(icon);
-            Assert.AreEqual(size, SizeOf(icon.parent), where);
+            var (tapped, last, frame, longest) = (0f, 0f, 0, 0f);
+            yield return Tap();
             // From its open size to a line the button stays mint, and nothing turns.
             if (size == PanelSize.Line)
             {
@@ -288,9 +298,24 @@ namespace SpaceJunkyard.Tests
             }
             var (turned, weakest) = (0, float.MaxValue);
             var leaving = size == PanelSize.Icon ? open : closed;
-            for (var until = Time.realtimeSinceStartup + 1; Time.realtimeSinceStartup < until;)
+            var again = 0;
+            while (Moves(window, tapped) || again < 3 && (turned == 0 ? longest >= TurnSeconds : weakest == float.MaxValue))
             {
+                if (!Moves(window, tapped))
+                {
+                    // One frame was as long as the whole turn, or as the part of it that shows the sign that leaves.
+                    again++;
+                    turned = 0;
+                    yield return Fold(resources, icon.name, before);
+                    yield return Tap();
+                }
                 yield return null;
+                if (Time.frameCount != frame)
+                {
+                    var now = Time.realtimeSinceStartup;
+                    longest = Mathf.Max(longest, now - last);
+                    (frame, last) = (Time.frameCount, now);
+                }
                 if (closed.style.opacity.value is > 0 and < 1)
                 {
                     turned++;
@@ -306,8 +331,8 @@ namespace SpaceJunkyard.Tests
                     }
                 }
             }
-            Assert.Greater(turned, 0, $"{where}: it turns");
-            Assert.Less(weakest, float.MaxValue, $"{where}: no frame showed the sign that leaves");
+            Assert.Greater(turned, 0, $"{where}: it turns. Looked {again + 1} times, the longest frame of the last took {longest:0.000} s");
+            Assert.Less(weakest, float.MaxValue, $"{where}: no frame showed the sign that leaves. Looked {again + 1} times, the longest frame of the last took {longest:0.000} s");
             Assert.GreaterOrEqual(weakest, 3, $"{where}: the sign that leaves");
             Assert.IsFalse(window.ClassListContains("turning"), $"{where}: at rest again");
 
@@ -319,17 +344,17 @@ namespace SpaceJunkyard.Tests
                 face.style.translate = new Translate(0, Length.Percent(side * 55 * 0.7071f));
                 face.style.scale = new Scale(new Vector3(1, 0.7071f, 1));
             }
-            yield return Seconds(0.1f);
+            yield return TwoFrames();
             var loose = Around(icon);
             window.AddToClassList("turning");
-            yield return Seconds(0.1f);
+            yield return TwoFrames();
             var held = Around(icon);
             window.style.visibility = Visibility.Hidden;
             foreach (var part in window.Query().ToList())
             {
                 part.style.visibility = Visibility.Hidden;
             }
-            yield return Seconds(0.1f);
+            yield return TwoFrames();
             var empty = Around(icon);
             foreach (var part in window.Query().ToList())
             {
@@ -349,6 +374,14 @@ namespace SpaceJunkyard.Tests
             {
                 Fault($"{where}: {most} outside the button, {at} from its middle");
             }
+
+            IEnumerator Tap()
+            {
+                yield return Within(3, () => !window.ClassListContains("turning"));
+                (tapped, last, frame, longest) = (Time.realtimeSinceStartup, Time.realtimeSinceStartup, Time.frameCount, 0);
+                SpaceJunkyardTests.Submit(icon);
+                Assert.AreEqual(size, SizeOf(icon.parent), where);
+            }
         }
 
         // A tap in the middle of a turn turns it back. The window stays for the way back and is gone afterwards.
@@ -359,8 +392,8 @@ namespace SpaceJunkyard.Tests
             yield return Within(1, () => closed.style.opacity.value is > 0.1f and < 0.9f);
             SpaceJunkyardTests.Submit(icon);
             Assert.AreEqual(size, SizeOf(icon.parent), $"{icon.name}: the second tap turns it back");
-            var turned = 0;
-            for (var until = Time.realtimeSinceStartup + 1; Time.realtimeSinceStartup < until;)
+            var (turned, tapped) = (0, Time.realtimeSinceStartup);
+            while (Moves(window, tapped))
             {
                 yield return null;
                 if (closed.style.opacity.value is > 0 and < 1)
@@ -467,7 +500,7 @@ namespace SpaceJunkyard.Tests
             var slide = typeof(ShipyardHud).GetMethod("Slide", BindingFlags.Instance | BindingFlags.NonPublic);
             try
             {
-                WriteBrokenShips();
+                WriteBrokenShip("part");
                 LoadMochi();
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
@@ -483,6 +516,13 @@ namespace SpaceJunkyard.Tests
                 yield return Seconds(0.3f);
                 yield return AssertGoneOnceOpen(_root.Q("details"), () => Press("design-toggle"), "figures");
                 Press("open");
+                // One ship does not make the list scroll, so its row is there four times.
+                var designs = typeof(ShipyardHud).GetField("_designs", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(Hidden<ShipyardHud>("_hud"));
+                var add = typeof(DesignList).GetMethod("AddRow", BindingFlags.Instance | BindingFlags.NonPublic);
+                for (var i = 0; i < 3; i++)
+                {
+                    add.Invoke(designs, new object[] { ShipFile.Find(_yard.DraftPath, ShipBlueprintTests.Catalog()) });
+                }
                 yield return AssertGone(_root.Q<ScrollView>("choices"), "designs", 1.5f);
             }
             finally
@@ -490,55 +530,169 @@ namespace SpaceJunkyard.Tests
                 LeavePhone(saved);
             }
             yield return InLauncher((menu, _) => AssertLanguagesGone(menu), true);
-            yield return AssertShipValuesGone();
+            yield return AssertStationsGone();
             Assert.IsEmpty(_ends, "Steps of 255");
         }
 
-        // Messages on the open ship leave its values less room, so they scroll in a panel of another height.
-        private IEnumerator AssertShipValuesGone()
+        // The window of the messages does not cut off their shadow.
+        [UnityTest]
+        public IEnumerator AMessageHasRoomForItsShadow()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            // Open, it says itself that there is no energy.
+            yield return CloseShip();
+            var ship = Ship(World);
+            HoldBattery(ship);
+            SetSale(ship);
+            yield return Within(5, () => Lines().Any(each => Mathf.Abs(each.worldBound.xMin - each.parent.worldBound.xMin) < 0.01f && each.parent.layout.height > 48));
+            yield return LayoutSettles();
+            var line = Lines().Single();
+            var list = _root.Q<ScrollView>("messages");
+            var window = Seen(list, line);
+            Assert.AreEqual(list.worldBound.xMin, line.worldBound.xMin, 0.5f, "It stays in its place");
+            Assert.AreEqual(list.worldBound.xMax, line.worldBound.xMax, 0.5f, "and is as wide");
+            var clay = new FacePaint(ClayFace.Skin.Find("panel"), null, ClayFaces.Colour(line).Value, Color.clear, line.layout.size, 1);
+            Assert.GreaterOrEqual(window.xMax - line.worldBound.xMax, clay.Shadow(Vector2.right), "At its right");
+            Assert.GreaterOrEqual(window.yMax - line.worldBound.yMax, clay.Shadow(Vector2.up), "Below it");
+            Assert.GreaterOrEqual(line.worldBound.yMin - window.yMin, clay.Shadow(Vector2.down), "Above it");
+            Assert.GreaterOrEqual(line.worldBound.xMin - window.xMin, clay.Shadow(Vector2.left), "At its left");
+
+            // On its way it ends before its icon and at its own place, also beside one that stays and keeps its shadow.
+            line.Leave(MessageEnd.SentAway);
+            yield return AssertCutWhileItMoves(list, line, null, "Out alone");
+            SetSale(ship, 2);
+            yield return SetCharge(ship, 0);
+            yield return Within(5, () => Lines().Count == 2);
+            yield return Arrive();
+            var other = Lines()[1];
+            line.Leave(MessageEnd.SentAway);
+            yield return AssertCutWhileItMoves(list, line, other, "Out above another");
+            SetSale(ship, 3);
+            yield return Within(5, () => line.Strays);
+            yield return AssertCutWhileItMoves(list, line, other, "In above another");
+            other.Leave(MessageEnd.SentAway);
+            yield return AssertCutWhileItMoves(list, other, line, "Out below another");
+            Assert.IsTrue(line.Shown);
+        }
+
+        private static IEnumerator AssertCutWhileItMoves(ScrollView list, PopUp line, PopUp other, string way)
+        {
+            var frames = 0;
+            yield return null;
+            while (line.Strays)
+            {
+                frames++;
+                var seen = Seen(list, line);
+                Assert.GreaterOrEqual(seen.xMin, list.worldBound.xMin - 0.5f, $"{way}: under its icon");
+                Assert.GreaterOrEqual(seen.yMin, line.parent.worldBound.yMin - 0.5f, $"{way}: above its place");
+                Assert.IsTrue(other == null || Seen(list, other).xMin < other.worldBound.xMin - 1, $"{way}: the other one lost its shadow");
+                yield return null;
+            }
+            Assert.Greater(frames, 0, $"{way}: it was never on its way");
+            yield return LayoutSettles();
+        }
+
+        // What the list and its own place let through of a line.
+        private static Rect Seen(ScrollView list, PopUp line)
+        {
+            var window = list.contentViewport.worldBound;
+            var place = line.parent.ClassListContains("cut") ? line.parent.worldBound : window;
+            return Rect.MinMaxRect(Mathf.Max(window.xMin, place.xMin), Mathf.Max(window.yMin, place.yMin),
+                Mathf.Min(window.xMax, place.xMax), Mathf.Min(window.yMax, place.yMax));
+        }
+
+        // A list that scrolls ends at the round corners of its panel, and so does its soft end, which has the shadow of the panel in it.
+        [UnityTest]
+        public IEnumerator NothingOfAListLiesOutsideTheCurveOfItsPanel()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            HoldBattery(Ship(World));
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            World.World.GetExistingSystemManaged<SalvageHudSystem>().RequestPause(true);
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Fold(null, "orbit-toggle", PanelSize.Open);
+                SpaceJunkyardTests.Submit(_root.Q<Button>(className: "map-to-stations"));
+                yield return FadesSettle();
+                yield return AssertCurve(_root.Q("orbit-panel"), _root.Q<ScrollView>(className: "map-station-rows"));
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        // The rim is half clear, and the soft end lays the same clay on it once more. A sign that shines through makes 100. In steps of 255.
+        private const int MostOnTheRim = 20;
+        private const int MostOutside = 2;
+
+        // Beside the round corners at the bottom of a panel it looks the same with the list as without it.
+        private IEnumerator AssertCurve(VisualElement panel, ScrollView list)
+        {
+            Assert.IsTrue(list.Q("fade-bottom").ClassListContains("shown"), "It goes on below");
+            var (edge, round) = (panel.worldBound, panel.resolvedStyle.borderBottomLeftRadius);
+            var corners = new[] { edge.xMin, edge.xMax - round }.Select(x => new Rect(x, edge.yMax - round, round, round)).ToArray();
+            var with = corners.Select(corner => Pixels(corner)).ToArray();
+            list.style.visibility = Visibility.Hidden;
+            yield return Seconds(0.2f);
+            var without = corners.Select(corner => Pixels(corner)).ToArray();
+            list.style.visibility = StyleKeyword.Null;
+            for (var i = 0; i < corners.Length; i++)
+            {
+                var high = with[i].GetLength(1);
+                foreach (var (from, to, limit) in new[] { (high - 1, high + 1.5f, MostOnTheRim), (high + 1.5f, 2f * high, MostOutside) })
+                {
+                    var (most, where) = Furthest(with[i], without[i], i == 0, from, to);
+                    Assert.LessOrEqual(most, limit, $"Steps of 255 at the {(i == 0 ? "left" : "right")}, {from} from the middle of the curve: {where}");
+                }
+            }
+        }
+
+        // The largest difference of a colour between these distances from the middle of a round corner at the bottom.
+        private static (int Most, string Where) Furthest(Color32[,] one, Color32[,] other, bool left, float from, float to)
+        {
+            var (most, where) = (0, "");
+            for (var x = 0; x < one.GetLength(0); x++)
+            {
+                for (var y = 0; y < one.GetLength(1); y++)
+                {
+                    var away = new Vector2(left ? one.GetLength(0) - x : x, y).magnitude;
+                    var (a, b) = (one[x, y], other[x, y]);
+                    var apart = Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b)));
+                    if (away > from && away <= to && apart > most)
+                    {
+                        (most, where) = (apart, $"{a} instead of {b} at {x}, {y}");
+                    }
+                }
+            }
+            return (most, where);
+        }
+
+        // The list of an order, over the panel of the ship. The time stands still, so its figures do too.
+        private IEnumerator AssertStationsGone()
         {
             yield return LaunchMochi();
             _root = _flight;
+            HoldBattery(Ship(World));
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            var entity = Ship(World);
-            HoldBattery(entity);
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
-            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
-            var ship = _root.Q("selection-panel");
-            var values = _root.Q<ScrollView>("ship-values");
-            var lines = _root.Q("message-lines");
+            World.World.GetExistingSystemManaged<SalvageHudSystem>().RequestPause(true);
             try
             {
-                // Here three messages cut the values. At the largest size they stand in one row, which is never cut.
-                UiSize.Choose(115);
+                UiSize.Choose(100);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[2].Width, Phones[2].Height, Phones[2].Dpi);
-                yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                SetPhase(entity, CollectionPhase.NoFuelRoute);
-                yield return SetCharge(entity, 0);
-                SetSale(entity);
-                yield return Within(5, () => MessageCount == "3");
-                if (Lines().Count < 3)
-                {
-                    SpaceJunkyardTests.Submit(MessageIcon);
-                }
-                yield return Arrive();
-                var (heights, tried) = (new List<float>(), new List<string>());
-                for (var high = 50; high < 200 && heights.Count < 2; high += 2)
-                {
-                    lines.style.height = high;
-                    yield return Seconds(0.1f);
-                    tried.Add($"{high}: {SizeOf(ship)}, {values.layout.height:0.0} of {Reach(values.contentContainer):0.0}");
-                    // A second time only once it is clearly another height.
-                    if (SizeOf(ship) != PanelSize.Open || Reach(values.contentContainer) - values.layout.height < 8 ||
-                        heights.Any(each => Mathf.Abs(each - ship.layout.height) < 6))
-                    {
-                        continue;
-                    }
-                    heights.Add(ship.layout.height);
-                    values.scrollOffset = Vector2.zero;
-                    yield return AssertGone(values, $"ship, {ship.layout.height} high", 1.5f);
-                }
-                Assert.AreEqual(2, heights.Count, $"Heights of the ship at which its values scroll. {string.Join("; ", tried)}");
+                PressFlight("collect");
+                yield return Seconds(0.5f);
+                yield return AssertGone(_root.Q<ScrollView>(className: "station-rows"), "stations", 1.5f);
             }
             finally
             {
@@ -682,7 +836,8 @@ namespace SpaceJunkyard.Tests
             return pixels;
         }
 
-        // What faces may take of the main thread, in milliseconds: once when a panel opens, and in each frame from then on.
+        // What faces may take of the main thread, in milliseconds: once when a panel opens, and in each frame from then on. Only for a
+        // run that asks for times. The work is counted in every run.
         private const double MostToOpen = 2;
         private const double MostToGoOn = 1;
         // Runs in the frame that opens a panel, before anything of it is laid out or drawn.
@@ -696,6 +851,7 @@ namespace SpaceJunkyard.Tests
             var slow = new List<string>();
             yield return OpenMenu();
             yield return Watch(slow, "Settings", () => SpaceJunkyardTests.Submit(_root.Q<Button>("settings")));
+            AssertWork("Settings", 7);
             yield return OpenYard();
             LoadMochi();
             yield return Within(60, () => _yard.Settled);
@@ -707,7 +863,9 @@ namespace SpaceJunkyard.Tests
             // Another number of pixels to a point, so that no picture from before fits, with the tray folded.
             yield return UseScreen(2340, 1080, 440);
             yield return Watch(slow, "Parts", () => Press("tray-toggle"));
+            AssertWork("Parts", 3);
             yield return Watch(slow, "Designs", () => Press("open"));
+            AssertWork("Designs", 1);
             LeavePhone(null);
             AssertQuick(slow);
         }
@@ -725,6 +883,8 @@ namespace SpaceJunkyard.Tests
             {
                 yield return UseFlightScreen(("Phone", 2402, 1082, 420, 0, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
                 yield return Watch(slow, "Fleet", () => PressFlight("fleet-toggle"));
+                // All of them were painted while it was folded.
+                AssertWork("Fleet", 0);
             }
             finally
             {
@@ -761,6 +921,8 @@ namespace SpaceJunkyard.Tests
                 }, 2, false);
                 Assert.IsTrue(Shown(tile) && tile.enabledSelf, "One more can be bought");
                 Assert.IsNotNull(ClayFaces.Colour(tile));
+                // Two tiles, and their signs twice: 16 points are 23 or 24 pixels here, depending on where a sign lies.
+                AssertWork("First offer", 4);
                 Assert.AreEqual(0, _flat, "Frames in which a tile or anything else was flat");
 
                 // A look that nothing on this screen has asked for before.
@@ -771,7 +933,7 @@ namespace SpaceJunkyard.Tests
                     ClayFaces.Dress(cold);
                 }, 0.6, false);
                 Assert.IsTrue(ClayFaces.IsReady(cold));
-                Assert.LessOrEqual(_flat, FacePictures.MostFlat, "Frames in which the plain colour was seen");
+                AssertWork("A cold face", 1);
             }
             finally
             {
@@ -784,37 +946,35 @@ namespace SpaceJunkyard.Tests
 
         private static void AssertQuick(List<string> slow)
         {
-            Assert.IsEmpty(slow, $"The main thread has at most {MostToOpen} ms for faces in the first frame of an opening and {MostToGoOn} ms in every other");
+            MachineTime.Check(slow, $"The main thread has at most {MostToOpen} ms for faces in the first frame of an opening and {MostToGoOn} ms in every other");
         }
 
-        // Every kind without a picture waits for its job there. Only written down so far, as nothing moves then.
-        [UnityTest]
-        public IEnumerator TheFirstFacesOfAScreenAreTimed()
+        // What was watched last painted no more faces than it needs, laid none of them twice in a frame and left none plain for long.
+        private void AssertWork(string what, int faces)
         {
-            yield return new EnterPlayMode();
-            var times = new List<string>();
-            yield return OpenMenu();
-            var text = (Localizer)LocalizerHost.Current;
-            var language = text.Language;
-            try
+            Assert.LessOrEqual(_painted, faces, $"{what}: faces painted");
+            Assert.LessOrEqual(_flat, FacePictures.MostFlat, $"{what}: frames in which the plain colour was seen");
+            // Faces that were ready before need not be laid again.
+            if (faces > 0)
             {
-                yield return Watch(times, "Another size", () => UiSize.Choose(130));
-                yield return Watch(times, "Another language", () => text.Use(text.Set.Find("de")));
+                Assert.Greater(_laid, 0, $"{what}: faces laid in one frame");
             }
-            finally
-            {
-                text.Use(language);
-                UiSize.Choose(100);
-            }
-            foreach (var scene in new[] { "Shipyard", "SampleScene", "Launcher" })
-            {
-                yield return Watch(times, "Opening " + scene, () => SceneManager.LoadSceneAsync(scene), 4);
-                Assert.AreEqual(scene, SceneManager.GetActiveScene().name);
-            }
+            Assert.LessOrEqual(_laid, _faces, $"{what}: faces laid in one frame, of all there are");
+        }
+
+        // Those of folded panels too.
+        private static int Faces()
+        {
+            return UnityEngine.Object.FindObjectsByType<UIDocument>().Select(document => document.rootVisualElement?.panel?.visualTree)
+                .Where(tree => tree != null).Distinct().Sum(tree => tree.Query().Where(each => ClayFaces.Colour(each) != null).ToList().Count);
         }
 
         // The most frames in which one face in sight had only its plain colour, when it was last watched.
         private int _flat;
+        // New faces then, the most that were laid in one frame, and how many there were in the end.
+        private int _painted;
+        private long _laid;
+        private int _faces;
 
         // Adds every frame that takes more than it may.
         private IEnumerator Watch(List<string> slow, string what, Action open, double seconds = 0.6, bool opens = true)
@@ -825,7 +985,7 @@ namespace SpaceJunkyard.Tests
                 .Select(name => ProfilerRecorder.StartNew(ProfilerCategory.Scripts, name, 1, ProfilerRecorderOptions.Default | ProfilerRecorderOptions.SumAllSamplesInFrame)).ToArray();
             var (pictures, frames) = (FacePictures.Count, new List<double[]>());
             var flat = new Dictionary<VisualElement, int>();
-            _flat = 0;
+            (_flat, _laid) = (0, 0);
             if (opens)
             {
                 _root.schedule.Execute(() =>
@@ -848,6 +1008,8 @@ namespace SpaceJunkyard.Tests
                 last = Time.frameCount;
                 // In nanoseconds, of the frame before, so from the press on.
                 frames.Add(recorders.Select(each => each.LastValue / 1e6).ToArray());
+                var laid = recorders[3];
+                _laid = Math.Max(_laid, laid.Count > 0 ? laid.GetSample(laid.Count - 1).Count : 0);
                 foreach (var each in _root.Query().Where(each => ClayFaces.IsFlat(each) && Shown(each)).ToList())
                 {
                     flat[each] = flat.GetValueOrDefault(each) + 1;
@@ -869,7 +1031,8 @@ namespace SpaceJunkyard.Tests
                     slow.Add(words);
                 }
             }
-            Debug.Log($"CLAY COST {what}: {FacePictures.Count - pictures} new faces, {frames.Count(each => each[0] > 0)} frames with faces of {frames.Count}, plain for at most {_flat}");
+            (_painted, _faces) = (FacePictures.Count - pictures, Faces());
+            Debug.Log($"CLAY COST {what}: {_painted} new faces, {frames.Count(each => each[0] > 0)} frames with faces of {frames.Count}, plain for at most {_flat}, at most {_laid} of {_faces} laid in one");
             Assert.IsTrue(frames.Any(each => each[0] > 0), $"{what}: nothing was measured");
         }
 

@@ -54,7 +54,7 @@ half3 BoosterPaint(float3 p)
     paint = lerp(paint, Navy, PaintMask(radius - .34));
     paint = lerp(paint, Lagoon, PaintMask(abs(radius - .21) - .025));
     paint = lerp(paint, Vanilla, PaintMask(radius - .105));
-    float2 badge = p.xz + float2(.1, 0);
+    float2 badge = p.xy + float2(.1, 0);
     paint = lerp(paint, Vanilla, PaintMask(length(badge) - .32));
     float2 q = abs(badge);
     float star = min(q.x, q.y) * 1.65 + max(q.x, q.y);
@@ -119,9 +119,10 @@ half3 BeamPaint(float3 p)
     return lerp(Lagoon, Vanilla, PaintMask(abs(p.x - .55 * clamp(round(p.x / .55), -2, 2)) - .1));
 }
 
-// The booster, tank, collector, two holds and the beam are shapes 0 to 5.
+// The booster, tank, collector, two holds, the beam and the foot of a wing are shapes 0 to 6.
 half3 PartPaint(float3 p, float shape)
 {
+    if (shape > 5.5) return Vanilla;
     if (shape > 4.5) return BeamPaint(p);
     if (shape < .5) return BoosterPaint(p);
     if (shape < 1.5) return TankPaint(p);

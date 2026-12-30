@@ -43,6 +43,8 @@ namespace SpaceJunkyard.Tests
             Touch(0, At(further), TouchPhase.Moved);
             yield return SpaceJunkyardTests.AwaitChange(() => ClayMeshTests.Shown(surface, mesh) != before);
             Assert.Greater(ClayMeshTests.ShownVertices(surface, mesh), 2 * light);
+            // Around the tail it glides from step to step, and that is part of the move.
+            yield return Within(3, () => !FirstHand.Look.Moving && surface.Drawn && !Waiting());
 
             Touch(0, At(further), TouchPhase.Ended);
             // Let go, it is made lighter at once: only a key, which may repeat, waits for the yard to rest.
@@ -110,6 +112,10 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
+            // Warm the editor's first picture, which can compile shaders. On the Pixel 9 Pro it took 24 ms.
+            LoadMochi();
+            yield return Settle();
+            Object.DestroyImmediate(TakePhoto());
             var design = ShipLaunchTests.Traveller();
             OpenDesign(design);
             var mesh = GameObject.Find("SDF shell").GetComponent<MeshFilter>().sharedMesh;
@@ -128,9 +134,10 @@ namespace SpaceJunkyard.Tests
             var last = start;
             var longest = 0f;
             var frames = 0;
+            var launch = new Patience(30);
             while (Launches() == 0)
             {
-                Assert.Less(Time.realtimeSinceStartup - start, 30, "Never launched");
+                launch.Check("Never launched");
                 yield return null;
                 frames++;
                 longest = Mathf.Max(longest, Time.realtimeSinceStartup - last);
@@ -144,10 +151,15 @@ namespace SpaceJunkyard.Tests
             // of its own.
             Assert.That(mesh.vertexCount, Is.EqualTo(whole).Or.EqualTo(lightCount), "Left with other clay than that of the last edit");
 
-            while (BigShipTests.Fingerprint(mesh) != light)
+            var delivery = new Patience(30);
+            while (true)
             {
-                Assert.Less(Time.realtimeSinceStartup - start, 30, "The lighter clay never reached the ship");
                 Assert.IsTrue(mesh != null, "The ship's clay is gone");
+                if (BigShipTests.Fingerprint(mesh) == light)
+                {
+                    break;
+                }
+                delivery.Check("The lighter clay never reached the ship");
                 yield return null;
             }
             TestContext.WriteLine($"Lighter clay on the ship {Time.realtimeSinceStartup - last:0.000} s after leaving");

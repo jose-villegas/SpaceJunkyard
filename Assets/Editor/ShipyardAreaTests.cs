@@ -27,9 +27,9 @@ namespace SpaceJunkyard.Tests
                 try
                 {
                     yield return UsePhone(screen);
-                    // Folded wings at the far corner and a booster on end at the opposite one.
+                    // A folded wing at the far corner and a booster on end at the opposite one.
                     var design = Bare();
-                    design.Parts.Add(ShipLaunchTests.Part("solar.wings", reach));
+                    design.Parts.Add(ShipLaunchTests.Part("solar.wing", reach));
                     design.Parts.Add(Far("drive.booster", -reach.x, -reach.y, -reach.z));
                     OpenDesign(design);
                     // Each screen starts from the usual view.
@@ -303,7 +303,8 @@ namespace SpaceJunkyard.Tests
                 yield return RoomMade();
                 Press("place");
                 var index = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "hold.standard");
-                var from = At(Part(index).Position);
+                var home = Part(index).Position;
+                var from = At(home);
                 var free = FreeSpace();
                 var edge = new Vector2(free.xMax - 6, from.y);
                 var look = LookPoint();
@@ -312,15 +313,16 @@ namespace SpaceJunkyard.Tests
                 Touch(0, edge, TouchPhase.Moved);
                 // The view slid.
                 yield return Within(3, () => Vector3.Distance(look, LookPoint()) > 0.5f);
-                AssertClose(edge, At(Part(index).Position), "The part stays under the finger");
-                var reached = Part(index).Position;
+                AssertUnder(edge, index, "The part stays under the finger");
                 Touch(0, edge, TouchPhase.Ended);
-                Assert.AreEqual(reached, Part(index).Position);
+                Assert.Greater(Vector3.Distance(home, Part(index).Position), 0.5f, "It stays beside the ship");
+                Press("undo");
+                Assert.AreEqual(home, Part(index).Position);
 
                 // Away from the edge nothing slides.
                 look = LookPoint();
                 var middle = free.center;
-                Touch(0, At(reached), TouchPhase.Began);
+                Touch(0, At(home), TouchPhase.Began);
                 Touch(0, middle, TouchPhase.Moved);
                 for (var i = 0; i < 10; i++)
                 {
@@ -380,12 +382,12 @@ namespace SpaceJunkyard.Tests
                 yield return Within(3, () => Vector3.Distance(look, LookPoint()) > 0.3f);
                 Touch(0, Beside(6), TouchPhase.Ended);
 
-                // Dropped where it came in, the view draws back for it.
+                // Dropped where it came in, it stays there. The view makes room for it but does not slide.
                 OpenDesign(Bare());
                 _root.Q("space").Focus();
                 Key(KeyCode.Home);
                 yield return RoomMade();
-                var size = _camera.orthographicSize;
+                var pivot = Hidden<Vector3>("_pivot");
                 Touch(0, card, TouchPhase.Began);
                 Touch(0, Beside(12), TouchPhase.Moved);
                 yield return null;
@@ -394,8 +396,7 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 yield return RoomMade();
                 Assert.AreEqual(2, Count());
-                Assert.Greater(_camera.orthographicSize, size + 0.1f, "It needs more room");
-                AssertWholePartsInSight(Bench(), $"phone {phone}, dropped");
+                Assert.AreEqual(pivot, Hidden<Vector3>("_pivot"));
             }
             finally
             {
@@ -587,7 +588,7 @@ namespace SpaceJunkyard.Tests
             try
             {
                 yield return UsePhone(screen);
-                // At the farthest view, a beam pulled from the tray lands at the far end of the area.
+                // At the farthest view, a beam pulled from the tray still lands under the finger.
                 StartOver();
                 var middle = _root.panel.visualTree.layout.size / 2;
                 for (var i = 0; i < 40; i++)
@@ -595,15 +596,13 @@ namespace SpaceJunkyard.Tests
                     Wheel(middle, 1);
                 }
                 yield return RoomMade();
-                var goal = new Vector3(ShipBlueprint.Reach.x - 0.3f, 0, -ShipBlueprint.Reach.z + 0.3f);
+                var goal = new Vector3(-1.2f, -0.3f, -1.1f);
                 Touch(0, _root.Q("frame.beam").worldBound.center, TouchPhase.Began);
                 Touch(0, At(Vector3.zero), TouchPhase.Moved);
-                var landed = Part(1).Position;
-                goal.y = landed.y;
                 Touch(0, At(goal), TouchPhase.Moved);
                 Touch(0, At(goal), TouchPhase.Ended);
                 Assert.AreEqual("frame.beam", Part(1).Id);
-                AssertNear(goal, Part(1).Position);
+                AssertUnder(At(goal), 1, "From far away");
             }
             finally
             {

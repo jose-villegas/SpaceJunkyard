@@ -11,22 +11,22 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _panel;
         private readonly Button _toggle;
         private readonly VisualElement _arrival;
-        private readonly VisualElement _radii;
+        private readonly VisualElement _plot;
         private readonly OrbitMap _map;
         private AccessibilityHierarchy _hierarchy;
         private AccessibilityNode _button;
         private AccessibilityNode _time;
         private AccessibilityNode _ends;
 
-        internal MapReader(VisualElement panel, VisualElement arrival, VisualElement radii, OrbitMap map)
+        internal MapReader(VisualElement panel, VisualElement arrival, VisualElement plot, OrbitMap map)
         {
             _panel = panel;
             _toggle = panel.Q<Button>("orbit-toggle");
             _arrival = arrival;
-            _radii = radii;
+            _plot = plot;
             _map = map;
             _panel.RegisterCallback<GeometryChangedEvent>(Layout);
-            _radii.RegisterCallback<GeometryChangedEvent>(Layout);
+            _plot.RegisterCallback<GeometryChangedEvent>(Layout);
             _panel.RegisterCallback<DetachFromPanelEvent>(Detach);
             AssistiveSupport.screenReaderStatusChanged += Listen;
             Refresh();
@@ -36,7 +36,7 @@ namespace SpaceJunkyard.Presentation
         {
             AssistiveSupport.screenReaderStatusChanged -= Listen;
             _panel.UnregisterCallback<GeometryChangedEvent>(Layout);
-            _radii.UnregisterCallback<GeometryChangedEvent>(Layout);
+            _plot.UnregisterCallback<GeometryChangedEvent>(Layout);
             _panel.UnregisterCallback<DetachFromPanelEvent>(Detach);
             Stop();
         }
@@ -52,7 +52,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            var folded = _time.isActive ? "" : _map.FoldedName;
+            var folded = _panel.ClassListContains("open") ? "" : _map.FoldedName;
             _button.label = folded.Length == 0 ? _map.ToggleName : $"{_map.ToggleName}, {folded}";
             if (_time.isActive)
             {
@@ -69,6 +69,7 @@ namespace SpaceJunkyard.Presentation
                 if (_ends.isActive)
                 {
                     _ends.label = name;
+                    _ends.hint = _map.RadiiHint;
                 }
             }
         }
@@ -82,11 +83,11 @@ namespace SpaceJunkyard.Presentation
                 _button.focusChanged += Focus;
                 _button.invoked += Activate;
                 _time = Row(_arrival, AccessibilityRole.StaticText);
-                _ends = Row(_radii, AccessibilityRole.StaticText);
+                _ends = Row(_plot, AccessibilityRole.StaticText);
             }
             var open = _panel.ClassListContains("open");
             _button.state = open ? AccessibilityState.Expanded : AccessibilityState.None;
-            _time.isActive = open;
+            _time.isActive = open && !_map.Aside;
             ArrivalChanged();
             RadiiChanged();
         }
@@ -154,10 +155,6 @@ namespace SpaceJunkyard.Presentation
                     return default;
                 }
                 var bounds = row.worldBound;
-                if (row == _arrival)
-                {
-                    bounds.xMax = Mathf.Max(bounds.xMin, _toggle.worldBound.xMin);
-                }
                 var scale = row.panel.scaledPixelsPerPoint;
                 return new Rect(bounds.position * scale, bounds.size * scale);
             };

@@ -87,7 +87,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private static BakedPart Part(params PartShape[] shapes)
+        internal static BakedPart Part(params PartShape[] shapes)
         {
             var part = ScriptableObject.CreateInstance<BakedPart>();
             (part.Shapes, part.Dents, part.Solids, part.HalfFilled) = (shapes, new PartDent[0], new SolidPart[0], new SolidPart[0]);

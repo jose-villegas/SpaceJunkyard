@@ -68,7 +68,7 @@ namespace SpaceJunkyard.Tests
         public void FullShipsStayWithinTheirBudget(string name)
         {
             var field = ShipClay.Build(Design(name));
-            Assert.AreEqual(ClayField.MaxPieces, field.Pieces.Length + Wings(Design(name)), "Every part but the hull");
+            Assert.AreEqual(ClayField.MaxPieces, field.Pieces.Length, "Every part but the hull");
             WithLight(field, mesh =>
             {
                 var bytes = 12L * mesh.vertexCount + 2L * mesh.GetIndexCount(0);
@@ -78,11 +78,6 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(IndexFormat.UInt16, mesh.indexFormat);
                 Assert.AreEqual(12, mesh.GetVertexBufferStride(0));
             });
-        }
-
-        private static int Wings(ShipBlueprint ship)
-        {
-            return ship.Parts.FindAll(part => part.Id == ShipClay.Wings).Count;
         }
 
         [TestCase("starter")]
@@ -557,7 +552,7 @@ namespace SpaceJunkyard.Tests
         // The weight a vertex hands the shader: signed by the piece's paint, a booster's up and a tank's down.
         internal static float Signed(float weight, int piece, in ClayField field)
         {
-            return piece < field.Pieces.Length && ShapeReference.Of(field.Pieces[piece]) != ClayShape.Booster ? -weight : weight;
+            return piece < field.Pieces.Length && field.Pieces[piece].Part != ShapeReference.Part(ClayShape.Booster) ? -weight : weight;
         }
 
         // What the shader shows for a signed weight it has interpolated: hull paint at 0, the piece's own at 1 either way.
@@ -638,14 +633,28 @@ namespace SpaceJunkyard.Tests
             for (var v = 0; v < vertices.Length; v++)
             {
                 var point = (float3)vertices[v];
-                Assert.IsTrue(whole.Contains(packed[v]), $"Vertex {v} at {point} is not one of the whole surface");
+                // A text for every vertex would take longer than the checks, so only a fault has one.
+                if (!whole.Contains(packed[v]))
+                {
+                    Assert.Fail($"Vertex {v} at {point} is not one of the whole surface");
+                }
                 // Surface Nets cuts sharp creases by up to about a cell.
-                Assert.Less(math.abs(field.Distance(point)), 0.05f, $"Vertex {v} at {point}");
+                var off = math.abs(field.Distance(point));
+                if (!(off < 0.05f))
+                {
+                    Assert.Fail($"Vertex {v} at {point} is {off} off the surface");
+                }
                 var facing = Facing(field, point, math.normalize(normals[v]));
-                Assert.Greater(facing, 0.9f, $"Normal of vertex {v} at {point}");
+                if (!(facing > 0.9f))
+                {
+                    Assert.Fail($"Normal of vertex {v} at {point}: {facing}");
+                }
                 creases += facing > 0.995f ? 0 : 1;
-                Assert.IsTrue(Painted(field, point, packed[v]), $"Vertex {v} at {point} has paint {packed[v].Weight} of " +
-                    $"piece {packed[v].Piece}, which the field shows nowhere near it");
+                if (!Painted(field, point, packed[v]))
+                {
+                    Assert.Fail($"Vertex {v} at {point} has paint {packed[v].Weight} of " +
+                        $"piece {packed[v].Piece}, which the field shows nowhere near it");
+                }
             }
             Assert.LessOrEqual(creases, vertices.Length / 100, "Normals that differ from the field away from creases");
         }

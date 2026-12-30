@@ -903,7 +903,7 @@ Button.glyph.active {
 .compact #ask-cancel, .compact #ask-yes {
     height: 48px;
 }
-.compact.tray-shut #tray, .compact.tray-shut #parts-filter, .compact.design-shut #design {
+.compact.tray-shut #tray, .compact.tray-shut #parts-filter, .compact.tray-shut #parts-count, .compact.design-shut #design {
     display: none;
 }
 /* It keeps its size, so its clay goes completely. */

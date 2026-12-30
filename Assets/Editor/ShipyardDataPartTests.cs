@@ -35,13 +35,15 @@ namespace SpaceJunkyard.Tests
             }
 
             // By key, as the last cards lie below the edge of the tray.
+            Hands("Count", 2);
             Press(DataParts.Engine);
+            Hands("Count", 1);
             AssertJoin(true);
             Press("blend");
             AssertJoin(false);
             Assert.AreEqual(ClayJoin.Hard, Part(1).Join);
             Press("blend");
-            foreach (var id in new[] { DataParts.Engine, DataParts.Tank, "solar.wings", "collector.scoop", DataParts.Hold })
+            foreach (var id in new[] { DataParts.Tank, "solar.wing", "solar.wing", "collector.scoop", DataParts.Hold })
             {
                 Press(id);
             }
@@ -61,7 +63,7 @@ namespace SpaceJunkyard.Tests
             var ship = Ship(World);
             PressFlight("speed-120");
             yield return TestClock.Trip(60, () => _flight.Q("collect").enabledSelf);
-            PressFlight("collect");
+            OrderFlight("collect");
             yield return TestClock.Trip(60, () => Stretch(ship) > 4.99f);
             CheckFlames(ship, engines);
             yield return TestClock.Trip(120, () => World.GetComponentData<ShipCargo>(ship).Count > 0 &&

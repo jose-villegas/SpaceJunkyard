@@ -5,24 +5,28 @@ using SpaceJunkyard.World.Ships;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.UIElements;
-using Application = UnityEngine.Device.Application;
 
 namespace SpaceJunkyard.Presentation
 {
-    // The player's ships in a row, always in the order they were bought. A tap on one shows it. After the last stands one
-    // more like the ship in view, with its picture and price. Its badge tells whether it can be had, and why a purchase came to
-    // nothing shows on top of the row.
+    // One more like the ship in view, with its picture and price, and then the player's ships, always in the order they were
+    // bought. A tap on one shows it. The first tile stays in its place when nothing can be bought, and asks before it buys. Why
+    // a purchase came to nothing shows on top of the list.
     internal sealed class FleetControls : IDisposable
     {
+        // From here on a price is written short, as the tile keeps its size. The question says all of it.
+        private const int LongPrice = 10000;
+
         private readonly SalvageHudSystem _bridge;
-        // Fills the column above the fleet on a small screen.
+        // It is where a long list or a refusal wants to be on a small screen.
         private readonly IconToggle _map;
         private readonly VisualElement _mapPanel;
-        private readonly PopUp _refusal = new() { name = "refusal", Edge = Vector2.right, Closable = !Application.isMobilePlatform };
+        private readonly PopUp _refusal = new() { name = "refusal", Edge = Vector2.right, Closable = PopUp.UnderAMouse };
         private readonly VisualElement _panel;
         private readonly IconToggle _toggle;
         private readonly PanelBadge _state;
         private readonly VisualElement _row;
+        private readonly FleetList _list;
+        private readonly BuyQuestion _question;
         private readonly List<Tile> _tiles = new();
         private readonly List<VisualElement> _coming = new();
         private readonly Button _again;
@@ -39,11 +43,26 @@ namespace SpaceJunkyard.Presentation
         private float _mapBottom;
         // The refusal has its own words and size, not those of the one before it.
         private bool _came;
-        // The player opened the map after the refusal came.
+        // The player opened the map after the refusal came or the list was opened.
         private bool _mapLast;
+        private int _count;
         private Entity _inView;
+        // The list has been at the ship in view, or was closed when the flight began.
+        private bool _found;
 
-        internal FleetControls(VisualElement root, SalvageHudSystem bridge, IconToggle map)
+        // As long as the question before buying covers the flight.
+        internal event Action<bool> Covers
+        {
+            add => _question.Covers += value;
+            remove => _question.Covers -= value;
+        }
+
+        // The tile that buys.
+        internal Button Offer => _again;
+        private Button InView => _tiles.Find(tile => tile.Button.ClassListContains("chosen"))?.Button;
+
+        // The question lies in the document on top, or the money would stay bright.
+        internal FleetControls(VisualElement root, VisualElement top, SalvageHudSystem bridge, IconToggle map)
         {
             _bridge = bridge;
             _map = map;
@@ -53,11 +72,14 @@ namespace SpaceJunkyard.Presentation
             _toggle = new IconToggle(_panel, "Fleet", PanelSize.Open);
             _state = _panel.Q<PanelBadge>("fleet-state");
             _row = _panel.Q("fleet-row");
+            _list = new FleetList(_panel);
+            _question = new BuyQuestion(top, bridge);
             _again = _row.Q<Button>("again");
             _price = _again.Q<Label>("again-price");
             _picture = _again.Q("again-picture");
             _offer = _again.Q<PanelBadge>("again-state");
             _buying = _again.Q<WaitingDots>("again-buying");
+            _list.Watch(_again);
             // Out of sight in every look that a tile first comes with, so that its face is worked out in a quiet frame before.
             foreach (var looks in new[] { new[] { ButtonRole.Trade }, new[] { ButtonRole.Choice }, new[] { ButtonRole.Choice, "chosen" } })
             {
@@ -69,6 +91,9 @@ namespace SpaceJunkyard.Presentation
                 _coming.Add(coming);
             }
             _again.clicked += Buy;
+            _toggle.Tapped += PreferList;
+            _list.Changed += MakeRoom;
+            _list.Moved += Reveal;
             _bridge.FleetChanged += Refresh;
             _bridge.Bought += Answer;
             _refusal.RegisterCallback<GeometryChangedEvent>(Measure);
@@ -88,6 +113,11 @@ namespace SpaceJunkyard.Presentation
 
         public void Dispose()
         {
+            _question.Dispose();
+            _list.Changed -= MakeRoom;
+            _list.Moved -= Reveal;
+            _list.Dispose();
+            _toggle.Tapped -= PreferList;
             _again.clicked -= Buy;
             _bridge.FleetChanged -= Refresh;
             _bridge.Bought -= Answer;
@@ -109,6 +139,7 @@ namespace SpaceJunkyard.Presentation
         {
             _text = text;
             _again.tooltip = text.Get("hud.again");
+            _question.Translate(text);
             _refusal.Reword(Why());
         }
 
@@ -122,13 +153,16 @@ namespace SpaceJunkyard.Presentation
                 _state.Meet();
             }
             _panel.style.display = _bridge.FleetKnown ? DisplayStyle.Flex : DisplayStyle.None;
-            _toggle.Value = $"{ships.Count}";
+            _toggle.Roll($"{ships.Count}", _count > 0 ? ships.Count.CompareTo(_count) : 0);
+            _count = ships.Count;
+            _list.Fit(ships.Count + 1);
             while (_tiles.Count < ships.Count)
             {
-                var tile = new Tile(_bridge.ShowShip);
+                var tile = new Tile(ShowShip);
+                _list.Watch(tile.Button);
+                _tiles.Add(tile);
                 _row.Insert(_tiles.Count, tile.Button);
                 ClayFaces.Dress(tile.Button);
-                _tiles.Add(tile);
             }
             for (var i = 0; i < _tiles.Count; i++)
             {
@@ -147,6 +181,11 @@ namespace SpaceJunkyard.Presentation
             }
             ShowState(ships);
             ShowOffer();
+            if (!_found && _bridge.FleetKnown && InView != null)
+            {
+                _found = true;
+                Reveal();
+            }
         }
 
         // The worst of the ships out of view. The one in view tells its own on its icon. A single ship has nothing to report
@@ -180,21 +219,33 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowOffer()
         {
-            _again.style.display = _bridge.AgainPrice > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            var dear = _bridge.AgainTooDear && !_bridge.Buying;
             ButtonLock.Set(_again, _bridge.CanBuyAgain && !_bridge.Buying);
-            _price.text = $"${_bridge.AgainPrice}";
+            _price.text = PriceOnTile(_bridge.AgainPrice);
             _again.EnableInClassList("buying", _bridge.Buying);
-            ButtonRole.Give(_again, _bridge.AgainTooDear && !_bridge.Buying ? ButtonRole.Refused : ButtonRole.Trade);
+            ButtonRole.Give(_again, dear ? ButtonRole.Refused : ButtonRole.Trade);
             _buying.Waiting = _bridge.Buying;
-            if (_bridge.AgainTooDear && !_bridge.Buying)
+            if (dear)
             {
                 _offer.Show(MessageLevel.Error, BadgeSign.Money);
             }
             else
             {
-                // Without a free berth there is none to be had either.
+                // Without a free berth or with a full fleet there is none to be had either.
                 _offer.Show(_again.enabledSelf ? MessageLevel.Info : null, BadgeSign.More);
             }
+        }
+
+        // A tap on the tile that buys while it is grey, and not to stop the list.
+        internal bool Refuses(VisualElement control)
+        {
+            return control == _again && _list.Meant;
+        }
+
+        // A ship without a design has none.
+        internal static string PriceOnTile(int price)
+        {
+            return price <= 0 ? "" : price < LongPrice ? $"${price}" : SalvageHud.Short(price);
         }
 
         // The photo of a design, or a rocket if it has none.
@@ -207,8 +258,18 @@ namespace SpaceJunkyard.Presentation
 
         private void Buy()
         {
-            // The last berth may be gone, which is known at once.
-            GameSound.Press(_bridge.BuyAgain);
+            if (_list.Meant)
+            {
+                _question.Ask();
+            }
+        }
+
+        private void ShowShip(Entity ship)
+        {
+            if (_list.Meant)
+            {
+                _bridge.ShowShip(ship);
+            }
         }
 
         private void Answer(Refusal reason)
@@ -237,20 +298,28 @@ namespace SpaceJunkyard.Presentation
             });
         }
 
-        // Whichever came last has the column, if there is no room for both.
+        // The player turned to the other page of the map, which may be longer or shorter.
+        internal void TurnMap()
+        {
+            if (_map.Size == PanelSize.Open)
+            {
+                PreferMap();
+                _toggle.GiveWay(false);
+            }
+        }
+
+        // Whichever came last has the column, if there is no room for all.
         private void MakeRoom()
         {
-            if (!_came)
-            {
-                return;
-            }
             // Another layout opened it again, and there it may reach further down.
             _pushed &= _map.Size != PanelSize.Open;
-            var top = _panel.worldBound.yMin - _refusal.resolvedStyle.marginBottom - _refusal.layout.height;
+            var list = _panel.worldBound.yMax - (_toggle.Size == PanelSize.Open ? _list.Height : _panel.layout.height);
+            var top = _came ? list - _refusal.resolvedStyle.marginBottom - _refusal.layout.height : list;
             var bottom = _pushed ? _mapBottom : _mapPanel.worldBound.yMax;
-            if (_pushed || !(top < bottom))
+            var beside = !_came && _toggle.Size != PanelSize.Open && _mapPanel.ClassListContains(MapFrame.BesideFleet);
+            if (_pushed || beside || !(top < bottom))
             {
-                // A shorter one took the place of the one that needed the room.
+                // A shorter one took the place of what needed the room, or nothing did.
                 if (_pushed && top >= bottom)
                 {
                     _pushed = false;
@@ -261,6 +330,7 @@ namespace SpaceJunkyard.Presentation
             if (_mapLast)
             {
                 _refusal.Leave(MessageEnd.Aside);
+                _toggle.GiveWay(list < bottom);
                 return;
             }
             _pushed = true;
@@ -286,17 +356,40 @@ namespace SpaceJunkyard.Presentation
             _measure.Pause();
             if (_pushed && why != MessageEnd.Replaced && !_refusal.OffScreen)
             {
-                _pushed = false;
-                _map.GiveWay(false);
+                MakeRoom();
             }
         }
 
         private void PreferMap()
         {
             _mapLast = _map.Size == PanelSize.Open;
+            if (!_mapLast)
+            {
+                _toggle.GiveWay(false);
+            }
             if (_pushed)
             {
                 _refusal.Leave(MessageEnd.Aside);
+            }
+        }
+
+        private void PreferList()
+        {
+            if (_toggle.Size == PanelSize.Open)
+            {
+                _mapLast = false;
+                Reveal();
+            }
+            MakeRoom();
+        }
+
+        // It opens at the ship in view, also when the flight begins with it open. On a phone it only opens once the first layout has
+        // told that it is one.
+        private void Reveal()
+        {
+            if (_toggle.Size == PanelSize.Open)
+            {
+                _list.Reveal(InView);
             }
         }
 

@@ -7,8 +7,6 @@ namespace SpaceJunkyard.Presentation
     // turns instead, so that the camera, the lamps and all else in the yard can.
     internal static class YardView
     {
-        // Straight up or down, a turn would no longer tell left from right.
-        internal const float Steepest = 88;
         // Closer to level than this, the bench is seen too much from its edge to drag along it.
         internal const float Shallow = 20;
 
@@ -22,19 +20,6 @@ namespace SpaceJunkyard.Presentation
         internal static bool IsShallow(Vector3 forward)
         {
             return Mathf.Abs(forward.y) < Mathf.Sin(Shallow * Mathf.Deg2Rad) - 1e-4f;
-        }
-
-        // What a drag moves a part along: level from above and below, and upright from the side, turned to the viewer.
-        internal static Plane DragPlane(Quaternion view, Vector3 part)
-        {
-            var forward = view * Vector3.forward;
-            return new Plane(IsShallow(forward) ? new Vector3(forward.x, 0, forward.z).normalized : Vector3.up, part);
-        }
-
-        internal static Vector3 PointAt(Ray ray, Plane plane)
-        {
-            // Unlike Plane.Raycast, also behind the start of the ray.
-            return ray.GetPoint(-plane.GetDistanceToPoint(ray.origin) / Vector3.Dot(plane.normal, ray.direction));
         }
 
         // The point to look at and turn around. The middle of the view stays above the area: on the bench where the view

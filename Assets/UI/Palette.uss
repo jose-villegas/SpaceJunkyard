@@ -13,6 +13,7 @@
 
     /* Panels and what lies in them. Clay lets nothing through. */
     --panel: rgb(38, 45, 102);
+    --state-beat: rgb(36, 96, 124);
     /* The floor under a row of choices. */
     --groove: rgb(23, 28, 71);
     /* What the player writes, and the notes about a design. */
@@ -23,7 +24,14 @@
     --cursor: rgb(255, 184, 44);
     --bar: rgb(20, 25, 68);
     --line: rgb(61, 71, 136);
+    /* A station that takes no order now. */
+    --row-off: rgb(51, 57, 82);
+    /* Between the steps of a bar. */
+    --notch: rgba(10, 14, 50, 0.55);
     --badge: rgb(17, 22, 58);
+    /* Behind the picture of the ship in view, in the middle and further out. */
+    --avatar-light: rgb(163, 182, 255);
+    --avatar-light-far: rgb(138, 159, 240);
     /* Over everything behind a question. */
     --dim: rgba(8, 10, 28, 0.55);
     /* Darker behind the languages and the question of the menu, which cover all of it. */
@@ -77,12 +85,16 @@
     /* A sign beside a point or a number. The face is the colour of the text. */
     --bead-ink: rgb(31, 38, 88);
     --bead-tip: rgb(236, 220, 192);
+    --bead-shadow: rgba(0, 0, 8, 0.6);
     /* What a value counts, after the real thing: gold coins, a spark, oil against the light, cardboard, a kettlebell. A bar
        has the colour of its sign, but for fuel, which is darker over a larger face. */
     --money: rgb(255, 193, 77);
     --energy: rgb(132, 177, 255);
     --fuel: rgb(217, 138, 71);
     --fuel-bar: rgb(201, 118, 47);
+    /* The part of the tank that a trip takes, and the stripes over it. */
+    --fuel-used: rgb(255, 189, 105);
+    --fuel-used-stripe: rgb(115, 59, 41);
     --cargo: rgb(216, 191, 152);
     --weight: rgb(197, 140, 255);
     --collect: rgb(255, 244, 214);
@@ -107,15 +119,14 @@
     --groove-dent-light: rgb(60, 72, 140);
 
     /* The menu. */
-    --knob: rgb(84, 240, 216);
     --title: rgb(255, 242, 204);
     --title-accent: rgb(255, 196, 72);
     --title-outline: rgb(72, 32, 63);
     --title-shadow: rgb(151, 66, 57);
 
     /* In space, a little see-through. */
-    --orbit-line: rgba(110, 240, 240, 0.86);
-    --target-line: rgba(255, 184, 44, 0.95);
+    --orbit-line: rgba(255, 234, 112, 0.86);
+    --target-line: rgba(255, 244, 214, 0.95);
 
     /* Corners. */
     --round-panel: 22px;
@@ -125,6 +136,12 @@
     --round-card: 21px;
     --round-big: 29px;
     --round-tile: 17px;
+    --round-row: 15px;
+    /* That of the panel, less the 7 between them. */
+    --round-avatar: 15px;
+    /* A command with its word, and with only its sign. */
+    --round-command: 25px;
+    --round-command-line: 21px;
     /* The speed that is on, or comes next, in the corner of its panel. */
     --round-speed: 20px;
     --round-field: 20px;
@@ -134,32 +151,9 @@
     --round-hollow: 10px;
     --round-plate: 8px;
     --round-bar: 5px;
-    --round-bar-menu: 6px;
-    --round-knob: 16px;
+    --round-bar-menu: 8px;
     --round-filter-choice: 13px;
 
-    /* Room between an edge and what lies beside it. It goes with the corners above: rounder ones need more. */
-    --room-ship-top: 10px;
-    --room-ship-side: 12px;
-    --room-ship-bottom: 6px;
-    /* How much further the row of its values reaches in. */
-    --room-values: 0;
-    --room-meter: 3px;
-    /* Before the first ship of the fleet. */
+    /* Room before the first ship of the fleet. It goes with the corners above: rounder ones need more. */
     --room-fleet: 4px;
-    /* Beside the price of the next ship. */
-    --room-price: 9px;
-}
-/* Phones, and larger UI sizes. */
-.compact {
-
-    --room-ship-top: 7px;
-    --room-ship-bottom: 3px;
-    --room-meter: 0;
-}
-/* A small phone, or a larger size on one. */
-.compact.slim {
-    --room-ship-top: 8px;
-    --room-ship-bottom: 2px;
-    --room-values: -4px;
 }

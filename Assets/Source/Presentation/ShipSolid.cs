@@ -42,16 +42,6 @@ namespace SpaceJunkyard.Presentation
             Block = block;
         }
 
-        // The arm on one side of a set of solar wings.
-        internal static ShipSolid Spar(in ClayPiece wing, int side)
-        {
-            var spar = new ShipSolid(wing.Center + math.rotate(wing.Rotation, new float3(0, 0, 2 * side)), ShipClay.Spar);
-            spar.Piece.Rotation = wing.Rotation;
-            // Arms are not clay, so nothing flows into them.
-            spar.Piece.Hard = true;
-            return spar;
-        }
-
         internal readonly float Distance(float3 point)
         {
             if (Block.w == 0)
@@ -65,6 +55,13 @@ namespace SpaceJunkyard.Presentation
                 return ClayPiece.RoundedBlock(new float3(radius, p.y, 0), new float3(Disc, Block.y, 0), Block.w);
             }
             return ClayPiece.RoundedBlock(p, Block.xyz, Block.w);
+        }
+
+        // How far a block reaches from the ship's origin in a direction.
+        internal readonly float Extent(float3 direction)
+        {
+            var local = math.abs(math.rotate(math.conjugate(Piece.Rotation), direction));
+            return math.dot(Piece.Center, direction) + math.dot(local, Block.xyz) + Block.w;
         }
 
         // True if two points, one in each solid, lie within reach. Counts the work it took to find them or to prove
@@ -142,12 +139,33 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        private readonly int Parts()
+        // How thick the solid is with its bowl filled: across the largest ball that fits into one of its parts.
+        internal readonly float Thickness()
+        {
+            var thickness = 0f;
+            for (var i = 0; i < FilledParts(); i++)
+            {
+                thickness = math.max(thickness, FilledPart(i).Thickness());
+            }
+            return thickness;
+        }
+
+        internal readonly int FilledParts()
+        {
+            return Block.w == 0 ? Piece.FilledSolids() : 1;
+        }
+
+        internal readonly SolidPart FilledPart(int index)
+        {
+            return Block.w == 0 ? Piece.FilledSolid(index) : Part(index);
+        }
+
+        internal readonly int Parts()
         {
             return Block.w == 0 ? Piece.Solids() : 1;
         }
 
-        private readonly SolidPart Part(int index)
+        internal readonly SolidPart Part(int index)
         {
             return Block.w == 0
                 ? Piece.Solid(index)

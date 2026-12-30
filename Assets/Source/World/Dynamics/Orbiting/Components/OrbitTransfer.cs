@@ -65,6 +65,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public bool Coasting => _elapsed < -_halfBurn;
         // Not the same as Coasting: a trip planned without preparation is at its first burn from the start.
         internal bool AwaitsIgnition => _duration > 0 && !_ignited;
+        internal bool Committed => Remaining > 0 && !AwaitsIgnition;
         public bool Burning => !Coasting && (_elapsed < _halfBurn || Circularizing);
         public double UntilBurn => Coasting ? -_halfBurn - _elapsed : math.max(0, Remaining - 2 * _halfBurn);
         public OrbitShape Shape { get; private set; }
@@ -77,6 +78,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public Orbiter Arrival => _arrival;
         // When the ship would be at the point where Arrival is, had its second burn taken no time.
         internal double UntilArrival => _duration - _elapsed;
+        internal bool Phasing => _sweep == Turn;
 
         // Speed, heading and shape are only worked out while time passes, so a paused game needs them from the save.
         internal OrbitTransfer(in SavedFlight saved)
@@ -153,6 +155,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 _elapsed = -wait,
                 Shape = new OrbitShape(from),
                 Speed = ship.CircularSpeed(mass),
+                Heading = ship.CurrentAngle,
                 _duration = duration,
                 _axis = axis,
                 _eccentricity = 1 - from / axis,
@@ -162,6 +165,14 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             };
             plan._impulses = new double2(plan.FindImpulse(false, mass), plan.FindImpulse(true, mass));
             return plan;
+        }
+
+        // Only the fixed geometry and timing. Advancing a copy leaves this comparison true until cutoff.
+        internal readonly bool SamePlan(in OrbitTransfer other)
+        {
+            return _duration == other._duration && _halfBurn == other._halfBurn && _departure == other._departure &&
+                _axis == other._axis && _eccentricity == other._eccentricity && _sweep == other._sweep &&
+                _arrival.Radius == other._arrival.Radius && _arrival.CurrentAngle == other._arrival.CurrentAngle;
         }
 
         // The change of speed within this step, whichever way it goes.

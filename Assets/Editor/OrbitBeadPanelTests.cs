@@ -4,7 +4,8 @@ using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
-using SpaceJunkyard.World.Saves;
+using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Spacing;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -27,55 +28,115 @@ namespace SpaceJunkyard.Tests
             panel.style.display = DisplayStyle.Flex;
             panel.AddToClassList("open");
             _root.Q<SafeArea>().Add(panel);
+            ClayFaces.Dress(panel);
             using var map = new OrbitMap(panel);
             try
             {
                 yield return UseFlightScreen(("Small Android", 1280, 720, 320, 0, 130), resources);
                 var colors = OrbitColors.Read(_root.customStyle);
                 Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)colors.BeadTip);
+                Assert.AreEqual(PaletteTests.Named("bead-shadow"), (Color32)colors.BeadShadow);
                 map.Paint(colors);
                 using (var pen = new Painter2D())
                 {
-                    panel.Q<FloatingLabel>("pe").Point(pen, new Vector2(15, 15), new Vector2(45, 15), colors);
+                    var pe = panel.Q<FloatingLabel>("pe");
+                    var centre = new Vector2(30, 30);
+                    var unit = pe.Q(className: "bead").layout.height / 21;
+                    pen.lineWidth = 5;
+                    pe.Point(pen, centre, centre + Vector2.down * (16 * unit), colors);
+                    Assert.AreEqual(5, pen.lineWidth, "A nearby mark needs only the tip");
+                    Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
+                    pe.Point(pen, centre, centre + Vector2.down * (18 * unit), colors);
+                    Assert.AreEqual(1.5f, pen.lineWidth);
+                    Assert.AreEqual(PaletteTests.Named("text"), (Color32)pen.strokeColor);
                     Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
                 }
                 var tracks = panel.Q("tracks");
-                Assert.AreEqual(56, tracks.layout.height, 1);
+                Assert.AreEqual(44, tracks.layout.height, 1);
+                map.Destination = "Aster";
                 Assert.AreEqual(206, panel.layout.width, 1);
                 Assert.AreEqual(120, panel.layout.height, 1);
-                var flight = new OrbitTransfer(new SavedFlight { Duration = 7924.2, HalfBurn = 4 });
+                var trip = MapTrip(7924.2);
+                var prediction = new TripPrediction();
                 var exposure = new OrbitExposure();
-                exposure.Begin(new OrbitShape(144, 0.0001), default, 0);
                 foreach (var language in text.Languages)
                 {
                     text.Use(language);
                     map.Translate(text);
-                    map.Show(new Orbiter(144), flight, default, false, exposure, true);
+                    prediction.Update(trip);
+                    exposure.Begin(new OrbitShape(26), default, 0);
+                    map.Show(trip.Orbit, trip.Flight, prediction, exposure, true);
+                    Assert.AreEqual(26.0.ToString("0.0", language.Culture), Figures(panel.Q("pe")));
+                    exposure.Begin(new OrbitShape(144, 0.0001), default, 0);
+                    map.Show(trip.Orbit, trip.Flight, prediction, exposure, true);
                     yield return null;
                     yield return null;
                     CheckFit(panel, language.Code);
+                    if (language.Code == "de")
+                    {
+                        yield return CheckJoinedNote(panel, text);
+                    }
                     var pe = text.Format("map.pe", "p", 144.0);
                     var ap = text.Format("map.ap", "a", 144.0);
                     Assert.AreEqual($"{pe} · {ap}", map.RadiiName);
-                    Assert.AreEqual(text.Format("map.arrival", "m", 132, "s", 5), map.ArrivalName);
-                    Assert.AreEqual(text.Get("hud.orbit"), map.ToggleName);
-                    Assert.AreEqual(map.ArrivalName, map.FoldedName);
+                    var arrival = text.Format("map.arrival", "m", 132, "s", 5);
+                    Assert.AreEqual($"Aster, {arrival}", map.FoldedName);
+                    Assert.AreEqual($"{text.Get("hud.map")}, {text.Get("hud.orbit")}", map.ToggleName);
+                    var ignition = text.Format("map.ignition", "m", prediction.BurnSeconds / 60, "s", prediction.BurnSeconds % 60);
+                    Assert.AreEqual($"{ignition}, {arrival}", map.ArrivalName);
                     Assert.AreEqual("132:05", Figures(panel.Q("map-clock")));
-                    Assert.IsFalse(panel.Q("pe").ClassListContains("shown"));
-                    Assert.IsFalse(panel.Q("ap").ClassListContains("shown"));
+                    foreach (var end in new[] { "pe", "ap" })
+                    {
+                        Assert.IsTrue(panel.Q(end).ClassListContains("shown"), "The numbers stay without their beads");
+                        Assert.AreEqual(0, panel.Q(end).Q(className: "bead").resolvedStyle.opacity);
+                    }
+                    Assert.IsTrue(Shown(panel.Q("map-burn")));
+                    Assert.IsTrue(Shown(panel.Q("map-clock").Q(className: "prefix")));
+                    CheckMapTimes(panel);
                     var number = 144.0.ToString("0.0", language.Culture);
-                    Assert.AreEqual(number, Figures(panel.Q("pe-value")));
-                    Assert.AreEqual(number, Figures(panel.Q("ap-value")));
+                    Assert.AreEqual(number, Figures(panel.Q("pe")));
+                    Assert.AreEqual(number, Figures(panel.Q("ap")));
+                    CheckSeparator(panel.Q("pe"));
+                    CheckSeparator(panel.Q("map-clock"));
                 }
-                yield return CheckChangingMap(panel, map, exposure);
+                yield return CheckChangingMap(panel, map, exposure, prediction);
+                yield return TwoFrames();
+                CheckMapMargin(tracks);
+                var clock = panel.Q("map-clock");
+                var fuel = clock.Q<OrbitBead>(className: "prefix");
+                var timer = clock.Q<OrbitBead>(className: "numbered");
+                Assert.AreEqual(LabelSign.Fuel, fuel.Sign);
+                Assert.AreEqual(LabelSign.Timer, timer.Sign);
+                Assert.IsTrue(Drawn(fuel, "bead-ink") && Drawn(timer, "bead-ink"));
                 yield return CheckReopening(panel);
                 yield return CheckSingleEnds(panel, map, exposure, text);
                 yield return CheckFirstFigures(panel, map, exposure);
-                var braking = new OrbitTransfer(new SavedFlight { Duration = 10, Elapsed = 11, HalfBurn = 4 });
-                map.Show(new Orbiter(92), braking, default, false, exposure, true);
+                var wait = TripPredictionTests.Plan(preparation: 610000);
+                prediction.Update(wait);
+                map.Show(wait.Orbit, wait.Flight, prediction, exposure, true);
+                yield return LayoutSettles();
+                var digits = panel.Q<FloatingLabel>("map-burn");
+                Assert.IsTrue(Shown(digits) && !Shown(digits.First));
+                var hit = new LabelHit(digits.worldBound.center);
+                map.Offer(ref hit);
+                Assert.AreSame(digits, hit.Source);
+                Assert.AreSame(digits, hit.Face);
+                Assert.AreEqual(LabelSign.Flame, hit.First);
+                // Sample between ticks: advancing through a long wait can land just above a whole second.
+                var braking = MapTrip(-1.5);
+                prediction.Update(braking);
+                map.Show(braking.Orbit, braking.Flight, prediction, exposure, true);
                 Assert.IsFalse(panel.Q("arrival").ClassListContains("flying"), "The meeting has passed, though the engine is still on");
-                Assert.AreEqual(text.Get("hud.orbit"), map.ArrivalName);
+                Assert.AreEqual("0:03", Figures(panel.Q("map-burn")));
+                Assert.AreEqual(text.Get("yard.burn") + " 0:03", map.ArrivalName);
                 Assert.AreEqual("", map.FoldedName);
+                var preparation = TripPredictionTests.Plan(44, 44);
+                prediction.Update(preparation);
+                map.Show(preparation.Orbit, preparation.Flight, prediction, exposure, true);
+                yield return LayoutSettles();
+                Assert.IsFalse(prediction.Bars);
+                Assert.IsTrue(Shown(panel.Q("map-burn")));
+                Assert.AreEqual("0:08", Figures(panel.Q("map-burn")));
             }
             finally
             {
@@ -93,18 +154,16 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
             var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
-            yield return Within(60, () => bridge.CanCollect);
-            bridge.RequestPause(true);
-            yield return Within(5, () => bridge.Paused);
+            yield return PauseOnTheWay(bridge);
             var ship = bridge.Selected;
             var orbit = World.GetComponentData<Orbiter>(ship);
             var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
-            var flight = OrbitTransfer.Plan(orbit, new Orbiter(44, 1.48), mass, preparation: 6500);
-            flight.Advance(ref orbit, mass, flight.UntilArrival - 5999.5);
-            World.SetComponentData(ship, orbit);
-            World.SetComponentData(ship, flight);
+            var anchor = World.GetComponentData<Collector>(ship).Target;
+            var target = World.GetComponentData<GarbagePatch>(anchor).PocketOrbit(World.GetComponentData<Orbiter>(anchor));
+            var flight = OrbitTransfer.Plan(orbit, target, mass, preparation: 6500);
+            AdvanceToMeeting(bridge, flight, 5999.5);
             var clock = _root.Q("map-clock");
-            yield return Within(5, () => Shown(clock) && Figures(clock) == "100:00");
+            yield return TestClock.Trip(5, () => Shown(clock) && Figures(clock) == "100:00");
             yield return LayoutSettles();
             var fields = new[] { "bead", "whole", "separator", "fraction" };
             var before = System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound);
@@ -113,11 +172,10 @@ namespace SpaceJunkyard.Tests
             {
                 clock.Q(className: key).RegisterCallback<GeometryChangedEvent>(_ => changes++);
             }
-            var capture = Time.captureDeltaTime;
             try
             {
                 // One game second per frame. Stop at the first new reading, even if the runner misses a frame.
-                Time.captureDeltaTime = 1f / 120;
+                TestClock.Hold(1f / 120);
                 yield return null;
                 bridge.Updated += StopAfterStep;
                 bridge.RequestSpeed(120);
@@ -129,7 +187,7 @@ namespace SpaceJunkyard.Tests
             finally
             {
                 bridge.Updated -= StopAfterStep;
-                Time.captureDeltaTime = capture;
+                TestClock.Release();
                 bridge.RequestSpeed(1);
             }
 
@@ -148,14 +206,14 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
             var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
-            yield return Within(60, () => bridge.CanCollect && Shown(_root.Q("ap-value")));
+            yield return Within(60, () => bridge.Can(OrderAction.Collect) && Shown(_root.Q("ap")));
             yield return LayoutSettles();
-            var mark = _root.Q("ap");
-            var row = _root.Q("ap-value");
+            var row = _root.Q("ap");
+            var mark = row.Q(className: "bead");
             var capture = Time.captureDeltaTime;
             var failures = new List<string>();
             // Hold the scene switch until both animations are running, even on a slow first load.
-            var load = SceneManager.LoadSceneAsync("Shipyard", LoadSceneMode.Single);
+            var load = SceneManager.LoadSceneAsync(SceneNames.Shipyard, LoadSceneMode.Single);
             load.allowSceneActivation = false;
             try
             {
@@ -211,15 +269,25 @@ namespace SpaceJunkyard.Tests
 
         private static bool Rolling(VisualElement row)
         {
+            return RollingDigits(row).First() != null;
+        }
+
+        private static List<string> Outgoing(VisualElement row)
+        {
+            return RollingDigits(row).ToList().ConvertAll(label => label.text);
+        }
+
+        private static UQueryBuilder<Label> RollingDigits(VisualElement row)
+        {
             return row.Query<Label>().Where(label => label.style.position.value == Position.Absolute &&
-                label.style.display.value == DisplayStyle.Flex).First() != null;
+                label.style.display.value == DisplayStyle.Flex);
         }
 
         private static IEnumerator CheckSingleEnds(VisualElement panel, OrbitMap map, OrbitExposure exposure, ILocalizer text)
         {
             var shape = exposure.Path;
             var ship = new Orbiter(92);
-            var flight = new OrbitTransfer(new SavedFlight { Duration = 59 });
+            var trip = new TripPrediction();
             foreach (var (ends, pe) in new[]
                 {
                     (new MapEnds(shape.Low, null), true),
@@ -228,13 +296,11 @@ namespace SpaceJunkyard.Tests
                 })
             {
                 exposure.Begin(shape, default, 0, ends);
-                map.Show(ship, flight, default, false, exposure, true);
+                map.Show(ship, default, trip, exposure, true);
                 yield return null;
                 yield return null;
                 Assert.AreEqual(pe, panel.Q("pe").ClassListContains("shown"));
                 Assert.AreEqual(!pe, panel.Q("ap").ClassListContains("shown"));
-                Assert.AreEqual(pe, Shown(panel.Q("pe-value")));
-                Assert.AreEqual(!pe, Shown(panel.Q("ap-value")));
                 Assert.IsTrue(Inside(panel.worldBound, panel.Q(pe ? "pe" : "ap").worldBound));
                 Assert.AreEqual(pe ? text.Format("map.pe", "p", 92.0) : text.Format("map.ap", "a", 138.0), map.RadiiName);
             }
@@ -242,15 +308,29 @@ namespace SpaceJunkyard.Tests
             exposure.Begin(new OrbitShape(-92, 2), default, 0);
             Assert.AreEqual(92, exposure.Path.Low);
             Assert.Less(exposure.Path.High, 0);
-            map.Show(ship, flight, default, false, exposure, true);
+            map.Show(ship, default, trip, exposure, true);
             yield return LayoutSettles();
-            Assert.IsTrue(Shown(panel.Q("pe-value")));
-            Assert.IsFalse(Shown(panel.Q("ap-value")));
-            Assert.IsFalse(panel.Q("pe").ClassListContains("shown"));
-            Assert.IsFalse(panel.Q("ap").ClassListContains("shown"));
-            exposure.Begin(shape, default, 0, new MapEnds(92, null));
-            map.Show(ship, flight, default, false, exposure, true);
             Assert.IsTrue(panel.Q("pe").ClassListContains("shown"));
+            Assert.IsFalse(panel.Q("ap").ClassListContains("shown"));
+            Assert.Less(Vector2.Distance(panel.Q("tracks").worldBound.center, panel.Q("pe").worldBound.center), 1, "Alone in the middle");
+            exposure.Begin(shape, default, 0, new MapEnds(92, null));
+            map.Show(ship, default, trip, exposure, true);
+            Assert.IsTrue(panel.Q("pe").ClassListContains("shown"));
+        }
+
+        // A bad fill can join either tip to the map's origin even when every layout rect is right.
+        private void CheckMapMargin(VisualElement tracks)
+        {
+            var strip = tracks.worldBound;
+            strip.x += strip.width * 0.02f;
+            strip.width *= 0.05f;
+            foreach (var pixel in Pixels(strip))
+            {
+                if (pixel.r > 160 && pixel.g > 160)
+                {
+                    Assert.Fail("A connector crosses the empty left margin of the map");
+                }
+            }
         }
 
         private static IEnumerator CheckReopening(VisualElement panel)
@@ -296,13 +376,14 @@ namespace SpaceJunkyard.Tests
         {
             var folded = panel.Q("folded-clock");
             var icon = panel.Q("orbit-toggle");
-            foreach (var seconds in new[] { 60005, 450, 3599 })
+            foreach (var seconds in new[] { 60005, 88, 725, 450, 3599 })
             {
                 panel.RemoveFromClassList("open");
                 icon.Q(className: "open-face").style.display = DisplayStyle.None;
-                map.Folded(default, false);
-                var trip = new OrbitTransfer(new SavedFlight { Duration = seconds });
-                map.Folded(trip, true);
+                var trip = MapTrip(seconds - 0.5);
+                var prediction = new TripPrediction();
+                prediction.Update(trip);
+                map.Folded(prediction, true);
                 yield return LayoutSettles();
                 Assert.AreEqual($"{seconds / 60}:{seconds % 60:00}", Figures(folded));
                 Assert.IsTrue(Inside(icon.worldBound, folded.worldBound));
@@ -312,37 +393,81 @@ namespace SpaceJunkyard.Tests
                 }
                 else
                 {
-                    yield return CheckLongCarry(folded, flight => map.Folded(flight, false));
+                    yield return CheckLongCarry(folded, trip, prediction, _ => map.Folded(prediction, false));
                 }
                 panel.AddToClassList("open");
                 icon.Q(className: "open-face").style.display = DisplayStyle.Flex;
                 map.Translate(LocalizerHost.Current);
                 exposure.Begin(new OrbitShape(44), default, 0);
-                map.Show(new Orbiter(44), trip, default, false, exposure, true);
+                prediction.Update(trip);
+                map.Show(trip.Orbit, trip.Flight, prediction, exposure, true);
                 yield return LayoutSettles();
                 if (seconds < 6000)
                 {
-                    yield return CheckVisibleDigits(panel.Q("map-clock"), null);
+                    CheckSeparator(panel.Q("map-clock"));
                 }
                 else
                 {
-                    yield return CheckLongCarry(panel.Q("map-clock"),
-                        flight => map.Show(new Orbiter(44), flight, default, false, exposure, true));
+                    CheckMapTimes(panel);
+                    Assert.IsTrue(Shown(panel.Q("map-clock").Q(className: "prefix")));
+                    Assert.IsTrue(Shown(panel.Q("map-clock").Q(className: "numbered")));
+                    yield return CheckLongCarry(panel.Q("map-clock"), trip, prediction,
+                        step => map.Show(step.Orbit, step.Flight, prediction, exposure, true));
+                    CheckMapTimes(panel);
                 }
-                yield return CheckGrowingRadius(panel.Q("pe-value"), map, exposure, trip);
+                yield return CheckGrowingRadius(panel.Q("pe"), map, exposure, trip, prediction);
             }
-            map.Folded(default, false);
+            map.Folded(new TripPrediction(), false);
         }
 
-        private static IEnumerator CheckLongCarry(VisualElement clock, System.Action<OrbitTransfer> show)
+        private static IEnumerator CheckJoinedNote(VisualElement panel, ILocalizer text)
+        {
+            var ap = new LabelHit(panel.worldBound.center);
+            ap.Offer(panel, panel.worldBound, LabelSign.Ap, LabelSign.Timer, false);
+            var (heading, words) = ap.Explain(text, new MapEnds(26, 44), false);
+            var note = new PopUp { InPlace = true };
+            note.AddToClassList("note");
+            panel.parent.Add(note);
+            try
+            {
+                note.Show(MessageLevel.Info, words, heading: heading);
+                yield return LayoutSettles();
+                var body = note.Q<RoleText>(className: "words");
+                var width = body.MeasureTextSize(words, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+                Assert.LessOrEqual(width, note.contentRect.width + 1, "One line for each sign on the smallest phone");
+            }
+            finally
+            {
+                note.RemoveFromHierarchy();
+            }
+        }
+
+        private static void CheckMapTimes(VisualElement panel)
+        {
+            var burn = panel.Q("map-burn").worldBound;
+            var clock = panel.Q("map-clock").worldBound;
+            Assert.IsTrue(Inside(panel.worldBound, burn));
+            Assert.Less(burn.xMax, clock.xMin);
+            Assert.IsTrue(Inside(panel.worldBound, clock));
+            Assert.Greater(clock.yMin, panel.Q("orbit-toggle").worldBound.yMax, "Below the switch and the icon");
+        }
+
+        private static IEnumerator CheckLongCarry(VisualElement clock, TripSnapshot trip, TripPrediction prediction,
+            System.Action<TripSnapshot> show)
         {
             var fields = new[] { "thousands", "whole", "separator", "fraction" };
             var leading = clock.Q<Label>(className: "thousands");
-            show(new OrbitTransfer(new SavedFlight { Duration = 60005, Elapsed = 5 }));
+            TripPredictionTests.Step(ref trip, 5);
+            prediction.Update(trip);
+            Assert.IsFalse(prediction.Changed);
+            show(trip);
             yield return Seconds(0.25f);
             Assert.AreEqual("1000:00", Figures(clock));
             var before = System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound);
-            show(new OrbitTransfer(new SavedFlight { Duration = 60005, Elapsed = 6 }));
+            TripPredictionTests.Step(ref trip, 1);
+            prediction.Update(trip);
+            Assert.IsFalse(prediction.Changed);
+            show(trip);
             Assert.AreEqual("999:59", Figures(clock));
             Assert.AreEqual("", leading.text, "The old one rolls out in its own empty column");
             Assert.IsTrue(clock.ClassListContains("long"));
@@ -353,7 +478,8 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(before, System.Array.ConvertAll(fields, key => clock.Q(className: key).worldBound));
         }
 
-        private static IEnumerator CheckGrowingRadius(VisualElement low, OrbitMap map, OrbitExposure exposure, OrbitTransfer trip)
+        private static IEnumerator CheckGrowingRadius(VisualElement low, OrbitMap map, OrbitExposure exposure,
+            TripSnapshot trip, TripPrediction prediction)
         {
             yield return CheckVisibleDigits(low, null);
             var whole = low.Q(className: "whole");
@@ -361,14 +487,29 @@ namespace SpaceJunkyard.Tests
             foreach (var (radius, extra) in new[] { (99.9, 0), (100.0, 1), (99.9, 1) })
             {
                 exposure.Begin(new OrbitShape(radius), default, 0);
-                map.Show(new Orbiter(radius), trip, default, false, exposure, true);
+                prediction.Update(trip);
+                map.Show(new Orbiter(radius), trip.Flight, prediction, exposure, true);
                 yield return LayoutSettles();
                 Assert.AreEqual(two + extra * 6.6f, whole.layout.width, 1);
             }
         }
 
+        private static void CheckSeparator(VisualElement number)
+        {
+            var separator = number.Q(className: "separator").layout;
+            var fraction = number.Q(className: "fraction");
+            // Layout snaps both edges to panel pixels before the label scales with depth.
+            var pixel = 1f / number.panel.scaledPixelsPerPoint;
+            Assert.Greater(separator.width, 0, Figures(number));
+            Assert.AreEqual(3, separator.width, pixel, Figures(number));
+            Assert.AreEqual(separator.xMin, number.Q(className: "whole").layout.xMax, 0.1f);
+            Assert.AreEqual(separator.xMax, fraction.layout.xMin, 0.1f);
+            Assert.AreEqual(TextAnchor.MiddleLeft, fraction.resolvedStyle.unityTextAlign);
+        }
+
         private static IEnumerator CheckVisibleDigits(VisualElement number, VisualElement icon)
         {
+            CheckSeparator(number);
             var first = number.Q<Label>(className: "whole");
             var last = number.Q<Label>(className: "fraction");
             Assert.AreEqual(WhiteSpace.NoWrap, first.resolvedStyle.whiteSpace);
@@ -391,7 +532,9 @@ namespace SpaceJunkyard.Tests
                 else
                 {
                     // Nunito's tabular digits advance by 0.6 em. Ignore the atlas padding around the ink.
-                    var gap = start - first.resolvedStyle.fontSize * 0.3f - number.Q(className: "bead").worldBound.xMax;
+                    var bead = number.Q(className: "numbered").worldBound;
+                    var half = first.resolvedStyle.fontSize * 0.3f;
+                    var gap = number.ClassListContains("leans-left") ? bead.xMin - end - half : start - half - bead.xMax;
                     Assert.AreEqual(5, gap, 1, Figures(number));
                 }
             }
@@ -419,6 +562,13 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        private static TripSnapshot MapTrip(double remaining)
+        {
+            var trip = TripPredictionTests.Plan(26, 44, 1.48, 8, 61000);
+            TripPredictionTests.Step(ref trip, trip.Flight.UntilArrival - remaining);
+            return trip;
+        }
+
         private static string Figures(VisualElement label)
         {
             var prefix = label.ClassListContains("extended") ? label.Q<Label>(className: "millions").text : "";
@@ -430,41 +580,36 @@ namespace SpaceJunkyard.Tests
                 label.Q<Label>(className: "fraction").text;
         }
 
-        private static IEnumerator CheckChangingMap(VisualElement panel, OrbitMap map, OrbitExposure exposure)
+        private static IEnumerator CheckChangingMap(VisualElement panel, OrbitMap map, OrbitExposure exposure,
+            TripPrediction prediction)
         {
-            var pe = panel.Q("pe-value").Q<Label>(className: "bead");
-            var ap = panel.Q("ap-value").Q<Label>(className: "bead");
-            var before = (pe.worldBound, ap.worldBound);
-            var decimalPoint = panel.Q("pe-value").Q(className: "separator").worldBound;
+            var pe = panel.Q("pe").Q<Label>(className: "bead");
+            var ap = panel.Q("ap").Q<Label>(className: "bead");
             var colon = panel.Q("map-clock").Q(className: "separator").worldBound;
             var height = panel.layout.height;
             exposure.Begin(new OrbitShape(115, 0.2), default, 0);
-            var shorter = new OrbitTransfer(new SavedFlight { Duration = 59 });
-            map.Show(new Orbiter(92), shorter, default, false, exposure, true);
+            var shorter = MapTrip(59);
+            prediction.Update(shorter);
+            Assert.IsFalse(prediction.Changed);
+            map.Show(shorter.Orbit, shorter.Flight, prediction, exposure, true);
             yield return null;
             yield return null;
-            Assert.AreEqual(before, (pe.worldBound, ap.worldBound), "Only the digits roll");
-            Assert.AreEqual(decimalPoint, panel.Q("pe-value").Q(className: "separator").worldBound);
             Assert.AreEqual(colon, panel.Q("map-clock").Q(className: "separator").worldBound);
             Assert.AreEqual(height, panel.layout.height);
-            Assert.IsNotNull(panel.Q("pe-value").Q<Label>(className: "whole").PostProcessTextVertices);
+            Assert.IsNotNull(panel.Q("pe").Q<Label>(className: "whole").PostProcessTextVertices);
             Assert.IsNull(pe.PostProcessTextVertices);
             Assert.IsTrue(panel.Q("pe").ClassListContains("shown"));
             Assert.IsTrue(panel.Q("ap").ClassListContains("shown"));
             Assert.IsFalse(panel.Q("pe").worldBound.Overlaps(panel.Q("ap").worldBound));
-            foreach (var sign in new[] { "pe", "ap" })
+            var middle = panel.Q("tracks").worldBound.center.x;
+            foreach (var bead in new[] { pe, ap })
             {
-                var onTrack = panel.Q(sign).Q<Label>(className: "bead");
-                var onLine = panel.Q(sign + "-value").Q<Label>(className: "bead");
-                Assert.AreEqual(onLine.text, onTrack.text);
-                Assert.Less(Vector2.Distance(onLine.layout.size, onTrack.layout.size), 0.6f);
-                var digits = onLine.parent.Q(className: "whole");
-                Assert.AreEqual(5, digits.worldBound.xMin - onLine.worldBound.xMax, 0.6f);
-                Assert.AreEqual(11, onTrack.resolvedStyle.fontSize);
-                Assert.GreaterOrEqual(PaletteTests.Contrast(onTrack.resolvedStyle.color, PaletteTests.Face(onTrack)), 4.5f);
-                Assert.IsTrue(Inside(panel.worldBound, onTrack.worldBound));
-                Assert.Less(onTrack.worldBound.yMax, onLine.worldBound.yMin);
-                Assert.AreEqual(PickingMode.Ignore, onTrack.pickingMode);
+                var (at, whole, last) = (bead.worldBound, bead.parent.Q(className: "whole").worldBound, bead.parent.Q(className: "fraction").worldBound);
+                Assert.AreEqual(5, at.center.x < middle ? at.xMin - last.xMax : whole.xMin - at.xMax, 0.6f, "The number is on the side away from the orbit");
+                Assert.AreEqual(11, bead.resolvedStyle.fontSize);
+                Assert.GreaterOrEqual(PaletteTests.Contrast(bead.resolvedStyle.color, PaletteTests.Face(bead)), 4.5f);
+                Assert.IsTrue(Inside(panel.worldBound, bead.parent.worldBound));
+                Assert.AreEqual(PickingMode.Ignore, bead.pickingMode);
             }
         }
     }

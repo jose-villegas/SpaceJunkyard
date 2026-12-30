@@ -23,7 +23,7 @@ namespace SpaceJunkyard.Presentation
             var root = GetComponent<UIDocument>().rootVisualElement;
             _cheats = new CheatScreen(root, _resources.rootVisualElement)
             {
-                LetGo = _flight.LetGo, Remember = _flight.Look.Remember, ChipArea = () => ChipArea(root)
+                LetGo = _flight.LetGo, Remember = _flight.Remember, ChipArea = () => ChipArea(root)
             };
             GameCheats.Enter("Flight", _cheats,
                 new CheatRow("flight.fuel", "Ship", "Fuel", "ship")

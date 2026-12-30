@@ -6,7 +6,7 @@ using UnityEngine.UIElements;
 namespace SpaceJunkyard.Presentation
 {
     // In place of a scroll bar: a soft edge where more of a list goes on out of sight, above, below or both. It is measured
-    // again only when the list scrolls or changes size.
+    // again only when the list scrolls or changes size. While there is more, the list ends at the round corners of the clay it lies on.
     internal sealed class EdgeFades
     {
         // How far past an edge the list must go before that edge fades, in points.
@@ -15,6 +15,7 @@ namespace SpaceJunkyard.Presentation
         // that is cut, and comes and goes with the finger.
         private const float Growth = 3;
 
+        private readonly VisualElement _host;
         private readonly VisualElement _window;
         private readonly VisualElement _content;
         private readonly Func<float> _offset;
@@ -22,17 +23,21 @@ namespace SpaceJunkyard.Presentation
         private readonly Shade _bottom;
         // Measures again once the panel has laid out whatever just changed.
         private readonly IVisualElementScheduledItem _later;
+        private Vector4 _corners;
 
         // The fades lie over the window from a host that stays put while the content scrolls by the given offset.
         internal EdgeFades(VisualElement host, VisualElement window, VisualElement content, Func<float> offset)
         {
+            _host = host;
             _window = window;
             _content = content;
             _offset = offset;
             _top = Put(host, "fade-top", Edge.Top);
             _bottom = Put(host, "fade-bottom", Edge.Bottom);
-            _later = host.schedule.Execute(Update);
+            _later = host.schedule.Execute(Measure);
             _later.Pause();
+            // The host, or a panel around it.
+            _bottom.Moved += Cut;
             window.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
             content.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
         }
@@ -67,15 +72,48 @@ namespace SpaceJunkyard.Presentation
         // Now, and again once the panel has laid out what changed, such as words in another language.
         internal void Refresh()
         {
-            Update();
+            Measure();
             _later.ExecuteLater(0);
         }
 
+        // It has scrolled.
         internal void Update()
         {
             var offset = _offset();
             Show(_top, offset);
-            Show(_bottom, Reach() - _window.layout.height - offset);
+            Show(_bottom, Beyond() - offset);
+        }
+
+        private void Measure()
+        {
+            Update();
+            Cut();
+        }
+
+        // How far it scrolls.
+        private float Beyond()
+        {
+            return Reach() - _window.layout.height;
+        }
+
+        // Unity cuts by the corners of the host. It costs a mask, so only where there is something to cut.
+        private void Cut()
+        {
+            var corners = Beyond() > Slack && ClayFaces.Behind(_host, out var place) is { } clay
+                ? clay.Round(new Rect(place, _host.layout.size))
+                : Vector4.zero;
+            if (corners == _corners)
+            {
+                return;
+            }
+            _corners = corners;
+            var style = _host.style;
+            style.borderTopLeftRadius = corners.x;
+            style.borderTopRightRadius = corners.y;
+            style.borderBottomRightRadius = corners.z;
+            style.borderBottomLeftRadius = corners.w;
+            // As a class, so that the host has its own overflow again afterwards.
+            _host.EnableInClassList("cut", corners != Vector4.zero);
         }
 
         private static void Show(Shade fade, float beyond)
@@ -131,8 +169,13 @@ namespace SpaceJunkyard.Presentation
             private readonly Edge _edge;
             private readonly List<VisualElement> _above = new();
             private IVisualElementScheduledItem _again;
+            // The clay that has no room for a picture yet, and tells once it has.
+            private ClayFace _waitsFor;
             // From the edge, in points, as far as the sheet lets it reach.
             private float _length = float.PositiveInfinity;
+
+            // Something it lies in has another place or size.
+            internal event Action Moved;
 
             internal Shade(Edge edge)
             {
@@ -165,6 +208,7 @@ namespace SpaceJunkyard.Presentation
 
             private void Leave()
             {
+                WaitFor(null);
                 FacePictures.Dropped -= MarkDirtyRepaint;
                 foreach (var each in _above)
                 {
@@ -176,6 +220,7 @@ namespace SpaceJunkyard.Presentation
             private void Move(GeometryChangedEvent evt)
             {
                 MarkDirtyRepaint();
+                Moved?.Invoke();
             }
 
             private void Draw(MeshGenerationContext context)
@@ -200,18 +245,39 @@ namespace SpaceJunkyard.Presentation
                 if (clay != null && drawn != true)
                 {
                     // Its picture is still on its way.
-                    _again ??= schedule.Execute(Ask).Every(0);
-                    _again.Resume();
+                    _again ??= schedule.Execute(MarkDirtyRepaint);
+                    if (!clay.Refused)
+                    {
+                        _again.ExecuteLater(0);
+                    }
+                    else
+                    {
+                        WaitFor(clay);
+                    }
                 }
             }
 
-            private void Ask()
+            private void WaitFor(ClayFace clay)
             {
-                if (ClayFaces.Behind(this, out _) is not { Refused: true })
+                if (_waitsFor == clay)
                 {
-                    _again.Pause();
-                    MarkDirtyRepaint();
+                    return;
                 }
+                if (_waitsFor != null)
+                {
+                    _waitsFor.Served -= Wake;
+                }
+                _waitsFor = clay;
+                if (clay != null)
+                {
+                    clay.Served += Wake;
+                }
+            }
+
+            private void Wake()
+            {
+                _waitsFor = null;
+                _again.ExecuteLater(0);
             }
         }
     }

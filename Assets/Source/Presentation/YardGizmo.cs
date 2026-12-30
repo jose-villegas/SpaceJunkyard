@@ -10,7 +10,7 @@ namespace SpaceJunkyard.Presentation
     {
         // All sizes are in points of the panel, so the handles look the same at every zoom. A small bench shrinks them.
         private const float Gap = 30;
-        private const float Tip = 112;
+        internal const float Tip = 112;
         private const float Radius = 92;
         private const float Edge = 14;
         // Half an arrow's tip and a little room.
@@ -337,7 +337,7 @@ namespace SpaceJunkyard.Presentation
             return to - from < 2 * margin ? (from + to) / 2 : Mathf.Clamp(value, from + margin, to - margin);
         }
 
-        private static MeshRenderer Paintable(GameObject item, Material clay)
+        internal static MeshRenderer Paintable(GameObject item, Material clay)
         {
             var renderer = item.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = clay;
@@ -347,7 +347,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Points on an outline. The third value is the angle that the surface faces there.
-        private static List<Vector3> Arc(float x, float y, float radius, float from, float to, int steps)
+        internal static List<Vector3> Arc(float x, float y, float radius, float from, float to, int steps)
         {
             var points = new List<Vector3>();
             for (var i = 0; i <= steps; i++)
@@ -359,7 +359,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // A thick shaft and a blunt cone with rounded corners.
-        private static List<Vector3> ArrowOutline()
+        internal static List<Vector3> ArrowOutline()
         {
             const float shaft = 6.5f;
             const float neck = 78;
@@ -406,7 +406,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Spins an outline around the Y axis.
-        private static Mesh Revolve(string name, List<Vector3> outline, int segments)
+        internal static Mesh Revolve(string name, List<Vector3> outline, int segments)
         {
             var vertices = new List<Vector3>();
             var normals = new List<Vector3>();

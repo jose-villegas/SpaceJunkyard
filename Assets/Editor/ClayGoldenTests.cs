@@ -133,11 +133,10 @@ namespace SpaceJunkyard.Tests
             yield return Ship("mochi", ShipBlueprintTests.Mochi());
             yield return Ship("mochi large hold", ShipBlueprintTests.Mochi("hold.large"));
             yield return Ship("mochi hard", ShipBlueprintTests.Harden(ShipBlueprintTests.Mochi()));
-            foreach (var blend in new[] { "0.48", "0", "0.2" })
-            {
-                yield return Ship($"mochi v1 blend {blend}", OldMochi(blend, false));
-                yield return Ship($"mochi v1 blend {blend} seven", OldMochi(blend, true));
-            }
+            yield return Ship("mochi seven", Seven(ShipBlueprintTests.Mochi(), ClayJoin.Soft));
+            yield return Ship("mochi hard seven", Seven(ShipBlueprintTests.Harden(ShipBlueprintTests.Mochi()), ClayJoin.Hard));
+            yield return Ship("mochi blend 0.2", ShipBlueprintTests.Blended(0.2f));
+            yield return Ship("mochi blend 0.2 seven", Seven(ShipBlueprintTests.Blended(0.2f), ClayJoin.Soft));
             yield return Ship("tall mochi", BigShipTests.Full());
             yield return Ship("many wings", BigShipTests.ManyWings());
             yield return Ship("mixed", ClayMeshTests.Design("mixed"));
@@ -152,7 +151,7 @@ namespace SpaceJunkyard.Tests
             yield return Code("narrow melt", ClayMeshTests.NarrowMelt);
             yield return Code("booster and soft tank", () => ClayMeshTests.BoosterAndTank(ClayJoin.Soft));
             yield return Code("booster and hard tank", () => ClayMeshTests.BoosterAndTank(ClayJoin.Hard));
-            foreach (var id in new[] { "drive.booster", "tank.standard", "collector.scoop", "hold.standard", "hold.large" })
+            foreach (var id in new[] { "drive.booster", "tank.standard", "solar.wing", "collector.scoop", "hold.standard", "hold.large" })
             {
                 yield return Code($"alone {id}", () => ShipClay.Alone(ShipLaunchTests.Part(id, Vector3.zero)).Value);
             }
@@ -168,18 +167,14 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private static ShipBlueprint OldMochi(string blend, bool seven)
+        // One more tank and hold instead of the wings, which makes seven parts of clay beside the hull.
+        private static ShipBlueprint Seven(ShipBlueprint ship, ClayJoin join)
         {
-            var json = File.ReadAllText("Assets/Ships/Mochi.json").Replace("\"Name\"", $"\"Blend\":{blend},\"Name\"");
-            Assert.IsTrue(ShipBlueprintFile.TryParse(json, ShipBlueprintTests.Catalog(), out var ship, out var error), error);
-            if (seven)
-            {
-                ship.Parts.RemoveAll(part => part.Id == "solar.wings");
-                var join = ship.Join;
-                ship.Parts.Insert(4, ShipLaunchTests.Part("tank.standard", new Vector3(-1.25f, -0.2f, 1.55f)));
-                ship.Parts.Add(ShipLaunchTests.Part("hold.standard", new Vector3(-1.25f, -0.2f, -1.55f), new Quaternion(0, 0.3826834f, 0, 0.9238795f)));
-                ship.Parts[4].Join = ship.Parts[^1].Join = join;
-            }
+            ship.Join = join;
+            ship.Parts.RemoveAll(part => part.Id == ShipClay.Wing);
+            ship.Parts.Insert(4, ShipLaunchTests.Part("tank.standard", new Vector3(-1.25f, -0.2f, 1.55f)));
+            ship.Parts.Add(ShipLaunchTests.Part("hold.standard", new Vector3(-1.25f, -0.2f, -1.55f), new Quaternion(0, 0.3826834f, 0, 0.9238795f)));
+            ship.Parts[4].Join = ship.Parts[^1].Join = join;
             return ship;
         }
 

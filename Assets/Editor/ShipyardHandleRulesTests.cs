@@ -290,7 +290,9 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            Tap("tank.standard");
+            // Beside the hull, where nothing stops it on its way up and down.
+            OpenUnturned("tank.standard", new Vector3(0, -0.14f, -2.6f));
+            yield return RoomMade();
             Press("offset");
             var home = Part(1).Position;
             foreach (var end in new[] { 1, -1 })

@@ -18,25 +18,16 @@ namespace SpaceJunkyard.Presentation
     {
         // How far the camera is from the middle of the ship.
         private const float Away = 20;
-        // The height of parts that sit under the middle of the hull.
-        private const float Underneath = -1.15f;
 
         // The ship turns around this point.
-        internal static readonly Vector3 Middle = Vector3.up * 0.26f;
-
-        // Where extra modules land when tapped. Each spot touches the bare hull.
-        private static readonly Vector3[] SpareSpots =
-        {
-            new(-1.25f, -0.2f, 1.55f), new(-1.25f, -0.2f, -1.55f), new(0.55f, -0.13f, 1.84f), new(0.55f, -0.13f, -1.84f),
-            new(0.55f, Underneath, 0), new(-1.2f, Underneath, 0), new(1.3f, -1.1f, 0), new(-0.3f, -0.95f, 0.95f),
-            new(-0.3f, -0.95f, -0.95f), new(0.95f, -0.95f, 0.95f), new(0.95f, -0.95f, -0.95f)
-        };
+        internal static readonly Vector3 Middle = ShipPicture.Middle;
 
         [SerializeField] private MeshFilter _shell;
         [SerializeField] private Transform _sky;
+        [SerializeField] private MeshRenderer _dockPicture;
         [SerializeField] private ShipCatalog _catalog;
         [SerializeField] private TextAsset _reference;
-        [SerializeField] private GameObject _wingsPrefab;
+        [SerializeField] private GameObject _wingPrefab;
         [SerializeField] private Material _handleClay;
         [SerializeField] private Economy _economy;
 
@@ -65,12 +56,16 @@ namespace SpaceJunkyard.Presentation
         private float _yaw;
         private float _pitch;
         private Pose _eye = Pose.identity;
-        // The view that the yard opens with: from how far above and around, and the way the camera always looks.
+        // The view that the yard opens with, from how far above and around: the dock's own, so that the ship stands level.
+        // And the way the camera always looks.
         private Vector2 _opening;
         private Quaternion _usual;
         // On the way back to it.
         private bool _returning;
         private Transform _ship;
+        private YardDock _dock;
+        // Handles and the like, which hang on the ship and are no part of it.
+        private Transform[] _guides;
         // What the eye looks at and turns around. The middle of the hull, until the player looks elsewhere.
         private Vector3 _pivot = Middle;
         // Where on the screen the pivot shows: the middle of the bench, in halves of the screen's height from the middle of
@@ -87,7 +82,7 @@ namespace SpaceJunkyard.Presentation
         private bool _departing;
         // The design as a key press left it. While it stays so, another press may follow as the key repeats.
         private int _nudged = -1;
-        // The saved design did not open. The player has not seen the ship that the next save would replace.
+        // The saved design could not be read. The player has not seen the ship that the next save would replace.
         private bool _unseen;
         private bool _launched;
         private bool _leaving;
@@ -97,24 +92,24 @@ namespace SpaceJunkyard.Presentation
         // The player looks elsewhere than the hull, and frames the ship by hand.
         private bool Panned => _pivot != Middle;
         internal ShipDraft Draft => _draft;
-        internal static bool Mobile => Application.isMobilePlatform ||
-            QualitySettings.names[QualitySettings.GetQualityLevel()] == "Mobile";
         internal bool Checking => _check.Running;
         // Nothing left to check, and the yard shows the lighter clay of the latest edit, or the ship left: its lighter clay
         // follows it.
-        internal bool Settled => !_check.Running && !_dirty && (_surface.Light || _launched);
+        internal bool Settled => !_check.Running && !_dirty && !Looking && (_surface.Light || _launched);
+        // Where the player's own design is kept, unless a test run says otherwise.
+        internal static string Folder { private get; set; }
         internal string DraftPath { get; set; }
 
         private void Awake()
         {
-            DraftPath = Path.Combine(Application.persistentDataPath, "Ships", "draft.json");
+            DraftPath = Path.Combine(Folder ?? Path.Combine(Application.persistentDataPath, "Ships"), "draft.json");
             GameStore.Catalog = _catalog;
             _camera = GetComponent<Camera>();
             _size = _view = _camera.orthographicSize;
-            _pitch = transform.eulerAngles.x;
-            _yaw = transform.eulerAngles.y;
-            _opening = new Vector2(_pitch, _yaw);
-            _usual = Quaternion.Euler(_pitch, _yaw, 0);
+            _usual = Quaternion.Euler(transform.eulerAngles.x, transform.eulerAngles.y, 0);
+            _opening = new Vector2(YardDock.Pitch, YardDock.Yaw);
+            (_pitch, _yaw) = (_opening.x, _opening.y);
+            _dock = new YardDock(_dockPicture, _usual);
             _ship = _shell.transform.parent;
             if (!ShipBlueprintFile.TryParse(_reference.text, _catalog, out _example, out var error))
             {
@@ -124,7 +119,7 @@ namespace SpaceJunkyard.Presentation
             _mesh = new Mesh { name = "Yard clay", indexFormat = IndexFormat.UInt32 };
             _mesh.MarkDynamic();
             _shell.sharedMesh = _mesh;
-            if (Mobile)
+            if (!Quality.YardEdges.Value)
             {
                 _camera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.None;
             }
@@ -142,6 +137,8 @@ namespace SpaceJunkyard.Presentation
             }
             _hud.Tapped += AddAtFreeSpot;
             _hud.DraggedOut += TakeFromTray;
+            _hud.Counted += Count;
+            _hud.Linked += Link;
             _hud.Renamed += Rename;
             _hud.On("remove", RemoveSelected);
             _hud.On("blend", ToggleJoin);
@@ -159,6 +156,17 @@ namespace SpaceJunkyard.Presentation
             MoveToYard(_gizmo.Root);
             _ghost = new PanelGhost(_ghostClay, _shell);
             MoveToYard(_ghost.Root);
+            _dots = new RingDots(_handleClay, _ship);
+            MoveToYard(_dots.Root);
+            _strays = new StrayClay(ClayInHand);
+            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform, _dots.Root.transform };
+            foreach (var root in _strays.Roots)
+            {
+                MoveToYard(root);
+                guides.Add(root.transform);
+            }
+            _guides = guides.ToArray();
+            AddHand();
             ListenForHands();
             Refresh();
             _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
@@ -175,9 +183,11 @@ namespace SpaceJunkyard.Presentation
             FrameShip();
             Slide();
             AimGizmo();
+            ShowHands(Time.unscaledDeltaTime);
             // A part in hand may move again any moment, and so may one nudged with a key. Anything else is done.
-            var rest = _holding ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
-            _dirty = _surface.Update(_mesh, _field, _dirty, rest);
+            var rest = _holding || Looking ? float.PositiveInfinity : _nudged == _draft.Revision && !_departing ? ClaySurface.Rest : 0;
+            _dirty = _surface.Update(_mesh, _drawn, _dirty, rest);
+            JoinHands();
             Depart();
             ShowPanelSpace(Time.unscaledTime, Time.unscaledDeltaTime);
             ShowTag(Time.unscaledDeltaTime);
@@ -188,13 +198,29 @@ namespace SpaceJunkyard.Presentation
         private void LateUpdate()
         {
             _ghost.Place();
+            _dock.Follow(_field, _draft.Blueprint, _draft.Revision, _pitch, _holding, Time.unscaledDeltaTime);
+            _dock.Cast(_ship, _guides, _draft.Blueprint, new Vector2(_pitch, _yaw), _draft.Revision, _surface.Drawings);
         }
 
         private void OnDestroy()
         {
+            try
+            {
+                CleanUp();
+            }
+            finally
+            {
+                // It may have changed the project's settings, whatever else goes wrong.
+                _dock?.Dispose();
+            }
+        }
+
+        private void CleanUp()
+        {
             LeaveCheats();
             var sold = Undock();
             _check.Dispose();
+            _hands.ForEach(hand => hand.Dispose());
             _hud?.Dispose();
             _touch?.Dispose();
             if (sold)
@@ -203,7 +229,9 @@ namespace SpaceJunkyard.Presentation
             }
             _surface?.Dispose();
             _gizmo?.Dispose();
+            _dots?.Dispose();
             _ghost?.Dispose();
+            _strays?.Dispose();
             if (!sold)
             {
                 Destroy(_mesh);
@@ -230,7 +258,7 @@ namespace SpaceJunkyard.Presentation
                 var rotation = Quaternion.Euler(_pitch, _yaw, 0);
                 // Measured from the middle of the bench.
                 free.position -= aim;
-                var parts = PartsInView(_draft.Blueprint, rotation);
+                var parts = ShipPicture.PartsInView(_draft.Blueprint, rotation);
                 var area = AreaInView(rotation);
                 var bounds = Rect.MinMaxRect(Mathf.Min(parts.xMin, area.xMin), Mathf.Min(parts.yMin, area.yMin),
                     Mathf.Max(parts.xMax, area.xMax), Mathf.Max(parts.yMax, area.yMax));
@@ -258,72 +286,15 @@ namespace SpaceJunkyard.Presentation
                 Mathf.Max(ship.yMin / free.yMin, ship.yMax / free.yMax));
         }
 
-        // The box around all parts as an eye turned this way sees them, from the middle. Of the hull only the
-        // antenna can come close to the edge of a view, seen from the side, so the rest counts only if asked for. Soft parts melt
-        // into seams that swell past them.
-        internal static Rect PartsInView(ShipBlueprint blueprint, Quaternion rotation, bool hull = false)
-        {
-            var (right, up) = (rotation * Vector3.right, rotation * Vector3.up);
-            var soft = 0;
-            foreach (var part in blueprint.Parts)
-            {
-                soft += Melts(part) ? 1 : 0;
-            }
-            // The hull melts first.
-            var seam = Swell(soft + 1, blueprint.Blend);
-            var antenna = ShipSolid.AntennaBounds;
-            var tip = (Vector3)antenna.Piece.Center - Middle;
-            var thick = (Vector3)antenna.Block.xyz + Vector3.one * antenna.Block.w;
-            var top = new float2(Vector3.Dot(tip, right), Vector3.Dot(tip, up));
-            var around = new float2(Vector3.Dot(thick, Abs(right)), Vector3.Dot(thick, Abs(up)));
-            var low = math.min(float2.zero, top - around);
-            var high = math.max(float2.zero, top + around);
-            foreach (var part in blueprint.Parts)
-            {
-                if (hull || part.Id != ShipClay.Hull)
-                {
-                    var swell = Melts(part) || part.Id == ShipClay.Hull ? seam : 0;
-                    var across = ShipClay.Span(part, right) - Vector3.Dot(Middle, right);
-                    var along = ShipClay.Span(part, up) - Vector3.Dot(Middle, up);
-                    low = math.min(low, new float2(across.x, along.x) - swell);
-                    high = math.max(high, new float2(across.y, along.y) + swell);
-                }
-            }
-            return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
-        }
-
-        private static bool Melts(ShipPart part)
-        {
-            return part.Id != ShipClay.Hull && part.Id != ShipClay.Wings && part.Join == ClayJoin.Soft;
-        }
-
-        // How far this many soft pieces, melted one after another, swell past the nearest of them at most. That is when
-        // they all lie in one place, each melt adding less than the one before, and it never reaches the blend.
-        internal static float Swell(int soft, float blend)
-        {
-            var swell = 0f;
-            for (var i = 1; i < soft && blend > 0; i++)
-            {
-                var left = 1 - swell / blend;
-                swell += left * left * blend / 4;
-            }
-            return swell;
-        }
-
         // The box around the build area, as far as a part can reach beyond it, as an eye turned this way sees it.
         private static Rect AreaInView(Quaternion rotation)
         {
             var (right, up) = (rotation * Vector3.right, rotation * Vector3.up);
             Vector3 corner = (float3)ShipBlueprint.Reach + ClaySurface.Farthest;
-            var across = Vector3.Dot(Abs(right), corner);
-            var along = Vector3.Dot(Abs(up), corner);
+            var across = Vector3.Dot(ShipPicture.Abs(right), corner);
+            var along = Vector3.Dot(ShipPicture.Abs(up), corner);
             var middle = new Vector2(Vector3.Dot(Middle, right), Vector3.Dot(Middle, up));
             return Rect.MinMaxRect(-across - middle.x, -along - middle.y, across - middle.x, along - middle.y);
-        }
-
-        private static Vector3 Abs(Vector3 v)
-        {
-            return new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
         }
 
         // Narrow screens need more to keep the ship between the side panels.
@@ -386,6 +357,13 @@ namespace SpaceJunkyard.Presentation
 
         private void Inspect()
         {
+            // A part in hand shows on its own whether it holds, until it is let go.
+            if (!_holding && _draft.Revision != _placed)
+            {
+                _placed = _draft.Revision;
+                _loose = ShipAttachment.Loose(_draft.Blueprint);
+                Redraw();
+            }
             // Camera moves and selection end up here too. Only a changed design needs another look.
             if (_draft.Revision != _inspected)
             {
@@ -445,127 +423,28 @@ namespace SpaceJunkyard.Presentation
         // Dragging changes only the shape. Prices and capabilities follow the module list.
         private void Reshape()
         {
-            var field = ShipClay.Build(_draft.Blueprint);
-            // A rebuild already waiting for the workers must still happen.
-            _dirty |= field.Blend != _field.Blend || field.Pieces != _field.Pieces;
-            _field = field;
-            var count = 0;
-            foreach (var part in _draft.Blueprint.Parts)
-            {
-                if (part.Id != ShipClay.Wings)
-                {
-                    continue;
-                }
-                if (count == _wings.Count)
-                {
-                    var mount = ShipClay.HangWings(_wingsPrefab, _ship);
-                    MoveToYard(mount.gameObject);
-                    _wings.Add(mount);
-                }
-                _wings[count].gameObject.SetActive(true);
-                _wings[count].SetLocalPositionAndRotation(part.Position, part.Rotation);
-                count++;
-            }
-            for (; count < _wings.Count; count++)
-            {
-                _wings[count].gameObject.SetActive(false);
-            }
+            _field = ShipClay.Build(_draft.Blueprint);
+            Redraw();
         }
 
         // Another finger may still hold a part. Every edit finishes that drag first, as its own undo step.
         private void AddAtFreeSpot(string id)
         {
             LetGo();
-            if (!_draft.TryAdd(id, FreeSpot(id)))
+            var spot = SpotSearch.Find(_catalog, id, _draft.Blueprint, _example, _count);
+            var places = new List<Pose> { spot.Pose };
+            foreach (var copy in spot.Copies)
+            {
+                places.Add(copy);
+            }
+            if (!spot.Found || !_draft.TryAdd(id, places))
             {
                 _hud.NotifyFull();
                 return;
             }
-            _selected = _draft.Blueprint.Parts.Count - 1;
+            _selected = _draft.Blueprint.Parts.Count - _count;
             GameSound.Act(GameSound.Book.Place);
             Refresh();
-        }
-
-        private Vector3 FreeSpot(string id)
-        {
-            return FreeSpot(_catalog, id, _draft.Blueprint, _example, out _);
-        }
-
-        // Prefer where Mochi carries the same kind of module. Tried counts the spots that were looked at.
-        internal static Vector3 FreeSpot(ShipCatalog catalog, string id, ShipBlueprint ship, ShipBlueprint example, out int tried)
-        {
-            tried = 0;
-            if (ship.Parts.Count >= ShipBlueprint.MaxParts)
-            {
-                // Nothing more fits, so it does not matter where.
-                return Vector3.zero;
-            }
-            if (example != null && catalog.TryFind(id, out var module))
-            {
-                foreach (var part in example.Parts)
-                {
-                    tried++;
-                    if (catalog.TryFind(part.Id, out var other) && other.Kind == module.Kind && IsFree(ship, part.Position))
-                    {
-                        return part.Position;
-                    }
-                }
-            }
-            foreach (var spot in SpareSpots)
-            {
-                tried++;
-                if (IsFree(ship, spot))
-                {
-                    return spot;
-                }
-            }
-            var best = SpotOnHull(ship, out var searched);
-            tried += searched;
-            return best;
-        }
-
-        // For the few ships that run out of good spots. The other parts cannot cover the hull, so there always is one. Only
-        // the hull and a little around it are searched, however large the build area.
-        private static Vector3 SpotOnHull(ShipBlueprint ship, out int tried)
-        {
-            tried = 0;
-            var best = Vector3.zero;
-            var least = float.MaxValue;
-            // The hull's outer half size, with room for a part half sunk into it. On the same grid as always.
-            var half = ClayField.HullBlock.xyz + ClayField.HullBlock.w + 0.4f;
-            var low = math.max(-(float3)ShipBlueprint.Reach, math.floor((ClayField.HullCenter - half) / 0.25f) * 0.25f);
-            var high = math.min(ShipBlueprint.Reach, ClayField.HullCenter + half);
-            for (var y = low.y; y <= high.y; y += 0.25f)
-            {
-                for (var x = low.x; x <= high.x; x += 0.25f)
-                {
-                    for (var z = low.z; z <= high.z; z += 0.25f)
-                    {
-                        var spot = new Vector3(x, y, z);
-                        tried++;
-                        // Half sunk into the clay, and not inside the flight deck.
-                        var miss = math.abs(ShipSolid.Hull.Distance(spot)) + math.max(0, 0.5f - ShipSolid.Deck.Distance(spot));
-                        if (miss < least && IsFree(ship, spot))
-                        {
-                            (best, least) = (spot, miss);
-                        }
-                    }
-                }
-            }
-            return best;
-        }
-
-        private static bool IsFree(ShipBlueprint ship, Vector3 spot)
-        {
-            foreach (var part in ship.Parts)
-            {
-                // Every part sits on the hull, so its centre does not count.
-                if (part.Id != ShipClay.Hull && Vector3.Distance(part.Position, spot) < 0.5f)
-                {
-                    return false;
-                }
-            }
-            return true;
         }
 
         private void Rename(string name)
@@ -580,17 +459,50 @@ namespace SpaceJunkyard.Presentation
             LetGo();
             if (_selected >= 0)
             {
-                _draft.Remove(_selected);
-                _selected = -1;
-                GameSound.Act(GameSound.Book.Remove);
+                RemoveCopy();
                 Refresh();
             }
+        }
+
+        // Only this one of the copies, with what hangs on it.
+        private void RemoveCopy()
+        {
+            _draft.Remove(_selected, CarryCheck.On(_draft.Blueprint, _selected));
+            _selected = -1;
+            GameSound.Act(GameSound.Book.Remove);
         }
 
         private void ToggleJoin()
         {
             LetGo();
             _draft.ToggleJoin(_selected);
+            Refresh();
+        }
+
+        private void Count(int count)
+        {
+            LetGo();
+            _count = count;
+        }
+
+        // The chosen part gets as many copies as the list gives, from where it stands. On one they stay, each a part of its own.
+        private void Link()
+        {
+            LetGo();
+            if (_selected < 0)
+            {
+                return;
+            }
+            if (_count == 1)
+            {
+                _draft.Separate(_selected);
+            }
+            else if (!HandSeat.TryCopies(_draft.Blueprint, _selected, _count, out var places) || !_draft.TryCopy(ref _selected, places))
+            {
+                _hud.NotifyFull();
+                return;
+            }
+            GameSound.Act(GameSound.Book.Place);
             Refresh();
         }
 
@@ -701,7 +613,7 @@ namespace SpaceJunkyard.Presentation
         // lighter clay follows the ship once made.
         private void Depart()
         {
-            if (!_departing || _dirty || !_surface.Built || Closed || _holding || _check.Running ||
+            if (!_departing || _dirty || Looking || !_surface.Built || Closed || _holding || _check.Running ||
                 _draft.Revision != _inspected)
             {
                 return;
@@ -722,14 +634,14 @@ namespace SpaceJunkyard.Presentation
                 Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Funds = _budget.Left(0)
             };
             ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh, Photograph());
-            SceneManager.LoadSceneAsync("SampleScene");
+            SceneManager.LoadSceneAsync(SceneNames.SampleScene);
         }
 
         // Whatever the player last looked at, every design is seen the same way.
         private Texture2D Photograph()
         {
-            return ShipPicture.Take(_camera, _ship, new[] { _ghost.Root.transform, _gizmo.Root.transform }, _usual, Middle,
-                PartsInView(_draft.Blueprint, _usual, true));
+            return ShipPicture.Take(_camera, _ship, _guides, _usual, Middle,
+                ShipPicture.PartsInView(_draft.Blueprint, _usual, true));
         }
 
         private void Save()
@@ -741,53 +653,61 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var kept, out var error, _unseen))
+            if (!MayReplace())
+            {
+                _hud.Notify("yard.saveFailed", MessageLevel.Error);
+                // Shows what is in the way.
+                ListDesigns();
+                return;
+            }
+            if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var error))
             {
                 _unseen = false;
-                if (kept == null)
-                {
-                    _hud.Notify("yard.saved", MessageLevel.Info);
-                }
-                else
-                {
-                    Debug.LogWarning($"The last save could not be read and was kept as {kept}", this);
-                    _hud.Notify("yard.savedKept", MessageLevel.Warning);
-                    _hud.RevealVerdict();
-                }
+                _hud.Notify("yard.saved", MessageLevel.Info);
                 return;
             }
             Debug.LogWarning($"Could not save the draft: {error}", this);
             _hud.Notify("yard.saveFailed", MessageLevel.Error);
         }
 
-        // Mochi first, built in from the game and never written over, then the player's files: the design saved last and those
-        // that saves kept. Save only ever writes the first of them.
+        // A design that never opens makes way like any other. One that could not be read for a moment may be fine, so it stays
+        // until the player has seen it.
+        private bool MayReplace()
+        {
+            if (!FinishSave())
+            {
+                return false;
+            }
+            var fault = ShipFile.Find(DraftPath, _catalog)?.Fault;
+            return fault != ShipFault.Busy && (fault != ShipFault.None || !_unseen);
+        }
+
+        // Mochi first, built in from the game and never written over, then the design the player saved last.
         private void ListDesigns()
         {
             LetGo();
-            FinishSave();
-            var files = ShipFile.List(DraftPath, _catalog);
-            _unseen |= files.Exists(file => !file.Kept && file.Fault == ShipFault.Busy);
-            _hud.ShowDesigns(_example?.Name ?? "Mochi", files);
+            var finished = FinishSave();
+            var file = ShipFile.Find(DraftPath, _catalog);
+            _unseen = !finished || file?.Fault == ShipFault.Busy;
+            _hud.ShowDesigns(_example?.Name ?? "Mochi", file);
         }
 
-        // A kept file opens like an example: saving still writes the player's own.
         private void Open(ShipFile file)
         {
             LetGo();
             if (ShipBlueprintFile.TryLoad(file.Path, _catalog, out var blueprint, out var error))
             {
-                _unseen &= file.Kept;
+                _unseen = false;
                 Replace(blueprint);
                 return;
             }
             // The design on the bench stays as it was.
-            _unseen |= !file.Kept;
+            _unseen = true;
             Debug.LogWarning($"Could not open the draft: {error}", this);
             _hud.Notify("yard.openFailed", MessageLevel.Error);
         }
 
-        private void AskDelete(ShipFile file, string name, string time)
+        private void AskDelete(ShipFile file, string name)
         {
             LetGo();
             // This version cannot open it, but the ship may be whole.
@@ -796,7 +716,7 @@ namespace SpaceJunkyard.Presentation
             {
                 ForGood = true,
                 Ask = "yard.deleteAsk", Note = hope ? "yard.deleteNewer" : "yard.deleteNote", Yes = "yard.delete",
-                Agreed = () => Delete(file), Name = name, Time = time, InList = true
+                Agreed = () => Delete(file), Name = name, InList = true
             });
         }
 
@@ -814,12 +734,14 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The player finds the last ship even if the game stopped while saving it.
-        private void FinishSave()
+        private bool FinishSave()
         {
-            if (!ShipBlueprintFile.TryRecover(DraftPath, _catalog, out var kept, out var error) || kept != null)
+            if (ShipBlueprintFile.TryRecover(DraftPath, out var error))
             {
-                Debug.LogWarning($"Could not finish the last save: {error ?? $"its draft was kept as {kept}"}", this);
+                return true;
             }
+            Debug.LogWarning($"Could not finish the last save: {error}", this);
+            return false;
         }
     }
 }

@@ -11,6 +11,7 @@ namespace SpaceJunkyard.Presentation
 
         internal bool MarkLow => Low.HasValue && Low != High;
         internal bool MarkHigh => High.HasValue && Low != High;
+        internal bool Round => Low.HasValue && Low == High;
 
         internal MapEnds(double? low, double? high)
         {
@@ -31,7 +32,9 @@ namespace SpaceJunkyard.Presentation
     {
         private const float SideThreshold = 0.17364818f; // sin(10 degrees)
         private int _side;
+        private float2 _direction;
 
+        internal int Side => _side;
         internal float2 Mark { get; private set; }
         internal float2 Seat { get; private set; }
 
@@ -48,15 +51,27 @@ namespace SpaceJunkyard.Presentation
             return math.lengthsq(first) < math.lengthsq(second) ? (first, second) : (second, first);
         }
 
-        internal void Place(float2 mark, float halfHeight, float extent, float2 halfBead)
+        // A round orbit has no ends. Its two numbers stay where the last ones were, or lie level with the planet.
+        internal void Stay(float2 level, float halfHeight, float extent, float2 halfBead)
+        {
+            Place(_side == 0 ? level : _direction, halfHeight, extent, halfBead);
+        }
+
+        // The other end has its own side, which this one leaves to it when it first comes.
+        internal void Place(float2 mark, float halfHeight, float extent, float2 halfBead, int other = 0)
         {
             Mark = mark;
             var direction = math.normalizesafe(mark);
+            _direction = direction;
             var clear = extent + 8;
             var seat = direction * (clear + math.dot(math.abs(direction), halfBead));
-            // A little room above, under the clock. Below, leave the line of numbers clear.
+            // A little room above, under the clocks, and some below to the edge of the panel.
             var y = math.clamp(seat.y, -halfHeight - 4 + halfBead.y, halfHeight - 2 - halfBead.y);
-            if (_side == 0 || math.abs(direction.x) > SideThreshold)
+            if (_side == 0 && other != 0)
+            {
+                _side = -other;
+            }
+            else if (_side == 0 || math.abs(direction.x) > SideThreshold)
             {
                 _side = direction.x < 0 ? -1 : 1;
             }

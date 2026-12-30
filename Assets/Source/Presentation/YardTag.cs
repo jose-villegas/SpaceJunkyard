@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
@@ -11,6 +12,8 @@ namespace SpaceJunkyard.Presentation
         internal struct Surroundings
         {
             internal Rect Part;
+            // Other parts near it, or null. On one of them the name would seem to be its own.
+            internal IReadOnlyList<Rect> Others;
             internal Rect Bench;
             // What can be done with the part, over the bench, or nothing.
             internal Rect Actions;
@@ -26,6 +29,9 @@ namespace SpaceJunkyard.Presentation
         private const float Better = 0.1f;
         // Covering what one can press counts more than covering the part.
         private const float Pressable = 4;
+        // Covering another part counts less. At most as much as being away in a corner of the bench, or on its own part to keep
+        // off another.
+        private const float Other = 0.2f;
 
         // What the spot was chosen for. Anything else here asks for a new choice.
         private (int Part, bool Arrows, bool Rings, int Layout) _chosenFor;
@@ -45,9 +51,10 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Rounding to pixels makes a name a little bigger or smaller from place to place.
-        internal static bool SameSize(Vector2 a, Vector2 b)
+        internal static bool SameSize(Vector2 a, Vector2 b, float pixel = 0)
         {
-            return Mathf.Abs(a.x - b.x) < 0.5f && Mathf.Abs(a.y - b.y) < 0.5f;
+            var most = Mathf.Max(0.5f, 1.5f * pixel);
+            return Mathf.Abs(a.x - b.x) < most && Mathf.Abs(a.y - b.y) < most;
         }
 
         // The middle of the name, this many seconds after the last time. None at all is a correction in the same frame.
@@ -112,6 +119,7 @@ namespace SpaceJunkyard.Presentation
                 spots[count++] = new Vector2(high.x, high.y);
                 spots[count++] = new Vector2(low.x, high.y);
             }
+            var near = arrow > 0 ? count : 4;
             // Arrows point down to the lower corners.
             spots[count++] = new Vector2(high.x, low.y);
             spots[count++] = new Vector2(low.x, low.y);
@@ -119,7 +127,10 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < count; i++)
             {
                 spots[i] = Vector2.Max(low, Vector2.Min(high, spots[i]));
-                var covered = Covered(new Rect(spots[i] - size / 2, size), around);
+                var name = new Rect(spots[i] - size / 2, size);
+                var astray = i >= near || SafeArea.Overlap(name, part) > 0;
+                var others = around.Others == null ? 0 : astray ? size.x * size.y : Foreign(name, around.Others);
+                var covered = Covered(name, around) + Other * others;
                 kept = i == last ? covered : kept;
                 if (covered < least)
                 {
@@ -134,22 +145,26 @@ namespace SpaceJunkyard.Presentation
             return best;
         }
 
+        // The most that it covers of any other part.
+        private static float Foreign(Rect name, IReadOnlyList<Rect> others)
+        {
+            var most = 0f;
+            for (var i = 0; i < (others?.Count ?? 0); i++)
+            {
+                most = Mathf.Max(most, SafeArea.Overlap(name, others[i]));
+            }
+            return most;
+        }
+
         // How much is under the name, as an area.
         internal static float Covered(Rect name, in Surroundings around)
         {
             var handles = around.Handles;
             var arrow = around.Arrow > 0
-                ? Shared(name, Rect.MinMaxRect(handles.x - around.Arrow, around.Bench.yMin, handles.x + around.Arrow, handles.y)) : 0;
+                ? SafeArea.Overlap(name, Rect.MinMaxRect(handles.x - around.Arrow, around.Bench.yMin, handles.x + around.Arrow, handles.y)) : 0;
             var closest = Vector2.Max(name.min, Vector2.Min(name.max, handles));
             var ring = Mathf.Max(around.Ring - Vector2.Distance(closest, handles), 0) * name.width;
-            return Shared(name, around.Part) + Pressable * (Shared(name, around.Actions) + arrow) + ring;
-        }
-
-        // The area that two of them have in common.
-        private static float Shared(Rect a, Rect b)
-        {
-            return Mathf.Max(Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin), 0) *
-                Mathf.Max(Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.yMin, b.yMin), 0);
+            return SafeArea.Overlap(name, around.Part) + Pressable * (SafeArea.Overlap(name, around.Actions) + arrow) + ring;
         }
     }
 }

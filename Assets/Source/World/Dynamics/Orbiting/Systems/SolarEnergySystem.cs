@@ -60,9 +60,11 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 in OrbiterPoint point)
             {
                 // A suspended orbit has no work time, even if the previous tick was fully powered.
+                // Before it sets off, a ship with an order keeps its panels open, to charge for the trip.
                 energy.Interval = new PowerInterval(energy.Powered)
                 {
-                    StowOnArrival = Orders.TryGetComponent(entity, out var order) && order.Target != Entity.Null
+                    StowOnArrival = Orders.TryGetComponent(entity, out var order) && order.Target != Entity.Null &&
+                        order.Phase != CollectionPhase.Searching
                 };
                 if (!point.TryResolve(Bodies, out var body))
                 {

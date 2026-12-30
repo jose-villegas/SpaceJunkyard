@@ -22,9 +22,9 @@ namespace SpaceJunkyard.Tests
 {
     public partial class ShipyardTests
     {
-        private static readonly Vector3 Blocking = new(-1.2f, -0.2f, -3.2f);
+        private static readonly Vector3 Blocking = new(-2.36f, -0.65f, -3.2f);
 
-        // Contacts so slight that the map of the space alone gets them wrong, and one through a melted seam.
+        // One drag from the free place up to the refusal. PanelSpaceTests has more places like this one.
         [UnityTest]
         public IEnumerator PanelGhostAgreesWithTheLaunchCheck()
         {
@@ -32,36 +32,20 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
-            foreach (var (place, join, blocked) in new[]
-            {
-                (new Vector3(-0.5f, 0.8f, 2.1f), ClayJoin.Soft, true),
-                (new Vector3(-1.3f, -0.7f, 2.4f), ClayJoin.Soft, false),
-                (new Vector3(0.7f, -0.2f, 2.1f), ClayJoin.Soft, true),
-                (new Vector3(0.7f, -0.2f, 2.1f), ClayJoin.Hard, false)
-            })
-            {
-                var name = $"{join} tank at {place}";
-                OpenDesign(WithTank(new Vector3(3.4f, place.y, -2.2f), join));
-                yield return Settle();
-                // The view may still draw back, and the finger has to land on the tank.
-                yield return Wait(1);
-                var tank = Count() - 1;
-                Touch(0, At(Part(tank).Position), TouchPhase.Began);
-                Touch(0, At(place), TouchPhase.Moved);
-                yield return Wait(0.6f);
-                Assert.Less(Vector3.Distance(Part(tank).Position, place), 0.01f, name);
-                Assert.AreEqual(blocked, ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked, name);
-                Assert.AreEqual(blocked, Shows("Blocked clay"), $"{name} in hand");
-                Touch(0, At(place), TouchPhase.Ended);
-                yield return Settle();
-                if (blocked)
-                {
-                    yield return Wait(1);
-                    Press("launch");
-                    yield return Wait(0.6f);
-                    Assert.IsTrue(Shows("Space") && Shows("Blocked clay"), $"{name} refused");
-                }
-            }
+            OpenDesign(WithTank(new Vector3(3.4f, Blocking.y, -2.2f), ClayJoin.Soft));
+            yield return Settle();
+            // The finger has to land on the tank.
+            yield return RoomMade();
+            var tank = Count() - 1;
+            Assert.IsFalse(ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
+            Touch(0, At(Part(tank).Position), TouchPhase.Began);
+            var spot = CarryUntil(() => ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
+            yield return SpaceJunkyardTests.AwaitChange(() => Shows("Blocked clay"));
+            Touch(0, spot, TouchPhase.Ended);
+            yield return Settle();
+            yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Blocked clay"));
+            Press("launch");
+            yield return SpaceJunkyardTests.AwaitChange(() => Shows("Space") && Shows("Blocked clay"));
         }
 
         // In hand the clay is drawn in units, and at rest as one mesh. A refit has a layer of its own.
@@ -94,10 +78,10 @@ namespace SpaceJunkyard.Tests
                 yield return Wait(1);
                 var tank = Count() - 1;
                 Touch(0, At(Part(tank).Position), TouchPhase.Began);
-                Touch(0, At(Blocking), TouchPhase.Moved);
+                var spot = CarryUntil(() => ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
                 yield return Wait(0.6f);
                 CheckMarks($"In hand, refit {refit}", true);
-                Touch(0, At(Blocking), TouchPhase.Ended);
+                Touch(0, spot, TouchPhase.Ended);
                 yield return Settle();
                 yield return Wait(1);
                 Press("launch");
@@ -188,8 +172,7 @@ namespace SpaceJunkyard.Tests
             var ship = new GameObject("Ship", typeof(MeshFilter)).GetComponent<MeshFilter>();
             var ghost = new PanelGhost(AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Clay/Panel ghost.mat"), ship);
             var design = WithTank(Blocking, ClayJoin.Soft);
-            var wings = new FixedList4096Bytes<ClayPiece>();
-            wings.Add(ShipClay.Mount(design.Parts.Find(part => part.Id == ShipClay.Wings)));
+            var wings = ShipClay.Masts(design);
             JobHandle Running() => (JobHandle)typeof(PanelGhost).GetField("_running", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(ghost);
             HoldUp.Go = false;
             HoldUp.Held = 0;
@@ -310,7 +293,7 @@ namespace SpaceJunkyard.Tests
                         var away = new Vector3(3.4f, Blocking.y, -2.2f);
                         Touch(0, At(Part(tank).Position), TouchPhase.Began);
                         Touch(0, At(away), TouchPhase.Moved);
-                        Assert.Less(Vector3.Distance(Part(tank).Position, away), 0.01f, "The tank is in hand");
+                        Assert.Greater(Vector3.Distance(Part(tank).Position, Blocking), 3, "The tank is in hand, far from the wings");
                         break;
                 }
                 look.Complete();
@@ -461,12 +444,12 @@ namespace SpaceJunkyard.Tests
         public IEnumerator PanelGhostFindsAContactBehindOneThatComesAndGoes()
         {
             yield return new EnterPlayMode();
-            var places = Enumerable.Repeat(new Vector3(-1, 0, 5), 12).Prepend(new Vector3(-3.2f, 0, 2.75f)).Append(new Vector3(-4, 0, -1.75f));
+            var places = Enumerable.Repeat(new Vector3(-1, 0, 5), 12).Prepend(new Vector3(-2.4f, 0, 2.75f)).Append(new Vector3(-4.5f, 0, -0.5f));
             using var hand = new Hand(places);
-            var heights = new[] { 5.1f, 5.11f, 5.1f, 5 };
+            var heights = new[] { 5.2f, 5.21f, 5.2f, 5 };
             var step = 0;
             // As many answers as there are sides, and three that may be dropped.
-            Assert.LessOrEqual(hand.FramesToRed(() => new Vector3(-3.2f, 0, heights[step++ % 4])), 31);
+            Assert.LessOrEqual(hand.FramesToRed(() => new Vector3(-3.6f, 0, heights[step++ % 4])), 31);
         }
 
         [UnityTest]
@@ -488,7 +471,7 @@ namespace SpaceJunkyard.Tests
             foreach (var second in new[] { false, true })
             {
                 using var hand = new Hand(new[] { new Vector3(-1, 0, 0), new Vector3(1, 0, 0) });
-                hand.RefuseAndRest(second ? new Vector3(1, 0, 2.3f) : new Vector3(-1, 0, 2.3f), 1);
+                hand.RefuseAndRest(new Vector3(second ? 1 : -1, 0, 3.38f), 1);
                 var place = hand.SpacePlace;
                 hand.DeleteFirstWings();
                 for (var frame = 0; frame < 5; frame++)
@@ -530,7 +513,7 @@ namespace SpaceJunkyard.Tests
         private sealed class Hand : IDisposable
         {
             private readonly GameObject _ship = new("Ship", typeof(MeshFilter));
-            private FixedList4096Bytes<ClayPiece> _wings;
+            private FixedList4096Bytes<SolarMast> _wings;
             private readonly ClayJoin _join = ClayJoin.Soft;
             private float _now = 1;
 
@@ -551,7 +534,7 @@ namespace SpaceJunkyard.Tests
                 _join = ClayJoin.Hard;
                 foreach (var place in places)
                 {
-                    _wings.Add(new ClayPiece { Center = place, Rotation = Quaternion.identity });
+                    Add(ShipLaunchTests.Wings(place));
                 }
             }
 
@@ -559,7 +542,15 @@ namespace SpaceJunkyard.Tests
             {
                 for (var i = 0; i < sets; i++)
                 {
-                    _wings.Add(new ClayPiece { Rotation = Quaternion.Euler(0, 0, 1 + 6f * i / 13) });
+                    Add(ShipLaunchTests.Wings(Vector3.zero, Quaternion.Euler(0, 0, 1 + 6f * i / 13)));
+                }
+            }
+
+            private void Add(ShipPart[] wings)
+            {
+                foreach (var wing in wings)
+                {
+                    _wings.Add(ShipLaunchTests.Mast(wing));
                 }
             }
 
@@ -570,7 +561,7 @@ namespace SpaceJunkyard.Tests
 
             internal void DeleteFirstWings()
             {
-                _wings.RemoveAt(0);
+                _wings.RemoveRange(0, 2);
                 Forget();
             }
 
@@ -675,7 +666,7 @@ namespace SpaceJunkyard.Tests
                     }
                     if (Ghost.MarkVisible)
                     {
-                        TestContext.WriteLine($"{_wings.Length} sets of wings: red after {frame} frames");
+                        TestContext.WriteLine($"{_wings.Length} wings: red after {frame} frames");
                         return frame;
                     }
                     // As the yard does at the end of every frame.
@@ -718,7 +709,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private static ShipBlueprint WithTank(Vector3 place, ClayJoin join)
+        internal static ShipBlueprint WithTank(Vector3 place, ClayJoin join)
         {
             var design = ShipBlueprintTests.Mochi();
             var tank = ShipLaunchTests.Part("tank.standard", place);

@@ -90,13 +90,16 @@ namespace SpaceJunkyard.Tests
             yield return ShowPopUp(News);
             _popUp.Leave(MessageEnd.Done);
             CollectionAssert.AreEqual(new[] { MessageEnd.Done }, _popUpLeft);
-            yield return Seconds(0.25f);
+            PassTime(0.25);
+            Assert.AreEqual(new Translate(0, 0), _popUp.style.translate.value, "Long enough to see the tick");
             var tick = _popUp.Q(className: "tick");
+            yield return Within(5, () => tick.resolvedStyle.opacity == 1 &&
+                _popUp.Q(className: "mark").resolvedStyle.unityBackgroundImageTintColor.a == 0);
             Assert.AreEqual("check", tick.resolvedStyle.backgroundImage.texture?.name);
             Assert.AreEqual(1, tick.resolvedStyle.opacity);
             Assert.AreEqual(0, _popUp.Q(className: "mark").resolvedStyle.unityBackgroundImageTintColor.a, "In the place of its sign");
             Assert.AreEqual(0, _popUp.style.translate.value.y.value);
-            PassTime(PopUp.DoneSeconds + 0.2 + PopUp.LeavingSeconds);
+            PassTime(PopUp.DoneSeconds - 0.05 + PopUp.LeavingSeconds);
             Assert.IsFalse(_popUp.Running);
         }
 
@@ -231,6 +234,19 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_root.Q("space").HasPointerCapture(PointerId.touchPointerIdBase));
             Touch(0, PopUpAt - new Vector2(0, 12), TouchPhase.Ended);
             Assert.IsTrue(_popUp.Shown);
+
+            // A list that scrolls takes the finger by itself, or leaves it at its end. Only a tap is still for the game.
+            _popUp.ListScrolls = () => true;
+            var heard = 0;
+            _root.Q("space").RegisterCallback<PointerDownEvent>(_ => heard++);
+            foreach (var (way, taps) in new[] { (-12, 0), (12, 0), (0, 1) })
+            {
+                Touch(0, PopUpAt, TouchPhase.Began);
+                Touch(0, PopUpAt + new Vector2(0, way), TouchPhase.Moved);
+                Touch(0, PopUpAt + new Vector2(0, way), TouchPhase.Ended);
+                Assert.AreEqual(taps, heard, $"Pushed by {way} where the list scrolls");
+                Assert.IsTrue(_popUp.Shown && !_popUp.Held);
+            }
         }
 
         [UnityTest]
@@ -466,7 +482,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenPopUp();
             _popUp.Closable = true;
             var yard = _root.Q("yard");
-            foreach (var byMouse in new[] { false, true })
+            foreach (var (byMouse, showBeforeAttach) in new[] { (false, false), (true, false), (true, true) })
             {
                 _popUpLeft.Clear();
                 yield return ShowPopUp(News);
@@ -480,9 +496,14 @@ namespace SpaceJunkyard.Tests
                 {
                     Touch(0, at, TouchPhase.Began);
                 }
+                Assert.AreEqual(DisplayStyle.Flex, _popUp.style.display.value);
+                var mouse = _popUp.ClassListContains("mouse");
+                Assert.IsTrue(!byMouse || mouse);
                 _popUp.RemoveFromHierarchy();
                 CollectionAssert.AreEqual(new[] { MessageEnd.Aside }, _popUpLeft);
-                Assert.IsFalse(_popUp.Held || _popUp.Running);
+                Assert.IsFalse(_popUp.Shown || _popUp.Held || _popUp.Running);
+                Assert.AreEqual(DisplayStyle.Flex, _popUp.style.display.value, "No style change on detach");
+                Assert.AreEqual(mouse, _popUp.ClassListContains("mouse"));
                 yield return null;
                 if (byMouse)
                 {
@@ -493,7 +514,15 @@ namespace SpaceJunkyard.Tests
                     Touch(0, at, TouchPhase.Ended);
                 }
                 Assert.AreEqual(1, _popUpLeft.Count, "Said once");
+                if (showBeforeAttach)
+                {
+                    Assert.IsTrue(_popUp.Show(MessageLevel.Info, News));
+                }
                 yard.Add(_popUp);
+                Assert.AreEqual(showBeforeAttach ? DisplayStyle.Flex : DisplayStyle.None, _popUp.style.display.value);
+                Assert.IsFalse(_popUp.ClassListContains("mouse"));
+                Assert.AreEqual(showBeforeAttach ? PickingMode.Position : PickingMode.Ignore, _popUp.pickingMode);
+                Assert.AreEqual(PickingMode.Ignore, _popUp.Q("pop-up-out").pickingMode);
             }
         }
 

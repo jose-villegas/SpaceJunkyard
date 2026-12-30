@@ -81,7 +81,7 @@ namespace SpaceJunkyard.Presentation
         private float _far = float.MaxValue;
         private bool _started;
         // From the one followed to the point looked at, for a view from a distance of one. So a zoom leaves both where they
-        // are on the screen. The direction is fixed in space.
+        // are on the screen. The view does not turn it.
         private Vector3 _aside;
         // What is left of the way back, from one to zero, and where it began.
         private float _turning;
@@ -91,6 +91,8 @@ namespace SpaceJunkyard.Presentation
         private Vector3 _centredFrom;
 
         internal float Usual { get; }
+        // Hands turned or moved the view since it was the usual one. A zoom does not count.
+        internal bool ByHand { get; private set; }
         internal float Tilt { get; private set; }
         internal float Distance { get; private set; }
         internal float Scale => Distance / Usual;
@@ -130,6 +132,9 @@ namespace SpaceJunkyard.Presentation
             Reset();
         }
 
+        internal void Frame(float distance, float tilt, Vector3 focus) =>
+            (_goal, _zoom, Distance, Tilt, _aside, _started, ByHand) = (distance, distance, distance, tilt, focus / distance, true, true);
+
         internal void Reset()
         {
             _yaw = _openYaw;
@@ -138,6 +143,17 @@ namespace SpaceJunkyard.Presentation
             _aside = Vector3.zero;
             _turning = _centring = _returning = _side = 0;
             _drag = Vector2.zero;
+            ByHand = false;
+        }
+
+        // What is around the view turned by so many degrees, and the view goes along, so that the picture stays. This may
+        // come right after Restore, but not on the way back.
+        internal void Reframe(float degrees)
+        {
+            var turn = Quaternion.Euler(0, degrees, 0);
+            _yaw += degrees;
+            (_aside, _centredFrom, _round, _planet) = (turn * _aside, turn * _centredFrom, turn * _round, turn * _planet);
+            _turnedFrom.x = Mathf.DeltaAngle(_openYaw, _yaw);
         }
 
         // A drag begins. It goes on from what shows.
@@ -148,13 +164,16 @@ namespace SpaceJunkyard.Presentation
 
         internal void Turn(Vector2 by)
         {
+            _turning = 0;
             _drag += by;
+            ByHand = true;
         }
 
         // To the right and up, as tangents of the angle from the middle of the view.
         internal void Move(Vector2 by)
         {
-            _centring = 0;
+            _turning = _centring = 0;
+            ByHand = true;
             _aside = Vector3.ClampMagnitude(_aside + Rotation * by, Aside);
         }
 
@@ -206,6 +225,7 @@ namespace SpaceJunkyard.Presentation
             _turnedFrom = new Vector2(Mathf.DeltaAngle(_openYaw, _yaw), Tilt - _openTilt);
             _turning = 1;
             _drag = Vector2.zero;
+            ByHand = false;
             _returning = ReturnSeconds;
             Centre(RestoreSeconds);
         }

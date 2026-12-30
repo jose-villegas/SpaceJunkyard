@@ -13,7 +13,6 @@ namespace SpaceJunkyard.Tests
     public partial class ShipyardTests
     {
         // Between sign and word, in points. The picture of a sign ends a little above its box.
-        private const float PairGap = 4.5f + 0.75f;
 
         [UnityTest]
         public IEnumerator Flight_SignAndWordAreOnePairInTheMiddle()
@@ -33,14 +32,17 @@ namespace SpaceJunkyard.Tests
                     yield return UseFlightScreen(screen, resources);
                     yield return Fold(resources, "ship-toggle", PanelSize.Open);
                     yield return Pass(0.5f);
-                    // The smallest window has only their numbers.
-                    foreach (var name in new[] { "fuel-fill", "energy-fill" }.Where(name => Shown(_root.Q(name))))
+                    yield return ShowPage("details");
+                    yield return Pass(0.5f);
+                    foreach (var name in new[] { "fuel-fill", "energy-fill" })
                     {
                         CheckFilled(_root.Q(name), $"{screen.Item1}, {name}");
                     }
-                    foreach (var name in new[] { "collect", "sell" })
+                    yield return ShowPage("commands");
+                    yield return Pass(0.5f);
+                    foreach (var name in new[] { "refuel", "refit", "collect", "sell" })
                     {
-                        CheckPair(_root.Q(name), $"{screen.Item1}, {name}", PairGap);
+                        CheckPair(_root.Q(name).Q(className: "command-face"), $"{screen.Item1}, {name}");
                     }
                     foreach (var size in new[] { PanelSize.Open, PanelSize.Icon })
                     {
@@ -75,7 +77,7 @@ namespace SpaceJunkyard.Tests
                 Press("parts-filter");
                 yield return Pass(0.6f);
                 // The sign of a beam is only half as high as its box.
-                foreach (var choice in _root.Query(className: "filter-choice").ToList().Where(choice => !choice.ClassListContains("active") && choice.name != "filter-beam"))
+                foreach (var choice in _root.Q("filter-options").Query(className: "filter-choice").ToList().Where(choice => !choice.ClassListContains("active") && choice.name != "filter-beam"))
                 {
                     CheckPair(choice, choice.name);
                 }
@@ -109,7 +111,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Shown(number) && number.text.Length > 0, $"{where}: the number is shown");
         }
 
-        private void CheckPair(VisualElement button, string where, float? gap = null)
+        private void CheckPair(VisualElement button, string where)
         {
             var scale = _screen.width / button.panel.visualTree.layout.width;
             var area = button.worldBound;
@@ -135,16 +137,6 @@ namespace SpaceJunkyard.Tests
             Assert.GreaterOrEqual(first, 0, $"{where}: nothing drawn");
             Assert.IsTrue(first > edge && last < high - edge - 1, $"{where}: the pair goes on past what is measured");
             Assert.AreEqual(area.height / 2, (first + last + 1) / 2f / scale, 1, $"{where}: the pair is off the middle");
-            if (gap is { } wanted)
-            {
-                var (empty, most) = (0, 0);
-                for (var row = first; row <= last; row++)
-                {
-                    empty = drawn[row] ? 0 : empty + 1;
-                    most = Mathf.Max(most, empty);
-                }
-                Assert.AreEqual(wanted, most / scale, 1, $"{where}: between sign and word");
-            }
         }
 
         private static bool Near(Color32 one, Color32 other)
