@@ -163,6 +163,105 @@ namespace SpaceJunkyard.Tests
             yield return EnterOrbit();
         }
 
+        // About its middle, so that one end comes out as the other goes in. Boosters stop where they would burn the hull.
+        [UnityTest]
+        public IEnumerator EveryPartOfMochiButTheBoostersTurnsByARightAngleBothWays()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Settle();
+            var motor = new ClayTouchTests.Motor();
+            GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
+            var keys = new[] { (KeyCode.RightArrow, KeyCode.LeftArrow), (KeyCode.UpArrow, KeyCode.DownArrow), (KeyCode.PageUp, KeyCode.PageDown) };
+            foreach (var part in Enumerable.Range(1, Count() - 1).Where(part => Part(part).Id != "drive.booster"))
+            {
+                Select(part);
+                Press("turn");
+                _root.Q("space").Focus();
+                foreach (var (there, back) in keys)
+                {
+                    var (place, turn) = (Part(part).Position, Part(part).Rotation);
+                    foreach (var (key, times, angle) in new[] { (there, 6, 90), (back, 12, 90), (there, 6, 0) })
+                    {
+                        for (var i = 0; i < times; i++)
+                        {
+                            Key(key);
+                        }
+                        var where = $"{Part(part).Id} {part}, {times} times {key}";
+                        Assert.AreEqual(angle, Quaternion.Angle(turn, Part(part).Rotation), 0.1f, where);
+                        Assert.Less(Vector3.Distance(place, Part(part).Position), 0.06f, where);
+                    }
+                }
+            }
+            Assert.AreEqual(0, Thuds(motor));
+        }
+
+        [UnityTest]
+        public IEnumerator TurnedDeepIntoTheHullAPartStaysAsItWasLeft()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Settle();
+            yield return RoomMade();
+            var tank = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "tank.standard");
+            var (place, home) = (Part(tank).Position, Part(tank).Rotation);
+            Select(tank);
+            Press("turn");
+            yield return DragRing(2, 20, 90);
+            var turn = Part(tank).Rotation;
+            Assert.Less(Quaternion.Angle(Quaternion.AngleAxis(90, Vector3.forward) * home, turn), 4);
+            AssertNear(place, Part(tank).Position);
+            place = Part(tank).Position;
+            Press("place");
+            Touch(0, At(place), TouchPhase.Began);
+            Touch(0, At(place), TouchPhase.Ended);
+            Assert.AreEqual((place, turn), (Part(tank).Position, Part(tank).Rotation), "Only touched");
+            yield return Settle();
+            AssertStray();
+            Press("save");
+            StartOver();
+            OpenSaved();
+            AssertNear(place, Part(tank).Position);
+            Assert.Less(Quaternion.Angle(turn, Part(tank).Rotation), 0.1f);
+        }
+
+        // The hull is above it.
+        [UnityTest]
+        public IEnumerator WithARingInHandTheWheelTakesAPartOutAndInToTheLimit()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Settle();
+            yield return RoomMade();
+            var tank = _yard.Draft.Blueprint.Parts.FindIndex(part => part.Id == "tank.standard");
+            var (home, start) = (Part(tank).Position, Part(tank).Rotation);
+            Select(tank);
+            Press("turn");
+            yield return null;
+            yield return null;
+            var path = Enumerable.Range(0, 7).Select(i => Ring(2, 20 + 15 * i)).ToArray();
+            Point(EventType.MouseDown, path[0]);
+            foreach (var point in path)
+            {
+                Point(EventType.MouseDrag, point);
+            }
+            Assert.Greater(Quaternion.Angle(start, Part(tank).Rotation), 80);
+            AssertNear(home, Part(tank).Position);
+            Scroll(path[^1], 1);
+            Assert.AreEqual(home.y - 0.1f, Part(tank).Position.y, 1e-3f, "Out");
+            Scroll(path[^1], -1);
+            Assert.AreEqual(home.y, Part(tank).Position.y, 1e-3f, "And back");
+            Scroll(path[^1], -1, 3);
+            var deepest = Part(tank).Position.y;
+            Assert.Less(deepest, home.y + 0.12f, "A third stays in sight");
+            Scroll(path[^1], -1);
+            Assert.AreEqual(deepest, Part(tank).Position.y, 5e-3f, "No deeper");
+            Point(EventType.MouseUp, path[^1]);
+        }
+
         [UnityTest]
         public IEnumerator WhatHangsOnAMisplacedPartStraysWithIt()
         {
@@ -228,7 +327,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            // Nearer, one of three would be too deep in the cabin and might not turn.
+            // Nearer, one of three would be too deep in the cabin, and the arrows could stop.
             OpenDesign(Around(count, count == 2 ? 1.62f : 1.9f));
             yield return RoomMade();
             Select(1);

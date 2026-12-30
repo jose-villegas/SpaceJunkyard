@@ -44,7 +44,7 @@ A build stops if catalogue and part files do not match (`PartBuildCheck`). `Part
 
 **Limits of a file:** 8 KB, 8 shapes, 24 stamps, and no clay farther than 1.45 from the middle, or 2.7 for the hull, which never moves. `PartDefinition` explains every field. Sizes are full sizes in yard units, x along the part and y up.
 
-Select a `.part` file to see it alone and on a bare hull, with how deep it sits. **SpaceJunkyard > Draw part sheet** draws all parts into `Temp/PartSheet.png`, which is only for looking and not committed.
+Select a `.part` file to see it alone and on a bare hull, with how deep it sits and how much of it is hidden. **SpaceJunkyard > Draw part sheet** draws all parts into `Temp/PartSheet.png`, which is only for looking and not committed.
 
 ## How a part stands
 
@@ -60,16 +60,20 @@ These fields say how a part meets the clay:
 **What holds:**
 
 - **Attached means one thing** for launch, picking up, tapping and what the yard shows see-through. All ask `ShipAttachment` which pieces reach the hull. A seam is soft only if both sides are. Soft clay holds across a small gap, hard clay has to touch.
-- **A new place needs more.** The part has to sit at least 0.03 deep, and at most 65 % of the thinner of the two pieces, so that neither swallows the other (`Seat`). An engine must not burn into the clay.
+- **A new place needs more.** The part has to sit at least 0.03 deep, and at least a third of its clay stays in sight, also of a part that it goes over (`Seat`). An engine must not burn into the clay.
+- **How much is hidden** is counted at 256 points spread evenly through the clay of a part (`ClayMass`). So it is the same rule however a part lies, and right to within 3 %. Panels do not count, only the ball that a wing stands on. What the rest of the ship hides of itself is counted once, as a part is picked up (`HandSeat.Cover`). While it moves, only the parts that it could really hide too much of are counted again.
+- **A part turns about the centre of mass of its clay.** One end goes in as the other comes out, so it hardly gets deeper. The import works that point out from the shapes and their cuts, and no file names it. It is a wing's ball, so a wing never leaves its place.
+- **A turn has 5 points more room** than a move, or a part that was pushed in to the limit could not turn at all: it is hidden up to 3 points more or less then. It is not pulled out again afterwards, and a move after it hides no more than there is already. So however often a part is turned and pushed, more than a quarter stays in sight. This room is for the part that was turned. A copy that it is given keeps to the limit of a move, so a mirror image that would be just as deep is refused.
+- **A turn can take a part off the clay,** if only its end was in there, such as a beam that stands out. It is see-through then, like any other in the air, with what hangs on it.
 - **In hand,** a part follows the finger at the depth and turn it had (`HandSeat`). One that was loose keeps only its turn and goes in as deep as a new one. The same finger on the same way always leads to the same place, so nothing flickers.
 - **A place that breaks the rules** is corrected if one that keeps them is less than 0.3 away (`SeatSearch`). The drag itself has no such limit.
-- **Too deep with no such place near,** or on an engine's own flame, a part waits where it last fitted in this stroke, and the search goes on under the finger (`HandStay`). Clay beside the finger can stop a part in the air too. Handles, keys and the wheel stop as deep as it may go.
+- **Too deep with no such place near,** or on an engine's own flame, a part waits where it last fitted in this stroke, and the search goes on under the finger (`HandStay`). Clay beside the finger can stop a part in the air too. Handles, keys and the wheel stop at the last place that fits.
 - **The phone answers once** with a dull thud, and again only after the part was free for 24 points (`HandStop`).
 - **In the air a part stays** wherever it is let go, off the clay of the ship and see-through (`StrayClay`). So does all that hangs only on it. Arrows, rings, keys and the wheel can leave a part there too. The design can be saved, but launch and refit refuse it as **Not attached**.
 - **A heap off the ship** moves as one with the part that comes first in the design. Any other part of it takes along only what hangs on it.
 - **At the edge of the build area** every part stops.
 - **A new part that was too deep all the way** goes back to the tray when it is let go.
-- **Too deep is a matter for the hand alone.** Launch does not ask, as the first Mochi had its tank and collector deeper than allowed, and ships like it still fly. A handle may move such a part farther out, but no deeper into any other than it was taken.
+- **Too deep is a matter for the hand alone.** Launch does not ask, as the first Mochi had its tank deeper than allowed, and ships like it still fly. A handle may turn such a part and move it farther out. A move hides no more of it than when it was taken, but each stroke of a ring can hide up to 2 points more, so that it does not get stuck.
 
 **Not covered yet:**
 
@@ -82,12 +86,13 @@ Launch refuses loose parts and blocked wings in every case.
 
 `Symmetry` in `HandCopies.cs` says where each copy goes when the first one moves. `YardHand` carries one of them, with what hangs on it.
 
-- **Two are a mirror image** across the ship, exact in place and turn. **Three or more stand in a ring** around a line through the middle of the clay (`FoldLine`). It is worked out once from hull, cabin and fin, so no part that is added moves it. Each one in a ring finds its own depth.
+- **Two are a mirror image** across the ship, exact in place and turn. **Three or more stand in a ring** around a line through the middle of the clay (`FoldLine`). It is worked out once from hull, cabin and fin, so no part that is added moves it. Each one in a ring finds its own depth as it is placed. Picked up again it keeps the place and turn that it had beside the first one, on the clay and in the air, and finds a new depth only where it would not fit. Brought back to the clay from the air, each one finds its place anew.
 - **Steps** (`Symmetry.Step`) hold a part on hull, cabin and fin. On another part it is free, and also where the next step is more than 0.25 away along the clay, as on the sides of the fin.
-- **All wait together.** Where one copy would be too deep, all stay at the last place where every one of them fitted. Handles stop all of them as deep as the first one may go.
+- **All wait together.** Where one copy would be too deep, all stay at the last place where every one of them fitted. Handles stop all of them at the last place where each one fits.
 - **Each is judged by itself** whether it holds. One that does not is see-through, and the others are not.
 - **Dragged through the air copies may go through each other,** but not through the ship. Lifted off the middle they are all in one place, and could not leave it otherwise. Handles do stop them.
 - **The middle** draws a single part from 0.12 away.
+- **Where a finger picks a part up** is one more place to rest (`HandSeat.TakeUp`). A step or the middle takes the part only where that is nearer to the finger. So nothing on the clay moves before the finger does, except what an old design has too deep in the clay: that comes out at once if there is a place for it less than 0.3 away, and waits otherwise.
 
 ### Solar wings
 
@@ -112,7 +117,7 @@ A wing stands straight out with its folded panels on top. Only its foot is clay.
 
 Room for the wings counts only while every wing on the ship has it. If one is blocked already, a tap does not look at it.
 
-**Tests:** `SeatTests`, `HandSeatTests`, `HandStayTests`, `FootingTests`, `FoldLineTests` and `SpotSearchTests` for places and copies, `PanelSpaceTests` and `ShipLaunchTests` for wings, `PartDefinitionTests` and `PartTableTests` for the files.
+**Tests:** `ClayMassTests`, `SeatTests`, `HandSeatTests`, `HandStayTests`, `FootingTests`, `FoldLineTests` and `SpotSearchTests` for places and copies, `PanelSpaceTests` and `ShipLaunchTests` for wings, `PartDefinitionTests` and `PartTableTests` for the files.
 
 ## Tray pictures
 

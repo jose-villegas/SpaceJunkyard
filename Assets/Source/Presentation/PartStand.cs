@@ -17,6 +17,8 @@ namespace SpaceJunkyard.Presentation
         // The same along x at the lower and the upper end. Zero where that end cannot touch.
         internal float2 Ends;
         internal bool Engine;
+        // The centre of mass of its clay. A ring turns it about this.
+        internal float3 Mass;
         // Panels that fold up belong on top.
         internal bool Rig;
 

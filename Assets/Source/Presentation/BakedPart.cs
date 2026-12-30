@@ -34,7 +34,9 @@ namespace SpaceJunkyard.Presentation
         public float3 Front;
         // Lies level with the clay it stands on.
         public float3 Pivot;
-        // The same along x at its lower and its upper end. Zero where that end cannot touch.
+        // The centre of mass of its clay. It turns about this.
+        public float3 Mass;
+        // The same as the pivot along x at its lower and its upper end. Zero where that end cannot touch.
         public float2 Ends;
         // A model of the game that moves on the clay, and where it is hung up. Empty for most parts.
         public string Rig;

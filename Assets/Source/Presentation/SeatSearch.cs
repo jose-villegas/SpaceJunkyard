@@ -8,7 +8,7 @@ namespace SpaceJunkyard.Presentation
     internal struct SeatSearch
     {
         // The hull, the deck and the fin come after the pieces of the field. They always hold.
-        private const int Fixed = 3;
+        internal const int Fixed = 3;
         // A place this much short of the depth is as good.
         private const float Close = 0.001f;
         // More than two depths can be off against each other.
@@ -25,17 +25,46 @@ namespace SpaceJunkyard.Presentation
         // The other side of what is in the way has to be this much nearer.
         private const float Nearer = 0.1f;
         // How far apart two places are that tell which way out is the shortest.
-        private const float Slope = 0.02f;
+        private const float Slope = 0.04f;
+        // Deep inside other clay no way out hides less than another by this much for each unit.
+        private const float Flat = 0.1f;
+        // After the first points it is clear for most pieces that no more than allowed is hidden. So few are off by less than this.
+        private const int First = 64;
+        private const float Off = 0.2f;
 
+        // A place that is searched for hides this much less than it may. The same count can come out a last digit higher on the ship,
+        // or on another device.
+        internal const float Hair = 1e-5f;
+
+        // How much of a piece may be hidden.
+        private float _most;
         private ClayField _ship;
         private PartSet _attached;
+        // Half the box around each piece, then those of the hull, the deck and the fin. Nothing turns in a search.
+        private FixedList4096Bytes<float3> _halves;
+        // How much of each of the first pieces was hidden before the ones after them came. Empty where nobody has counted that.
+        private FixedList512Bytes<float> _cover;
+        // How much of each piece a turn has hidden by now, where that is more than a move may. It may stay so. Empty if there is none.
+        private FixedList512Bytes<float> _turned;
+        // Kept, as it is asked for at every point and has to be turned first.
+        private ShipSolid _fin;
         private ContactWork _work;
 
-        internal SeatSearch(in ClayField ship, in PartSet attached)
+        internal SeatSearch(in ClayField ship, in PartSet attached, float room = 0, in FixedList512Bytes<float> cover = default,
+            in FixedList512Bytes<float> turned = default)
         {
+            _most = Seat.Most + Seat.Tolerance + room;
             _ship = ship;
             _attached = attached;
+            _halves = default;
+            _cover = cover;
+            _turned = turned;
+            _fin = ShipSolid.Fin;
             _work = default;
+            for (var i = 0; i < ship.Pieces.Length + Fixed; i++)
+            {
+                _halves.Add(Solid(i).Extents());
+            }
         }
 
         internal SeatPlace From(PartSet along, int piece, float3 start, float3 direction, float share)
@@ -74,6 +103,7 @@ namespace SpaceJunkyard.Presentation
         // by this much before, it stays on that side of what is in its way until another is clearly nearer.
         internal SeatPlace Settle(PartSet along, int piece, float3 away, float3 off)
         {
+            _most -= Hair;
             var home = Put(along, piece, _ship.Pieces[piece].Center);
             if (home.Valid || !home.Check.Outside.IsEmpty)
             {
@@ -112,46 +142,25 @@ namespace SpaceJunkyard.Presentation
             return place;
         }
 
-        // The way out for the one of these that is the most too deep.
+        // The way out for the one of these that is hidden the most.
         private float3 Out(PartSet along, PartSet pieces, float3 away)
         {
-            var (most, one, other) = (0f, 0, 0);
+            var (hidden, worst) = (0f, 0);
             for (var i = pieces.Next(-1); i < _ship.Pieces.Length; i = pieces.Next(i))
             {
-                var solid = Solid(i);
-                var extents = solid.Extents();
-                for (var j = 0; j < _ship.Pieces.Length + Fixed; j++)
-                {
-                    var next = Solid(j);
-                    if (!along.Contains(j) && Near(solid, extents, next))
-                    {
-                        var excess = Filled(solid, next) - Seat.Most * math.min(solid.Thickness(), next.Thickness());
-                        (most, one, other) = excess > most ? (excess, i, j) : (most, one, other);
-                    }
-                }
+                var share = Hidden(i, along, default).x;
+                (hidden, worst) = share > hidden ? (share, i) : (hidden, worst);
             }
             var way = new float3();
-            for (var axis = 0; axis < 3 && most > 0; axis++)
+            for (var axis = 0; axis < 3; axis++)
             {
                 var step = new float3();
                 step[axis] = Slope;
-                var (more, less) = (Solid(one), Solid(one));
-                more.Piece.Center += step;
-                less.Piece.Center -= step;
-                way[axis] = Filled(less, Solid(other)) - Filled(more, Solid(other));
+                way[axis] = (hidden - Hidden(worst, along, step).x) / Slope;
             }
-            return (most + Close) * math.normalizesafe(way, away);
-        }
-
-        private float Filled(in ShipSolid a, in ShipSolid b)
-        {
-            var depth = 0f;
-            var line = new Line { Held = a, Other = b, Filled = true };
-            while (line.Next(out _))
-            {
-                depth = math.max(depth, line.Depth(0, ref _work));
-            }
-            return depth;
+            var (excess, steep) = (hidden - Seat.Most, math.length(way));
+            var far = steep > Flat ? excess / steep : excess * Solid(worst).Thickness();
+            return (math.min(far, Farthest / 2) + Close) * (steep > Flat ? way / steep : away);
         }
 
         private SeatPlace Put(PartSet along, int piece, float3 center)
@@ -200,38 +209,13 @@ namespace SpaceJunkyard.Presentation
                     {
                         check.Outside.Add(i);
                     }
-                    if (IsTooDeep(i, body))
-                    {
-                        check.TooDeep.Add(i);
-                    }
                 }
+                check.TooDeep |= TooDeep(body);
             }
             check.Apart = moved & ~Hold(bodies, _attached & ~moved);
             check.Undecided = _work.Undecided;
             check.Steps = _work.Steps;
             return check;
-        }
-
-        // The middle of the thickest clay that a piece from outside of the field shares with it, and how thick that is.
-        internal float4 Shared(in ShipSolid held)
-        {
-            var best = new float4(0);
-            var extents = held.Extents();
-            for (var i = 0; i < _ship.Pieces.Length + Fixed; i++)
-            {
-                var other = Solid(i);
-                for (var j = 0; j < held.FilledParts() && Near(held, extents, other); j++)
-                {
-                    for (var k = 0; k < other.FilledParts(); k++)
-                    {
-                        var (a, b) = (held.FilledPart(j), other.FilledPart(k));
-                        var depth = SolidPart.Depth(a, held.Piece, b, other.Piece, ref _work);
-                        best = depth > best.w
-                            ? new float4(SolidPart.Middle(a, held.Piece, b, other.Piece, depth, ref _work), depth) : best;
-                    }
-                }
-            }
-            return best;
         }
 
         // The shortest way, but no shorter than this one, to where the piece sits as deep in one of these or in the hull as
@@ -249,7 +233,7 @@ namespace SpaceJunkyard.Presentation
                 var line = new Line { Held = held, Other = Solid(i), Direction = direction, Filled = filled };
                 var thickness = math.min(held.Thickness(), line.Other.Thickness());
                 // A little more than the least, as the way ends a little short.
-                var wanted = math.min(math.max(share * thickness, Seat.Least + 2 * Close), Seat.Most * thickness);
+                var wanted = math.min(math.max(share * thickness, Seat.Least + 2 * Close), thickness);
                 while (line.Next(out span))
                 {
                     span.x = math.max(span.x, from);
@@ -326,15 +310,73 @@ namespace SpaceJunkyard.Presentation
             return deepest.y > best.y ? deepest : best;
         }
 
-        private bool IsTooDeep(int piece, PartSet body)
+        // The pieces of a body that other clay hides too much of, and those that the body itself goes over that far. One that was
+        // hidden before does not count.
+        internal PartSet TooDeep(PartSet body)
         {
-            var solid = Solid(piece);
-            var extents = solid.Extents();
-            for (var i = 0; i < _ship.Pieces.Length + Fixed; i++)
+            var deep = new PartSet();
+            for (var i = body.Next(-1); i < _ship.Pieces.Length; i = body.Next(i))
             {
-                var other = Solid(i);
-                if (!body.Contains(i) && Near(solid, extents, other) &&
-                    Shares(solid, other, (Seat.Most + Seat.Tolerance) * math.min(solid.Thickness(), other.Thickness()), true))
+                var most = Most(i);
+                if (Hidden(i, body, default, most, most).x > most)
+                {
+                    deep.Add(i);
+                }
+            }
+            for (var i = 0; i < _ship.Pieces.Length; i++)
+            {
+                if (body.Contains(i) || !IsNear(i, body) || StaysInSight(i))
+                {
+                    continue;
+                }
+                var most = Most(i);
+                var hidden = Hidden(i, body, default, most);
+                if (hidden.x > math.max(most, hidden.y + Seat.Tolerance))
+                {
+                    deep.Add(i);
+                }
+            }
+            return deep;
+        }
+
+        private float Most(int piece)
+        {
+            return piece < _turned.Length ? math.max(_most, _turned.ElementAt(piece)) : _most;
+        }
+
+        // How much of each piece is hidden, for searches with more pieces after these.
+        internal FixedList512Bytes<float> Cover()
+        {
+            var cover = new FixedList512Bytes<float>();
+            for (var i = 0; i < _ship.Pieces.Length; i++)
+            {
+                cover.Add(Hidden(i, default, default).x);
+            }
+            return cover;
+        }
+
+        // Whether what was hidden before and all that has come since cannot be too much together. No more than that is hidden, and
+        // so most pieces need no look at what else is around them.
+        private bool StaysInSight(int piece)
+        {
+            if (piece >= _cover.Length)
+            {
+                return false;
+            }
+            var left = _most - _cover.ElementAt(piece);
+            var near = new FixedList4096Bytes<NearSolid>();
+            for (var i = _cover.Length; i < _ship.Pieces.Length; i++)
+            {
+                AddNear(ref near, piece, i, 0, 0);
+            }
+            return Count(Solid(piece), ref near, 0, left).x <= left;
+        }
+
+        private bool IsNear(int piece, PartSet body)
+        {
+            for (var i = body.Next(-1); i < _ship.Pieces.Length; i = body.Next(i))
+            {
+                if (IsNear(piece, i, 0))
                 {
                     return true;
                 }
@@ -342,20 +384,109 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        // Whether one of these, all too deep, is deeper in any other piece than it was before the body moved.
-        internal bool IsDeeper(in SeatSearch before, PartSet body, PartSet deep)
+        // Whether the boxes of two pieces meet with one of them moved so far.
+        private bool IsNear(int piece, int other, float3 shift)
+        {
+            return math.all(math.abs(Center(piece) - Center(other) + shift) < _halves.ElementAt(piece) + _halves.ElementAt(other));
+        }
+
+        private float3 Center(int index)
+        {
+            return index < _ship.Pieces.Length ? _ship.Pieces.ElementAt(index).Center : Solid(index).Piece.Center;
+        }
+
+        // How much of a piece is in other clay with this body moved so far, and how much would be without the body. Pieces that
+        // move as one do not hide each other. Counting ends early where it is clear that no more than most is hidden, or more than
+        // enough.
+        internal float2 Hidden(int piece, PartSet body, float3 shift, float most = 0, float enough = 1)
+        {
+            var moves = body.Contains(piece);
+            var solid = Solid(piece);
+            solid.Piece.Center += moves ? shift : 0;
+            var near = new FixedList4096Bytes<NearSolid>();
+            AddNear(ref near, piece, body, false, moves ? shift : 0, 0);
+            var still = near.Length;
+            if (!moves)
+            {
+                AddNear(ref near, piece, body, true, 0, shift);
+            }
+            return Count(solid, ref near, still, most, enough);
+        }
+
+        // How much of a solid is in these, and in the first of them alone.
+        private float2 Count(in ShipSolid solid, ref FixedList4096Bytes<NearSolid> near, int first, float most, float enough = 1)
+        {
+            ref readonly var row = ref PartTable.Row(solid.Piece.Part);
+            var (hidden, seen, turn) = (new float2(0), 0f, new float3x3(solid.Piece.Rotation));
+            for (var i = 0; i < row.Points && near.Length > 0 && seen < (1 - most) * row.Points && hidden.x <= enough * row.Points; i++)
+            {
+                var point = solid.Piece.Center + math.mul(turn, PartTable.Point(row.FirstPoint + i));
+                var distance = Distance(point, ref near, first, row.Grain);
+                var share = new float2(ClayMass.Share(distance.x, row.Grain), ClayMass.Share(distance.y, row.Grain));
+                (hidden, seen) = (hidden + share, seen + 1 - share.x);
+                if (i == First - 1 && hidden.x < (most - Off) * First)
+                {
+                    break;
+                }
+            }
+            return hidden / math.max(row.Points, 1);
+        }
+
+        // From the nearest of these, and of the first of them, but no more than a grain. Deep in one of them no other counts.
+        private float2 Distance(float3 point, ref FixedList4096Bytes<NearSolid> near, int first, float grain)
+        {
+            var distance = new float2(grain);
+            for (var i = 0; i < near.Length && distance.x > -grain / 2; i++)
+            {
+                ref var other = ref near.ElementAt(i);
+                if (math.any(math.abs(point - other.Center) > other.Half))
+                {
+                    continue;
+                }
+                var solid = Solid(other.Index);
+                solid.Piece.Center = other.Center;
+                var next = solid.Distance(point);
+                distance = math.min(distance, new float2(next, i < first ? next : grain));
+                if (next <= -grain / 2 && i < first)
+                {
+                    // It hides the next point too, most of the time, so that one asks it first.
+                    (near.ElementAt(0), near.ElementAt(i)) = (near.ElementAt(i), near.ElementAt(0));
+                }
+            }
+            return distance;
+        }
+
+        // The pieces of the body, or all others, that come near this one, with it or with them moved so far.
+        private void AddNear(ref FixedList4096Bytes<NearSolid> near, int piece, PartSet body, bool ofBody, float3 shift, float3 theirs)
+        {
+            for (var i = _ship.Pieces.Length + Fixed - 1; i >= 0; i--)
+            {
+                if (i != piece && (i < _ship.Pieces.Length && body.Contains(i)) == ofBody)
+                {
+                    AddNear(ref near, piece, i, shift, theirs);
+                }
+            }
+        }
+
+        private void AddNear(ref FixedList4096Bytes<NearSolid> near, int piece, int other, float3 shift, float3 theirs)
+        {
+            if (IsNear(piece, other, shift - theirs))
+            {
+                var grain = PartTable.Row(_ship.Pieces.ElementAt(piece).Part).Grain;
+                near.Add(new NearSolid { Index = other, Center = Center(other) + theirs, Half = _halves.ElementAt(other) + grain / 2 });
+            }
+        }
+
+        // Whether more of one of these, all too deep, is hidden than before the body moved. Slack is only for what is deeper than any
+        // turn leads. For all others it would add up from stroke to stroke.
+        internal bool IsDeeper(SeatSearch before, PartSet body, PartSet deep, float slack)
         {
             for (var i = deep.Next(-1); i < _ship.Pieces.Length; i = deep.Next(i))
             {
-                var (now, was) = (Solid(i), before.Solid(i));
-                for (var j = 0; j < _ship.Pieces.Length + Fixed; j++)
+                var home = before.Hidden(i, body, default).x;
+                if (Hidden(i, body, default).x > math.max(Most(i), home + (home > Seat.Deepest ? slack : 0)))
                 {
-                    var other = Solid(j);
-                    var most = (Seat.Most + Seat.Tolerance) * math.min(now.Thickness(), other.Thickness());
-                    if (!body.Contains(j) && Filled(now, other) > math.max(most, Filled(was, before.Solid(j)) + Close))
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
             return false;
@@ -420,7 +551,7 @@ namespace SpaceJunkyard.Presentation
             {
                 0 => ShipSolid.Hull,
                 1 => ShipSolid.Deck,
-                2 => ShipSolid.Fin,
+                2 => _fin,
                 _ => new ShipSolid { Piece = _ship.Pieces[index] }
             };
         }
@@ -445,6 +576,15 @@ namespace SpaceJunkyard.Presentation
             var leaves = math.select(math.max(one, other), float.MaxValue, still);
             span = new float2(math.max(math.cmax(enters), 0), math.cmin(leaves));
             return span.x < span.y && !math.any(still & math.abs(middle) >= half);
+        }
+
+        // Small enough for a list of all that a ship can have, however close they stand.
+        internal struct NearSolid
+        {
+            internal int Index;
+            internal float3 Center;
+            // Of the box around it. No point outside of it is hidden by this one.
+            internal float3 Half;
         }
 
         // The way of a piece past another one, by pairs of their parts.
