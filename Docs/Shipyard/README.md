@@ -44,6 +44,12 @@ flowchart TB
 
 - **Burn time** then follows from the balance: `ShipBalance` throttles the engines until they push without turning the ship, and a throttled engine counts for less.
 - **Burn time, weight and flights are shown for a full tank and a full hold,** the heaviest the ship gets. Boosters are rated for 9.6 t, which is Mochi with a full tank and an empty hold.
+- **Balance marks** show that same full load: a quartered ball at its centre of mass, a line toward the empty centre when it extends beyond the ball, and an arrow pointing where the engines can push together. Its length follows the balanced push; a dot or cross shows it pointing towards or away from the viewer.
+- When a ship has engines but no balanced push, an error-coloured arrow shows the full-throttle line, with a short link from the ball to the closest point on that line. If opposing engines cancel, the ship would mainly twist, or a gap at full load would not explain the error, smaller arrows show what each engine is doing. These are construction guides: the launch check still decides whether one set of throttles works at all four loads.
+- A balanced ship with several working engines gets an arrow from each engine's nose as well as the common arrow through the mass. Each engine arrow is proportional to the throttle used for its flame. With just one working engine, the common arrow suffices. A quiet hollow ring marks zero throttle. Opposed engines on an unbalanced ship instead show the directions they would push at full throttle.
+- The button beside full weight cycles between **when using tools**, **always** and **off**. The first state keeps the marks up while a part is held or selected, or while the balance error is shown. Tapping the error overrides Off until a settled check clears the balance error or the error is tapped again; the view turns to show a hidden gap or direction only on that tap. The preference is shared by the new-ship yard and refits. Marks sit above the clay and behind the handles and do not receive input.
+
+`YardBalancePreview` reads the draft without changing its specs. It updates the centre as a held pose changes and omits loads that are not attached. It schedules at most one `ShipBalanceJob` for the preview and skips a search if the engines are unchanged and all four load centres moved less than 0.02 yard units since the last search. Released designs use the normal `ShipCheck` result.
 - **Flights** is the range of a full tank with a full hold, divided by a reference transfer: the change of speed from the parking orbit to the first ring. **< 1** means that the tank falls short of that transfer. It does not say whether the ship may launch: `FirstTrip` works that out on its own.
 
 | Design | Price | Cells | Full weight | Flights |
@@ -136,6 +142,7 @@ Saved games keep designs of their own, apart from this file: see [Saved games](.
 |---|---|
 | Prices, weights, abilities | `ShipDraftTests`, `ShipLaunchTests`, `WeightTests` |
 | Engines and balance | `ShipBalanceTests`, `CentreOfMassTests` |
+| Yard balance marks and repair controls | `YardBalanceTests`, `ShipyardBalanceTests.cs` |
 | Loose parts, joins | `ShipAttachmentTests`, `PartJoinTests` |
 | Where a part in hand and its copies stop, wait and stay | `HandSeatTests`, `HandStayTests`, `ShipyardSeatTests.cs` |
 | Room for the wings | `ShipLaunchTests`, `PanelSpaceTests` |

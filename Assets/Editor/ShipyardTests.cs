@@ -521,7 +521,7 @@ namespace SpaceJunkyard.Tests
             var turning = JsonUtility.FromJson<ShipBlueprint>(design);
             (turning.Parts[1].Position, turning.Parts[1].Rotation) = (Boosters(1).Parts[1].Position, Boosters(1).Parts[1].Rotation);
             OpenDesign(turning);
-            yield return AssertRejected("No balanced push");
+            yield return AssertRejected("Push misses the centre of mass");
             Assert.AreEqual(0, Launches());
             OpenDesign(JsonUtility.FromJson<ShipBlueprint>(design));
             yield return Settle();

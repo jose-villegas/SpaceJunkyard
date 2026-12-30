@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Shared.Localization;
 using SpaceJunkyard.World.Ships;
@@ -7,6 +8,9 @@ namespace SpaceJunkyard.Presentation
     // What is known about a design, as Launch and the messages show it.
     internal struct YardVerdict
     {
+        private const string English = "en";
+        private const string Misses = "Push misses the centre of mass";
+        private const string Opposed = "Engines push against each other";
         internal ShipInspection Inspection;
         // The names of its loose parts, each once.
         internal List<string> Loose;
@@ -30,7 +34,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Everything between this design and a launch, errors first.
-        internal readonly List<YardMessage> Problems(ILocalizer text, ShipCatalog catalog, bool refit)
+        internal readonly List<YardMessage> Problems(ILocalizer text, ShipCatalog catalog, bool refit, Action focusBalance)
         {
             var messages = new List<YardMessage>();
             if (Loose.Count > 0)
@@ -43,7 +47,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (Inspection.Unbalanced)
             {
-                Add(MessageLevel.Error, text.Get("yard.unbalanced"));
+                messages.Add(new YardMessage(MessageLevel.Error, BalanceReason(text), focusBalance));
             }
             if (Inspection.Over > 0)
             {
@@ -74,6 +78,21 @@ namespace SpaceJunkyard.Presentation
             {
                 messages.Add(new YardMessage(level, words));
             }
+        }
+
+        private readonly string BalanceReason(ILocalizer text)
+        {
+            if (text.Language.Code == English)
+            {
+                switch (Inspection.BalanceFault)
+                {
+                    case YardThrustFault.Reason.Miss:
+                        return Misses;
+                    case YardThrustFault.Reason.Opposed:
+                        return Opposed;
+                }
+            }
+            return text.Get("yard.unbalanced");
         }
 
         // A part that only came as data has no translation. Its ID is better than an error.

@@ -59,6 +59,7 @@ namespace SpaceJunkyard.Presentation
         // The view that the yard opens with, from how far above and around: the dock's own, so that the ship stands level.
         // And the way the camera always looks.
         private Vector2 _opening;
+        private Vector2 _returnTo;
         private Quaternion _usual;
         // On the way back to it.
         private bool _returning;
@@ -151,15 +152,20 @@ namespace SpaceJunkyard.Presentation
             _hud.Opened += Open;
             _hud.Deleting += AskDelete;
             _hud.On("launch", Launch);
+            _hud.BalanceAsked += RevealBalance;
+            _hud.BalanceModeChanged += ClearBalanceOverride;
             _hud.On("cancel", Leave);
             _gizmo = new YardGizmo(_handleClay, _ship);
             MoveToYard(_gizmo.Root);
+            _balanceMarks = new YardBalanceMarks(_ship);
+            MoveToYard(_balanceMarks.Root);
+            _balancePreview = new YardBalancePreview(_catalog);
             _ghost = new PanelGhost(_ghostClay, _shell);
             MoveToYard(_ghost.Root);
             _dots = new RingDots(_handleClay, _ship);
             MoveToYard(_dots.Root);
             _strays = new StrayClay(ClayInHand);
-            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform, _dots.Root.transform };
+            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform, _dots.Root.transform, _balanceMarks.Root.transform };
             foreach (var root in _strays.Roots)
             {
                 MoveToYard(root);
@@ -198,6 +204,7 @@ namespace SpaceJunkyard.Presentation
         private void LateUpdate()
         {
             _ghost.Place();
+            ShowBalance();
             _dock.Follow(_field, _draft.Blueprint, _draft.Revision, _pitch, _holding, Time.unscaledDeltaTime);
             _dock.Cast(_ship, _guides, _draft.Blueprint, new Vector2(_pitch, _yaw), _draft.Revision, _surface.Drawings);
         }
@@ -229,6 +236,8 @@ namespace SpaceJunkyard.Presentation
             }
             _surface?.Dispose();
             _gizmo?.Dispose();
+            _balancePreview?.Dispose();
+            _balanceMarks?.Dispose();
             _dots?.Dispose();
             _ghost?.Dispose();
             _strays?.Dispose();
@@ -382,7 +391,7 @@ namespace SpaceJunkyard.Presentation
             if (!_check.Running || _check.Done)
             {
                 _check.Dispose();
-                _check = new ShipCheck(_draft.Blueprint, _catalog);
+                _check = new ShipCheck(_draft.Blueprint, _catalog, _balancePreview.Stop());
                 _checked = _draft.Revision;
             }
             else if (_checked != _draft.Revision)
@@ -410,8 +419,19 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _check.Finish(_draft.Blueprint, ref _inspection);
+            _markedRevision = _draft.Revision;
+            _verifiedBalance = _inspection.Balance;
             _draft.Balance(_inspection.Balance);
             _inspection.Judge(_draft.Specs, Refitting ? _tank : null, _cells, ShipClay.FlightReach(_field));
+            if (_inspection.Unbalanced)
+            {
+                _inspection.BalanceFault = YardThrustFault.Diagnose(_draft.Blueprint, _catalog);
+            }
+            else
+            {
+                // A live answer can describe a nearby pose. Only the verdict for this revision ends the override.
+                ClearBalanceOverride();
+            }
             _hud.Judge(_draft, _inspection);
             if (_launching)
             {

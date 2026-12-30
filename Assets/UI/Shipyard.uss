@@ -434,6 +434,91 @@ Button.glyph.active {
     background-repeat: no-repeat;
     -unity-background-image-tint-color: var(--text-quiet);
 }
+.balance-row {
+    align-items: center;
+    padding-right: 3px;
+}
+.refit .balance-row {
+    min-height: 53px;
+}
+.refit #weight-was {
+    display: flex;
+}
+.message-focus-sign {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    align-self: center;
+    margin-left: 4px;
+    background-image: url("Lucide/arrow-right.png");
+    -unity-background-image-tint-color: var(--error-text);
+}
+.message-focus:focus .message-focus-sign, .with-mouse .message-focus:hover .message-focus-sign {
+    -unity-background-image-tint-color: var(--text);
+}
+#weight-was {
+    align-self: flex-start;
+    margin-left: 25px;
+}
+#balance {
+    width: 75px;
+    height: 48px;
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+}
+.compact #balance {
+    width: 71px;
+    height: 44px;
+}
+.state-sign {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 5px;
+    height: 26px;
+    flex-direction: row;
+    justify-content: center;
+}
+.compact .state-sign {
+    top: 4px;
+    height: 25px;
+}
+.state-picture {
+    width: 26px;
+    height: 100%;
+    background-size: contain;
+    -unity-background-image-tint-color: var(--button-ink);
+}
+.compact .state-picture {
+    width: 25px;
+}
+.state-fold {
+    overflow: hidden;
+}
+.balance-picture {
+    margin-right: 2px;
+    background-image: url("Icons/balance.png");
+}
+.balance-tools {
+    background-image: url("Icons/balance-tools.png");
+}
+.balance-always {
+    background-image: url("Icons/balance-always.png");
+}
+.balance-off {
+    background-image: url("Icons/balance-off.png");
+}
+.state-dots {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 33px;
+    height: 10px;
+}
+.compact .state-dots {
+    top: 29px;
+}
 /* What is wrong comes before the kind. */
 #left-row.over {
     color: var(--over);
