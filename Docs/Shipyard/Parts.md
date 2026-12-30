@@ -117,7 +117,9 @@ A wing stands straight out with its folded panels on top. Only its foot is clay.
 
 Room for the wings counts only while every wing on the ship has it. If one is blocked already, a tap does not look at it.
 
-On a ship with engines, a place where it has a balanced push comes before all others, or a hold swapped for a larger one could ground it. `PushKeeper` checks this with a quick look, as the full search for the best direction takes too long for a tap. If the ship tips everywhere, the part goes to the first place that keeps the other rules. After 200 places the search gives up. An engine is not checked, since it changes the push itself.
+On a ship with engines, a place where it has a balanced push comes before all others, or a hold swapped for a larger one could ground it. `PushKeeper` checks this with a quick look, as the full search for the best direction takes too long for a tap. If the ship tips everywhere, or at all of the first 200 places, balance does not count and the part goes where the other rules put it. An engine is not checked, since it changes the push itself.
+
+A tap on a crowded ship may look at over 400 places, so each gets only a quick try: it is given up at once if three parts would be too deep there, and after three corrections otherwise. A part in hand gets twelve.
 
 **Tests:** `ClayMassTests`, `SeatTests`, `HandSeatTests`, `HandStayTests`, `FootingTests`, `FoldLineTests` and `SpotSearchTests` for places and copies, `PanelSpaceTests` and `ShipLaunchTests` for wings, `PartDefinitionTests` and `PartTableTests` for the files.
 

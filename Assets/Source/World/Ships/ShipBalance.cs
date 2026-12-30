@@ -11,6 +11,8 @@ namespace SpaceJunkyard.World.Ships
     {
         // Both ways along each of the hull's.
         private const int Axes = 6;
+        // A quick look tries the ways of no more engines than this, or a ship full of them would keep it busy for long.
+        private const int FewEngines = 12;
         // Directions to begin from: all around, and in the level plane, where most engines lie.
         private const int Around = 60;
         private const int Level = 36;
@@ -71,7 +73,7 @@ namespace SpaceJunkyard.World.Ships
             return Stopped(stop) ? default : search.Finish(fastest);
         }
 
-        // A quick look along the hull's axes and along the engines, all together and each alone. A ship that only just
+        // A quick look along the hull's axes and along the engines, all together and the first ones alone. A ship that only just
         // balances may need the whole search.
         internal static bool FliesAtOnce(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres)
         {
@@ -84,10 +86,10 @@ namespace SpaceJunkyard.World.Ships
                 }
             }
             double3 sum = 0;
-            foreach (ref readonly var engine in engines)
+            for (var i = 0; i < engines.Length; i++)
             {
-                sum += engine.Push;
-                if (Throttles.Solve(engines, centres, math.normalize(engine.Push), throttles) > Least)
+                sum += engines[i].Push;
+                if (i < FewEngines && Throttles.Solve(engines, centres, math.normalize(engines[i].Push), throttles) > Least)
                 {
                     return true;
                 }

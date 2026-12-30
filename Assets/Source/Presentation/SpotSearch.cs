@@ -51,6 +51,8 @@ namespace SpaceJunkyard.Presentation
         private PartSet _engines;
         private Symmetry _symmetry;
         private PushKeeper _push;
+        // How much of each piece of the ship is hidden already.
+        private FixedList512Bytes<float> _cover;
 
         // Where the example carries the same kind of part. The very same one also stands as that does.
         private struct Like
@@ -67,10 +69,8 @@ namespace SpaceJunkyard.Presentation
             internal FixedList512Bytes<Pose> Copies;
             // Places that were looked at.
             internal int Tried;
-            // The first good place where the ship would lose its balanced push. Only for want of a better one.
+            // There was a good place, but the ship would have no balanced push with the part there.
             internal bool Tips;
-            internal Pose Tipped;
-            internal FixedList512Bytes<Pose> TippedCopies;
         }
 
         // Prefer where Mochi carries the same kind of module. False if the ship is full, or if no place is left.
@@ -162,10 +162,15 @@ namespace SpaceJunkyard.Presentation
 
         private Spot Find()
         {
+            _cover = new SeatSearch(_wings.Field, default).Cover();
             var spot = Look();
             if (!spot.Found && spot.Tips)
             {
-                (spot.Found, spot.Pose, spot.Copies) = (true, spot.Tipped, spot.TippedCopies);
+                // Then balance does not count at all, and the part goes where it would have gone without it.
+                var tried = spot.Tried;
+                _push = default;
+                spot = Look();
+                spot.Tried += tried;
             }
             return spot;
         }
@@ -261,7 +266,8 @@ namespace SpaceJunkyard.Presentation
         // The first good spot that it need not leave, or else the first that it fits near.
         private void FitSpare(ref Spot spot, bool openWings)
         {
-            var (near, shifted) = (false, Pose.identity);
+            // With its copies, as each place that is tried after it leaves its own.
+            var (near, shifted, copies) = (false, Pose.identity, new FixedList512Bytes<Pose>());
             for (var i = 0; i < Spares.Length; i++)
             {
                 if (!Fits(Spares[i], ref spot, openWings))
@@ -273,9 +279,9 @@ namespace SpaceJunkyard.Presentation
                     spot.Found = true;
                     return;
                 }
-                (near, shifted) = (true, near ? shifted : spot.Pose);
+                (near, shifted, copies) = near ? (true, shifted, copies) : (true, spot.Pose, spot.Copies);
             }
-            (spot.Found, spot.Pose) = (near, shifted);
+            (spot.Found, spot.Pose, spot.Copies) = (near, shifted, copies);
         }
 
         private readonly bool Fits(float3 place, ref Spot spot, bool openWings)
@@ -295,22 +301,17 @@ namespace SpaceJunkyard.Presentation
         private readonly bool Fits(in Stance stance, ref Spot spot, bool openWings)
         {
             spot.Tried++;
-            return IsFree(spot.Pose.position) && new Footing { Clay = _wings.Field, Loose = _loose }.TrySeat(_piece, stance, _stand, ref spot.Pose) &&
+            return IsFree(spot.Pose.position) && new Footing { Clay = _wings.Field, Loose = _loose }
+                    .TrySeat(_piece, stance, _stand, ref spot.Pose, _cover) &&
                 IsFree(spot.Pose.position) && Spreads(stance, ref spot) && (!openWings || LeavesWingsOpen(spot)) && KeepsPush(ref spot);
         }
 
         // A swapped hold must not ground a ship that would fly with the new one elsewhere.
         private readonly bool KeepsPush(ref Spot spot)
         {
-            if (_push.Keeps(spot.Pose, spot.Copies))
-            {
-                return true;
-            }
-            if (!spot.Tips)
-            {
-                (spot.Tips, spot.Tipped, spot.TippedCopies) = (true, spot.Pose, spot.Copies);
-            }
-            return false;
+            var keeps = _push.Keeps(spot.Pose, spot.Copies);
+            spot.Tips |= !keeps;
+            return keeps;
         }
 
         private readonly bool Spreads(in Stance stance, ref Spot spot)
@@ -320,7 +321,9 @@ namespace SpaceJunkyard.Presentation
                 return true;
             }
             var first = new Held { Pose = spot.Pose, Stance = stance, OnClay = true };
-            var free = HandSeat.Alone(_wings.Field, ~_loose, _piece, _stand, _symmetry).TrySpread(first, ref spot.Copies);
+            var seat = HandSeat.Alone(_wings.Field, ~_loose, _piece, _stand, _symmetry);
+            seat.Cover = _cover;
+            var free = seat.TrySpread(first, ref spot.Copies);
             for (var i = 0; i < spot.Copies.Length && free; i++)
             {
                 free = IsFree(spot.Copies[i].position);

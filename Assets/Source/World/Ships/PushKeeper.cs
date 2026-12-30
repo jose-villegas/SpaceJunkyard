@@ -11,7 +11,14 @@ namespace SpaceJunkyard.World.Ships
         private CentreOfMass _mass;
         private PartLoad _part;
         // Empty if there is nothing to keep: the ship has none yet, or the part is one itself.
-        private FixedList4096Bytes<Engine> _engines;
+        private FixedList4096Bytes<SmallEngine> _engines;
+
+        // So small that the list has room for as many as a ship may have parts.
+        private struct SmallEngine
+        {
+            internal float3 Place;
+            internal float3 Push;
+        }
 
         // Expects a design that TryDerive accepts.
         internal static PushKeeper Of(ShipBlueprint ship, ShipCatalog catalog, in ShipModule part)
@@ -19,10 +26,9 @@ namespace SpaceJunkyard.World.Ships
             var keeper = new PushKeeper { _mass = CentreOfMass.Of(ship, catalog), _part = new PartLoad(part) };
             Span<Engine> engines = stackalloc Engine[ShipBlueprint.MaxParts];
             var count = part.BurnSeconds > 0 ? 0 : ShipBalanceJob.Collect(ship, catalog, engines, out _);
-            // One part does not tip a ship with more engines than fit in here.
-            for (var i = 0; i < count && count <= keeper._engines.Capacity; i++)
+            foreach (ref readonly var engine in engines[..count])
             {
-                keeper._engines.Add(engines[i]);
+                keeper._engines.Add(new SmallEngine { Place = (float3)engine.Place, Push = (float3)engine.Push });
             }
             return keeper;
         }
@@ -49,7 +55,7 @@ namespace SpaceJunkyard.World.Ships
             Span<Engine> engines = stackalloc Engine[_engines.Length];
             for (var i = 0; i < engines.Length; i++)
             {
-                engines[i] = _engines[i];
+                engines[i] = new Engine { Place = _engines[i].Place, Push = _engines[i].Push };
             }
             return ShipBalance.FliesAtOnce(engines, centres);
         }
