@@ -9,19 +9,24 @@ namespace SpaceJunkyard.Presentation
     {
         private const string StudioScene = "Packages/com.sharedkit.baiyuandian/Runtime/Studio.unity";
         private static bool begun;
+        private static bool skipStudio;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
         {
             begun = false;
+            skipStudio = false;
         }
+
+        // Development startup routes can bypass the studio before Unity loads the first scene.
+        internal static void SkipStudio() => skipStudio = true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void BeforeFirstScene()
         {
             // Entities still creates its default world at startup. Direct entry initializes
             // the game before Awake and OnEnable in the first gameplay scene.
-            if (SceneManager.GetActiveScene().path != StudioScene)
+            if (skipStudio || SceneManager.GetActiveScene().path != StudioScene)
             {
                 BeginGame();
             }
@@ -30,7 +35,7 @@ namespace SpaceJunkyard.Presentation
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AfterFirstScene()
         {
-            if (SceneManager.GetActiveScene().path != StudioScene)
+            if (skipStudio || SceneManager.GetActiveScene().path != StudioScene)
             {
                 return;
             }

@@ -6,6 +6,8 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Baiyuandian;
+using Shared.Persistence;
+using SpaceJunkyard.Crowd;
 using SpaceJunkyard.Presentation;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -32,6 +34,73 @@ namespace SpaceJunkyard.Tests
                 $"Assets/Scenes/{SceneNames.SampleScene}.unity"
             }, scenes);
             Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<SceneAsset>(Studio));
+        }
+
+        [UnityTest]
+        public IEnumerator CrowdStartupInitializesOnceAndLoadsFlightWithoutLauncher()
+        {
+            var startScene = EditorSceneManager.playModeStartScene;
+            var optionsEnabled = EditorSettings.enterPlayModeOptionsEnabled;
+            var options = EditorSettings.enterPlayModeOptions;
+            var readBook = GameSound.ReadBook;
+            var crowdArgument = CrowdFlight.EditorStartupArgument;
+            var preferences = Preferences.Store;
+            var placesField = typeof(PartLibrary).GetField("_places", BindingFlags.Static | BindingFlags.NonPublic);
+            var previousPlaces = placesField.GetValue(null);
+            var emptyPlaces = new Dictionary<string, ushort>();
+            var loads = new List<string>();
+            var bookReads = 0;
+            var readyBeforeFlight = false;
+            void Loaded(Scene scene, LoadSceneMode mode)
+            {
+                loads.Add(scene.name);
+                if (scene.path == Studio)
+                {
+                    readyBeforeFlight = bookReads == 1 && GameSound.Player != null
+                        && PartLibrary.TryFind("tank.standard", out _) && UiSize.Percent == 100;
+                }
+            }
+
+            try
+            {
+                EditorSettings.enterPlayModeOptionsEnabled = true;
+                EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+                EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(Studio);
+                CrowdFlight.EditorStartupArgument = JsonUtility.ToJson(
+                    new CrowdSpec { Ships = 1, Stations = 1, Pieces = 1, Seed = 47 });
+                SceneManager.sceneLoaded += Loaded;
+                UiSize.Choose(130);
+                placesField.SetValue(null, emptyPlaces);
+                GameSound.ReadBook = () =>
+                {
+                    bookReads++;
+                    return readBook();
+                };
+
+                yield return new EnterPlayMode(expectDomainReload: false);
+                yield return new WaitUntil(() => SceneManager.GetActiveScene().name == SceneNames.SampleScene,
+                    TimeSpan.FromSeconds(30), () => Assert.Fail("Crowd startup did not open flight directly."));
+                yield return null;
+                Assert.IsTrue(readyBeforeFlight, "Sound, parts and UI scaling must be ready before loading flight.");
+                Assert.AreEqual(1, bookReads, "The game must initialize only once.");
+                CollectionAssert.DoesNotContain(loads, SceneNames.Launcher);
+                yield return new ExitPlayMode();
+            }
+            finally
+            {
+                SceneManager.sceneLoaded -= Loaded;
+                GameSound.ReadBook = readBook;
+                CrowdFlight.EditorStartupArgument = crowdArgument;
+                Preferences.Store = preferences;
+                GameStore.Use(new MemoryBackend());
+                if (ReferenceEquals(placesField.GetValue(null), emptyPlaces))
+                {
+                    placesField.SetValue(null, previousPlaces);
+                }
+                EditorSceneManager.playModeStartScene = startScene;
+                EditorSettings.enterPlayModeOptions = options;
+                EditorSettings.enterPlayModeOptionsEnabled = optionsEnabled;
+            }
         }
 
         [UnityTest]
