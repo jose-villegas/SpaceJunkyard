@@ -74,14 +74,14 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenTray();
-            var tip = _root.Q<Label>("name-tip");
+            var tip = _root.Q<Label>("card-name");
             var tray = _root.Q("tray").worldBound;
             var hold = _root.Q("hold.standard").worldBound.center;
 
             // A finger on a part names it, and a short tap still adds it.
             Touch(0, hold, TouchPhase.Began);
             AssertNamed("Hold");
-            yield return null;
+            yield return Within(3, () => tip.worldBound.xMin > tray.xMax);
             Assert.Greater(tip.worldBound.xMin, tray.xMax, "Beside the tray, not under the finger");
             Touch(0, hold, TouchPhase.Ended);
             Assert.AreEqual(2, Count());
@@ -181,7 +181,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenTray();
-            var tip = _root.Q<Label>("name-tip");
+            var tip = _root.Q<Label>("card-name");
             var hold = _root.Q("hold.standard").worldBound.center;
             var scoop = _root.Q("collector.scoop").worldBound.center;
             var start = Parts();
@@ -388,7 +388,7 @@ namespace SpaceJunkyard.Tests
 
         private void AssertNamed(string name)
         {
-            var tip = _root.Q<Label>("name-tip");
+            var tip = _root.Q<Label>("card-name");
             Assert.AreEqual(name, tip.text);
             Assert.IsTrue(tip.ClassListContains("shown"), name);
         }

@@ -1,0 +1,140 @@
+using System.Collections.Generic;
+using SpaceJunkyard.Presentation.Labels;
+using UnityEngine;
+
+namespace SpaceJunkyard.Presentation
+{
+    // The part outline and the tools are the yard's obstacles. The name turns around its point, with y down.
+    internal sealed class PartLabelPlace
+    {
+        // What the name has to keep clear of. The arrows and rings have a size only while they show.
+        internal struct Surroundings
+        {
+            internal Rect Part;
+            // Other parts near it, or null. On one of them the name would seem to be its own.
+            internal IReadOnlyList<Rect> Others;
+            internal Rect Bench;
+            // What can be done with the part, over the bench, or nothing.
+            internal Rect Actions;
+            internal Vector2 Handles;
+            internal float Arrow;
+            internal float Ring;
+        }
+
+        private const float Farther = 0.25f;
+        private const float Pressable = 4;
+        private const float ForeignWeight = 0.2f;
+        private const float SearchStep = 15;
+        private const int Reaches = 12;
+        private const float PixelSlack = 1.5f;
+        private LabelCircle _circle;
+        private LabelFold _fold;
+        private int _part = -1;
+
+        internal Vector2 Bead { get; private set; }
+        internal Vector2 Mark { get; private set; }
+        internal float Opacity => _circle.Opacity;
+        internal bool Left => _fold.Left;
+        internal float Fold { get; private set; }
+
+        internal Vector2 End(Rect box)
+        {
+            var ray = (Bead - Mark).normalized;
+            if (ray == Vector2.zero)
+            {
+                return Mark;
+            }
+            return Mark + ray * LabelCircle.Edge(new System.Numerics.Vector2(ray.x, ray.y),
+                new System.Numerics.Vector2(box.width / 2, box.height / 2));
+        }
+
+        internal void Leave()
+        {
+            _part = -1;
+            _circle = default;
+            _fold = default;
+        }
+
+        // Rounding to pixels makes a name a little bigger or smaller from place to place.
+        internal static bool SameSize(Vector2 a, Vector2 b, float pixel = 0)
+        {
+            var most = Mathf.Max(0.5f, PixelSlack * pixel);
+            return Mathf.Abs(a.x - b.x) < most && Mathf.Abs(a.y - b.y) < most;
+        }
+
+        internal bool Follow(int part, Vector2 mark, Vector2 size, float head, in Surroundings around, float seconds,
+            out Vector2 position)
+        {
+            if (_part != part)
+            {
+                Leave();
+                _part = part;
+            }
+            Mark = mark;
+            var wish = -Mathf.PI / 2;
+            var half = new System.Numerics.Vector2(Mathf.Max(mark.x - around.Part.xMin, around.Part.xMax - mark.x),
+                Mathf.Max(mark.y - around.Part.yMin, around.Part.yMax - mark.y));
+            var best = float.PositiveInfinity;
+            var picked = default((float Angle, float Distance, bool Left));
+            for (var reach = 0; reach < Reaches && best > reach * Farther; reach++)
+            {
+                for (var i = 0; i < LabelCircle.Angles; i++)
+                {
+                    var angle = LabelCircle.At(wish, i);
+                    var ray = LabelCircle.Ray(angle);
+                    var edge = LabelCircle.Edge(ray, half);
+                    var distance = edge + LabelCircle.Tip + LabelCircle.Line + 1 + reach * SearchStep;
+                    var at = mark + new Vector2(ray.X, ray.Y) * distance;
+                    var left = ray.X < 0;
+                    var box = Box(at, size, head, left);
+                    if (!around.Bench.Contains(box.min) || !around.Bench.Contains(box.max) || SafeArea.Overlap(box, around.Actions) > 0 || SafeArea.Overlap(box, around.Part) > 0)
+                    {
+                        continue;
+                    }
+                    var cost = _circle.Cost(angle, wish, 1) + reach * Farther +
+                        (Covered(box, around) + ForeignWeight * Foreign(box, around.Others)) / (size.x * size.y);
+                    if (cost < best)
+                    {
+                        (best, picked) = (cost, (angle, distance, left));
+                    }
+                }
+            }
+            position = default;
+            if (float.IsPositiveInfinity(best))
+            {
+                return false;
+            }
+            var offset = _circle.Follow(picked.Angle, picked.Distance, seconds, UiMotion.Reduced);
+            Bead = Mark + new Vector2(offset.X, offset.Y);
+            Fold = _fold.Follow(picked.Left, seconds, UiMotion.Reduced);
+            position = Box(Bead, size, head, Left).min;
+            return true;
+        }
+
+        private static Rect Box(Vector2 bead, Vector2 size, float head, bool left)
+        {
+            return new Rect(bead - new Vector2(left ? size.x - head / 2 : head / 2, size.y / 2), size);
+        }
+
+        // The most that it covers of any other part.
+        private static float Foreign(Rect name, IReadOnlyList<Rect> others)
+        {
+            var most = 0f;
+            for (var i = 0; i < (others?.Count ?? 0); i++)
+            {
+                most = Mathf.Max(most, SafeArea.Overlap(name, others[i]));
+            }
+            return most;
+        }
+
+        private static float Covered(Rect name, in Surroundings around)
+        {
+            var handles = around.Handles;
+            var arrow = around.Arrow > 0
+                ? SafeArea.Overlap(name, Rect.MinMaxRect(handles.x - around.Arrow, around.Bench.yMin, handles.x + around.Arrow, handles.y)) : 0;
+            var closest = Vector2.Max(name.min, Vector2.Min(name.max, handles));
+            var ring = Mathf.Max(around.Ring - Vector2.Distance(closest, handles), 0) * name.width;
+            return SafeArea.Overlap(name, around.Part) + Pressable * arrow + ring;
+        }
+    }
+}

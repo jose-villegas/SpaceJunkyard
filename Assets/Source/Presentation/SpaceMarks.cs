@@ -49,7 +49,6 @@ namespace SpaceJunkyard.Presentation
         private int _count;
         private int _blocked;
         private int _shown;
-        private float _targetOpacity = 1;
         private MarkReveal _corners;
         private Vector2 _target;
         private Vector2 _vessel;
@@ -123,10 +122,10 @@ namespace SpaceJunkyard.Presentation
             {
                 if ((_shown & (1 << key)) != 0)
                 {
-                    hit.Offer(_labels[key], false, key != Target || _targetOpacity > 0);
+                    hit.Offer(_labels[key], false, _seats[key].Opacity > 0);
                 }
             }
-            if (_visible)
+            if (_visible && !_places.Pointer.HasValue)
             {
                 hit.Corners(_space, _space.LocalToWorld(_target), _radius, _bridge.Trip.TargetSign, false,
                     (_space.LocalToWorld(_vessel), _clearance), _targetMark.Visible);
@@ -174,7 +173,7 @@ namespace SpaceJunkyard.Presentation
             Candidates(view, trip, now);
             var seats = _places.Place(view, _candidates.AsSpan(0, _count), 4, now,
                 _pair ? (Pair(_here), Pair(_there)) : null);
-            if (_pair && (!ClearOfLabels(seats, _here) || !ClearOfLabels(seats, _there) || NearStation(view)))
+            if (_pair && (!ClearOfLabels(_places.Goals, _here) || !ClearOfLabels(_places.Goals, _there) || NearStation(view)))
             {
                 _pair = false;
             }
@@ -208,8 +207,7 @@ namespace SpaceJunkyard.Presentation
             var separator = LocalizerHost.Current?.Language.Culture.NumberFormat.NumberDecimalSeparator ?? ".";
             var panels = PanelsChanged();
             var stations = OrbitExposure.Remember(_bridge.Stations, _stations);
-            if (!moved && !panels && !stations && !_places.Gliding && !_corners.Moving &&
-                Time.unscaledTimeAsDouble < Math.Min(_places.RecheckAt, _places.PinCheckAt) &&
+            if (!moved && !panels && !stations && !_places.Moving && !_corners.Moving &&
                 _sample == _bridge.Exposure.SampleRevision &&
                 _center == center && _middle == middle && _focal == focal && _sky.Same(sky) &&
                 _shipRadius == _bridge.ShipRadius && _colors == _bridge.Colors && _separator == separator)
@@ -369,11 +367,6 @@ namespace SpaceJunkyard.Presentation
 
         private void Show(ReadOnlySpan<LabelSeat> seats, bool changed)
         {
-            if (_targetOpacity != _places.TargetOpacity)
-            {
-                _targetOpacity = _places.TargetOpacity;
-                _labels[Target].parent.style.opacity = _targetOpacity;
-            }
             var shown = 0;
             FloatingLabel clock = null;
             foreach (var seat in seats)
@@ -381,6 +374,7 @@ namespace SpaceJunkyard.Presentation
                 var bit = 1 << seat.Key;
                 var label = _labels[seat.Key];
                 _seats[seat.Key] = seat;
+                label.parent.style.opacity = seat.Opacity;
                 if (seat.IsClock)
                 {
                     clock = label;
@@ -456,7 +450,6 @@ namespace SpaceJunkyard.Presentation
             {
                 if ((changed & (1 << i)) != 0)
                 {
-                    _labels[i].EnableInClassList("still", UiMotion.Reduced);
                     _labels[i].EnableInClassList("shown", (shown & (1 << i)) != 0);
                 }
             }
@@ -491,14 +484,14 @@ namespace SpaceJunkyard.Presentation
             var pen = context.painter2D;
             var trip = _bridge.Trip;
             Leaders(pen, colors);
-            if (_visible)
+            if (_places.Pointer is LabelPointer pointer)
+            {
+                OrbitMarks.Pointer(pen, colors, pointer);
+            }
+            else if (_visible)
             {
                 _targetMark.Draw(context, colors, _target, _radius, _vessel, _clearance,
                     trip.Phase == TripPhase.Arrived, trip.Goal != TripGoal.Pocket, _beat.Scale(trip.TargetSign), _corners.Full);
-            }
-            else if (_places.Pointer is LabelPointer pointer)
-            {
-                OrbitMarks.Pointer(pen, colors, pointer);
             }
             if (_pair)
             {
@@ -518,35 +511,13 @@ namespace SpaceJunkyard.Presentation
                 }
                 var seat = _seats[key];
                 var start = seat.Bead;
-                var stop = seat.LeaderEnd(key == Target && _visible);
-                if (start != stop && ClearLine(key, start, stop))
+                var stop = seat.LeaderEnd(key == Target && !seat.Arrow);
+                if (start != stop)
                 {
-                    _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale, key == Target ? _targetOpacity : 1,
+                    _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale, seat.Opacity,
                         _beat.Still && seat.First == _beat.Sign, seat.Pin);
                 }
             }
-        }
-
-        private bool ClearLine(int key, V2 start, V2 end)
-        {
-            // A pin without its point would say nothing.
-            if (key != Target && !_seats[key].Pin && _visible &&
-                new LabelBox(Pair(_target), new V2(2 * _radius)).Crosses(start, end, 4))
-            {
-                return false;
-            }
-            if (!LabelView.ClearLine(_occupied.AsSpan(0, _blocked), start, end))
-            {
-                return false;
-            }
-            for (var i = 0; i < Capacity; i++)
-            {
-                if (i != key && (_shown & (1 << i)) != 0 && _seats[i].Box.Crosses(start, end, 1))
-                {
-                    return false;
-                }
-            }
-            return true;
         }
 
         private V3 Local(float3 local)

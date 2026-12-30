@@ -1,0 +1,173 @@
+using System;
+using System.Numerics;
+
+namespace SpaceJunkyard.Presentation.Labels
+{
+    // The point itself follows the caller. Only the offset around it is sprung.
+    internal struct LabelCircle
+    {
+        internal const float Tip = 17;
+        internal const float Pin = 44;
+        internal const float Line = 13;
+        internal const float Gap = 6;
+        internal const int Angles = 72;
+        private const float Turn = 2 * MathF.PI;
+        private const float Response = 12;
+        private const float MaxTurnSpeed = 5;
+        private const float MaxPointSpeed = 480;
+        private const float MaxFrame = 0.05f;
+        private const float FadeSeconds = 0.15f;
+        private const float FadeDistance = 24;
+        private const float Rest = 0.05f;
+        private const float CurrentAngleWeight = 0.55f;
+        private const float FarJump = 140;
+
+        private Vector2 _shown;
+        private Vector2 _goal;
+        private Vector2 _speed;
+        private bool _ready;
+        private bool _fadingOut;
+
+        internal float Opacity { get; private set; }
+        internal bool Moving => _shown != _goal || Opacity < 1;
+        internal float Angle => _shown.X;
+
+        internal void Rebase(Vector2 shift)
+        {
+            if (!_ready)
+            {
+                return;
+            }
+            if (shift.LengthSquared() > FarJump * FarJump)
+            {
+                _ready = false;
+                return;
+            }
+            var offset = Ray(_shown.X) * _shown.Y + shift;
+            _shown = new Vector2(Direction(offset), offset.Length());
+            _speed = default;
+        }
+
+        internal static float Direction(Vector2 wish) => MathF.Atan2(wish.Y, wish.X);
+        internal static Vector2 Ray(float angle) => new(MathF.Cos(angle), MathF.Sin(angle));
+        internal static float At(float wish, int step) => wish + step * Turn / Angles;
+        internal static float Difference(float angle, float from) => MathF.IEEERemainder(angle - from, Turn);
+
+        internal readonly float Cost(float angle, float wish, float weight)
+        {
+            return weight * MathF.Abs(Difference(angle, wish)) +
+                (_ready ? MathF.Abs(Difference(angle, Angle)) * CurrentAngleWeight : 0);
+        }
+
+        internal static float Edge(Vector2 ray, Vector2 half)
+        {
+            var x = ray.X == 0 ? float.PositiveInfinity : half.X / MathF.Abs(ray.X);
+            var y = ray.Y == 0 ? float.PositiveInfinity : half.Y / MathF.Abs(ray.Y);
+            return MathF.Min(x, y);
+        }
+
+        internal Vector2 Follow(float angle, float distance, float seconds, bool reduced, bool reveal = false)
+        {
+            seconds = Math.Clamp(seconds, 0, MaxFrame);
+            if (!_ready)
+            {
+                _shown = _goal = new Vector2(angle, distance);
+                _ready = true;
+                Opacity = reveal && !reduced ? 0 : 1;
+            }
+            _goal = new Vector2(_shown.X + Difference(angle, _shown.X), distance);
+            if (reduced)
+            {
+                FadeOrSnap(seconds);
+            }
+            else
+            {
+                _shown = Spring(seconds);
+                Opacity = Math.Min(1, Opacity + seconds / FadeSeconds);
+                _fadingOut = false;
+            }
+            return Ray(_shown.X) * _shown.Y;
+        }
+
+        private void FadeOrSnap(float seconds)
+        {
+            var far = Vector2.DistanceSquared(Ray(_shown.X) * _shown.Y, Ray(_goal.X) * _goal.Y) > FadeDistance * FadeDistance;
+            _fadingOut |= far && Opacity == 1;
+            if (_fadingOut)
+            {
+                Opacity = Math.Max(0, Opacity - seconds / FadeSeconds);
+                if (Opacity > 0)
+                {
+                    return;
+                }
+                _fadingOut = false;
+            }
+            else
+            {
+                Opacity = Math.Min(1, Opacity + seconds / FadeSeconds);
+            }
+            _shown = _goal;
+            _speed = default;
+        }
+
+        private Vector2 Spring(float seconds)
+        {
+            var delta = _shown - _goal;
+            var rate = _speed + Response * delta;
+            var decay = MathF.Exp(-Response * seconds);
+            var next = _goal + (delta + rate * seconds) * decay;
+            _speed = (_speed - Response * rate * seconds) * decay;
+            var radius = Math.Max(1, Math.Max(_shown.Y, next.Y));
+            var change = next - _shown;
+            var turn = Math.Clamp(change.X, -MaxTurnSpeed * seconds, MaxTurnSpeed * seconds);
+            var step = new Vector2(turn * radius, change.Y);
+            var budget = MaxPointSpeed * seconds;
+            if (step.LengthSquared() > budget * budget)
+            {
+                step = Vector2.Normalize(step) * budget;
+            }
+            next = _shown + new Vector2(step.X / radius, step.Y);
+            if (MathF.Abs(next.X - _goal.X) * radius + MathF.Abs(next.Y - _goal.Y) <= Rest)
+            {
+                _speed = default;
+                return _goal;
+            }
+            return next;
+        }
+    }
+
+    // Close the tail towards its bead before laying it out on the other side.
+    internal struct LabelFold
+    {
+        private const float OneWay = 0.09f;
+        private bool _ready;
+        private float _size;
+
+        internal bool Left { get; private set; }
+        internal bool Moving { get; private set; }
+
+        internal float Follow(bool left, float seconds, bool snap)
+        {
+            if (!_ready || snap)
+            {
+                _ready = true;
+                Left = left;
+                _size = 1;
+            }
+            else if (Left != left)
+            {
+                _size = Math.Max(0, _size - seconds / OneWay);
+                if (_size == 0)
+                {
+                    Left = left;
+                }
+            }
+            else
+            {
+                _size = Math.Min(1, _size + seconds / OneWay);
+            }
+            Moving = _size < 1;
+            return _size;
+        }
+    }
+}

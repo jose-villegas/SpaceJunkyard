@@ -24,6 +24,7 @@ namespace SpaceJunkyard.Presentation
         private readonly FloatingLabel _ap;
         private readonly MapReader _reader;
         private readonly TargetMark _targetMark;
+        private readonly IVisualElementScheduledItem _turnLabels;
         private ILocalizer _text;
         private int _seconds = -1;
         private int _burnPlaces;
@@ -61,6 +62,10 @@ namespace SpaceJunkyard.Presentation
             set
             {
                 _aside = value;
+                if (!_aside)
+                {
+                    Place();
+                }
                 _reader.Refresh();
             }
         }
@@ -138,11 +143,14 @@ namespace SpaceJunkyard.Presentation
                 part.RegisterCallback<GeometryChangedEvent>(Resize);
             }
             _tracks.generateVisualContent += Draw;
+            _turnLabels = _tracks.schedule.Execute(TurnLabels).Every(0);
+            _turnLabels.Pause();
         }
 
         public void Dispose()
         {
             _tracks.generateVisualContent -= Draw;
+            _turnLabels.Pause();
             foreach (var part in Seated)
             {
                 part.UnregisterCallback<GeometryChangedEvent>(Resize);
@@ -283,6 +291,7 @@ namespace SpaceJunkyard.Presentation
                 _burnTime = -1;
                 _burnPlaces = _lowPlaces = _highPlaces = 0;
                 _resizeRadii = true;
+                _near = _far = default;
             }
         }
 
@@ -386,7 +395,7 @@ namespace SpaceJunkyard.Presentation
             _tracks.MarkDirtyRepaint();
         }
 
-        private void Place()
+        private void Place(float seconds = 0)
         {
             _center = _tracks.contentRect.center;
             // The padding of the plot is the room that the largest orbit leaves above and below.
@@ -396,6 +405,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _drawn = false;
                 _scale = 0;
+                _turnLabels.Pause();
                 return;
             }
             _tracks.EnableInClassList("live", _drawn);
@@ -412,32 +422,56 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var (low, high) = MapApsis.Ends(_shape);
-            PlaceEnd(_pe, ref _near, low, new float2(-1, 0), _far.Side);
-            PlaceEnd(_ap, ref _far, high, new float2(1, 0), _near.Side);
+            PlaceEnd(_pe, ref _near, low, new float2(-1, 0), _far.Side, seconds);
+            PlaceEnd(_ap, ref _far, high, new float2(1, 0), _near.Side, seconds);
+            if (!_ends.Round && (_ends.Low.HasValue && _near.Moving || _ends.High.HasValue && _far.Moving) && !_aside)
+            {
+                _turnLabels.Resume();
+            }
+            else
+            {
+                _turnLabels.Pause();
+            }
         }
 
-        private void PlaceEnd(FloatingLabel end, ref MapApsis seat, float2 point, float2 level, int other)
+        private void TurnLabels()
+        {
+            if (!_panel.ClassListContains("open") || _aside)
+            {
+                _turnLabels.Pause();
+                return;
+            }
+            Place(Time.unscaledDeltaTime);
+            _tracks.MarkDirtyRepaint();
+        }
+
+        private void PlaceEnd(FloatingLabel end, ref MapApsis seat, float2 point, float2 level, int other, float seconds)
         {
             var bead = (float2)end.First.layout.size * 0.5f;
             if (!end.ClassListContains("shown") || !(bead.x > 0 && bead.y > 0))
             {
+                end.style.opacity = 0;
                 return;
             }
             var half = _tracks.layout.height / 2;
             if (_ends.Round)
             {
-                seat.Stay(level, half, _extent, bead);
+                seat.Stay(level, half, _extent, bead, seconds);
             }
             else
             {
-                seat.Place(point * _scale, half, _extent, bead, other);
+                seat.Place(point * _scale, half, _extent, bead, other, seconds, _tracks.layout.width / 2,
+                    Mathf.Max(0, end.layout.width - 2 * bead.x));
             }
-            end.Lean(seat.Seat.x < 0);
+            end.style.opacity = seat.Opacity;
+            end.Lean(seat.Side < 0);
+            end.FoldTail(seat.Fold);
             end.Seat(_center + (Vector2)seat.Seat, seat.Seat.y);
         }
 
         private void Centre(FloatingLabel end)
         {
+            end.style.opacity = StyleKeyword.Null;
             if (end.layout.width > 0)
             {
                 end.Move(_center);
@@ -568,7 +602,7 @@ namespace SpaceJunkyard.Presentation
         private void DrawPoint(Painter2D pen, FloatingLabel label, MapApsis point)
         {
             var mark = _center + (Vector2)point.Mark;
-            label.Point(pen, _center + (Vector2)point.Seat, mark, _colors, strong: _beat.Still && label.First.Sign == _beat.Sign);
+            label.Point(pen, _center + (Vector2)point.Seat, mark, _colors, opacity: point.Opacity, strong: _beat.Still && label.First.Sign == _beat.Sign);
             Dot(pen, mark, 2 * _beat.Scale(label.First.Sign), _colors.Target);
         }
 

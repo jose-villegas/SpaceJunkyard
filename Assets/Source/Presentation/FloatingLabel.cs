@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using Shared.Odometer;
+using SpaceJunkyard.Presentation.Labels;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -15,6 +16,8 @@ namespace SpaceJunkyard.Presentation
     // A sign can stand alone at a point or beside a rolling value. Only the digits turn.
     internal sealed class FloatingLabel : VisualElement, IDisposable
     {
+        private const float TailEnd = 100;
+        private const float TailMiddle = 50;
         private readonly VisualElement _tail;
         private readonly OrbitBead _prefix;
         private readonly OrbitBead _bead;
@@ -32,10 +35,13 @@ namespace SpaceJunkyard.Presentation
         private Label _word;
         private bool _optional;
         private bool _left;
+        private bool _tailDirty = true;
+        private bool _pin;
+        private float _fold = 1;
         // Where a beat grows from.
         private Vector2 _root;
 
-        internal OrbitBead First => _second != LabelSign.None && _prefix.layout.width > 0 ? _prefix : _bead;
+        internal OrbitBead First => _second != LabelSign.None ? _prefix : _bead;
         internal LabelSign Second => First == _prefix ? _second : LabelSign.None;
 
         // What a clock counts to, between its signs and its digits. It gets smaller before it is cut, and one that can be spared goes.
@@ -103,7 +109,8 @@ namespace SpaceJunkyard.Presentation
         internal OrbitBead Nearest(Vector2 at)
         {
             var first = First;
-            return first == _bead || at.x < (first.worldBound.center.x + _bead.worldBound.center.x) / 2 ? first : _bead;
+            return first == _bead || Mathf.Abs(at.x - first.worldBound.center.x) < Mathf.Abs(at.x - _bead.worldBound.center.x)
+                ? first : _bead;
         }
 
         // After the meeting the flame, possibly beside Pe or Ap, points at the ship itself.
@@ -148,13 +155,16 @@ namespace SpaceJunkyard.Presentation
             {
                 Signs(seat.First, seat.Second, seat.Number.HasValue);
                 _tail.style.display = _numbered ? DisplayStyle.Flex : DisplayStyle.None;
-                _tail.style.left = seat.TailStart;
+                _tailDirty = true;
             }
             if (seat.Number is int value && !seat.IsClock)
             {
                 var places = seat.Places;
                 Show(value, seat.Kind, ref places, snap || changed, separator);
             }
+            _pin = seat.Pin;
+            Arrange(seat);
+            FoldTail(seat.Fold);
             var box = seat.Box;
             var width = Mathf.Round(box.Half.X * 2 / seat.Scale);
             var place = parent.style;
@@ -164,6 +174,52 @@ namespace SpaceJunkyard.Presentation
             }
             place.translate = new Translate(box.Center.X - width / 2, box.Center.Y - 10.5f);
             place.scale = new Scale(new Vector3(seat.Scale, seat.Scale, 1));
+        }
+
+        private void Arrange(in LabelSeat seat)
+        {
+            if (_left == seat.Left && !_tailDirty)
+            {
+                return;
+            }
+            _tailDirty = false;
+            _left = seat.Left;
+            EnableInClassList("leans-left", _left);
+            if (_left)
+            {
+                _bead.BringToFront();
+                _prefix.BringToFront();
+            }
+            else
+            {
+                _bead.PlaceInFront(_tail);
+                _prefix.PlaceInFront(_tail);
+            }
+            _tail.style.left = _left ? 0 : seat.TailStart;
+            _tail.style.right = _left ? seat.TailStart : 0;
+        }
+
+        internal void FoldTail(float share)
+        {
+            if (share == _fold)
+            {
+                return;
+            }
+            _fold = share;
+            var fixedBead = _pin ? _bead : First;
+            for (var i = 0; i < childCount; i++)
+            {
+                var part = this[i];
+                if (part != fixedBead)
+                {
+                    part.style.opacity = share;
+                    if (part == _tail)
+                    {
+                        part.style.transformOrigin = new TransformOrigin(Length.Percent(_left ? TailEnd : 0), Length.Percent(TailMiddle));
+                        part.style.scale = new Scale(new Vector2(share, 1));
+                    }
+                }
+            }
         }
 
         internal void Show(int value, LabelNumber kind, ref int places, bool snap, string decimalSeparator = ".")
@@ -283,76 +339,9 @@ namespace SpaceJunkyard.Presentation
             if (_tail == null)
             {
                 var size = _bead.layout.size;
-                centre.x = LabelSeat.TipOrigin(centre.x, mark.x, size.x, size.y);
                 scale = size.y / 21;
             }
-            var delta = mark - centre;
-            var distance = delta.magnitude;
-            if (!(distance > 0 && scale > 0 && opacity > 0))
-            {
-                return;
-            }
-            var direction = delta / distance;
-            var side = new Vector2(-direction.y, direction.x);
-            var reach = (pin ? 44 : 17) * scale;
-            var end = centre + direction * Mathf.Min(distance, reach);
-            var tint = OrbitColors.Tint(opacity);
-            // Painter2D has no blur. Widen the silhouette in three increasingly faint layers.
-            for (var layer = 3; layer > 0; layer--)
-            {
-                var shade = colors.BeadShadow;
-                shade.a *= opacity * (4 - layer) / 5f;
-                Tip(pen, centre, direction, side, end, scale, shade, layer);
-            }
-            if (distance > reach)
-            {
-                // Overlap under the opaque tip so its smoothed edge cannot leave a seam.
-                Leader(pen, centre, mark, colors.Rim * tint, (ClayFaces.Colour(_bead) ?? colors.Target) * tint, strong);
-            }
-            Tip(pen, centre, direction, side, end, scale, colors.BeadTip * tint, 0);
-        }
-
-        private static void Leader(Painter2D pen, Vector2 start, Vector2 mark, Color rim, Color face, bool strong)
-        {
-            for (var pass = 0; pass < 2; pass++)
-            {
-                pen.lineWidth = (pass == 0 ? 3.4f : 1.5f) + (strong ? 1.5f : 0);
-                pen.strokeColor = pass == 0 ? rim : face;
-                pen.BeginPath();
-                pen.MoveTo(start);
-                pen.LineTo(mark);
-                pen.Stroke();
-            }
-        }
-
-        private static void Tip(Painter2D pen, Vector2 centre, Vector2 direction, Vector2 side, Vector2 end,
-            float scale, Color color, float spread)
-        {
-            var foot = side * (8.2f * scale + spread);
-            var bend = centre + direction * (11 * scale);
-            var curve = side * (3.4f * scale + spread * 1.5f);
-            var point = end + direction * spread;
-            pen.BeginPath();
-            pen.MoveTo(centre + foot);
-            TipEdge(pen, centre + foot, bend + curve, point);
-            TipEdge(pen, point, bend - curve, centre - foot);
-            pen.ClosePath();
-            pen.fillColor = color;
-            pen.Fill();
-        }
-
-        // Painter2D can fill a pair of quadratic curves all the way to (0, 0).
-        // Six straight segments keep even a short, steep tip within a tenth of a point.
-        private static void TipEdge(Painter2D pen, Vector2 start, Vector2 control, Vector2 end)
-        {
-            const int segments = 6;
-            for (var i = 1; i < segments; i++)
-            {
-                var t = (float)i / segments;
-                var u = 1 - t;
-                pen.LineTo(start * (u * u) + control * (2 * u * t) + end * (t * t));
-            }
-            pen.LineTo(end);
+            LabelPointerInk.Draw(pen, centre, mark, colors, ClayFaces.Colour(_bead) ?? colors.Target, scale, opacity, strong, pin);
         }
 
         private Label Part(string kind)

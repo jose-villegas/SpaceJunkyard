@@ -1,0 +1,5 @@
+{
+    "name": "SpaceJunkyard.Labels",
+    "rootNamespace": "SpaceJunkyard.Presentation.Labels",
+    "noEngineReferences": true
+}

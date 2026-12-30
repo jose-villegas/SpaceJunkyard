@@ -1,3 +1,5 @@
+using SpaceJunkyard.Presentation.Labels;
+using Vector2 = System.Numerics.Vector2;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using Unity.Mathematics;
 
@@ -30,13 +32,18 @@ namespace SpaceJunkyard.Presentation
     // The point on the orbit and the place beside it, in map points from the centre.
     internal struct MapApsis
     {
-        private const float SideThreshold = 0.17364818f; // sin(10 degrees)
-        private int _side;
+        private const float BeadHeight = 21;
+        private const float DistanceWeight = 0.02f;
+        private LabelCircle _circle;
         private float2 _direction;
+        private LabelFold _fold;
 
-        internal int Side => _side;
+        internal int Side => _fold.Left ? -1 : 1;
+        internal float Fold { get; private set; }
         internal float2 Mark { get; private set; }
         internal float2 Seat { get; private set; }
+        internal float Opacity => _circle.Opacity;
+        internal bool Moving => _circle.Moving || _fold.Moving;
 
         internal static int Tenths(double radius)
         {
@@ -51,38 +58,50 @@ namespace SpaceJunkyard.Presentation
             return math.lengthsq(first) < math.lengthsq(second) ? (first, second) : (second, first);
         }
 
-        // A round orbit has no ends. Its two numbers stay where the last ones were, or lie level with the planet.
-        internal void Stay(float2 level, float halfHeight, float extent, float2 halfBead)
+        // A round orbit has no ends. Its numbers keep the direction of their last ends.
+        internal void Stay(float2 level, float halfHeight, float extent, float2 halfBead, float seconds = 0)
         {
-            Place(_side == 0 ? level : _direction, halfHeight, extent, halfBead);
+            if (math.lengthsq(_direction) == 0)
+            {
+                Place(level * extent, halfHeight, extent, halfBead, seconds: seconds);
+            }
         }
 
-        // The other end has its own side, which this one leaves to it when it first comes.
-        internal void Place(float2 mark, float halfHeight, float extent, float2 halfBead, int other = 0)
+        internal void Place(float2 mark, float halfHeight, float extent, float2 halfBead, int other = 0,
+            float seconds = 0, float halfWidth = float.PositiveInfinity, float tail = 0)
         {
             Mark = mark;
-            var direction = math.normalizesafe(mark);
-            _direction = direction;
-            var clear = extent + 8;
-            var seat = direction * (clear + math.dot(math.abs(direction), halfBead));
-            // A little room above, under the clocks, and some below to the edge of the panel.
-            var y = math.clamp(seat.y, -halfHeight - 4 + halfBead.y, halfHeight - 2 - halfBead.y);
-            if (_side == 0 && other != 0)
+            _direction = math.normalizesafe(mark, new float2(other == 1 ? -1 : 1, 0));
+            var wish = LabelCircle.Direction(new Vector2(_direction.x, _direction.y));
+            var scale = halfBead.y * 2 / BeadHeight;
+            var reach = (LabelCircle.Tip + LabelCircle.Line) * scale + 1;
+            var ray = _direction;
+            var distance = reach;
+            var score = float.PositiveInfinity;
+            for (var i = 0; i < LabelCircle.Angles; i++)
             {
-                _side = -other;
+                var angle = LabelCircle.At(wish, i);
+                var way = new float2(math.cos(angle), math.sin(angle));
+                var clear = extent + math.dot(math.abs(way), halfBead) + LabelCircle.Gap;
+                var along = math.dot(mark, way);
+                var radius = math.max(reach, math.sqrt(math.max(0, clear * clear - math.lengthsq(mark) + along * along)) - along);
+                var at = mark + way * radius;
+                var cost = _circle.Cost(angle, wish, 1) + radius * DistanceWeight;
+                if (cost < score && math.abs(at.y) + halfBead.y <= halfHeight &&
+                    math.abs(at.x) + halfBead.x + tail <= halfWidth)
+                {
+                    (ray, distance, score) = (way, radius, cost);
+                }
             }
-            else if (_side == 0 || math.abs(direction.x) > SideThreshold)
+            if (float.IsPositiveInfinity(score))
             {
-                _side = direction.x < 0 ? -1 : 1;
+                // The compact map has more horizontal room than vertical room.
+                ray = new float2(_direction.x < 0 || _direction.x == 0 && other > 0 ? -1 : 1, 0);
+                distance = math.max(reach, extent + halfBead.x + LabelCircle.Gap - ray.x * mark.x);
             }
-            if (y != seat.y)
-            {
-                // Slide sideways until even the near corner clears the largest orbit.
-                var near = math.max(0, math.abs(y) - halfBead.y);
-                var x = math.sqrt(math.max(0, clear * clear - near * near)) + halfBead.x;
-                seat = new float2(_side * math.max(math.abs(seat.x), x), y);
-            }
-            Seat = seat;
+            var offset = _circle.Follow(LabelCircle.Direction(new Vector2(ray.x, ray.y)), distance, seconds, UiMotion.Reduced);
+            Seat = mark + new float2(offset.X, offset.Y);
+            Fold = _fold.Follow(Seat.x < 0, seconds, UiMotion.Reduced);
         }
     }
 }

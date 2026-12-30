@@ -95,7 +95,7 @@ namespace SpaceJunkyard.Tests
                 {
                     var stopped = view.Distance == distance;
                     distance = view.Distance;
-                    return stopped && !places.Gliding && double.IsPositiveInfinity(places.PinCheckAt);
+                    return stopped && !places.Moving;
                 });
                 var pin = seats[1];
                 Assert.IsTrue(pin.Pin);
@@ -106,15 +106,13 @@ namespace SpaceJunkyard.Tests
 
                 // Only for a moment. Then nothing moves any more, and the clock still has to come back.
                 refusal.style.translate = new Translate(shift.x, shift.y);
-                yield return Within(3, () => !Upright());
+                yield return Within(3, () => !Upright() && !places.Moving);
                 refusal.style.translate = StyleKeyword.Null;
                 yield return LayoutSettles();
-                yield return Within(3, () => !places.Gliding);
-                Assert.IsFalse(Upright(), "Not at once");
-                Assert.AreEqual(double.PositiveInfinity, places.RecheckAt, "The label of the target does not wake the view");
+                Assert.IsFalse(Upright(), "It turns instead of jumping to its new place");
                 yield return Within(3, Upright);
 
-                bool Upright() => System.Numerics.Vector2.Distance(seats[1].Box.Center, pin.Box.Center) < 1;
+                bool Upright() => System.Numerics.Vector2.Distance(seats[1].Bead, pin.Bead) < 1;
             }
             finally
             {

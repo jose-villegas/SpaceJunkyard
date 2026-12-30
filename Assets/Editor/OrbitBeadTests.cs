@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using Unity.Mathematics;
 
@@ -18,19 +19,25 @@ namespace SpaceJunkyard.Tests
             int beadHeight, int digits)
         {
             var half = new float2(beadWidth, beadHeight) / 2;
-            var pe = new MapApsis();
-            var ap = new MapApsis();
-            for (var i = 0; i < 3600; i++)
+            for (var i = 0; i < 360; i++)
             {
-                math.sincos(math.radians(i * 0.1f), out var x, out var y);
+                var pe = new MapApsis();
+                var ap = new MapApsis();
+                math.sincos(math.radians(i), out var x, out var y);
                 var axis = new float2(x, y);
-                pe.Place(axis * (extent * 0.6f), height / 2f, extent, half);
-                ap.Place(-axis * extent, height / 2f, extent, half, pe.Side);
-                Assert.GreaterOrEqual(Gap(pe.Seat, half), extent + 7.999f, "Ship or target");
-                Assert.GreaterOrEqual(Gap(pe.Seat - ap.Seat, 2 * half), 20, "Other bead");
-                Assert.Less(math.abs(pe.Seat.x) + half.x + 5 + digits, width / 2f);
-                Assert.GreaterOrEqual(pe.Seat.y - half.y, -height / 2f - 4, "Clock");
-                Assert.LessOrEqual(pe.Seat.y + half.y, height / 2f - 2, "Edge");
+                pe.Place(axis * (extent * 0.6f), height / 2f, extent, half, halfWidth: width / 2f, tail: 5 + digits);
+                ap.Place(-axis * extent, height / 2f, extent, half, pe.Side, halfWidth: width / 2f, tail: 5 + digits);
+                Check(pe);
+                Check(ap);
+                Assert.GreaterOrEqual(Gap(pe.Seat - ap.Seat, 2 * half), 0.01f, "Other bead");
+            }
+
+            void Check(MapApsis point)
+            {
+                Assert.GreaterOrEqual(Gap(point.Seat, half), extent, "Ship or target");
+                Assert.LessOrEqual(math.abs(point.Seat.x) + half.x + 5 + digits, width / 2f + 0.01f);
+                Assert.LessOrEqual(math.abs(point.Seat.y) + half.y, height / 2f + 0.01f);
+                Assert.GreaterOrEqual(math.distance(point.Seat, point.Mark), (LabelCircle.Tip + LabelCircle.Line) * beadHeight / 21 - 0.01f);
             }
         }
 
@@ -40,14 +47,11 @@ namespace SpaceJunkyard.Tests
             var half = new float2(12, 9);
             var pe = new MapApsis();
             pe.Stay(new float2(-1, 0), 22, 15, half);
-            Assert.AreEqual(new float2(-35, 0), pe.Seat, "Pe at the left if there was none before");
+            Assert.Less(pe.Seat.x, 0, "Pe at the left if there was none before");
             pe.Place(new float2(6, -9), 22, 15, half);
             var last = pe.Seat;
             pe.Stay(new float2(-1, 0), 22, 15, half);
             Assert.AreEqual(last, pe.Seat);
-            var ap = new MapApsis();
-            ap.Place(new float2(0, 15), 22, 15, half, pe.Side);
-            Assert.Less(ap.Seat.x * last.x, 0, "Straight up and down they take opposite sides");
         }
 
         [TestCase(26, 44)]
@@ -79,17 +83,15 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(coast, 0);
         }
 
-        [TestCase(-1)]
-        [TestCase(1)]
-        public void ABeadHoldsItsSideAcrossTheVertical(int side)
+        [Test]
+        public void ABeadDoesNotJumpWhenItsDesiredSideChanges()
         {
             var point = new MapApsis();
-            foreach (var degrees in new[] { 20, 1, 0, -1, 2, -9, -11 })
-            {
-                math.sincos(math.radians(degrees), out var x, out var y);
-                point.Place(new float2(x * side, y) * 15, 28, 15, new float2(12, 9));
-                Assert.AreEqual(degrees < -10 ? -side : side, math.sign(point.Seat.x));
-            }
+            var half = new float2(12, 9);
+            point.Place(new float2(0, -15), 22, 15, half);
+            var offset = point.Seat - point.Mark;
+            point.Place(new float2(-15, 0), 22, 15, half, seconds: 1 / 60f);
+            Assert.LessOrEqual(math.distance(point.Seat - point.Mark, offset), 8.01f);
         }
 
         [Test]

@@ -73,8 +73,10 @@ The same signs stand in space and on the small map:
 - **Long dashes are sunlight, short ones shadow,** for where planets and moons are now. A shadow can move before the ship gets there.
 - **Both paths are cut from one set of points** and shorten as the ship flies. They are only worked out again when trip, light or bodies change.
 - **In space the ring lies around the paths,** in the plane of the orbit and 33 points wide at any distance (`MeetingRing`). In a low view it is raised, so that it never looks flatter than 1 to 4. The paths run over its far side and under its near side: the order of drawing decides that, not the depth. The map has a small round ring.
-- **The clock stands above the ring where there is room,** and its point ends in the middle. Another side it had to take is kept for a second (`LabelSeats`).
-- **What is covered turns dark and does not go.** That is the part of the ring or of the dots of Pe and Ap behind a planet, a ship or a station, and the part of a path behind a planet. The corners turn dark as a whole, and only behind a planet. Labels stay as they are. For this [the shader of a planet marks its pixels](../Clay/README.md#what-the-shader-of-a-planet-has-to-write).
+- **The clock stands above the ring where there is room,** and its point ends in the middle. When it moves aside, its bead turns around the ring instead of moving straight across it.
+- **What is covered turns dark and does not go.** That is the part of the ring or of the dots of Pe and Ap behind a planet, a ship or a station, and the part of a path behind a planet. The corners turn dark as a whole, and only behind a planet. Labels stay as they are. For the paths, [the shader of a planet marks its pixels](../Clay/README.md#what-the-shader-of-a-planet-has-to-write).
+
+Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`, `LabelCircle`). A label follows its point, with a straight piece of line after the tip. It turns and changes distance in real time, including in a pause. The yard points to the selected part or to a card that was held.
 
 ## The view
 
@@ -82,7 +84,7 @@ The same signs stand in space and on the small map:
 - **Two frames.** The usual view stands still in space and the ship turns under it. Once hands turn or move it, it keeps its angle to the ship all the way round (`CameraTracker.Rides`), until two taps, **Home** or a tap on the ship's picture. A zoom changes neither.
 - **Only hands turn the view.** Another ship keeps the angle, unless the planet would hide it and no hand holds the view.
 - **The camera stays out of the planet.** Where it comes between, a turn gets heavier and the camera slides along it.
-- **Limits follow the ship and the ring** (`FlightView`): near enough for any ship to fit, far enough to see the whole orbit and all stations.
+- **Limits follow the ship and the ring of stations** (`FlightView`): near enough for any ship to fit, far enough to see the whole orbit and all stations.
 - **Two fingers either zoom or move,** until one is lifted. A finger that lands in space takes over those on buttons, so a pinch never presses one.
 
 | Keys | |
