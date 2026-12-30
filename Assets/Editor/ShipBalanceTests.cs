@@ -237,7 +237,8 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // The hull, engines and one more part are the most that a ship can have.
+        // The hull, engines and one more part are the most that a ship can have. So many engines pull the centre of mass to them, so
+        // they are far out: across, their push has to miss it.
         [Test]
         public void EveryEngineOfAFullShipCountsForATap([Values] bool across)
         {
@@ -245,7 +246,7 @@ namespace SpaceJunkyard.Tests
             ship.Parts.RemoveAll(part => part.Id != "hull.command");
             while (ship.Parts.Count < ShipBlueprint.MaxParts - 1)
             {
-                ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(4, 0, 0), Quaternion.Euler(0, across ? 90 : 0, 0)));
+                ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(40, 0, 0), Quaternion.Euler(0, across ? 90 : 0, 0)));
             }
             Assert.IsTrue(ShipBlueprintTests.Catalog().TryFind("hold.large", out var hold));
             Assert.AreEqual(!across, PushKeeper.Of(ship, ShipBlueprintTests.Catalog(), hold).Keeps(Pose.identity, default));
