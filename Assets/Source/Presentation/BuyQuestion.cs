@@ -27,7 +27,7 @@ namespace SpaceJunkyard.Presentation
         internal BuyQuestion(VisualElement root, SalvageHudSystem bridge)
         {
             _bridge = bridge;
-            _question = new Question(root, ButtonRole.Trade);
+            _question = new Question(root);
             _bridge.FleetChanged += Follow;
             _bridge.CashChanged += Follow;
         }
@@ -42,17 +42,17 @@ namespace SpaceJunkyard.Presentation
         internal void Translate(ILocalizer text)
         {
             _text = text;
-            _question.Refresh();
+            _question.Refresh(text.Language);
         }
 
-        internal void Ask()
+        internal void Ask(Button source)
         {
-            if (!Offered)
+            if (_question.IsOpen || !Offered)
             {
                 return;
             }
             (_ship, _price) = (_bridge.Selected, _bridge.AgainPrice);
-            _question.Ask(Say, () => GameSound.Press(() => _bridge.BuyAgain(_price)));
+            _question.Ask(source, Say, () => _bridge.BuyAgain(_price));
         }
 
         private QuestionText Say()
@@ -64,8 +64,9 @@ namespace SpaceJunkyard.Presentation
                 // The new ship gets a number of its own.
                 Name = _bridge.ModelNameOf(_ship),
                 Reason = _text.Format("fleet.buyLeaves", "n", _bridge.Cash - _price),
-                Cancel = _text.Get("menu.cancel"),
-                Do = _text.Format("fleet.buy", "n", _price)
+                Do = _text.Format("fleet.buy", "n", _price),
+                Role = ButtonRole.Trade,
+                Sign = Question.Coins
             };
         }
 

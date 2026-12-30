@@ -178,7 +178,6 @@ fleet.buy = 구매 ${n}
 tip.paid = 판매한 전지: {n}
 yard.refitCost = 개조 비용
 yard.cancel = 취소
-yard.dismiss = 취소
 yard.refitHint = 부품을 추가하거나 교체하세요. 뺀 부품 값은 비용에서 빠집니다.
 yard.reserve = 보급소까지 갈 연료가 부족합니다
 yard.refused = 우주선을 개조할 수 없었습니다

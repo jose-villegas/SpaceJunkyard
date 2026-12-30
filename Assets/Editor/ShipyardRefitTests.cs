@@ -152,9 +152,10 @@ namespace SpaceJunkyard.Tests
             // Both holds for one large one: $250 of parts against $200 already aboard.
             SwapHold();
             AssertSpecs("$150", "$25", "64", "4");
-            StartOver();
+            yield return StartOver();
             AssertSpecs("$0", "$175", "48", "5");
             Assert.AreEqual(9, Count(), "Reset goes back to the ship that arrived, not to a bare hull");
+            yield return LayoutSettles();
             SwapHold();
             SetCash(149);
             yield return Settle();

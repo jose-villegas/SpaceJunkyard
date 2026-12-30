@@ -178,7 +178,6 @@ fleet.buy = Buy ${n}
 tip.paid = Cells sold: {n}
 yard.refitCost = Refit cost
 yard.cancel = Cancel
-yard.dismiss = Cancel
 yard.refitHint = Add or swap parts. The ones you replace count towards the price.
 yard.reserve = Not enough fuel to reach a depot
 yard.refused = The habitat could not refit this ship
