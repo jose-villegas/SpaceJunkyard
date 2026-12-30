@@ -99,8 +99,8 @@ All figures are **radii from Earth's centre**, in world units. The code calls th
 ## Open
 
 - Which radii, and how many stations share one.
-- How a ship gets to the yard for a rebuild, together with maintenance. Until then **Rebuild** does what Refit does today: after a sale, in the same berth.
-- The small map: how it shows routes and all stations.
+- How a ship gets to the yard for a rebuild, together with maintenance. Until then **Rebuild** works only after a sale, in the same berth.
+- The small map: how it shows the ways of several ships. It draws one way, and lists all stations on a page of its own.
 
 Tasks: sj-464, sj-dre, sj-m3m
 
