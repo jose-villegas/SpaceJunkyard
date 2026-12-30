@@ -360,12 +360,8 @@ namespace SpaceJunkyard.Tests
         }
 
         // Skips the pickup, which has its own tests.
-        private IEnumerator Sell(Entity ship, int cells, bool nearBerth = false)
+        private IEnumerator Sell(Entity ship, int cells)
         {
-            if (nearBerth)
-            {
-                StartBehindBuyer(ship);
-            }
             var cargo = World.GetComponentData<ShipCargo>(ship);
             cargo.Count = cells;
             World.SetComponentData(ship, cargo);
@@ -373,28 +369,6 @@ namespace SpaceJunkyard.Tests
             yield return TestClock.Trip(60, () => _flight.Q("sell").enabledSelf);
             OrderFlight("sell");
             yield return AwaitBerth();
-        }
-
-        private static void StartBehindBuyer(Entity ship)
-        {
-            const double Behind = 0.02;
-            var orbit = World.GetComponentData<Orbiter>(ship);
-            var body = World.GetComponentData<OrbiterPoint>(ship).Body;
-            var reach = StationBerth.Reach(World, ship);
-            var nearest = double.PositiveInfinity;
-            var start = default(Orbiter);
-            foreach (var anchor in Anchors(World))
-            {
-                if (World.GetComponentData<OrbiterPoint>(anchor).Body == body &&
-                    StationBerth.TryBuyer(World, anchor, reach, out var berth, out _) &&
-                    orbit.Distance(berth) < nearest)
-                {
-                    nearest = orbit.Distance(berth);
-                    start = berth.Offset(-Behind);
-                }
-            }
-            Assert.IsFalse(double.IsPositiveInfinity(nearest), "A live buyer on this ship's orbit");
-            World.SetComponentData(ship, start);
         }
 
         private static int Sales(Entity ship)

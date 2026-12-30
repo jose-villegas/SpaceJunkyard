@@ -26,7 +26,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
-            yield return MoorMochi(nearBerth: true);
+            yield return MoorMochi();
             var ship = Ship(World);
             var clay = Clay();
             var design = JsonUtility.ToJson(ShipDesign.Read(World, ship, "Mochi"));
@@ -63,7 +63,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
-            yield return MoorMochi(nearBerth: true);
+            yield return MoorMochi();
             var ship = Ship(World);
             var old = Clay();
             yield return OpenBay();
@@ -112,7 +112,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
-            yield return MoorMochi(nearBerth: true);
+            yield return MoorMochi();
             var ship = Ship(World);
             var old = Clay();
             foreach (var answered in new[] { false, true })
@@ -195,7 +195,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
-            yield return MoorMochi(nearBerth: true);
+            yield return MoorMochi();
             var ship = Ship(World);
             var clay = Clay();
             yield return OpenBay();
@@ -227,7 +227,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
-            yield return MoorMochi(nearBerth: true);
+            yield return MoorMochi();
             var ship = Ship(World);
             var percent = _flight.Q<Label>("energy-value");
             SetBattery(ship, 90, 0);
@@ -261,7 +261,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
-            yield return MoorMochi(nearBerth: true);
+            yield return MoorMochi();
             yield return OpenBay();
             var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
             var drawn = 0;
@@ -288,13 +288,13 @@ namespace SpaceJunkyard.Tests
         }
 
         // A new game with Mochi, up to its first sale of twenty cells.
-        private IEnumerator MoorMochi(bool nearBerth = false)
+        private IEnumerator MoorMochi()
         {
             yield return EnterYard();
             LoadMochi();
             Press("launch");
             yield return EnterFlight();
-            yield return Sell(Ship(World), 20, nearBerth);
+            yield return Sell(Ship(World), 20);
             Assert.AreEqual(400, Cash(World));
         }
 
