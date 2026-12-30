@@ -963,10 +963,9 @@ namespace SpaceJunkyard.Tests
             }
             yield return Settle();
             var design = $"{boosters} boosters, {tanks} tanks, {string.Join(" + ", holds)}";
-            // A single booster pushes from the tail. A large hold beside the hull is too heavy for that.
-            var flies = boosters > 1 || !holds.Contains("hold.large");
-            Assert.AreEqual(flies ? "All systems fitted" : "No balanced push", Status(), design);
-            Assert.AreEqual(flies ? "ready" : "wrong", Look(), design);
+            // A single booster pushes from the tail, and a large hold goes in line with it.
+            Assert.AreEqual("All systems fitted", Status(), design);
+            Assert.AreEqual("ready", Look(), design);
             Assert.AreEqual(cost, _root.Q<Label>("cost").text, design);
             Assert.AreEqual(cargo, _root.Q<Label>("cargo").text, design);
         }

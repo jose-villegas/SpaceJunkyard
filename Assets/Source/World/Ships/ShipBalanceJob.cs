@@ -13,8 +13,6 @@ namespace SpaceJunkyard.World.Ships
     [BurstCompile]
     internal struct ShipBalanceJob : IJob
     {
-        private const int Loads = 4;
-
         [ReadOnly] private NativeArray<Engine> _engines;
         [ReadOnly] private NativeArray<double3> _centres;
         [ReadOnly] private NativeArray<int> _partIndices;
@@ -34,19 +32,13 @@ namespace SpaceJunkyard.World.Ships
         internal ShipBalanceJob(ShipBlueprint blueprint, ShipCatalog catalog)
         {
             _engines = new NativeArray<Engine>(ShipBlueprint.MaxParts, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            _centres = new NativeArray<double3>(Loads, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _centres = new NativeArray<double3>(CentreOfMass.Loads, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             _partIndices = new NativeArray<int>(blueprint.Parts.Count, Allocator.Persistent);
-            _throttles = default;
             _result = new NativeReference<ShipBalance>(Allocator.Persistent);
             _stop = new NativeArray<int>(1, Allocator.Persistent);
-            _fastest = double.MaxValue;
-            Engines = 0;
             _mass = CentreOfMass.Of(blueprint, catalog);
-            for (var i = 0; i < Loads; i++)
-            {
-                _centres[i] = _mass.Filled(i / 2, i % 2);
-            }
-            Collect(blueprint, catalog);
+            _mass.Fill(_centres.AsSpan());
+            Engines = Collect(blueprint, catalog, _engines.AsSpan(), out _fastest, _partIndices.AsSpan());
             _throttles = new NativeArray<double>(Engines, Allocator.Persistent);
         }
 
@@ -92,26 +84,32 @@ namespace SpaceJunkyard.World.Ships
             return ShipBalance.Find(_engines.AsReadOnlySpan()[..Engines], _centres.AsReadOnlySpan(), _fastest, throttles, _stop.AsSpan());
         }
 
-        private void Collect(ShipBlueprint blueprint, ShipCatalog catalog)
+        // Returns how many engines there are, in the order of the design. Fastest is the burn of the strongest one alone.
+        internal static int Collect(ShipBlueprint blueprint, ShipCatalog catalog, Span<Engine> engines, out double fastest,
+            Span<int> partIndices = default)
         {
+            var count = 0;
+            fastest = double.MaxValue;
             for (var i = 0; i < blueprint.Parts.Count; i++)
             {
                 var part = blueprint.Parts[i];
                 if (catalog.TryFind(part.Id, out var module) && module.BurnSeconds > 0)
                 {
-                    _fastest = math.min(_fastest, module.BurnSeconds);
+                    fastest = math.min(fastest, module.BurnSeconds);
                     // The flame leaves along the part's own x, so the push goes the other way.
                     var way = -math.mul((quaternion)part.Rotation, math.right());
-                    _partIndices[Engines] = i;
-                    _engines[Engines++] = new Engine { Place = (float3)part.Position, Push = math.normalize((double3)way) / module.BurnSeconds };
+                    if (!partIndices.IsEmpty)
+                    {
+                        partIndices[count] = i;
+                    }
+                    engines[count++] = new Engine { Place = (float3)part.Position, Push = math.normalize((double3)way) / module.BurnSeconds };
                 }
             }
-            for (var i = 0; i < Engines; i++)
+            foreach (ref var engine in engines[..count])
             {
-                var engine = _engines[i];
-                engine.Push *= _fastest;
-                _engines[i] = engine;
+                engine.Push *= fastest;
             }
+            return count;
         }
     }
 }
