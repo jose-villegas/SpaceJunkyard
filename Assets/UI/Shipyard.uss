@@ -452,14 +452,19 @@ Button.glyph.active {
     background-repeat: no-repeat;
     -unity-background-image-tint-color: var(--text-quiet);
 }
-.balance-row {
-    align-items: center;
-}
-.balance-row #flights-row {
-    margin-left: 6px;
+/* Reserve the same space above both current figures for the previous weight. */
+.refit .travel-pair > .spec {
+    padding-top: 21px;
 }
 .refit #weight-was {
     display: flex;
+}
+.travel-pair .caption {
+    padding-left: 0;
+}
+.weight-controls .caption {
+    flex-grow: 1;
+    flex-shrink: 1;
 }
 .message-focus-sign {
     width: 14px;
@@ -474,18 +479,19 @@ Button.glyph.active {
     -unity-background-image-tint-color: var(--text);
 }
 #weight-was {
-    align-self: flex-start;
-    margin-left: 25px;
+    position: absolute;
+    top: 0;
+    left: 25px;
 }
 #balance {
-    width: 75px;
+    width: 48px;
     height: 48px;
     flex-shrink: 0;
-    margin: 0;
+    margin: 0 0 0 3px;
     padding: 0;
 }
 .compact #balance {
-    width: 71px;
+    width: 44px;
     height: 44px;
 }
 .state-sign {
@@ -502,13 +508,13 @@ Button.glyph.active {
     height: 25px;
 }
 .state-picture {
-    width: 26px;
+    width: 21px;
     height: 100%;
     background-size: contain;
     -unity-background-image-tint-color: var(--button-ink);
 }
 .compact .state-picture {
-    width: 25px;
+    width: 19px;
 }
 .state-fold {
     overflow: hidden;
@@ -560,7 +566,7 @@ Button.glyph.active {
     margin-left: 6px;
     color: var(--text-quiet);
 }
-/* On roomy screens the figures and reasons can scroll without taking the file buttons with them. */
+/* Keep file buttons in sight unless the panel needs all its height for the scroll area. */
 #design-actions {
     flex-shrink: 0;
 }

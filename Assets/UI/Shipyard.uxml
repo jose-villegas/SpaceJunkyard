@@ -94,14 +94,17 @@
                             <ui:Label class="caption" picking-mode="Ignore" />
                         </ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:VisualElement class="row pair">
+                    <ui:VisualElement class="row pair travel-pair">
                         <ui:VisualElement name="weight-row" class="spec kind-weight">
                             <ui:Label name="weight-was" class="was" />
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon weight" picking-mode="Ignore" />
                                 <ui:Label name="weight" class="value" />
                             </ui:VisualElement>
-                            <ui:Label class="caption" picking-mode="Ignore" />
+                            <ui:VisualElement class="row weight-controls">
+                                <ui:Label class="caption" picking-mode="Ignore" />
+                                <ui:Button name="balance" class="plain" />
+                            </ui:VisualElement>
                         </ui:VisualElement>
                         <ui:VisualElement name="burn-row" class="spec kind-time">
                             <ui:VisualElement class="row">
@@ -111,8 +114,7 @@
                             <ui:Label class="caption" picking-mode="Ignore" />
                         </ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:VisualElement class="row pair balance-row">
-                        <ui:Button name="balance" class="plain" />
+                    <ui:VisualElement class="row pair">
                         <ui:VisualElement name="flights-row" class="spec kind-fuel">
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon tank" picking-mode="Ignore" />

@@ -1019,6 +1019,7 @@ namespace SpaceJunkyard.Presentation
         // its sizes.
         private void Arrange()
         {
+            PlaceDesignActions(_yard.ClassListContains("slim"));
             var compact = _yard.ClassListContains("compact");
             if (compact == _compact)
             {
@@ -1030,25 +1031,22 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _compact = compact;
-            PlaceDesignActions(compact);
             _ask.EnableInClassList("compact", compact);
             _yard.RemoveFromClassList("tray-shut");
             _yard.EnableInClassList("design-shut", compact && _yard.layout.width < RoomForBoth);
             MarkFolds();
         }
 
-        private void PlaceDesignActions(bool compact)
+        private void PlaceDesignActions(bool scroll)
         {
+            var parent = scroll ? _details.contentContainer : _design;
+            if (_designActions.parent == parent)
+            {
+                return;
+            }
             var focused = _designActions.focusController.focusedElement as VisualElement;
             var keepFocus = focused != null && _designActions.Contains(focused);
-            if (compact)
-            {
-                _details.Add(_designActions);
-            }
-            else
-            {
-                _design.Insert(_design.IndexOf(_details) + 1, _designActions);
-            }
+            parent.Insert(scroll ? parent.childCount : _design.IndexOf(_details) + 1, _designActions);
             if (keepFocus)
             {
                 focused.Focus();
