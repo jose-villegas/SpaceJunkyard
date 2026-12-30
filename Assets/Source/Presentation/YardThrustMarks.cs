@@ -17,7 +17,7 @@ namespace SpaceJunkyard.Presentation
         private const float TipSize = 14;
         private const float Tail = 20;
         private const float Reach = 48;
-        private const float EngineReach = 33;
+        private const float EngineReach = 50;
         private const float QuietRing = 11;
         private const float BallRadius = 12;
         private const float EndOn = 0.939693f;
@@ -73,7 +73,7 @@ namespace SpaceJunkyard.Presentation
             if (!_shown.Equals(key))
             {
                 _shown = key;
-                Paint(preview.Fault, engines, throttles, Quaternion.Inverse(view), point, repair);
+                Paint(preview, throttles, Quaternion.Inverse(view), point, repair);
             }
         }
 
@@ -95,15 +95,15 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private void Paint(in YardThrustFault fault, ReadOnlySpan<Engine> engines, ReadOnlySpan<float> throttles,
-            Quaternion inverse, float point, bool repair)
+        private void Paint(YardBalancePreview preview, ReadOnlySpan<float> throttles, Quaternion inverse, float point, bool repair)
         {
+            var fault = preview.Fault;
             _points.Clear();
             _uv.Clear();
             _indices.Clear();
             if (!repair || fault.Individual)
             {
-                PaintEngines(fault.Centre, engines, throttles, inverse, point, repair);
+                PaintEngines(preview, throttles, inverse, point, repair);
             }
             else
             {
@@ -120,14 +120,17 @@ namespace SpaceJunkyard.Presentation
             _mesh.SetTriangles(_indices, 0);
         }
 
-        private void PaintEngines(Vector3 centre, ReadOnlySpan<Engine> engines, ReadOnlySpan<float> throttles,
-            Quaternion inverse, float point, bool repair)
+        private void PaintEngines(YardBalancePreview preview, ReadOnlySpan<float> throttles, Quaternion inverse, float point, bool repair)
         {
+            var centre = preview.Fault.Centre;
+            var engines = preview.Engines;
+            var noses = preview.EngineNoses;
             for (var i = 0; i < engines.Length; i++)
             {
                 var engine = engines[i];
-                var place = (Vector2)(inverse * ((Vector3)(float3)engine.Place - centre)) / point;
                 var share = repair ? 1 : throttles[i];
+                var start = share > 0 ? noses[i] : (float3)engine.Place;
+                var place = (Vector2)(inverse * ((Vector3)start - centre)) / point;
                 if (share <= 0)
                 {
                     Quad(Art.Idle, place, Vector2.right * QuietRing, Vector2.up * QuietRing);

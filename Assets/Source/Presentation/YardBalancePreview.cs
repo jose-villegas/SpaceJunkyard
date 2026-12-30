@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using SpaceJunkyard.World.Ships;
 using Unity.Jobs;
+using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -13,6 +14,7 @@ namespace SpaceJunkyard.Presentation
         private readonly ShipBlueprint _sample = new();
         private readonly Engine[] _engines = new Engine[ShipBlueprint.MaxParts];
         private readonly int[] _engineParts = new int[ShipBlueprint.MaxParts];
+        private readonly float3[] _engineNoses = new float3[ShipBlueprint.MaxParts];
         private readonly float[] _throttles = new float[ShipBlueprint.MaxParts];
         private readonly List<Engine> _searchedEngines = new();
         private int _engineCount;
@@ -34,6 +36,7 @@ namespace SpaceJunkyard.Presentation
         internal int ThrottleVersion { get; private set; }
         internal YardThrustFault Fault { get; private set; }
         internal ReadOnlySpan<Engine> Engines => _engines.AsSpan(0, _engineCount);
+        internal ReadOnlySpan<float3> EngineNoses => _engineNoses.AsSpan(0, _engineCount);
         internal ReadOnlySpan<float> Throttles => _throttleSample == SampleNumber ? _throttles.AsSpan(0, _engineCount) : default;
 
         internal YardBalancePreview(ShipCatalog catalog)
@@ -118,8 +121,7 @@ namespace SpaceJunkyard.Presentation
                 _sample.Parts.Add(part);
                 if (_catalog.TryFind(part.Id, out var module) && module.BurnSeconds > 0)
                 {
-                    _engines[_engineCount++] = ShipBalanceJob.FullThrust(part, module.BurnSeconds);
-                    _engineParts[_engineCount - 1] = _sample.Parts.Count - 1;
+                    AddEngine(part, module.BurnSeconds);
                 }
             }
             _mass = CentreOfMass.Of(_sample, _catalog);
@@ -128,6 +130,18 @@ namespace SpaceJunkyard.Presentation
             {
                 _throttleSample = SampleNumber;
             }
+        }
+
+        private void AddEngine(ShipPart part, float burnSeconds)
+        {
+            var engine = ShipBalanceJob.FullThrust(part, burnSeconds);
+            var direction = (float3)math.normalizesafe(engine.Push);
+            var nose = ShipClay.Span(part, direction).y;
+            var centre = (float3)engine.Place;
+            _engines[_engineCount] = engine;
+            _engineParts[_engineCount] = _sample.Parts.Count - 1;
+            _engineNoses[_engineCount] = centre + direction * (nose - math.dot(centre, direction));
+            _engineCount++;
         }
 
         private void ReadThrottles(ReadOnlySpan<float> byPart)
