@@ -27,16 +27,25 @@ Button {
     border-width: 0;
     border-radius: var(--round-button);
 }
-#tag {
+.part-pointing-label {
     position: absolute;
-    display: none;
-    translate: -50% -50%;
-    padding: 3px 10px;
+    left: 0;
+    top: 0;
+    height: 21px;
+}
+.part-pointing-label > .part-pointing-name {
+    padding: 1px 7px;
     border-radius: var(--round-tag);
     --kind: "panel";
     --face: var(--panel);
-    color: var(--sign);
-    font-size: 14px;
+}
+.part-pointing-glyph {
+    position: absolute;
+    width: 13px;
+    height: 13px;
+    left: 4px;
+    top: 4px;
+    -unity-background-image-tint-color: var(--bead-ink);
 }
 /* Two side columns with the ship alone between them: building on the left, the whole design on the right. A row of
    buttons at the top and bottom of each, its panel between them. */

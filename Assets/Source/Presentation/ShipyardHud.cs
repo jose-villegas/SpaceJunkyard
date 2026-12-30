@@ -92,6 +92,10 @@ namespace SpaceJunkyard.Presentation
         private readonly PartsCount _count;
         private readonly ChoiceRow _tools;
         private readonly Label _tag;
+        private readonly PartNameLabel _partLabel;
+        private readonly PartNameLabel _cardLabel;
+        private readonly PartLabelPlace _cardPlace = new();
+        private readonly IVisualElementScheduledItem _cardTurn;
         private readonly Label _tip;
         private readonly IVisualElementScheduledItem _tipEnd;
         private readonly Label _nameTip;
@@ -125,6 +129,7 @@ namespace SpaceJunkyard.Presentation
         private ShipSpecs? _aboard;
         // What came of the last press, until the next edit.
         private (Func<string> Words, MessageLevel Level)? _notice;
+        private VisualElement _namedCard;
         private (string Id, int Count) _tagged;
         // How big the name was last laid out, or zero before the first time.
         private Vector2 _tagSize;
@@ -143,6 +148,8 @@ namespace SpaceJunkyard.Presentation
         private int _revealFrame;
 
         internal VisualElement Space { get; }
+        internal float TagHead => _partLabel.Head;
+        internal bool TagPlaced => _partLabel.Placed;
         internal bool Compact => _compact;
         // Changes whenever the screen or a panel changes size or place, so the free space needs measuring again.
         internal int Layout { get; private set; }
@@ -268,6 +275,10 @@ namespace SpaceJunkyard.Presentation
             _details.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _details.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _tag = root.Q<Label>("tag");
+            _partLabel = new PartNameLabel(root, _tag);
+            _cardLabel = new PartNameLabel(root, new Label { name = "card-name", pickingMode = PickingMode.Ignore });
+            _cardTurn = root.schedule.Execute(PlaceCardName).Every(0);
+            _cardTurn.Pause();
             _tag.RegisterCallback<GeometryChangedEvent>(MeasureTag);
             _tip = root.Q<Label>("tool-tip");
             _tipEnd = _tip.schedule.Execute(() => _tip.RemoveFromClassList("shown"));
@@ -280,7 +291,7 @@ namespace SpaceJunkyard.Presentation
             }
             _tools = new ChoiceRow(root.Q("modes"), Tools.Select(name => root.Q<Button>(name)));
             _nameTip = root.Q<Label>("name-tip");
-            _nameEnd = _nameTip.schedule.Execute(() => _nameTip.RemoveFromClassList("shown"));
+            _nameEnd = _nameTip.schedule.Execute(HideName);
             _nameEnd.Pause();
             foreach (var name in Glyphs.Keys)
             {
@@ -348,6 +359,9 @@ namespace SpaceJunkyard.Presentation
 
         public void Dispose()
         {
+            HideName();
+            _partLabel.Dispose();
+            _cardLabel.Dispose();
             _language.Dispose();
             _question.Dispose();
             _tools.Dispose();
@@ -575,26 +589,33 @@ namespace SpaceJunkyard.Presentation
             {
                 _tagged = (id, count);
                 _tag.text = count > 1 ? $"{ModuleName(id)} \u00d7{count}" : ModuleName(id);
-                _tag.style.display = DisplayStyle.Flex;
+                foreach (var (module, card) in _cards)
+                {
+                    if (module.Id == id)
+                    {
+                        _partLabel.Show(Effect(module).Icon);
+                        break;
+                    }
+                }
             }
-            size = _tagSize;
-            return size != Vector2.zero;
+            size = _partLabel.Size;
+            return _partLabel.Measured;
         }
 
         private void MeasureTag(GeometryChangedEvent evt)
         {
             // On a screen with few pixels one of them is more than half a point. Each new place would ask for the next.
-            if (evt.newRect.width > 0 && !YardTag.SameSize(evt.newRect.size, _tagSize, 1 / _tag.scaledPixelsPerPoint))
+            var size = _partLabel.Size;
+            if (size.x > 0 && !PartLabelPlace.SameSize(size, _tagSize, 1 / _tag.scaledPixelsPerPoint))
             {
-                _tagSize = evt.newRect.size;
+                _tagSize = size;
                 TagMeasured?.Invoke();
             }
         }
 
-        internal void PlaceTag(Vector2 position)
+        internal void PlaceTag(Vector2 bead, Vector2 mark, bool left, float opacity, float fold)
         {
-            _tag.style.left = position.x;
-            _tag.style.top = position.y;
+            _partLabel.Place(bead, mark, left, opacity, fold, dot: true);
         }
 
         internal void HideTag()
@@ -602,7 +623,7 @@ namespace SpaceJunkyard.Presentation
             if (_tagged != default)
             {
                 _tagged = default;
-                _tag.style.display = DisplayStyle.None;
+                _partLabel.Hide();
             }
         }
 
@@ -921,7 +942,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 // Losing the pointer also cancels the button's tap.
                 card.ReleasePointer(evt.pointerId);
-                _nameTip.RemoveFromClassList("shown");
+                HideName();
                 DraggedOut?.Invoke(id, evt.pointerId, evt.position);
             }
         }
@@ -1104,7 +1125,7 @@ namespace SpaceJunkyard.Presentation
         private void HideNames()
         {
             _tip.RemoveFromClassList("shown");
-            _nameTip.RemoveFromClassList("shown");
+            HideName();
         }
 
         // An icon with no words is named while the mouse is over it, while it has the keys, and after a finger rests on it.
@@ -1209,6 +1230,7 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowNameUnder(string name, Vector2 place, bool left, float width = 0)
         {
+            HideName();
             var at = _nameTip.parent.WorldToLocal(place);
             _nameTip.text = name;
             NameWidth(width);
@@ -1259,18 +1281,9 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // Beside the panel and what stands there, so the finger that asked does not cover it.
-        private void ShowName(VisualElement item)
-        {
-            var actions = Actions;
-            var height = item.worldBound.center.y;
-            var aside = actions.width > 0 && height < actions.yMax + _nameTip.layout.height / 2;
-            ShowNameAt(item.tooltip, new Vector2(aside ? actions.xMax + 7 : _parts.worldBound.xMax + 10, height));
-        }
-
-        // Its middle at this height, to the right of this place.
         private void ShowNameAt(string name, Vector2 place)
         {
+            HideName();
             var at = _nameTip.parent.WorldToLocal(place);
             _nameTip.text = name;
             NameWidth(0);
@@ -1279,6 +1292,54 @@ namespace SpaceJunkyard.Presentation
             _nameTip.RemoveFromClassList("under");
             _nameTip.RemoveFromClassList("under-end");
             _nameTip.AddToClassList("shown");
+        }
+
+        private void HideName()
+        {
+            _nameTip.RemoveFromClassList("shown");
+            _cardLabel.Hide();
+            _cardPlace.Leave();
+            _cardTurn.Pause();
+            _namedCard = null;
+        }
+
+        // The card is a flat mark. Its name uses the same label as the selected part does.
+        private void ShowName(VisualElement item)
+        {
+            foreach (var (module, card) in _cards)
+            {
+                if (card != item && !card.Contains(item))
+                {
+                    continue;
+                }
+                if (_namedCard != item)
+                {
+                    HideName();
+                    _namedCard = item;
+                    _cardLabel.Text.text = item.tooltip;
+                    _cardLabel.Show(Effect(module).Icon);
+                    _cardTurn.Resume();
+                }
+                return;
+            }
+        }
+
+        private void PlaceCardName()
+        {
+            if (_namedCard?.panel == null || !Shown(_tray) || !Shown(_namedCard))
+            {
+                HideName();
+                return;
+            }
+            if (!_cardLabel.Measured)
+            {
+                return;
+            }
+            var size = _cardLabel.Size;
+            var anchor = _namedCard.worldBound;
+            var around = new PartLabelPlace.Surroundings { Part = anchor, Bench = Bench, Actions = Actions };
+            var marked = _cardPlace.Follow(0, anchor.center, size, _cardLabel.Head, around, Time.unscaledDeltaTime, out _);
+            _cardLabel.Place(_cardPlace.Bead, _cardPlace.End(anchor), _cardPlace.Left, marked ? _cardPlace.Opacity : 0, _cardPlace.Fold, dot: false);
         }
 
         private void NameWidth(float width)
@@ -1358,7 +1419,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 effect.text = value;
             }
-            _tagged = default;
+            HideTag();
             ShowDetails();
         }
 

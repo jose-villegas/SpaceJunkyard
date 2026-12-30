@@ -47,6 +47,7 @@ Shader "SpaceJunkyard/Pressed Clay"
             Stencil
             {
                 Ref [_Planet]
+                WriteMask 1
                 Pass Replace
             }
             HLSLPROGRAM
