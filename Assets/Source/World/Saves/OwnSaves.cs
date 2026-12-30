@@ -43,10 +43,18 @@ namespace SpaceJunkyard.World.Saves
         // The state is told which save it went to.
         internal async Task<OwnSaveResult> SaveAsync(GameSave save, ShipCatalog catalog)
         {
+            var (result, number) = await PrepareAsync(save, catalog);
+            return result == OwnSaveResult.Done ? await WriteAsync(save, number) : result;
+        }
+
+        // Find the place before the player asks to write. An existing place has already been read, so the document knows
+        // the revision it may replace.
+        internal async Task<(OwnSaveResult Result, int Number)> PrepareAsync(GameSave save, ShipCatalog catalog)
+        {
             var numbers = await ListAsync();
             if (numbers == null)
             {
-                return OwnSaveResult.Failed;
+                return (OwnSaveResult.Failed, 0);
             }
             var (number, stored) = await FindAsync(save, numbers, catalog);
             if (stored == null)
@@ -54,9 +62,15 @@ namespace SpaceJunkyard.World.Saves
                 number = numbers.Count < Most ? numbers.Append(save.OwnSave).Max() + 1 : await GiveUpUnreadableAsync(numbers);
                 if (number == 0)
                 {
-                    return OwnSaveResult.Full;
+                    return (OwnSaveResult.Full, 0);
                 }
             }
+            return (OwnSaveResult.Done, number);
+        }
+
+        // Goes straight into the store's queue, with no reads before it that a pause could interrupt.
+        internal async Task<OwnSaveResult> WriteAsync(GameSave save, int number)
+        {
             var before = save.OwnSave;
             save.OwnSave = number;
             var answer = await Open(number).SaveAsync(save);

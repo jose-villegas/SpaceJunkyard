@@ -106,6 +106,23 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual((OwnSaveResult.Done, 1), (Save(own, first), first.OwnSave), "It has a place");
         }
 
+        [Test]
+        public void PreparingAPlaceDoesNotGiveUpWhatArrivesAfterwards()
+        {
+            var own = new OwnSaves(_disk);
+            var save = Take(Flying());
+            var (result, number) = Done(own.PrepareAsync(save, ShipBlueprintTests.Catalog()));
+            Assert.AreEqual((OwnSaveResult.Done, 1), (result, number));
+            Assert.AreEqual(0, save.OwnSave);
+            CollectionAssert.IsEmpty(OwnNames());
+
+            var other = Take(Flying());
+            StoreOwn(number, other, GameSaves.Version);
+            Assert.AreEqual(OwnSaveResult.Failed, Done(own.WriteAsync(save, number)));
+            Assert.AreEqual(0, save.OwnSave);
+            Assert.AreEqual(other.Game, LoadOwn(number).Save.Game);
+        }
+
         // Of the ten one is of an earlier version, one of a later one, and one has only lost its last state.
         [Test]
         public void OnlyAnUnreadableSaveMakesWayOnceItsPlaceIsNeeded()
