@@ -18,6 +18,8 @@ namespace SpaceJunkyard.Presentation
         internal bool Checking;
         internal ShipBalance Balance;
         internal DriveSetup Drive;
+        internal float[] Throttles;
+        internal YardThrustFault.Reason BalanceFault;
         // Distance calculations spent on the solar wings.
         internal int Work;
         // Boxes searched for contact with melted clay.

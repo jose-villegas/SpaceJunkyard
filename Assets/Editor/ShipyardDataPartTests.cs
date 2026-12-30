@@ -37,6 +37,7 @@ namespace SpaceJunkyard.Tests
             Hands("Count", 2);
             Press(DataParts.Engine);
             Hands("Count", 1);
+            _yard.FinishTaps();
             AssertJoin(true);
             Press("blend");
             AssertJoin(false);
@@ -46,8 +47,8 @@ namespace SpaceJunkyard.Tests
             {
                 Press(id);
             }
-            AssertSpecs("$800", "$200", "24", "3");
             yield return Settle();
+            AssertSpecs("$800", "$200", "24", "3");
             Assert.AreEqual("All systems fitted", Status());
 
             var loose = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint));

@@ -23,7 +23,6 @@ namespace SpaceJunkyard.Presentation
         private static JobHandle _reading;
 
         // The Editor has done this before, unless parts could not be loaded then.
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         internal static void LoadOnce()
         {
             if (_places.Count == 0)

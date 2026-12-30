@@ -221,7 +221,8 @@ namespace SpaceJunkyard.Tests
         {
             var ship = Boosted((4, 0, 0, 90));
             Assert.AreEqual(0, Of(ship, out _).Push);
-            Assert.LessOrEqual(TapHold(ship).Tried, 220);
+            // Two looks that end after 200 places each, and one that takes the first good place.
+            Assert.LessOrEqual(TapHold(ship).Tried, 420);
             Assert.AreEqual(0, Of(ship, out _).Push);
         }
 
@@ -265,18 +266,22 @@ namespace SpaceJunkyard.Tests
         }
 
         // The hull, engines and one more part are the most that a ship can have. So many engines pull the centre of mass to them, so
-        // they are far out: across, their push has to miss it.
-        [Test]
-        public void EveryEngineOfAFullShipCountsForATap([Values] bool across)
+        // they are far out. They push past it, but for one that alone lets the ship fly, wherever it is in the list.
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(64)]
+        [TestCase(ShipBlueprint.MaxParts - 2)]
+        public void EveryEngineOfAFullShipCountsForATap(int straight)
         {
             var ship = ShipBlueprintTests.Mochi();
             ship.Parts.RemoveAll(part => part.Id != "hull.command");
             while (ship.Parts.Count < ShipBlueprint.MaxParts - 1)
             {
-                ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(40, 0, 0), Quaternion.Euler(0, across ? 90 : 0, 0)));
+                var turn = ship.Parts.Count == straight ? 0 : 90;
+                ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(40, 0, 0), Quaternion.Euler(0, turn, 0)));
             }
             Assert.IsTrue(ShipBlueprintTests.Catalog().TryFind("hold.large", out var hold));
-            Assert.AreEqual(!across, PushKeeper.Of(ship, ShipBlueprintTests.Catalog(), hold).Keeps(Pose.identity, default));
+            Assert.AreEqual(straight > 0, PushKeeper.Of(ship, ShipBlueprintTests.Catalog(), hold).Keeps(Pose.identity, default));
         }
 
         private static Presentation.SpotSearch.Spot TapHold(ShipBlueprint ship)

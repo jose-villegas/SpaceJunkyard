@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Packages/com.sharedkit.baiyuandian/Runtime/Studio.unity
+    guid: 15335482b9764d4fa36db162a1892af8
+  - enabled: 1
     path: Assets/Scenes/Launcher.unity
     guid: 162a6d295b7bb5d4ab3061e709877b99
   - enabled: 1

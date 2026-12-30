@@ -749,12 +749,11 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_home.Q("play").enabledInHierarchy);
         }
 
-        // The studio intro plays first in a fresh editor.
         private IEnumerator AwaitMenu()
         {
             yield return null;
             _home = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement.Q("home");
-            yield return new WaitUntil(() => _home.Q("play").enabledInHierarchy, TimeSpan.FromSeconds(25), () => Assert.Fail("No menu"));
+            Assert.IsTrue(_home.Q("play").enabledInHierarchy, "No menu after entering Launcher directly");
         }
 
         private FleetTests Fleet()

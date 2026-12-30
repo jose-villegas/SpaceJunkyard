@@ -59,6 +59,7 @@ namespace SpaceJunkyard.Presentation
         // The view that the yard opens with, from how far above and around: the dock's own, so that the ship stands level.
         // And the way the camera always looks.
         private Vector2 _opening;
+        private Vector2 _returnTo;
         private Quaternion _usual;
         // On the way back to it.
         private bool _returning;
@@ -95,7 +96,7 @@ namespace SpaceJunkyard.Presentation
         internal bool Checking => _check.Running;
         // Nothing left to check, and the yard shows the lighter clay of the latest edit, or the ship left: its lighter clay
         // follows it.
-        internal bool Settled => !_check.Running && !_dirty && !Looking && (_surface.Light || _launched);
+        internal bool Settled => !Placing && !_check.Running && !_dirty && !Looking && (_surface.Light || _launched);
         // Where the player's own design is kept, unless a test run says otherwise.
         internal static string Folder { private get; set; }
         internal string DraftPath { get; set; }
@@ -135,7 +136,7 @@ namespace SpaceJunkyard.Presentation
             {
                 _hud.ShowRefit(_draft.Specs);
             }
-            _hud.Tapped += AddAtFreeSpot;
+            _hud.Tapped += Tap;
             _hud.DraggedOut += TakeFromTray;
             _hud.Counted += Count;
             _hud.Linked += Link;
@@ -151,15 +152,20 @@ namespace SpaceJunkyard.Presentation
             _hud.Opened += Open;
             _hud.Deleting += AskDelete;
             _hud.On("launch", Launch);
+            _hud.BalanceAsked += RevealBalance;
+            _hud.BalanceModeChanged += ClearBalanceOverride;
             _hud.On("cancel", Leave);
             _gizmo = new YardGizmo(_handleClay, _ship);
             MoveToYard(_gizmo.Root);
+            _balanceMarks = new YardBalanceMarks(_ship);
+            MoveToYard(_balanceMarks.Root);
+            _balancePreview = new YardBalancePreview(_catalog);
             _ghost = new PanelGhost(_ghostClay, _shell);
             MoveToYard(_ghost.Root);
             _dots = new RingDots(_handleClay, _ship);
             MoveToYard(_dots.Root);
             _strays = new StrayClay(ClayInHand);
-            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform, _dots.Root.transform };
+            var guides = new List<Transform> { _ghost.Root.transform, _gizmo.Root.transform, _dots.Root.transform, _balanceMarks.Root.transform };
             foreach (var root in _strays.Roots)
             {
                 MoveToYard(root);
@@ -176,6 +182,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Update()
         {
+            PlaceTaps();
             FinishCheck();
             FollowTwo(Time.unscaledDeltaTime);
             TurnBack();
@@ -198,6 +205,7 @@ namespace SpaceJunkyard.Presentation
         private void LateUpdate()
         {
             _ghost.Place();
+            ShowBalance();
             _dock.Follow(_field, _draft.Blueprint, _draft.Revision, _pitch, _holding, Time.unscaledDeltaTime);
             _dock.Cast(_ship, _guides, _draft.Blueprint, new Vector2(_pitch, _yaw), _draft.Revision, _surface.Drawings);
         }
@@ -219,6 +227,7 @@ namespace SpaceJunkyard.Presentation
         {
             LeaveCheats();
             var sold = Undock();
+            DropTaps();
             _check.Dispose();
             _hands.ForEach(hand => hand.Dispose());
             _hud?.Dispose();
@@ -229,6 +238,8 @@ namespace SpaceJunkyard.Presentation
             }
             _surface?.Dispose();
             _gizmo?.Dispose();
+            _balancePreview?.Dispose();
+            _balanceMarks?.Dispose();
             _dots?.Dispose();
             _ghost?.Dispose();
             _strays?.Dispose();
@@ -371,9 +382,10 @@ namespace SpaceJunkyard.Presentation
                 _inspection = ShipInspection.Of(_draft.Specs, _budget);
                 // A launch that waits is about another design.
                 _launching = _departing = false;
+                CancelChangedTapAction();
                 StartCheck();
             }
-            _hud.Show(_draft, _inspection, _selected, _holding);
+            _hud.Show(_draft, _inspection, _selected, _holding, Placing);
         }
 
         // Never lets more than one run. One about an older design gives up early, and the next starts once it has ended.
@@ -382,7 +394,7 @@ namespace SpaceJunkyard.Presentation
             if (!_check.Running || _check.Done)
             {
                 _check.Dispose();
-                _check = new ShipCheck(_draft.Blueprint, _catalog);
+                _check = new ShipCheck(_draft.Blueprint, _catalog, _balancePreview.Stop());
                 _checked = _draft.Revision;
             }
             else if (_checked != _draft.Revision)
@@ -410,8 +422,19 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _check.Finish(_draft.Blueprint, ref _inspection);
+            _markedRevision = _draft.Revision;
+            _verifiedBalance = _inspection.Balance;
             _draft.Balance(_inspection.Balance);
             _inspection.Judge(_draft.Specs, Refitting ? _tank : null, _cells, ShipClay.FlightReach(_field));
+            if (_inspection.Unbalanced)
+            {
+                _inspection.BalanceFault = YardThrustFault.Diagnose(_draft.Blueprint, _catalog);
+            }
+            else
+            {
+                // A live answer can describe a nearby pose. Only the verdict for this revision ends the override.
+                ClearBalanceOverride();
+            }
             _hud.Judge(_draft, _inspection);
             if (_launching)
             {
@@ -428,25 +451,6 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Another finger may still hold a part. Every edit finishes that drag first, as its own undo step.
-        private void AddAtFreeSpot(string id)
-        {
-            LetGo();
-            var spot = SpotSearch.Find(_catalog, id, _draft.Blueprint, _example, _count);
-            var places = new List<Pose> { spot.Pose };
-            foreach (var copy in spot.Copies)
-            {
-                places.Add(copy);
-            }
-            if (!spot.Found || !_draft.TryAdd(id, places))
-            {
-                _hud.NotifyFull();
-                return;
-            }
-            _selected = _draft.Blueprint.Parts.Count - _count;
-            GameSound.Act(GameSound.Book.Place);
-            Refresh();
-        }
-
         private void Rename(string name)
         {
             LetGo();
@@ -509,6 +513,10 @@ namespace SpaceJunkyard.Presentation
         private void Undo()
         {
             LetGo();
+            if (TakeBackTap())
+            {
+                return;
+            }
             if (_draft.Undo())
             {
                 _hud.ForgetVerdict();
@@ -519,8 +527,7 @@ namespace SpaceJunkyard.Presentation
 
         private void AskReset()
         {
-            LetGo();
-            _hud.Ask(new YardQuestion
+            Ask(new YardQuestion
             {
                 Ask = "yard.resetAsk", Note = "yard.resetNote", Yes = "yard.reset", Agreed = ResetDraft
             });
@@ -529,6 +536,7 @@ namespace SpaceJunkyard.Presentation
         private void ResetDraft()
         {
             LetGo();
+            DropTaps();
             _draft.Reset();
             _hud.ForgetVerdict();
             _selected = -1;
@@ -550,6 +558,7 @@ namespace SpaceJunkyard.Presentation
         private void Replace(ShipBlueprint blueprint)
         {
             LetGo();
+            DropTaps();
             _draft.Load(blueprint);
             _hud.ForgetVerdict();
             _selected = -1;
@@ -565,6 +574,10 @@ namespace SpaceJunkyard.Presentation
             _hud.CommitName();
             _hud.ShowVerdict();
             LetGo();
+            if (WaitsForTaps(Launch))
+            {
+                return;
+            }
             Refresh();
             if (_check.Running)
             {
@@ -647,6 +660,10 @@ namespace SpaceJunkyard.Presentation
         private void Save()
         {
             LetGo();
+            if (WaitsForTaps(Save))
+            {
+                return;
+            }
             var ask = false;
             AskBeforeSaving(ref ask);
             if (ask)
@@ -709,15 +726,21 @@ namespace SpaceJunkyard.Presentation
 
         private void AskDelete(ShipFile file, string name)
         {
-            LetGo();
             // This version cannot open it, but the ship may be whole.
             var hope = file.Fault is ShipFault.Newer or ShipFault.UnknownPart;
-            _hud.Ask(new YardQuestion
+            Ask(new YardQuestion
             {
                 ForGood = true,
                 Ask = "yard.deleteAsk", Note = hope ? "yard.deleteNewer" : "yard.deleteNote", Yes = "yard.delete",
                 Agreed = () => Delete(file), Name = name, InList = true
             });
+        }
+
+        private void Ask(YardQuestion question)
+        {
+            LetGo();
+            _afterTaps = null;
+            _hud.Ask(question);
         }
 
         private void Delete(ShipFile file)
