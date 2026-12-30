@@ -1,8 +1,10 @@
 using System.Collections;
 using System.IO;
+using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
+using Unity.Jobs;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -201,6 +203,73 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(400, Cash(World), $"{torn}");
                 Assert.AreEqual(design, JsonUtility.ToJson(ShipDesign.Read(World, Ship(World), "Mochi")), $"{torn}");
             }
+        }
+
+        [UnityTest]
+        public IEnumerator UndoAndLeavingARefitWithBalanceMarksClearTheQueuedTaps()
+        {
+            yield return new EnterPlayMode();
+            var old = YardBalanceMode.Read();
+            try
+            {
+                YardBalanceMode.Store(YardBalanceMode.Visibility.Always);
+                yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                    new LoadSceneParameters(LoadSceneMode.Single));
+                yield return MoorMochi();
+                var ship = Ship(World);
+                var cash = Cash(World);
+                var design = JsonUtility.ToJson(ShipDesign.Read(World, ship, "Mochi"));
+                yield return OpenBay();
+                yield return Settle();
+                var draft = _yard.Draft;
+                var before = JsonUtility.ToJson(draft.Blueprint);
+                var marks = Hidden<YardBalanceMarks>("_balanceMarks").Root;
+                yield return Within(5, () => marks.activeInHierarchy);
+
+                var dots = _root.Q("tank.standard").Q<WaitingDots>("placing");
+                TapOnly("tank.standard");
+                var undone = TapWorker();
+                var booster = At(Part(2).Position);
+                Touch(0, booster, TouchPhase.Began);
+                Assert.IsTrue(Hidden<bool>("_holding"));
+                yield return Within(5, () => dots.Waiting);
+                Press("undo");
+                Touch(0, booster, TouchPhase.Ended);
+                Assert.IsFalse(_yard.Placing || Hidden<SpotTask>("_spot").Running);
+                Assert.IsFalse(dots.Waiting || dots.Moving);
+                Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint));
+                Assert.IsTrue(marks.activeInHierarchy);
+
+                TapOnly("hold.standard");
+                var cancelled = TapWorker();
+                var preview = Hidden<YardBalancePreview>("_balancePreview");
+                Press("cancel");
+                Assert.IsFalse(_yard.Placing || Hidden<SpotTask>("_spot").Running);
+                Assert.IsNull(Hidden<System.Action>("_afterTaps"));
+                yield return LeaveBay();
+
+                const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+                var balance = (JobHandle)typeof(YardBalancePreview).GetField("_worker", hidden).GetValue(preview);
+                yield return Within(5, () => undone.IsCompleted && cancelled.IsCompleted && balance.IsCompleted);
+                Assert.IsFalse((bool)typeof(YardBalancePreview).GetField("_running", hidden).GetValue(preview));
+                Assert.IsFalse(Hidden<ShipCheck>("_check").Running);
+                Assert.IsTrue(marks == null, "Balance marks must leave with the refit");
+                Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint));
+                Assert.AreEqual(design, JsonUtility.ToJson(ShipDesign.Read(World, ship, "Mochi")));
+                Assert.AreEqual(cash, Cash(World));
+            }
+            finally
+            {
+                YardBalanceMode.Store(old);
+            }
+        }
+
+        private JobHandle TapWorker()
+        {
+            var spot = Hidden<SpotTask>("_spot");
+            Assert.IsTrue(spot.Running);
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            return (JobHandle)typeof(SpotTask).GetField("_job", hidden).GetValue(spot);
         }
 
         private IEnumerator OpenTapYard()
