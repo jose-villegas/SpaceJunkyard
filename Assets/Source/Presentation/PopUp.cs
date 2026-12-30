@@ -46,6 +46,7 @@ namespace SpaceJunkyard.Presentation
         private (MessageLevel Level, string Words, string Value, string Heading) _next;
         private bool _replacing;
         private bool _atOnce;
+        private (bool Strays, bool Stands) _told;
 
         // The way it is on, from where to where, and how much of it can be seen at both ends.
         private (Vector2 At, float Seen) _from;
@@ -73,6 +74,8 @@ namespace SpaceJunkyard.Presentation
         // It has its new words and starts now: the moment to give it its place and edge. Before that the last message may
         // still be leaving from there.
         internal event Action Comes;
+        // It strays from its place or is back, or it stands there or no longer.
+        internal event Action Moved;
 
         // The side it comes from and leaves to.
         internal Vector2 Edge { get; set; } = Top;
@@ -97,6 +100,10 @@ namespace SpaceJunkyard.Presentation
 
         // There, on its way in, or about to be.
         internal bool Shown => _stage is Stage.MakingRoom or Stage.Coming or Stage.Standing;
+        // On its way in or out, or under a finger that pulls it.
+        internal bool Strays => _stage != Stage.Away && _now.At != Vector2.zero;
+        // It has its place, also with its green tick.
+        internal bool Stands => _stage is not (Stage.Away or Stage.Leaving);
         // Until its reason is gone. Only such a message has a handle.
         internal bool Lasts => Shown && _time.Lasts;
         internal bool Held => _time.Held;
@@ -459,6 +466,16 @@ namespace SpaceJunkyard.Presentation
                 style.translate = new Translate(now.At.x, now.At.y);
             }
             style.opacity = now.Seen;
+            TellMoved();
+        }
+
+        private void TellMoved()
+        {
+            if (_told != (Strays, Stands))
+            {
+                _told = (Strays, Stands);
+                Moved?.Invoke();
+            }
         }
 
         private Vector2 OutOfSight(Vector2 side)
@@ -470,6 +487,7 @@ namespace SpaceJunkyard.Presentation
         {
             Stop();
             style.display = DisplayStyle.None;
+            TellMoved();
         }
 
         private void Stop()

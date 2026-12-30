@@ -27,8 +27,6 @@ namespace SpaceJunkyard.Presentation
         private const float BetterCut = 0.8f;
         // The badges reach over the top edge, but not of a list that scrolls, or a picture on its way out would show there.
         private const float Overhang = 2;
-        // A list that scrolls ends this far inside the panel, whose outermost pixels are half clear and would let bright words through.
-        private const float Inset = 1;
         private const float Slack = 0.5f;
         // The same place comes out this much different after another layout.
         private const float Rounding = 0.05f;
@@ -151,7 +149,7 @@ namespace SpaceJunkyard.Presentation
             _list.EnableInClassList("scrolls", _scrolls);
             _list.style.width = Side + Pitch * columns + IconColumn;
             _list.style.transitionDuration = atOnce ? AtOnce : Grows;
-            _list.style.height = _scrolls ? Height - 2 * Inset : Height + Overhang;
+            _list.style.height = _scrolls ? Height - 2 * ClayFace.Inset : Height + Overhang;
             Changed?.Invoke();
         }
 

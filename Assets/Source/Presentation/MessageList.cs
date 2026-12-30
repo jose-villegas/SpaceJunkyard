@@ -18,6 +18,11 @@ namespace SpaceJunkyard.Presentation
         private const float Room = Row + Below;
         // The most of the height of the screen that the lines take.
         private const float Share = 0.4f;
+        // How far the shadow of a line reaches to each side, in points, and a little more for rounding to pixels.
+        private const float ShadowLeft = 15;
+        private const float ShadowTop = 10;
+        private const float ShadowRight = 18;
+        private const float ShadowBottom = 22;
         private const long FadeMilliseconds = 200;
         // Longer than one frame, and shorter than anyone needs to do something.
         private const long AtOnceMilliseconds = 100;
@@ -41,6 +46,7 @@ namespace SpaceJunkyard.Presentation
         // A finger or the wheel scrolled the list. Only a new warning or error moves it again, and no receipt.
         private bool _byHand;
         private bool _dragged;
+        private bool _scrolls;
         private float _before;
         // What comes now belongs to what the panel just changed to.
         private bool _atOnce;
@@ -310,12 +316,29 @@ namespace SpaceJunkyard.Presentation
             // a part of a pixel, which rounds their height anew and asks for another one, without end.
             _rows.style.maxHeight = most;
             // While everything is in sight there is nothing to scroll, so what misses a line is for the game.
-            var picking = Content > most + 0.5f ? PickingMode.Position : PickingMode.Ignore;
+            _scrolls = Content > most + 0.5f;
+            var picking = _scrolls ? PickingMode.Position : PickingMode.Ignore;
+            GiveShadows();
             for (var part = _stack; part != _panel; part = part.hierarchy.parent)
             {
                 part.pickingMode = picking;
             }
             _scroll.ExecuteLater(0);
+        }
+
+        // Around the lines, which stay where they are. While they scroll the next one would show there.
+        private void GiveShadows()
+        {
+            var style = _rows.contentViewport.style;
+            var share = _scrolls ? 0 : 1;
+            style.marginLeft = -(share * ShadowLeft);
+            style.marginTop = -(share * ShadowTop);
+            style.marginRight = -(share * ShadowRight);
+            style.marginBottom = -(share * ShadowBottom);
+            style.paddingLeft = share * ShadowLeft;
+            style.paddingTop = share * ShadowTop;
+            style.paddingRight = share * ShadowRight;
+            style.paddingBottom = share * ShadowBottom;
         }
 
         private float TightHeight()
@@ -411,6 +434,7 @@ namespace SpaceJunkyard.Presentation
                     _popUp.RegisterCallback<GeometryChangedEvent>(MeasureReceipt);
                 }
                 _popUp.Left += Leave;
+                _popUp.Moved += Cut;
                 _over = list._panel.schedule.Execute(Expire);
                 _over.Pause();
             }
@@ -423,6 +447,13 @@ namespace SpaceJunkyard.Presentation
                     _moves = moves;
                     _list._scroll.ExecuteLater(0);
                 }
+            }
+
+            // Until it stands it ends at its place: before the icon, whose round corners would show it, and below the line above it.
+            // Its place is open before it arrives. Later that only follows the pixels, and the line keeps its shadow.
+            private void Cut()
+            {
+                Place.EnableInClassList("cut", _popUp.Strays || !_popUp.Stands);
             }
 
             // It did not come for this reason, because something else said it.

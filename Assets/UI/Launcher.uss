@@ -177,6 +177,10 @@
 .fade.shown {
     opacity: 1;
 }
+/* A list that scrolls, at the round corners of its panel. */
+.cut {
+    overflow: hidden;
+}
 /* Names of two lines reach into the light. */
 #choices Button {
     --kind: "button-words";
