@@ -53,6 +53,7 @@ namespace SpaceJunkyard.Tests
                 refusal.style.translate = new Translate(shift.x, shift.y);
                 yield return LayoutSettles();
                 Assert.IsTrue(refusal.worldBound.Contains(before.center));
+                yield return Within(3, () => !CheckSpaceClock(space, map).worldBound.Overlaps(refusal.worldBound));
                 var after = CheckSpaceClock(space, map);
                 Assert.IsFalse(after.worldBound.Overlaps(refusal.worldBound));
                 Assert.AreEqual(left, bridge.Trip.UntilMeeting);
@@ -319,9 +320,8 @@ namespace SpaceJunkyard.Tests
                 {
                     Assert.IsFalse(label.ClassListContains("shown"));
                 }
-                // The sign and its ground turn away as one, with full contrast until both are gone.
-                yield return Within(5, () => face.resolvedStyle.scale.value.y < 0.001f);
-                Assert.AreEqual(1, face.resolvedStyle.opacity);
+                // There is no longer a point to lead to, so the complete label leaves with it.
+                yield return Within(3, () => face.resolvedStyle.visibility == Visibility.Hidden);
             }
             finally
             {

@@ -16,13 +16,11 @@ namespace SpaceJunkyard.Presentation
             internal Rect Bench;
             // What can be done with the part, over the bench, or nothing.
             internal Rect Actions;
-            internal Vector2 Handles;
-            internal float Arrow;
-            internal float Ring;
+            internal IReadOnlyList<YardGizmo.LabelStroke> Handles;
         }
 
         private const float Farther = 0.25f;
-        private const float Pressable = 4;
+        private const float HandleCost = 25;
         private const float ForeignWeight = 0.2f;
         private const float SearchStep = 15;
         private const int Reaches = 12;
@@ -92,7 +90,11 @@ namespace SpaceJunkyard.Presentation
                         continue;
                     }
                     var cost = _circle.Cost(angle, wish, 1) + reach * Farther +
-                        (Covered(box, around) + ForeignWeight * Foreign(box, around.Others)) / (size.x * size.y);
+                        ForeignWeight * Foreign(box, around.Others) / (size.x * size.y);
+                    if (cost < best)
+                    {
+                        cost += HandleCost * Covered(box, around.Handles);
+                    }
                     if (cost < best)
                     {
                         (best, picked) = (cost, (angle, distance, left));
@@ -127,14 +129,21 @@ namespace SpaceJunkyard.Presentation
             return most;
         }
 
-        private static float Covered(Rect name, in Surroundings around)
+        private static int Covered(Rect name, IReadOnlyList<YardGizmo.LabelStroke> handles)
         {
-            var handles = around.Handles;
-            var arrow = around.Arrow > 0
-                ? SafeArea.Overlap(name, Rect.MinMaxRect(handles.x - around.Arrow, around.Bench.yMin, handles.x + around.Arrow, handles.y)) : 0;
-            var closest = Vector2.Max(name.min, Vector2.Min(name.max, handles));
-            var ring = Mathf.Max(around.Ring - Vector2.Distance(closest, handles), 0) * name.width;
-            return SafeArea.Overlap(name, around.Part) + Pressable * arrow + ring;
+            var count = 0;
+            var box = new LabelBox(new System.Numerics.Vector2(name.center.x, name.center.y),
+                new System.Numerics.Vector2(name.width, name.height));
+            for (var i = 0; i < (handles?.Count ?? 0); i++)
+            {
+                var line = handles[i];
+                if (box.Crosses(new System.Numerics.Vector2(line.From.x, line.From.y),
+                    new System.Numerics.Vector2(line.To.x, line.To.y), line.Width))
+                {
+                    count++;
+                }
+            }
+            return count;
         }
     }
 }

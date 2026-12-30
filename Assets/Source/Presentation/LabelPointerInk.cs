@@ -9,7 +9,7 @@ namespace SpaceJunkyard.Presentation
         private const int ShadeLayers = 3;
         private const float ShadeDivisor = 5;
         private const float RimWidth = 4.4f;
-        private const float InkWidth = 1.2f;
+        internal const float InkWidth = 1.2f;
         private const float HighlightWidth = 1.5f;
         private const float TipHalfWidth = 8.2f;
         private const float BendDistance = 11;

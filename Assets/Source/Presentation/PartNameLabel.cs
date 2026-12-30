@@ -7,6 +7,8 @@ namespace SpaceJunkyard.Presentation
     // The part supplies its own glyph and name; the same ink as flight makes its pointer.
     internal sealed class PartNameLabel : IDisposable
     {
+        private const float AcrossName = -100;
+        private const float HalfHeight = -50;
         private readonly VisualElement _root;
         private readonly VisualElement _layer;
         private readonly OrbitBead _bead = new(LabelSign.None);
@@ -78,7 +80,7 @@ namespace SpaceJunkyard.Presentation
             Body.style.opacity = 0;
         }
 
-        internal void Place(Vector2 at, Vector2 bead, Vector2 mark, bool left, float opacity, float fold, bool dot)
+        internal void Place(Vector2 bead, Vector2 mark, bool left, float opacity, float fold, bool dot)
         {
             if (_left != left)
             {
@@ -92,11 +94,13 @@ namespace SpaceJunkyard.Presentation
                     _bead.SendToBack();
                 }
             }
-            var position = _layer.WorldToLocal(at);
-            Body.style.translate = new Translate(position.x, position.y);
+            var start = _layer.WorldToLocal(bead);
+            // Tie it to the bead even while a new name's width is being laid out.
+            Body.style.left = start.x + Head / 2 * (left ? 1 : -1);
+            Body.style.top = start.y;
+            Body.style.translate = new Translate(Length.Percent(left ? AcrossName : 0), Length.Percent(HalfHeight));
             Body.style.opacity = opacity;
             Text.style.opacity = fold;
-            var start = _layer.WorldToLocal(bead);
             var end = _layer.WorldToLocal(mark);
             if (_start != start || _mark != end || _opacity != opacity || _dot != dot)
             {

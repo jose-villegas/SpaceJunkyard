@@ -869,8 +869,8 @@ namespace SpaceJunkyard.Presentation
                 {
                     var around = new PartLabelPlace.Surroundings
                     {
-                        Part = OutlineOf(part), Others = Neighbours(), Bench = _hud.Bench, Actions = _hud.Actions, Handles = _gizmo.Center,
-                        Arrow = _gizmo.ArrowRoom, Ring = _gizmo.RingRoom
+                        Part = OutlineOf(part), Others = Neighbours(), Bench = _hud.Bench, Actions = _hud.Actions,
+                        Handles = _gizmo.LabelStrokes()
                     };
                     var key = (_selected, _draft.Revision, _camera.worldToCameraMatrix, _ship.localToWorldMatrix, PanelSize());
                     if (!_tagPointKey.Equals(key))
@@ -879,8 +879,8 @@ namespace SpaceJunkyard.Presentation
                         _tagPointKey = key;
                     }
                     var mark = _tagPoint;
-                    var placed = _tag.Follow(_selected, mark, size, _hud.TagHead, around, seconds, out var at);
-                    _hud.PlaceTag(at, _tag.Bead, mark, _tag.Left, placed ? _tag.Opacity : 0, _tag.Fold);
+                    var placed = _tag.Follow(_selected, mark, size, _hud.TagHead, around, seconds, out _);
+                    _hud.PlaceTag(_tag.Bead, mark, _tag.Left, placed ? _tag.Opacity : 0, _tag.Fold);
                 }
             }
             else

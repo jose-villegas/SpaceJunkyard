@@ -56,14 +56,17 @@ namespace SpaceJunkyard.Tests
         // As YardGizmo does it, the handles shrink and stay inside.
         private static PartLabelPlace.Surroundings Around(string tool, Vector2 part, Vector2 spot)
         {
-            var reach = tool == "turn" ? 106 : 126;
-            var scale = Mathf.Min(1, Bench.height / (2 * reach));
-            var margin = reach * scale;
+            var handles = tool switch
+            {
+                "offset" => new[] { new YardGizmo.LabelStroke(Bench.center, Bench.center + Vector2.up * 50, 8) },
+                "turn" => new[] { new YardGizmo.LabelStroke(Bench.center + new Vector2(-30, 30),
+                    Bench.center + new Vector2(30, 30), 8) },
+                _ => null
+            };
             return new PartLabelPlace.Surroundings
             {
                 Part = new Rect(spot - part / 2, part), Bench = Bench, Actions = Actions,
-                Handles = new Vector2(Mathf.Clamp(spot.x, Bench.xMin + margin, Bench.xMax - margin), Bench.center.y),
-                Arrow = tool == "offset" ? 20 * scale : 0, Ring = tool == "turn" ? 106 * scale : 0
+                Handles = handles
             };
         }
     }

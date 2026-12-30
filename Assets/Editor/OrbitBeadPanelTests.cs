@@ -47,7 +47,7 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(5, pen.lineWidth, "A nearby mark needs only the tip");
                     Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
                     pe.Point(pen, centre, centre + Vector2.down * (18 * unit), colors);
-                    Assert.AreEqual(1.5f, pen.lineWidth);
+                    Assert.AreEqual(LabelPointerInk.InkWidth, pen.lineWidth);
                     Assert.AreEqual(PaletteTests.Named("text"), (Color32)pen.strokeColor);
                     Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
                 }

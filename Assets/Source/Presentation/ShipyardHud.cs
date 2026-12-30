@@ -633,9 +633,9 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        internal void PlaceTag(Vector2 position, Vector2 bead, Vector2 mark, bool left, float opacity, float fold)
+        internal void PlaceTag(Vector2 bead, Vector2 mark, bool left, float opacity, float fold)
         {
-            _partLabel.Place(position, bead, mark, left, opacity, fold, dot: true);
+            _partLabel.Place(bead, mark, left, opacity, fold, dot: true);
         }
 
         internal void HideTag()
@@ -1342,8 +1342,8 @@ namespace SpaceJunkyard.Presentation
             }
             var anchor = _namedCard.worldBound;
             var around = new PartLabelPlace.Surroundings { Part = anchor, Bench = Bench, Actions = Actions };
-            var marked = _cardPlace.Follow(0, anchor.center, size, _cardLabel.Head, around, Time.unscaledDeltaTime, out var at);
-            _cardLabel.Place(at, _cardPlace.Bead, _cardPlace.End(anchor), _cardPlace.Left, marked ? _cardPlace.Opacity : 0, _cardPlace.Fold, dot: false);
+            var marked = _cardPlace.Follow(0, anchor.center, size, _cardLabel.Head, around, Time.unscaledDeltaTime, out _);
+            _cardLabel.Place(_cardPlace.Bead, _cardPlace.End(anchor), _cardPlace.Left, marked ? _cardPlace.Opacity : 0, _cardPlace.Fold, dot: false);
         }
 
         // Written beside the icon of a figure, and its name for whoever asks for it.
