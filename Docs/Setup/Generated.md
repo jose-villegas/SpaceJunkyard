@@ -30,3 +30,5 @@ node "Assets/UI/Icons/Source~/signs.cjs" Assets/UI/Icons --shipped
 python "Assets/UI/Icons/Source~/copies.py" Assets/UI/Icons
 python "Assets/UI/Icons/Source~/signs-font.py" Temp/AssetTools/node_modules/lucide-static Assets/UI/Icons/Signs.ttf
 ```
+
+After rebuilding an external group, or baking the Signs atlas, use **SpaceJunkyard → Record generated files** and select that group. Commit its updated fingerprints in `Assets/Editor/GeneratedFiles.txt` with the sources and outputs. The EditMode test `PartThumbnailTests.GeneratedFilesAreFresh` checks both hashes and the existing thumbnail index without rebaking anything. The thumbnail baker updates its own index.
