@@ -232,6 +232,7 @@ namespace SpaceJunkyard.Tests
                 yield return UseFlightScreen(smallest, resources);
                 yield return Fold(resources, "orbit-toggle", PanelSize.Icon);
                 refusal.Show(MessageLevel.Error, words);
+                refusal.Kept = true;
                 yield return LayoutSettles();
                 Assert.Greater(refusal.worldBound.height, 20, "Something to measure");
                 Assert.IsTrue(refusal.Shown && !refusal.worldBound.Overlaps(map.worldBound), "Beside the closed map");
