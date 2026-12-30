@@ -131,9 +131,11 @@ namespace SpaceJunkyard.Presentation
         private bool _taken;
         private float3 _from;
         private float _angle;
-        // From where a copy in a ring would go by itself to where it stood as it was picked up, seen from there. It keeps that on the
-        // clay and in the air.
+        // From where a copy in a ring would go by itself to where it stood as it was picked up, seen from there. It keeps that in the
+        // air, and on the clay if it was taken from there. Taken in the air it can hold the shape of the clay that it once stood on,
+        // which would count twice.
         private bool _apart;
+        private bool _grounded;
         private Pose _own;
 
         // A finger has the first of these here now, so that none moves before that does.
@@ -426,7 +428,7 @@ namespace SpaceJunkyard.Presentation
             {
                 SetDown(ref copy, line);
             }
-            copy.Pose = _apart ? new Pose(copy.Pose.position + copy.Pose.rotation * _own.position, copy.Pose.rotation * _own.rotation) : copy.Pose;
+            copy.Pose = _apart && (_grounded || !first.OnClay) ? new Pose(copy.Pose.position + copy.Pose.rotation * _own.position, copy.Pose.rotation * _own.rotation) : copy.Pose;
             return copy;
         }
 
@@ -499,7 +501,8 @@ namespace SpaceJunkyard.Presentation
                     seat._apart = false;
                     var (alone, home) = (seat.Copy(First, seat.Symmetry.Number(i)).Pose, seat.Home());
                     var back = math.conjugate(alone.rotation);
-                    (seat._apart, seat._own) = (true, new Pose(math.rotate(back, home.position - alone.position), math.mul(back, home.rotation)));
+                    (seat._apart, seat._grounded) = (true, First.OnClay);
+                    seat._own = new Pose(math.rotate(back, home.position - alone.position), math.mul(back, home.rotation));
                     Seats[i] = seat;
                 }
             }

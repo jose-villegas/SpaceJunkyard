@@ -86,13 +86,13 @@ Launch refuses loose parts and blocked wings in every case.
 
 `Symmetry` in `HandCopies.cs` says where each copy goes when the first one moves. `YardHand` carries one of them, with what hangs on it.
 
-- **Two are a mirror image** across the ship, exact in place and turn. **Three or more stand in a ring** around a line through the middle of the clay (`FoldLine`). It is worked out once from hull, cabin and fin, so no part that is added moves it. Each one in a ring finds its own depth as it is placed. Picked up again it keeps the place and turn that it had beside the first one, on the clay and in the air, and finds a new depth only where it would not fit.
+- **Two are a mirror image** across the ship, exact in place and turn. **Three or more stand in a ring** around a line through the middle of the clay (`FoldLine`). It is worked out once from hull, cabin and fin, so no part that is added moves it. Each one in a ring finds its own depth as it is placed. Picked up again it keeps the place and turn that it had beside the first one, on the clay and in the air, and finds a new depth only where it would not fit. Brought back to the clay from the air, each one finds its place anew.
 - **Steps** (`Symmetry.Step`) hold a part on hull, cabin and fin. On another part it is free, and also where the next step is more than 0.25 away along the clay, as on the sides of the fin.
 - **All wait together.** Where one copy would be too deep, all stay at the last place where every one of them fitted. Handles stop all of them at the last place where each one fits.
 - **Each is judged by itself** whether it holds. One that does not is see-through, and the others are not.
 - **Dragged through the air copies may go through each other,** but not through the ship. Lifted off the middle they are all in one place, and could not leave it otherwise. Handles do stop them.
 - **The middle** draws a single part from 0.12 away.
-- **Where a finger picks a part up** is one more place to rest (`HandSeat.TakeUp`). A step or the middle takes the part only where that is nearer to the finger. So nothing moves before the finger does, except what an old design has too deep in the clay: that comes out at once.
+- **Where a finger picks a part up** is one more place to rest (`HandSeat.TakeUp`). A step or the middle takes the part only where that is nearer to the finger. So nothing on the clay moves before the finger does, except what an old design has too deep in the clay: that comes out at once if there is a place for it less than 0.3 away, and waits otherwise.
 
 ### Solar wings
 

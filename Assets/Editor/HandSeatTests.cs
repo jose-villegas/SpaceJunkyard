@@ -375,6 +375,27 @@ namespace SpaceJunkyard.Tests
             AssertSame(poses, Follow(seats, away[0], from, sight), 0.001f, "Back again");
         }
 
+        // An arrow has moved it off the hull. How far the copies are off even places there is only the shape of the hull.
+        [TestCase(0, 0, -1)]
+        [TestCase(0, -1, 0)]
+        [TestCase(-1, 0, 0)]
+        public void BroughtBackFromTheAirARingStandsAsWhenItWasPlaced(float x, float y, float z)
+        {
+            var (symmetry, sight) = (new Symmetry { Count = 3, Core = CoreLine.Ship }, new float3(x, y, z));
+            var seats = Taken(ShipClay.Tank, Enumerable.Repeat(Pose.identity, 3).ToArray(), symmetry);
+            var middle = CoreLine.Ship.At(new float3(0.3f, 0, 0)).Point.y;
+            var from = (x < 0 ? new float3(0, middle + 0.7f, 0) : new float3(0.3f, y < 0 ? 0 : middle, 0)) - 20 * sight;
+            var placed = Follow(seats, seats[0].New(float3.zero), from, sight).Select(copy => copy.Pose).ToArray();
+            var off = new Pose(placed[0].position - 0.4f * (Vector3)sight, placed[0].rotation);
+            var poses = placed.Select((pose, i) => i == 0 ? off : symmetry.Move(placed[0], off, pose, i, Stand(ShipClay.Tank).Mass)).ToArray();
+            seats = Taken(ShipClay.Tank, poses, symmetry, true);
+            var held = seats[0].Take(sight);
+            HandSeat.TakeUp(seats, held);
+            var back = Follow(seats, held, from, sight);
+            Assert.IsTrue(back[0].OnClay);
+            AssertSame(placed, back, 0.01f, "Back on the hull");
+        }
+
         // The same from the side of the hull, past the tail.
         [Test]
         public void DraggedOffTheHullAnUnevenRingStaysUneven()
