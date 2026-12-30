@@ -43,7 +43,8 @@ namespace SpaceJunkyard.Tests
             row.CheckRest(2, "slid");
             Tap("turn");
             Assert.IsFalse(row.Choice.Running, "Already there");
-            yield return Pass(0.6f);
+            yield return Within(5, () => row.Buttons[2].style.scale.keyword != StyleKeyword.Null);
+            yield return PressRested(row, 2);
             row.CheckRest(2, "tapped again");
             yield return CheckPresses(row, 2, 0);
 
@@ -167,6 +168,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.AreEqual(1, row.Ring(1), "It just stands there when the speeds open");
+            yield return CheckRingFade(row.Element);
         }
 
         // Until the lump lies on the chosen place, and the ring around another is there or gone.
@@ -178,16 +180,21 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(comes, row.Buttons[place].ClassListContains("next"), $"{name}: known at once");
             var last = row.Ring(place);
             var first = true;
-            for (var until = Time.realtimeSinceStartupAsDouble + 5; row.Choice.Running || !Mathf.Approximately(row.Ring(place), comes ? 1 : 0);)
+            var patience = new Patience(5);
+            while (row.Choice.Running || !Mathf.Approximately(row.Ring(place), comes ? 1 : 0))
             {
-                Assert.Less(Time.realtimeSinceStartupAsDouble, until, name);
+                patience.Check(name);
+                var before = Time.realtimeSinceStartupAsDouble;
                 yield return null;
                 var seen = row.Ring(place);
                 Assert.IsTrue(seen <= 0 || !row.LiesOver(place), $"{name}: across the lump");
                 if (comes)
                 {
                     Assert.GreaterOrEqual(seen, last, $"{name}: comes once");
-                    Assert.IsFalse(first && seen > 0.99f, $"{name}: pops up");
+                    if (first && Time.realtimeSinceStartupAsDouble - before < 0.1)
+                    {
+                        Assert.LessOrEqual(seen, 0.99f, $"{name}: pops up");
+                    }
                     first &= seen <= 0;
                 }
                 else
@@ -196,6 +203,25 @@ namespace SpaceJunkyard.Tests
                 }
                 last = seen;
             }
+        }
+
+        private static IEnumerator CheckRingFade(VisualElement row)
+        {
+            // Without the lump changing its visibility, the ring's opacity must transition even if no intermediate frame is drawn.
+            var host = new VisualElement();
+            host.style.position = Position.Absolute;
+            var ring = new VisualElement();
+            ring.AddToClassList("next-ring");
+            host.Add(ring);
+            row.Add(host);
+            var fading = false;
+            ring.RegisterCallback<TransitionRunEvent>(evt => fading |= evt.stylePropertyNames.Contains(new StylePropertyName("opacity")));
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0, ring.resolvedStyle.opacity);
+            host.AddToClassList("next");
+            yield return Within(5, () => fading && ring.resolvedStyle.opacity == 1);
+            host.RemoveFromHierarchy();
         }
 
         [UnityTest]
@@ -265,7 +291,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreNotEqual(StyleKeyword.Null, row.Buttons[other].style.scale.keyword, "The empty place gives way");
             row.CheckRest(chosen, "while another place is pressed");
             Touch(0, row.Buttons[other].worldBound.center, TouchPhase.Canceled);
-            yield return Pass(0.6f);
+            yield return PressRested(row, other);
             row.CheckRest(chosen, "nothing chosen");
 
             Touch(0, row.Buttons[chosen].worldBound.center, TouchPhase.Began);
@@ -274,8 +300,14 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(row.Buttons[chosen].style.scale.value, row.Lump.style.scale.value, "with its button");
             Assert.AreEqual(row.Buttons[chosen].style.transformOrigin.value, row.Lump.style.transformOrigin.value);
             Touch(0, row.Buttons[chosen].worldBound.center, TouchPhase.Canceled);
-            yield return Pass(0.6f);
+            yield return PressRested(row, chosen);
             row.CheckRest(chosen, "let go");
+        }
+
+        private static IEnumerator PressRested(LumpRow row, int pressed)
+        {
+            return Within(5, () => row.Buttons[pressed].style.scale.keyword == StyleKeyword.Null &&
+                row.Lump.style.scale.keyword == StyleKeyword.Null);
         }
 
         private LumpRow SpeedRow()

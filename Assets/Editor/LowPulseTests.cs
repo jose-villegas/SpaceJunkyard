@@ -244,7 +244,7 @@ namespace SpaceJunkyard.Tests
                 Assert.That(highest, NUnit.Framework.Is.InRange(1.1f, 1.181f), "No stronger beat");
                 yield return Within(5, () => Size(fuelCaption) > 1.05f);
                 SetFuel(ship, 1);
-                yield return Watch(1.6f, () => { });
+                yield return Within(5, () => !lowFuel.Moving && !lowEnergy.Moving && !closed.Moving);
                 foreach (var part in new[] { fuelCaption, energyCaption, fuel.parent, energy.parent, badge })
                 {
                     Assert.AreEqual(1, Size(part), $"{part.name} rests");

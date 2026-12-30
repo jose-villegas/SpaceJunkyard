@@ -453,8 +453,8 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(2, ways.Count, "Burned both ways");
         }
 
-        [Test]
-        public void TheClayOfAStoredGameIsTheOneTheYardMakes()
+        [UnityTest]
+        public IEnumerator TheClayOfAStoredGameIsTheOneTheYardMakes()
         {
             var save = Take(Flying());
             var clay = new FleetClay(save);
@@ -462,12 +462,13 @@ namespace SpaceJunkyard.Tests
             using var surface = new ClaySurface();
             try
             {
-                var end = Time.realtimeSinceStartup + 30;
-                while (!clay.Ready && Time.realtimeSinceStartup < end)
+                var patience = new Patience(30);
+                while (!clay.Ready)
                 {
+                    patience.Check("The stored clay never built");
                     clay.Update();
+                    yield return null;
                 }
-                Assert.IsTrue(clay.Ready);
                 surface.Finish(expected, ShipClay.Build(save.Designs[0].Blueprint), true);
                 var (one, other) = (clay.Copy(save.Designs[0].Number), clay.Copy(save.Designs[0].Number));
                 Assert.AreNotSame(one, other);
@@ -482,26 +483,27 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        [Test]
-        public void EveryDesignIsPhotographedOnce()
+        [UnityTest]
+        public IEnumerator EveryDesignIsPhotographedOnce()
         {
             var save = Take(Flying());
             var taken = new List<Texture2D>();
-            var clay = new FleetClay(save, (design, mesh) =>
+            using var clay = new FleetClay(save, (design, mesh) =>
             {
                 Assert.AreSame(save.Designs[taken.Count].Blueprint, design);
                 Assert.Greater(mesh.vertexCount, 0);
                 taken.Add(new Texture2D(4, 4));
                 return taken[^1];
             });
-            var end = Time.realtimeSinceStartup + 30;
-            while (!clay.Ready && Time.realtimeSinceStartup < end)
+            var patience = new Patience(30);
+            while (!clay.Ready)
             {
+                patience.Check("The stored designs were never photographed");
                 var before = taken.Count;
                 clay.Update();
                 Assert.LessOrEqual(taken.Count, before + 1, "One a frame");
+                yield return null;
             }
-            Assert.IsTrue(clay.Ready);
             Assert.AreEqual(save.Designs.Length, taken.Count);
             var number = save.Designs[0].Number;
             Assert.AreSame(taken[0], clay.TakePicture(number));
