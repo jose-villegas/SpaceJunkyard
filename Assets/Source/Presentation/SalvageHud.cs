@@ -53,6 +53,8 @@ namespace SpaceJunkyard.Presentation
         private Entity _place;
         private (CollectionPhase Phase, bool Flying, bool Empty) _doing;
 
+        internal FlightLook Look => _flight.Look;
+
         private void OnEnable()
         {
             _bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
