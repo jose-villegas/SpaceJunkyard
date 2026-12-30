@@ -801,6 +801,10 @@ namespace SpaceJunkyard.Tests
         private void SettleYardNumbers()
         {
             var hud = Hidden<ShipyardHud>("_hud");
+            var budget = Hidden<YardBudget>("_budget");
+            var cost = _yard.Draft.Specs.Price;
+            Assert.AreEqual(ShipyardHud.Dollars(budget.Cost(cost)), _root.Q<Label>("cost").text);
+            Assert.AreEqual(ShipyardHud.Dollars(budget.Left(cost)), _root.Q<Label>("left").text);
             foreach (var figure in new[] { "cost", "left", "cargo", "flights" })
             {
                 Field<NumberDrum>(hud, "_" + figure).Show(_root.Q<Label>(figure).text, direction: 0);

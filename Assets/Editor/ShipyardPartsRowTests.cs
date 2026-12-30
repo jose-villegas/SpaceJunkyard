@@ -110,6 +110,7 @@ namespace SpaceJunkyard.Tests
                     var options = Rect.MinMaxRect(choices.Min(choice => choice.xMin), choices.Min(choice => choice.yMin),
                         choices.Max(choice => choice.xMax), choices.Max(choice => choice.yMax));
                     Assert.AreEqual(panel.center.x, options.center.x, pixel, where);
+                    Assert.AreEqual(_root.Q("tray").worldBound.yMin, options.yMin, pixel, $"{where}: choices start at the top of the tray");
                     Assert.AreEqual(compact ? 152 : 188, options.width, pixel, where);
                     Assert.AreEqual(100, options.height, pixel, where);
                     Assert.IsTrue(Inside(panel, options), $"{where}: {options} in {panel}");
