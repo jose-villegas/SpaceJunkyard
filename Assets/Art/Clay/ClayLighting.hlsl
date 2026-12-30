@@ -6,8 +6,8 @@
 TEXTURE2D(_Impressions);
 SAMPLER(sampler_Impressions);
 
-// Object-space slopes stay on the dough as modules move, without UV seams.
-half3 PressedNormal(float3 p, half3 n, half amount, out half height)
+// In object space, where slopes stay on the dough as modules move, without UV seams. Not normalized.
+half3 PressedSlope(float3 p, half3 n, half amount, out half height)
 {
     half3 w = n * n;
     w *= w;
@@ -17,7 +17,12 @@ half3 PressedNormal(float3 p, half3 n, half amount, out half height)
     half3 z = SAMPLE_TEXTURE2D(_Impressions, sampler_Impressions, p.xy).rgb - 0.5h;
     height = dot(w, half3(x.b, y.b, z.b));
     half3 slope = w.x * half3(0, x.g, x.r) + w.y * half3(y.r, 0, y.g) + w.z * half3(z.r, z.g, 0);
-    return TransformObjectToWorldNormal(n - amount * (slope - n * dot(slope, n)));
+    return n - amount * (slope - n * dot(slope, n));
+}
+
+half3 PressedNormal(float3 p, half3 n, half amount, out half height)
+{
+    return TransformObjectToWorldNormal(PressedSlope(p, n, amount, height));
 }
 
 // GGX with Smith visibility.
