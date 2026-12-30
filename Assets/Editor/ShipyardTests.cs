@@ -43,6 +43,8 @@ namespace SpaceJunkyard.Tests
         [UnityTearDown]
         public IEnumerator LeaveYard()
         {
+            _choicesTakeTime?.Invoke();
+            _choicesTakeTime = null;
             if (Application.isPlaying)
             {
                 yield return new ExitPlayMode();

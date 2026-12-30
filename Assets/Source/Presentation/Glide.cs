@@ -22,6 +22,9 @@ namespace SpaceJunkyard.Presentation
         internal float At { get; private set; }
         // It asks for frames only on its way.
         internal bool Running { get; private set; }
+#if UNITY_EDITOR
+        internal bool AtOnce { get; set; }
+#endif
 
         internal Glide(VisualElement clock, Action<float> draw)
         {
@@ -32,6 +35,13 @@ namespace SpaceJunkyard.Presentation
 
         internal void Go(float to, float seconds)
         {
+#if UNITY_EDITOR
+            if (AtOnce)
+            {
+                Stay(to);
+                return;
+            }
+#endif
             (_from, _to, _gone, _length) = (At, to, 0, seconds);
             _last = Time.realtimeSinceStartupAsDouble;
             Running = true;
