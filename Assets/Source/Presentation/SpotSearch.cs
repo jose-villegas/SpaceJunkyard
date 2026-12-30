@@ -59,6 +59,8 @@ namespace SpaceJunkyard.Presentation
         private FixedList512Bytes<float> _cover;
         // Only a quick try at each place.
         private bool _hasty;
+        // The first place that is good but for the balance, for want of any other.
+        private Spot _tipped;
         // No wing is in the way of another part yet.
         private bool _openWings;
 
@@ -194,7 +196,7 @@ namespace SpaceJunkyard.Presentation
                 spot = Look(hull, default);
                 spot.Tried += tried;
             }
-            while (LooksAgain(spot));
+            while (LooksAgain(ref spot));
             return spot;
         }
 
@@ -207,16 +209,29 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Whether to go through all places once more, and how. Never says that there is no room before it has looked closely. And
-        // if the ship tips at every good place, balance does not count at all, and the part goes where it would without it.
-        internal bool LooksAgain(in Spot spot)
+        // if the ship tips even then, balance does not count at all, and the part goes where it would without it.
+        internal bool LooksAgain(ref Spot spot)
         {
-            var again = !spot.Found && (spot.Tips || _hasty);
-            _hasty &= !again;
-            if (again && spot.Tips)
+            if (spot.Found)
+            {
+                return false;
+            }
+            if (_hasty)
+            {
+                _hasty = false;
+                return true;
+            }
+            if (spot.Tips)
             {
                 _push = default;
+                return true;
             }
-            return again;
+            if (_tipped.Tips)
+            {
+                // Corrected further, a part can end where it may not stay. The quick try had a good place.
+                (spot.Found, spot.Pose, spot.Copies) = (true, _tipped.Pose, _tipped.Copies);
+            }
+            return false;
         }
 
         // The places have numbers, and the first good one wins: where the middle ones of all kinds stand, where the example has
@@ -236,13 +251,14 @@ namespace SpaceJunkyard.Presentation
         private readonly int FirstOnHull => FirstSpare + Spares.Length;
 
         // Known are the places that somebody has tried already, or none.
-        internal readonly Spot Look(ReadOnlySpan<float3> hull, ReadOnlySpan<Spot> known)
+        internal Spot Look(ReadOnlySpan<float3> hull, ReadOnlySpan<Spot> known)
         {
             var spot = new Spot();
             for (var i = 0; i < Places(hull.Length) && !IsOver(i, spot); i++)
             {
                 var next = known.IsEmpty ? Try(i, hull) : known[i];
                 var last = next.Found && IsLast(i, next);
+                _tipped = next.Tips && !_tipped.Tips ? next : _tipped;
                 (next.Tried, next.Tips) = (next.Tried + spot.Tried, next.Tips | spot.Tips);
                 if (last)
                 {

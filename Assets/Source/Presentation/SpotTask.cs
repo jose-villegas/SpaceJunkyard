@@ -160,7 +160,7 @@ namespace SpaceJunkyard.Presentation
                 result = search.Look(hull, Tried.AsReadOnlySpan());
                 result.Tried += tried;
                 (round[SpotTask.Round.Next], round[SpotTask.Round.Limit]) = (0, int.MaxValue);
-                if (!search.LooksAgain(result))
+                if (!search.LooksAgain(ref result))
                 {
                     round[SpotTask.Round.Places] = 0;
                 }

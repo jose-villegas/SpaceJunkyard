@@ -194,7 +194,8 @@ namespace SpaceJunkyard.Tests
         {
             var ship = Boosted((4, 0, 0, 90));
             Assert.AreEqual(0, Of(ship, out _).Push);
-            Assert.LessOrEqual(TapHold(ship).Tried, 220);
+            // Two looks that end after 200 places each, and one that takes the first good place.
+            Assert.LessOrEqual(TapHold(ship).Tried, 420);
             Assert.AreEqual(0, Of(ship, out _).Push);
         }
 
