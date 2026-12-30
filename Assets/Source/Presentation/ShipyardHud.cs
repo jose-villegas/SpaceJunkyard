@@ -21,6 +21,7 @@ namespace SpaceJunkyard.Presentation
         private const float RoomForBoth = 640;
         // How long the verdict is kept in view after a launch, while the panel opens and the verdict comes in.
         private const long RevealTime = 600;
+        private const int RevealFrames = 3;
         // How long after an edit Launch and the messages keep the last verdict while the next is worked out. Most checks end
         // within it, and nothing flickers.
         private const long KeepTime = 300;
@@ -137,6 +138,7 @@ namespace SpaceJunkyard.Presentation
         private float _slid;
         // A launch keeps the verdict in view.
         private bool _revealing;
+        private int _revealFrame;
 
         internal VisualElement Space { get; }
         internal bool Compact => _compact;
@@ -252,7 +254,7 @@ namespace SpaceJunkyard.Presentation
             _edge = _details.Q(className: "fade-bottom");
             _status = root.Q("status");
             _messages = new MessageBox(_status);
-            _revealEnd = _status.schedule.Execute(() => _revealing = false);
+            _revealEnd = _status.schedule.Execute(EndReveal).Every(0);
             _revealEnd.Pause();
             _keepEnd = _launch.schedule.Execute(ShowLatest);
             _keepEnd.Pause();
@@ -413,6 +415,7 @@ namespace SpaceJunkyard.Presentation
             // The list Open shows would cover it.
             _designs.Close();
             _revealing = true;
+            _revealFrame = Time.frameCount;
             _revealEnd.ExecuteLater(RevealTime);
             _status.schedule.Execute(RevealStatus);
         }
@@ -1222,6 +1225,16 @@ namespace SpaceJunkyard.Presentation
             _nameTip.EnableInClassList("under", left);
             _nameTip.EnableInClassList("under-end", !left);
             _nameTip.AddToClassList("shown");
+        }
+
+        private void EndReveal()
+        {
+            // A long frame can spend the time before the panel has been laid out.
+            if (Time.frameCount - _revealFrame >= RevealFrames)
+            {
+                _revealing = false;
+                _revealEnd.Pause();
+            }
         }
 
         private void RevealStatus()
