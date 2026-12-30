@@ -10,3 +10,7 @@ Clear the debris around Earth with ships pressed from clay. Build one in the yar
 <img src="Docs/Salvage/wings.webp" width="38%" alt="Mochi in flight, unfolding its solar panels and turning them to the Sun">
 
 **[Run in Unity](Docs/Setup/)** · **[Documentation](Docs/)**
+
+## License
+
+Space Junkyard is licensed under the [GNU GPL v3](LICENSE). Fonts, icons and Unity's files keep their own licenses.
