@@ -468,6 +468,8 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenTray();
+            // How the choices come and go is still waited for.
+            PressesTakeNoTime();
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             try

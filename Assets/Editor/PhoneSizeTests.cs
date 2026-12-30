@@ -46,6 +46,9 @@ namespace SpaceJunkyard.Tests
                 .Select(size => (phone.Name, phone.Width, phone.Height, phone.Dpi, phone.Cutout, size)));
         }
 
+        // Under the hull, where a tank holds and no ring turns it too deep into the clay, which would stop it.
+        private static readonly Vector3 FreeToTurn = new(-0.2f, -1.2f, 0);
+
         private RenderTexture _screen;
         private float _dpi;
 
@@ -202,7 +205,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            OpenUnturned("tank.standard", new Vector3(-0.2f, -0.75f, 0));
+            OpenUnturned("tank.standard", FreeToTurn);
             Press("turn");
             var taken = 0;
             foreach (var view in new[] { new Vector2(39, 23), new Vector2(20, 120), new Vector2(70, 250) })
@@ -246,7 +249,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            OpenUnturned("tank.standard", new Vector3(-0.2f, -0.75f, 0));
+            OpenUnturned("tank.standard", FreeToTurn);
             Press("turn");
             var tries = 0;
             var right = 0;
@@ -343,6 +346,8 @@ namespace SpaceJunkyard.Tests
             SpaceJunkyardTests.Submit(MessageIcon);
             yield return Within(5, () => Lines().Count == 1);
             yield return Arrive();
+            // Two pages for every language on every phone, and only where things lie counts.
+            PressesTakeNoTime();
             var messages = 0;
             try
             {
@@ -1271,13 +1276,13 @@ namespace SpaceJunkyard.Tests
         // Until the camera has stopped drawing back and turning towards the bench.
         private IEnumerator FramingSettles()
         {
-            var deadline = Time.realtimeSinceStartup + 10;
+            var patience = new Patience(10);
             var still = 0;
             var size = float.NaN;
             var place = Vector3.positiveInfinity;
             while (still < 3)
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "The view kept moving");
+                patience.Check("The view kept moving");
                 yield return null;
                 still = size.Equals(_camera.orthographicSize) && place == _camera.transform.position ? still + 1 : 0;
                 size = _camera.orthographicSize;

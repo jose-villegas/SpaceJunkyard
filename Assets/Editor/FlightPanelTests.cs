@@ -32,6 +32,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return LaunchMochi();
+            PressesTakeNoTime();
             HoldBattery(Ship(World));
             SetSale(Ship(World));
             // Something to say all the time.
@@ -747,7 +748,7 @@ namespace SpaceJunkyard.Tests
             for (var taps = 0; SizeOf(icon.parent) != size; taps++)
             {
                 Assert.Less(taps, 3, $"{name} never gets {size}");
-                SpaceJunkyardTests.Submit(icon);
+                Toggle(icon);
             }
             yield return LayoutSettles();
             Assert.AreEqual(size, SizeOf(icon.parent), $"{name} did not stay {size}");
@@ -770,6 +771,8 @@ namespace SpaceJunkyard.Tests
             var buttons = Object.FindObjectsByType<UIDocument>().Where(document => document.rootVisualElement != null)
                 .SelectMany(document => document.rootVisualElement.Query<Button>().ToList()).ToList();
             yield return Within(2, () => buttons.All(button => button.style.scale.keyword == StyleKeyword.Null));
+            // What else moves had the time of the press to end. Without that it is waited for by itself.
+            yield return Within(2, () => Changing.All(change => change.Of.panel == null));
         }
     }
 }

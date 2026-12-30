@@ -472,10 +472,7 @@ namespace SpaceJunkyard.Tests
                     text.Use(language);
                     foreach (var name in Glyphs)
                     {
-                        _root.Q(name).Focus();
-                        yield return null;
-                        yield return null;
-                        CheckGlyphName(name, $"{language.Code}: {name} with the keys");
+                        yield return NameWithTheKeys(name, $"{language.Code}: {name} with the keys");
                     }
                 }
             }
@@ -855,10 +852,7 @@ namespace SpaceJunkyard.Tests
                     text.Use(language);
                     foreach (var (name, _) in folds)
                     {
-                        _root.Q(name).Focus();
-                        yield return null;
-                        yield return null;
-                        CheckGlyphName(name, $"{language.Code}: {name} with the keys");
+                        yield return NameWithTheKeys(name, $"{language.Code}: {name} with the keys");
                     }
                 }
             }
@@ -993,6 +987,18 @@ namespace SpaceJunkyard.Tests
         {
             Press("reset");
             Press("ask-yes");
+        }
+
+        // Two frames of a busy PC can take longer than a name stays, so meanwhile its clock stands still.
+        private IEnumerator NameWithTheKeys(string name, string where)
+        {
+            _root.Q(name).Focus();
+            var end = Field<IVisualElementScheduledItem>(Hidden<ShipyardHud>("_hud"), "_nameEnd");
+            end.Pause();
+            yield return null;
+            yield return null;
+            CheckGlyphName(name, where);
+            end.Resume();
         }
 
         // The name of an icon shows under it, on the screen, lined up with the icon's outer edge. That of Join or Remove

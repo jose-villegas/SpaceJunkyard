@@ -146,7 +146,8 @@ namespace SpaceJunkyard.Tests
         private string Seen()
         {
             return string.Join(" ", _host.Q(className: "frame-body").Children().Where(part => part.style.display != DisplayStyle.None)
-                .Select(part => part.GetClasses().First(name => !name.StartsWith("unity-") && !name.EndsWith("-head") || name == "panel-head")));
+                .Select(part => part.GetClasses().First(name =>
+                    name == "panel-head" || !name.StartsWith("unity-") && !name.EndsWith("-head") && name != ButtonRole.Plain)));
         }
 
         private void Press(string name)

@@ -16,6 +16,18 @@ namespace SpaceJunkyard.Tests
     {
         private const string Preference = "SpaceJunkyard.Language";
 
+        private string _folder;
+
+        [UnityTearDown]
+        public IEnumerator LeaveLauncher()
+        {
+            if (Application.isPlaying)
+            {
+                yield return new ExitPlayMode();
+            }
+            ShipyardTests.RemoveDraftFolder(ref _folder);
+        }
+
         [UnityTest]
         public IEnumerator Launcher_RestoresChoiceAndCarriesChangesIntoGameplay()
         {
@@ -55,7 +67,7 @@ namespace SpaceJunkyard.Tests
                 yield return new WaitUntil(() => SceneManager.GetActiveScene().name == "Shipyard",
                     System.TimeSpan.FromSeconds(30), () => Assert.Fail("Play did not open the shipyard"));
                 yield return null;
-                var yard = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
+                var yard = UseYard();
                 Assert.AreEqual("Lanzar", yard.Q<Button>("launch").text);
                 Submit(yard, "launch");
                 yield return null;
@@ -127,7 +139,7 @@ namespace SpaceJunkyard.Tests
                     System.TimeSpan.FromSeconds(30), () => Assert.Fail("Play did not open the shipyard"));
                 yield return null;
                 yield return null;
-                var yard = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
+                var yard = UseYard();
                 Assert.AreEqual(usual / 1.3f, yard.panel.visualTree.layout.width, 1, "The yard too");
                 yield return new ExitPlayMode();
                 yield return new EnterPlayMode();
@@ -180,6 +192,13 @@ namespace SpaceJunkyard.Tests
             }
             yield return new ExitPlayMode();
             Assert.AreEqual(own, settings.scale, "The asset gets its own size back");
+        }
+
+        private VisualElement UseYard()
+        {
+            var host = GameObject.Find("Shipyard");
+            ShipyardTests.UseDraftFolder(host.GetComponent<Shipyard>(), ref _folder);
+            return host.GetComponent<UIDocument>().rootVisualElement;
         }
 
         private static IEnumerator CheckIntro(VisualElement menu)

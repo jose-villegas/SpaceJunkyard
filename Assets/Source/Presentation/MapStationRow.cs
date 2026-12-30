@@ -20,6 +20,7 @@ namespace SpaceJunkyard.Presentation
         {
             AddToClassList("station-row");
             AddToClassList("map-station");
+            AddToClassList(ButtonRole.Plain);
             var left = Part("map-station-sign");
             left.Add(_sign);
             Add(left);

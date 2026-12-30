@@ -339,13 +339,13 @@ namespace SpaceJunkyard.Tests
             Look.Turn(new Vector2(4, 0));
             yield return null;
             yield return null;
-            var end = Time.realtimeSinceStartup + 20;
-            while (Mathf.Abs(Mathf.DeltaAngle(0, Look.Rotation.eulerAngles.y)) > 1.5f && Time.realtimeSinceStartup < end)
+            var patience = new Patience(20);
+            while (Mathf.Abs(Mathf.DeltaAngle(0, Look.Rotation.eulerAngles.y)) > 1.5f && !patience.IsOver())
             {
                 Look.Turn(new Vector2(4, 0));
                 yield return null;
             }
-            while (Look.Tilt > 37 && Time.realtimeSinceStartup < end)
+            while (Look.Tilt > 37 && !patience.IsOver())
             {
                 Look.Turn(new Vector2(0, -4));
                 yield return null;
@@ -392,8 +392,8 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             var (from, planet) = (rig.position - _tracker.HomePosition, _tracker.HomePosition);
-            var end = Time.realtimeSinceStartup + 20;
-            while (Vector3.Distance(planet, _tracker.HomePosition) < 60 && Time.realtimeSinceStartup < end)
+            var patience = new Patience(20);
+            while (Vector3.Distance(planet, _tracker.HomePosition) < 60 && !patience.IsOver())
             {
                 yield return null;
                 Assert.Less(Vector3.Distance(from, rig.position - _tracker.HomePosition), 0.05f, "Left behind");

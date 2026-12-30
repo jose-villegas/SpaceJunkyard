@@ -47,16 +47,14 @@ namespace SpaceJunkyard.Tests
             {
                 yield return new ExitPlayMode();
             }
+            PressesTakeTime();
             DataParts.TakeOut();
             // Only now, as leaving Play Mode may save once more.
             while (_own.Count > 0)
             {
                 RestoreSettings();
             }
-            if (_folder != null && Directory.Exists(_folder))
-            {
-                Directory.Delete(_folder, true);
-            }
+            RemoveDraftFolder(ref _folder);
         }
 
         [UnityTest]
@@ -1046,13 +1044,7 @@ namespace SpaceJunkyard.Tests
 
         private static IEnumerator Within(float seconds, Func<bool> done, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
         {
-            var deadline = Time.realtimeSinceStartup + seconds;
-            while (!done())
-            {
-                Assert.Less(Time.realtimeSinceStartup, deadline,
-                    $"The game did not reach the state expected at {Path.GetFileName(file)}:{line}");
-                yield return null;
-            }
+            return Patience.Until(seconds, done, file, line);
         }
 
         private static Entity Ship(EntityManager manager)
@@ -1214,12 +1206,25 @@ namespace SpaceJunkyard.Tests
             _yard = host.GetComponent<Shipyard>();
             _camera = host.GetComponent<Camera>();
             _root = host.GetComponent<UIDocument>().rootVisualElement;
-            // Never touch the design saved by someone playing on this machine.
-            _folder ??= Path.Combine(Path.GetTempPath(), "sj-yard-" + Guid.NewGuid().ToString("N"));
-            _yard.DraftPath = Path.Combine(_folder, "draft.json");
+            UseDraftFolder(_yard, ref _folder);
             var text = (Localizer)LocalizerHost.Current;
             text.Use(text.Source);
             yield return SpaceJunkyardTests.AwaitChange(() => _root.Q("hold.large").worldBound.width > 0);
+        }
+
+        internal static void UseDraftFolder(Shipyard yard, ref string folder)
+        {
+            folder ??= Path.Combine(Path.GetTempPath(), "sj-yard-" + Guid.NewGuid().ToString("N"));
+            yard.DraftPath = Path.Combine(folder, "draft.json");
+        }
+
+        internal static void RemoveDraftFolder(ref string folder)
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, true);
+            }
+            folder = null;
         }
 
         private void AssertSpecs(string cost, string left, string cargo, string flights)

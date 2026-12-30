@@ -60,7 +60,10 @@
        "z": 0,
        "w": 1
       },
-      "Join": 1
+      "Join": 1,
+      "Group": 1,
+      "Ring": 4,
+      "Slot": 0
      },
      {
       "Id": "drive.booster",
@@ -75,7 +78,10 @@
        "z": 0,
        "w": 1
       },
-      "Join": 1
+      "Join": 1,
+      "Group": 1,
+      "Ring": 4,
+      "Slot": 2
      },
      {
       "Id": "tank.standard",
@@ -105,7 +111,10 @@
        "z": 0,
        "w": 0.70710678
       },
-      "Join": 1
+      "Join": 1,
+      "Group": 2,
+      "Ring": 0,
+      "Slot": 0
      },
      {
       "Id": "solar.wing",
@@ -120,7 +129,10 @@
        "z": -0.70710678,
        "w": 0
       },
-      "Join": 1
+      "Join": 1,
+      "Group": 2,
+      "Ring": 0,
+      "Slot": 0
      },
      {
       "Id": "collector.scoop",

@@ -112,6 +112,10 @@ namespace SpaceJunkyard.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
+            // Warm the editor's first picture, which can compile shaders. On the Pixel 9 Pro it took 24 ms.
+            LoadMochi();
+            yield return Settle();
+            Object.DestroyImmediate(TakePhoto());
             var design = ShipLaunchTests.Traveller();
             OpenDesign(design);
             var mesh = GameObject.Find("SDF shell").GetComponent<MeshFilter>().sharedMesh;

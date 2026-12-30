@@ -52,9 +52,9 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsTrue(Bridge.Request(OrderAction.Collect), "Collect");
             Bridge.RequestSpeed(120);
-            var deadline = Time.realtimeSinceStartup + 60;
+            var patience = new Patience(60);
             yield return new WaitUntil(() => Manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0 ||
-                Time.realtimeSinceStartup > deadline);
+                patience.IsOver());
             var checks = 0;
             var ellipses = 0;
             var targets = 0;
@@ -62,7 +62,7 @@ namespace SpaceJunkyard.Tests
             InputSystem.QueueStateEvent(_keys, new KeyboardState(Key.Minus));
             while (Manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0)
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "The transfer never ended");
+                patience.Check("The transfer never ended");
                 yield return null;
                 var settled = Distance;
                 yield return null;
@@ -139,10 +139,10 @@ namespace SpaceJunkyard.Tests
                 Time.timeScale = 1;
                 Time.captureDeltaTime = frame;
                 bridge.RequestSpeed(120);
-                var deadline = Time.realtimeSinceStartup + 20;
+                var patience = new Patience(20);
                 yield return new WaitUntil(() => Manager.GetComponentData<ShipEnergy>(ship).Deployment == 1 &&
-                    Manager.GetComponentData<SolarAim>(ship).Deployment == 1 || Time.realtimeSinceStartup > deadline);
-                Assert.Less(Time.realtimeSinceStartup, deadline, "The wings never opened");
+                    Manager.GetComponentData<SolarAim>(ship).Deployment == 1 || patience.IsOver());
+                patience.Check("The wings never opened");
                 Time.captureDeltaTime = capture;
                 bridge.RequestSpeed(1);
                 Assert.GreaterOrEqual(worst, -1e-3f, $"Inside the near limit while the wings opened, over {frames} frames");
@@ -172,8 +172,8 @@ namespace SpaceJunkyard.Tests
                 worst = float.MaxValue;
                 using var selection = Manager.CreateEntityQuery(typeof(ShipSelection));
                 selection.SetSingleton(new ShipSelection { Ship = big });
-                deadline = Time.realtimeSinceStartup + 10;
-                yield return new WaitUntil(() => bridge.ShipRadius > 1.5f * small || Time.realtimeSinceStartup > deadline);
+                patience = new Patience(10);
+                yield return new WaitUntil(() => bridge.ShipRadius > 1.5f * small || patience.IsOver());
                 Assert.Greater(bridge.ShipRadius, 1.5f * small, "The bigger ship was never measured");
                 yield return Landed();
                 yield return Resting(bridge);
@@ -283,21 +283,21 @@ namespace SpaceJunkyard.Tests
         // and trails the ship until it arrives.
         private IEnumerator Landed()
         {
-            var deadline = Time.realtimeSinceStartup + 10;
+            var patience = new Patience(10);
             yield return new WaitUntil(() => _camera.transform.parent.position == (Vector3)_tracker.TrackedTransform.Position ||
-                Time.realtimeSinceStartup > deadline);
-            Assert.Less(Time.realtimeSinceStartup, deadline, "The camera never reached the ship");
+                patience.IsOver());
+            patience.Check("The camera never reached the ship");
         }
 
         // Until the view stops for two frames, or rides the near limit of a ship that is still turning its wings.
         private IEnumerator Resting(SalvageHudSystem bridge)
         {
-            var deadline = Time.realtimeSinceStartup + 10;
+            var patience = new Patience(10);
             var last = float.NaN;
             var still = 0;
             while (still < 2)
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "The view kept moving");
+                patience.Check("The view kept moving");
                 var near = FlightView.Near(bridge.ShipRadius, _camera.fieldOfView, _camera.aspect);
                 still = last.Equals(Distance) || Distance <= 1.001f * near ? still + 1 : 0;
                 last = Distance;
