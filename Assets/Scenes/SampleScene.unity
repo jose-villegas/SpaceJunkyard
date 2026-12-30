@@ -322,6 +322,7 @@ MonoBehaviour:
   - {fileID: 330585543}
   - {fileID: 1449991720}
   _camera: {fileID: 330585545}
+  _stationNames: {fileID: 11400000, guid: 8080093d07fc4f54a3e980128fd4adc6, type: 2}
 --- !u!1 &423182013
 GameObject:
   m_ObjectHideFlags: 0

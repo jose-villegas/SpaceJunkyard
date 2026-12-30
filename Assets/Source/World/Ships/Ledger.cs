@@ -110,6 +110,7 @@ namespace SpaceJunkyard.World.Ships
             SettleLaunches(ref state);
             SettleRefits(ref state);
             SettleCargo(ref state);
+            SettleFuel(ref state);
             SettleCredits(ref state);
         }
 
@@ -285,10 +286,8 @@ namespace SpaceJunkyard.World.Ships
             }
             if (order.Offer.Deal.Refused)
             {
-                // The cells stay aboard. Look for a buyer again in a while.
-                order.Target = Entity.Null;
-                order.Phase = CollectionPhase.NoBuyer;
-                order.NextAction = SystemAPI.GetSingleton<GameDynamics>().ElapsedTime + 5;
+                // The cells stay aboard.
+                order.Finish();
             }
             manager.SetComponentData(ship, order);
             order.Berthed = StationBerth.Waiting(manager, ship);
@@ -315,13 +314,45 @@ namespace SpaceJunkyard.World.Ships
             };
             cargo.Count = 0;
             manager.SetComponentData(ship, cargo);
-            order.Target = Entity.Null;
-            order.Phase = CollectionPhase.Searching;
-            order.Selling = false;
-            if (order.ReturnPocket == Entity.Null)
+            order.Finish();
+            return Refusal.None;
+        }
+
+        private void SettleFuel(ref SystemState state)
+        {
+            foreach (var (order, fuel, orbit, ship) in SystemAPI.Query<RefRW<Collector>, RefRW<ShipFuel>, RefRO<Orbiter>>()
+                         .WithEntityAccess())
             {
-                order.Finish();
+                ref var refill = ref order.ValueRW.Refill;
+                if (!refill.Deal.Waiting)
+                {
+                    continue;
+                }
+                if (!Recall(ref state, ref refill.Deal))
+                {
+                    Close(ref state, ref refill.Deal, Pay(ref state, ref refill, order.ValueRO.Target, ref fuel.ValueRW, orbit.ValueRO,
+                        StationBerth.Reach(state.EntityManager, ship)));
+                }
+                if (refill.Due <= 0)
+                {
+                    // Nothing was bought, or all of it is in the tank already.
+                    order.ValueRW.Finish();
+                }
             }
+        }
+
+        private Refusal Pay(ref SystemState state, ref FuelPurchase refill, Entity station, ref ShipFuel tank, Orbiter ship, float reach)
+        {
+            if (!StationBerth.TryDepot(state.EntityManager, station, reach, out var berth, out var depot) ||
+                !StationBerth.InFormation(ship, berth))
+            {
+                return Refusal.NotDocked;
+            }
+            // The balance may fall below zero.
+            var (amount, bill) = depot.Sell(tank);
+            SystemAPI.GetSingletonRW<GameResources>().ValueRW.Cash -= bill;
+            refill.Due = amount;
+            refill.Pour(ref tank, refill.Worked, depot);
             return Refusal.None;
         }
 
@@ -360,7 +391,7 @@ namespace SpaceJunkyard.World.Ships
         }
     }
 
-    // Ships reach their buyers during a step. An answer in the same step keeps them on schedule at every speed.
+    // Ships reach their buyers and depots during a step. An answer in the same step keeps them on schedule at every speed.
     [UpdateInGroup(typeof(TransformSystemGroup))]
     [UpdateAfter(typeof(CollectionSystem))]
     [UpdateBefore(typeof(LocalToWorldSystem))]

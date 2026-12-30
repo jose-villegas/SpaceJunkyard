@@ -6,8 +6,8 @@
 
 | | |
 |---|---|
-| **Built** | Nothing. Ships refuel by themselves and for free today, so running dry is rare |
-| **Decided** | Four small ships with a net tow a stranded ship to a depot. The price depends on the case. Refuel and Rescue work at any balance, [also into debt](#debt). A ship is never lost against the player's will |
+| **Built** | Refuel works at any balance, [also into debt](#debt). Nothing of the rescue itself. No order strands a ship, so running dry is rare |
+| **Decided** | Four small ships with a net tow a stranded ship to a depot. The price depends on the case. Rescue works at any balance too. A ship is never lost against the player's will |
 | **Open** | Smaller questions, at the end |
 
 ## Course of a rescue
@@ -71,7 +71,7 @@ A typical rescue costs less than one sale brings in ($200) and fills the tank fo
 | Needed | Exists today | Missing |
 |---|---|---|
 | An order with a place | `CollectRequest`, `Collector` | The order Rescue and its steps. New phases go to the end of `CollectionPhase` |
-| Payment | A deal of [LedgerSystem](../../Assets/Source/World/Ships/Ledger.cs), paid once | A deal that may go below zero |
+| Payment | A deal of [LedgerSystem](../../Assets/Source/World/Ships/Ledger.cs), paid once | Refuel already goes below zero, Rescue still needs its deal |
 | Flight and tow | `OrbitTransfer` between circles | Trips from an oval, and leaving Earth. The first is shared with [Burns](Burns.md) |
 | A tow without fuel | | `FuelJob`, the energy check before departure and the flames have to skip a towed ship |
 | Folded panels | `ShipEnergy`, followed by `SolarLeafSystem` | A switch that folds them without power and in flight, and stops the battery |
@@ -81,7 +81,7 @@ A typical rescue costs less than one sale brings in ($200) and fills the tank fo
 
 **What a change must respect:**
 
-- **Debt meets code that never saw it.** `YardBudget` counts missing money as part of the price, so a free refit would be refused in debt. The money panel has no form for long negative amounts.
+- **Debt never blocks what is free.** `YardBudget` lets a refit that costs nothing through at any balance.
 - **Position follows from the step,** not from physics: the four hang on the ship and move on fixed paths in time. So a loaded game shows the same picture, and nothing drifts apart at 120×.
 - **Any design**, from a bare hull to 128 parts, also without solar panels.
 

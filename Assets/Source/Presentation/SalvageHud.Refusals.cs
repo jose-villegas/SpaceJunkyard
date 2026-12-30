@@ -11,7 +11,6 @@ namespace SpaceJunkyard.Presentation
     {
         private ScreenToast _toast;
         private ReasonLink<FlightRefusal> _why;
-        private Pulse _cargoBeat;
         private Pulse _statusBeat;
         private FlightRefusal? _statusReason;
 
@@ -28,27 +27,23 @@ namespace SpaceJunkyard.Presentation
             };
             _messages.Toast = _toast;
             _why = new ReasonLink<FlightRefusal>(_toast);
+            _frame.List.Closed += LeaveReasons;
 
-            _lowFuel = MeterPulse(_fuel.Q<Label>("fuel-label"), _fill, _fuel.Q("tank"));
-            // The sun only grows: a lighter yellow would come close to white.
-            _lowEnergy = MeterPulse(_energy.Q<Label>("energy-label"), _energyFill, _energy.Q("eclipse"));
-            _cargoBeat = MeterPulse(_selection.Q<Label>("cargo-label"), _cargoFill);
-            _statusBeat = new Pulse(_status.parent).AddPlate(_status.parent.Q("status-beat"));
+            _statusBeat = new Pulse(_frame.Head.State).AddPlate(_frame.Head.Plate);
 
-            _why.Speaks(FlightRefusal.Busy, _status, () => BeatStatus(FlightRefusal.Busy), SaysBusy);
-            _why.Speaks(FlightRefusal.NoBuyer, _status, () => BeatStatus(FlightRefusal.NoBuyer), () => StateLine() == "hud.noBuyer");
-            _why.Speaks(FlightRefusal.NoFuelRoute, _status, () => BeatStatus(FlightRefusal.NoFuelRoute),
-                () => StateLine() == "hud.noFuelRoute");
-            _why.Speaks(FlightRefusal.NoEnergy, _energy, _lowEnergy.Answer, () => _bridge.EnergyPercent == 0);
-            _why.Speaks(FlightRefusal.Empty, _cargoFill.parent.parent, _cargoBeat.Answer, () => _bridge.Cargo.Count == 0);
+            _why.Speaks(FlightRefusal.Busy, _frame.Head.State, () => BeatStatus(FlightRefusal.Busy), SaysBusy);
+        }
+
+        // What an arrow said was about a row that is gone. Anything else has nothing to do with the list.
+        private void LeaveReasons(bool sent)
+        {
+            _toast.TakeBack(_frame.List);
         }
 
         private void DisposeRefusals()
         {
+            _frame.List.Closed -= LeaveReasons;
             _toast.Dispose();
-            _lowFuel.Dispose();
-            _lowEnergy.Dispose();
-            _cargoBeat.Dispose();
             _statusBeat.Dispose();
         }
 
@@ -73,14 +68,6 @@ namespace SpaceJunkyard.Presentation
             return UiSize.TouchDpi > 0 && UiSize.Percent == 130 && area.ClassListContains("narrow");
         }
 
-        private static Pulse MeterPulse(Label label, VisualElement fill, VisualElement tint = null)
-        {
-            var bar = fill.parent;
-            return new Pulse(bar.parent)
-                .AddCaption(label.parent, label, bar, tint)
-                .Add(bar, 0.16f, 0.26f, tint != null ? fill : null, bar: true, forced: 0.4f);
-        }
-
         private bool SaysBusy()
         {
             return StateLine() is "hud.search" or "hud.wait" or "hud.collecting" or "hud.buyer" or
@@ -93,19 +80,13 @@ namespace SpaceJunkyard.Presentation
             _statusBeat.Answer();
         }
 
-        private void FollowStatusBeat(CollectionPhase phase)
+        private void FollowStatusBeat()
         {
             if (_statusReason == null)
             {
                 return;
             }
-            var current = phase switch
-            {
-                CollectionPhase.NoBuyer => FlightRefusal.NoBuyer,
-                CollectionPhase.NoFuelRoute => FlightRefusal.NoFuelRoute,
-                _ => _bridge.Busy ? FlightRefusal.Busy : (FlightRefusal?)null
-            };
-            if (_statusReason != current || !_statusBeat.Moving)
+            if (!_bridge.Busy || !_statusBeat.Moving)
             {
                 ResetStatusBeat();
             }
@@ -119,19 +100,12 @@ namespace SpaceJunkyard.Presentation
 
         private void ExplainLocked(VisualElement control, PressSource _)
         {
-            if (control == _collect)
+            var action = _frame.Commands.OrderOf(control);
+            if (action != OrderAction.None)
             {
-                ExplainOrder(_collect, OrderAction.Collect);
+                ExplainOrder(_frame.Commands.Button(action), action);
             }
-            else if (control == _sell)
-            {
-                ExplainOrder(_sell, OrderAction.Sell);
-            }
-            else if (control == _refit)
-            {
-                ExplainOrder(_refit, OrderAction.Refit);
-            }
-            else if (_fleet.Refuses(control))
+            else if (!_frame.List.Explain(control) && _fleet.Refuses(control))
             {
                 ExplainOffer(_fleet.Offer);
             }
@@ -173,49 +147,93 @@ namespace SpaceJunkyard.Presentation
 
         private FlightRefusal? OrderReason(OrderAction action)
         {
-            if (!_bridge.TryOrderBlock(action, out var block, out var phase) || block == OrderBlock.None)
+            if (!_bridge.TryOrderBlock(action, out var block))
             {
-                return null;
+                // Under way it is busy like for a sale, and only then in the wrong place.
+                return action == OrderAction.Refit && _bridge.TryOrderBlock(OrderAction.Sell, out block)
+                    ? block is OrderBlock.Busy or OrderBlock.NoEnergy ? Reason(block) : FlightRefusal.SellFirst
+                    : null;
             }
-            return (block, phase) switch
+            return Reason(block);
+        }
+
+        private static FlightRefusal? Reason(OrderBlock block)
+        {
+            return block switch
             {
-                (OrderBlock.Empty, _) => FlightRefusal.Empty,
-                (OrderBlock.NoEnergy, _) => FlightRefusal.NoEnergy,
-                (_, CollectionPhase.NoBuyer) => FlightRefusal.NoBuyer,
-                (_, CollectionPhase.NoFuelRoute) => FlightRefusal.NoFuelRoute,
+                OrderBlock.None => null,
+                OrderBlock.Empty => FlightRefusal.Empty,
+                OrderBlock.HoldFull => FlightRefusal.HoldFull,
+                OrderBlock.TankFull => FlightRefusal.TankFull,
+                OrderBlock.NoEnergy => FlightRefusal.NoEnergy,
+                OrderBlock.Unfit => FlightRefusal.Unfit,
                 _ => FlightRefusal.Busy
             };
         }
 
-        private void Explain(Button button, FlightRefusal reason, Func<bool> stillTrue)
+        // Why the ship does not go there. Something about the ship comes first, as no other place would help. An offer that only
+        // changed under the finger speaks for itself: the row has the new one.
+        private void ExplainPlace(Button button, PlaceRow row)
         {
-            var (level, words) = reason switch
+            var (ship, purpose) = (_bridge.Selected, _frame.List.Purpose);
+            var about = Reason(row.Order);
+            var reason = about ?? row.Block switch
             {
-                FlightRefusal.Busy => (MessageLevel.Info, _text.Get("hud.orderBusy")),
-                FlightRefusal.Empty => (MessageLevel.Info, _text.Get("hud.orderEmpty")),
-                FlightRefusal.NoEnergy => (MessageLevel.Warning, _text.Get("hud.orderBattery")),
-                FlightRefusal.NoBuyer => (MessageLevel.Error, Retry("hud.noBuyer")),
-                FlightRefusal.Money => (MessageLevel.Error, _text.Get("tip.refusedMoney")),
-                FlightRefusal.FleetFull => (MessageLevel.Error, _text.Get("tip.refusedFull")),
-                FlightRefusal.NoBerth => (MessageLevel.Error, _text.Get("tip.refusedYard")),
-                _ => (MessageLevel.Error, Retry("hud.noFuelRoute"))
+                PlaceBlock.None => null,
+                PlaceBlock.LowFuel or PlaceBlock.TooFar => FlightRefusal.Fuel,
+                PlaceBlock.NoDepot => FlightRefusal.NoDepot,
+                _ => (FlightRefusal?)FlightRefusal.Closed
             };
-            GameSound.Act(GameSound.Book?.Refuse);
-            _why.Explain(button, reason, level, words, stillTrue);
+            if (reason is not { } why)
+            {
+                GameSound.Act(GameSound.Book?.Refuse);
+                return;
+            }
+            // The fuel for both ways in one figure, as in the row. To a depot there is only one.
+            var words = why != FlightRefusal.Fuel ? null :
+                $"{_text.Get("hud.fuel")} · {(purpose == OrderAction.Refuel ? "" : _text.Get("hud.onward") + ": ")}{row.Fuel}%";
+            Explain(button, why, () => _bridge.Selected == ship && _frame.List.Shown && !button.enabledSelf && ReasonLink.Visible(button), words, _frame.List);
         }
 
-        private string Retry(string state)
+        private void Explain(Button button, FlightRefusal reason, Func<bool> stillTrue, string words = null, object owner = null)
         {
-            return _text.Format("hud.orderRetries", "reason", _text.Get(state));
+            GameSound.Act(GameSound.Book?.Refuse);
+            var (level, key) = Words(reason);
+            _why.Explain(button, reason, level, words ?? _text.Get(key), stillTrue, owner);
+        }
+
+        private static (MessageLevel Level, string Key) Words(FlightRefusal reason)
+        {
+            return reason switch
+            {
+                FlightRefusal.Busy => (MessageLevel.Info, "hud.orderBusy"),
+                FlightRefusal.Empty => (MessageLevel.Info, "hud.orderEmpty"),
+                FlightRefusal.HoldFull => (MessageLevel.Info, "hud.orderFull"),
+                FlightRefusal.TankFull => (MessageLevel.Info, "hud.tankFull"),
+                FlightRefusal.SellFirst => (MessageLevel.Info, "hud.sellFirst"),
+                FlightRefusal.Fuel => (MessageLevel.Error, "hud.fuel"),
+                FlightRefusal.NoDepot => (MessageLevel.Error, "hud.noDepot"),
+                FlightRefusal.Closed => (MessageLevel.Error, "hud.closed"),
+                FlightRefusal.Unfit => (MessageLevel.Error, "hud.unfit"),
+                FlightRefusal.Money => (MessageLevel.Error, "tip.refusedMoney"),
+                FlightRefusal.FleetFull => (MessageLevel.Error, "tip.refusedFull"),
+                FlightRefusal.NoBerth => (MessageLevel.Error, "tip.refusedYard"),
+                _ => (MessageLevel.Warning, "hud.orderBattery")
+            };
         }
 
         private enum FlightRefusal : byte
         {
             Busy,
             Empty,
+            HoldFull,
+            TankFull,
+            SellFirst,
+            Fuel,
+            NoDepot,
+            Closed,
+            Unfit,
             NoEnergy,
-            NoBuyer,
-            NoFuelRoute,
             Money,
             FleetFull,
             NoBerth

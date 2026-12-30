@@ -90,13 +90,16 @@ namespace SpaceJunkyard.Tests
             yield return ShowPopUp(News);
             _popUp.Leave(MessageEnd.Done);
             CollectionAssert.AreEqual(new[] { MessageEnd.Done }, _popUpLeft);
-            yield return Seconds(0.25f);
+            PassTime(0.25);
+            Assert.AreEqual(new Translate(0, 0), _popUp.style.translate.value, "Long enough to see the tick");
             var tick = _popUp.Q(className: "tick");
+            yield return Within(5, () => tick.resolvedStyle.opacity == 1 &&
+                _popUp.Q(className: "mark").resolvedStyle.unityBackgroundImageTintColor.a == 0);
             Assert.AreEqual("check", tick.resolvedStyle.backgroundImage.texture?.name);
             Assert.AreEqual(1, tick.resolvedStyle.opacity);
             Assert.AreEqual(0, _popUp.Q(className: "mark").resolvedStyle.unityBackgroundImageTintColor.a, "In the place of its sign");
             Assert.AreEqual(0, _popUp.style.translate.value.y.value);
-            PassTime(PopUp.DoneSeconds + 0.2 + PopUp.LeavingSeconds);
+            PassTime(PopUp.DoneSeconds - 0.05 + PopUp.LeavingSeconds);
             Assert.IsFalse(_popUp.Running);
         }
 

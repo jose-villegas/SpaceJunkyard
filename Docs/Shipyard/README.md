@@ -44,7 +44,7 @@ flowchart TB
 
 - **Burn time** then follows from the balance: `ShipBalance` throttles the engines until they push without turning the ship, and a throttled engine counts for less.
 - **Burn time, weight and flights are shown for a full tank and a full hold,** the heaviest the ship gets. Boosters are rated for 9.6 t, which is Mochi with a full tank and an empty hold.
-- **Flights** is the range of a full tank with a full hold, divided by a reference transfer: the change of speed from the parking orbit to the first ring. **< 1** means that the tank falls short of that transfer. It does not say whether the first trip needs a stop for fuel: `FirstTrip` works that out on its own.
+- **Flights** is the range of a full tank with a full hold, divided by a reference transfer: the change of speed from the parking orbit to the first ring. **< 1** means that the tank falls short of that transfer. It does not say whether the ship may launch: `FirstTrip` works that out on its own.
 
 | Design | Price | Cells | Full weight | Flights |
 |---|---:|---:|---:|---:|
@@ -67,7 +67,7 @@ The worst reason decides what the button looks like. `ShipInspection.State` hold
 | 1 | **No balanced push:** no direction in which the engines push without turning the ship. Tanks and holds may be full or empty | After the check | Grey, mistake |
 | 2 | **Too expensive** | At once | Grey, money |
 | 3 | **Something is missing:** booster, tank, solar wing, collector or hold. The battery must hold two ignitions, 20 units | At once | Grey, incomplete |
-| 3 | **Not enough fuel for a first trip,** a pickup and a sale with refills on the way (`FirstTrip`) | After the check | Grey, incomplete |
+| 3 | **Not enough fuel.** A full tank has to do for the way to every pocket, and from every depot for a sale with a full hold and for a next pickup, each time with enough left to reach a depot (`FirstTrip`) | After the check | Grey, incomplete |
 | 3 | **A refit could not reach a depot** with the fuel and cargo aboard | After the check | Grey, incomplete |
 | 4 | Still checking | | Dots |
 | 5 | None | | Green |
@@ -85,7 +85,7 @@ A launch from the yard always starts a new game. The blueprint, its clay and the
 
 ## Refit
 
-`RefitBay` opens the yard on top of the flight. As long as it exists, the simulation stands still.
+**Rebuild** on the ship's panel opens the yard on top of the flight (`RefitBay`). As long as it exists, the simulation stands still.
 
 | Rule | Reason |
 |---|---|

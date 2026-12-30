@@ -100,6 +100,18 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AGameOfAnEarlierVersionIsNotOfferedAndANewOneIsSaved()
+        {
+            Store(Take(Flying()), GameSaves.Version - 1);
+            var slot = new AutoSlot(_disk);
+            Assert.IsFalse(Load(slot).Loadable);
+            Assert.IsNull(Done(slot.PrepareAsync(ShipBlueprintTests.Catalog())));
+            var next = Take(Flying());
+            Assert.IsNull(Done(slot.SaveAsync(next)));
+            Assert.AreEqual(next.Game, Load(new AutoSlot(_disk)).Save.Game);
+        }
+
+        [Test]
         public void ADamagedGameOffersTheStateBeforeItAndBothAreKept()
         {
             var save = Take(Flying());
@@ -305,7 +317,7 @@ namespace SpaceJunkyard.Tests
                 CollectionTests.SolarTick(fleet.World, 1);
             }
             Assert.AreEqual(mark, snapshot.Mark());
-            fleet.Order(ship, false);
+            fleet.Order(ship, OrderAction.Collect);
             var ordered = snapshot.Mark();
             Assert.AreNotEqual(mark, ordered);
             fleet.Cash = 1000;
@@ -401,9 +413,11 @@ namespace SpaceJunkyard.Tests
             var ways = new HashSet<bool>();
             for (var i = 0; i < 7200 && ways.Count < 2; i++)
             {
-                if (fleet.Work(ship).Phase == CollectionPhase.Idle)
+                // It sells after the first cells. Until its hold is full it would make no other trip.
+                var order = fleet.Load(ship) > 0 ? OrderAction.Sell : OrderAction.Collect;
+                if (fleet.Work(ship).Takes(order, default))
                 {
-                    fleet.Order(ship, false);
+                    fleet.Order(ship, CollectionTests.Possible(fleet.Manager, ship, order));
                 }
                 CollectionTests.SolarTick(fleet.World, 0.5f);
                 var flight = fleet.Manager.GetComponentData<OrbitTransfer>(ship);
@@ -411,7 +425,8 @@ namespace SpaceJunkyard.Tests
                 var exhaust = new EngineExhaust { Duration = 2, Remaining = 1 };
                 exhaust.Relight(flight);
                 Assert.AreEqual(flight.Burning ? 2 : 0, exhaust.Remaining);
-                if (flight.Burning)
+                // A trip on one ring is at its first burn as soon as it is planned, and ignites in the next step.
+                if (flight.Burning && flight.Committed)
                 {
                     Assert.AreEqual(ignition < 0, exhaust.Retrograde, $"Step {i}");
                     ways.Add(exhaust.Retrograde);

@@ -341,11 +341,13 @@ namespace SpaceJunkyard.Tests
             var settings = commands.panelSettings;
             _flight = _root;
             HoldBattery(tracker.TrackedEntity);
-            SetPhase(tracker.TrackedEntity, CollectionPhase.NoFuelRoute);
+            yield return SetCharge(tracker.TrackedEntity, 0);
             yield return Within(5, () => Shown(MessageIcon) && MessageCount == "1");
             SpaceJunkyardTests.Submit(MessageIcon);
             yield return Within(5, () => Lines().Count == 1);
             yield return Arrive();
+            // Two pages for every language on every phone, and only where things lie counts.
+            PressesTakeNoTime();
             var messages = 0;
             try
             {
@@ -358,9 +360,11 @@ namespace SpaceJunkyard.Tests
                     foreach (var language in text.Set.All)
                     {
                         text.Use(language);
-                        yield return null;
-                        yield return null;
                         var where = $"{screen.Name} at {screen.Size}%, {language.Code}";
+                        // Where the message leaves the ship only a line, that has no page.
+                        yield return ShowPage("details");
+                        CheckFlightPanels(resources.rootVisualElement, camera, tracker.TrackedEntity, $"{where}, details");
+                        yield return ShowPage("commands");
                         var (ship, panels) = CheckFlightPanels(resources.rootVisualElement, camera, tracker.TrackedEntity, where);
                         if (language == text.Source)
                         {
@@ -368,9 +372,8 @@ namespace SpaceJunkyard.Tests
                             CheckFingers(resources.rootVisualElement, where);
                         }
 
-                        Assert.AreEqual(RoleText.Bare(text.Get("hud.noFuelRoute")), Said(), where);
+                        Assert.AreEqual(RoleText.Bare(text.Get("hud.noEnergy")), Said(), where);
                         CheckLine(Lines()[0], ship, panels, where);
-                        Assert.IsTrue(Shown(_root.Q("fuel-percent")), $"{where}: the ship had to give way");
                         messages++;
                     }
                 }
@@ -385,11 +388,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(FlightScreens().Count() * text.Set.All.Count, messages);
         }
 
-        // On the smallest phone at the largest size, the slim ship panel still says why an order failed or why the ship waits,
-        // in every language, readable and clear of the other panels and the ship. An empty ship in its berth shows Collect and
-        // Refit with their words whole.
+        // On the smallest phone at the largest size, the slim ship panel still says that the hold is full or why the ship waits,
+        // in every language, readable and clear of the other panels and the ship, with the words of its commands whole.
         [UnityTest]
-        public IEnumerator SlimFlightSaysWhyAndKeepsBothOrders()
+        public IEnumerator SlimFlightSaysWhyAndKeepsItsCommands()
         {
             yield return new EnterPlayMode();
             // Launched from the yard, so the ship has a berth to come back to.
@@ -418,29 +420,9 @@ namespace SpaceJunkyard.Tests
                 yield return OpenTime();
                 HoldBattery(ship);
 
-                // Collect with an empty tank finds no route to fuel.
+                yield return SetCells(ship, World.GetComponentData<ShipCargo>(ship).Capacity);
+                yield return CheckSlimFlight("hud.full", resources, camera, tracker, () => checks++);
                 yield return SetCells(ship, 5);
-                SetFuel(ship, 0);
-                PressFlight("collect");
-                yield return Within(5, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.NoFuelRoute);
-                SetPhase(ship, CollectionPhase.NoFuelRoute);
-                yield return CheckSlimFlight("hud.noFuelRoute", resources, camera, tracker, () => checks++);
-
-                // Sell with every buyer closed finds no buyer.
-                var order = World.GetComponentData<Collector>(ship);
-                order.Finish();
-                World.SetComponentData(ship, order);
-                SetFuel(ship, 1);
-                yield return Within(5, () => _flight.Q("sell").enabledSelf);
-                OpenBuyers(false);
-                PressFlight("sell");
-                yield return Within(5, () => World.GetComponentData<Collector>(ship).Phase == CollectionPhase.NoBuyer);
-                SetPhase(ship, CollectionPhase.NoBuyer);
-                yield return CheckSlimFlight("hud.noBuyer", resources, camera, tracker, () => checks++);
-                order = World.GetComponentData<Collector>(ship);
-                order.Finish();
-                World.SetComponentData(ship, order);
-                OpenBuyers(true);
 
                 // A flat battery, as after a long eclipse.
                 yield return SetCharge(ship, 0);
@@ -452,14 +434,14 @@ namespace SpaceJunkyard.Tests
                 yield return Within(5, () => _flight.Q<Label>("status").text == LocalizerHost.Current.Get("hud.lowBattery"));
                 Assert.AreEqual("", Said(), "The status says it");
                 yield return CheckSlimFlight("hud.lowBattery", resources, camera, tracker, () => checks++);
-                order = World.GetComponentData<Collector>(ship);
+                var order = World.GetComponentData<Collector>(ship);
                 order.Finish();
                 World.SetComponentData(ship, order);
                 yield return SetCharge(ship, 0.9);
 
-                // Sold out, the empty ship waits in its berth with Collect and Refit.
+                // Sold out, the empty ship waits in its berth, and its receipt leaves it a line.
                 yield return Sell(ship, 5);
-                Assert.IsTrue(Shown(_flight.Q("refit")), "Refit in the berth");
+                Assert.IsTrue(_flight.Q("refit").enabledSelf, "Refit in the berth");
                 yield return CheckSlimFlight(null, resources, camera, tracker, () => checks++);
             }
             finally
@@ -469,7 +451,112 @@ namespace SpaceJunkyard.Tests
                 camera.targetTexture = null;
                 LeavePhone(saved);
             }
-            Assert.AreEqual(5 * ((Localizer)LocalizerHost.Current).Set.All.Count, checks);
+            Assert.AreEqual(4 * ((Localizer)LocalizerHost.Current).Set.All.Count, checks);
+        }
+
+        // The open list and the quote on the smallest phone at the largest size, with the longest words of each order and the
+        // longest numbers. Only the arrow of the quote has words of its own, on up to two lines.
+        [UnityTest]
+        public IEnumerator TheListAndTheQuoteFitTheSmallestPhone()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            World.SetComponentData(ship, new ShipFuel(0.15) { Remaining = 0.14 });
+            yield return SetCells(ship, 5);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var text = (Localizer)LocalizerHost.Current;
+            var list = Field<ShipFrame>(UnityEngine.Object.FindAnyObjectByType<SalvageHud>(), "_frame").List;
+            var panel = _flight.Q(className: "station-list");
+            var commit = panel.Q<Button>(className: "station-commit");
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Fold(null, "ship-toggle", PanelSize.Open);
+                foreach (var order in new[] { "refuel", "collect", "sell" })
+                {
+                    foreach (var language in LongestOf(text, $"hud.{order}", commit))
+                    {
+                        text.Use(language);
+                        PressFlight(order);
+                        // Or it would write its own numbers again.
+                        Field<IVisualElementScheduledItem>(list, "_updates").Pause();
+                        UseLongNumbers(panel);
+                        yield return LayoutSettles();
+                        var where = $"{order}, {language.Code}";
+                        CheckFit(panel.Q(className: "station-head"), where);
+                        CheckFit(panel.Q(className: "station-foot"), where);
+                        var rows = panel.Query<StationListRow>().Where(Shown).ToList();
+                        Assert.Greater(rows.Count, 2);
+                        // Those further down lie below the edge, but are as wide.
+                        rows.Take(2).ToList().ForEach(row => CheckFit(row, where));
+                        foreach (var name in rows.Select(row => row.Q<Label>(className: "station-name")))
+                        {
+                            Assert.LessOrEqual(name.MeasureTextSize(name.text, 0, VisualElement.MeasureMode.Undefined, 0,
+                                VisualElement.MeasureMode.Undefined).x, name.contentRect.width + 1, $"{where}: {name.text}");
+                        }
+                        SpaceJunkyardTests.Submit(rows[0].Details);
+                        UseLongNumbers(panel);
+                        yield return LayoutSettles();
+                        Assert.IsTrue(list.Quotes && Shown(commit), where);
+                        CheckFit(panel, where);
+                        list.GoBack();
+                        list.GoBack();
+                        yield return LayoutSettles();
+                    }
+                }
+                // The lowest screen there is.
+                var low = FlightPhones.Single(phone => phone.Name == "iPhone 13 mini");
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, low.Width, low.Height, low.Dpi);
+                PressFlight("collect");
+                yield return LayoutSettles();
+                var money = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement.Q("resources-panel").worldBound;
+                Assert.IsTrue(Shown(panel) && money.yMax <= panel.worldBound.yMin, $"The list at {panel.worldBound} covers the money at {money}");
+            }
+            finally
+            {
+                text.Use(text.Source);
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        // The language with the widest words, and the one with the widest single word, which cannot go on in another line.
+        private static IEnumerable<Language> LongestOf(Localizer text, string key, TextElement label)
+        {
+            var (whole, single) = ((text.Source, 0f), (text.Source, 0f));
+            // One of its own, so the whole flight does not change with every language.
+            using var reader = new Localizer(text.Set);
+            foreach (var language in text.Set.All)
+            {
+                reader.Use(language);
+                var words = reader.Get(key);
+                whole = Longer(whole, words);
+                single = words.Split(' ').Aggregate(single, Longer);
+
+                (Language, float) Longer((Language, float Width) most, string piece)
+                {
+                    var width = label.MeasureTextSize(piece, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+                    return width > most.Width ? (language, width) : most;
+                }
+            }
+            return new[] { whole.Item1, single.Item1 }.Distinct();
+        }
+
+        private static void UseLongNumbers(VisualElement panel)
+        {
+            foreach (var (kind, words) in new[] { ("kind-time", "999:59"), ("kind-fuel", "999%"), ("kind-money", "$9999"), ("kind-cargo", "128/128") })
+            {
+                foreach (var figure in panel.Query<StationFigure>(className: kind).ToList())
+                {
+                    figure.Show(kind == "kind-cargo" && figure.GetFirstAncestorOfType<StationListRow>() != null ? "+128" : words);
+                }
+            }
         }
 
         private IEnumerator CheckSlimFlight(string why, VisualElement resources, Camera camera,
@@ -483,13 +570,10 @@ namespace SpaceJunkyard.Tests
                 camera.transform.parent.position == (Vector3)tracker.TrackedTransform.Position);
             yield return null;
             yield return null;
-            if (why is "hud.noFuelRoute" or "hud.noBuyer" or "hud.noEnergy")
+            if (why == "hud.noEnergy")
             {
                 yield return Within(5, () => _flight.Q("message-panel").ClassListContains("here"));
                 Assert.AreEqual("", Said(), "The state line says it");
-                yield return LinesAreGone();
-                SpaceJunkyardTests.Submit(MessageIcon);
-                Assert.AreEqual(RoleText.Bare(text.Get(why)), Said(), "Asked for");
             }
             foreach (var language in text.Set.All)
             {
@@ -527,7 +611,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // The panels of the flight on the screen and clear of each other and of the ship it follows, with every word whole.
-        // Whatever a narrow layout folds, the ship keeps its state, its meters and its orders in sight.
+        // The ship has its state and its commands or its readings in sight, or only the commands in a line.
         private (Rect Ship, VisualElement[] Panels) CheckFlightPanels(VisualElement resources, Camera camera, Entity tracked, string where)
         {
             var screen = _root.panel.visualTree.worldBound;
@@ -545,7 +629,10 @@ namespace SpaceJunkyard.Tests
                     Assert.IsFalse(panel.worldBound.Overlaps(other.worldBound), $"{where}: {panel.name} at {panel.worldBound} covers {other.name} at {other.worldBound}");
                 }
             }
-            foreach (var name in new[] { "status", "fuel-percent", "energy-percent", "cargo-count", "ship-toggle", "collect" })
+            var open = SizeOf(selection) == PanelSize.Open;
+            var details = Shown(_root.Q(className: "readings"));
+            var parts = (details ? new[] { "fuel-value", "energy-value", "cargo-value" } : new[] { "refuel", "refit", "collect", "sell" }).Append("ship-toggle");
+            foreach (var name in open ? parts.Append("status") : parts)
             {
                 var item = _root.Q(name);
                 Assert.IsTrue(Shown(item), $"{where}: {name} is hidden");
@@ -554,13 +641,17 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(string.IsNullOrEmpty(_root.Q<Label>("status").text), $"{where}: the ship says nothing");
             // One width on each side, whatever is open there. The menu keeps the corner beside the money.
             var (money, map, strip) = (panels[3].worldBound, panels[1].worldBound, panels[2].worldBound);
-            Assert.AreEqual(selection.worldBound.xMax, money.xMax, 0.6f, $"{where}: the left column");
+            Assert.IsTrue(!open || Mathf.Abs(selection.worldBound.xMax - money.xMax) < 0.6f, $"{where}: the left column");
+            if (details)
+            {
+                var bars = new[] { "fuel-fill", "energy-fill", "cargo-fill" }.Select(name => _root.Q(name).parent.worldBound).ToArray();
+                Assert.IsTrue(bars.All(bar => Mathf.Abs(bar.xMin - bars[0].xMin) < 0.01f && Mathf.Abs(bar.xMax - bars[0].xMax) < 0.01f), $"{where}: the bars line up");
+            }
             Assert.GreaterOrEqual(money.xMin, selection.worldBound.xMin + 48, $"{where}: room for the menu");
             if (SizeOf(panels[1]) == PanelSize.Open && SizeOf(panels[2]) == PanelSize.Open)
             {
                 Assert.AreEqual((map.xMin, map.xMax), (strip.xMin, strip.xMax), $"{where}: the right column");
             }
-            Assert.AreNotEqual(Shown(_root.Q("sell")), Shown(_root.Q("refit")), $"{where}: Sell or Refit");
             CheckFit(selection, where);
             CheckFit(_root.Q("simulation-panel"), where);
             CheckFit(_root.Q("orbit-panel"), where);
@@ -1185,13 +1276,13 @@ namespace SpaceJunkyard.Tests
         // Until the camera has stopped drawing back and turning towards the bench.
         private IEnumerator FramingSettles()
         {
-            var deadline = Time.realtimeSinceStartup + 10;
+            var patience = new Patience(10);
             var still = 0;
             var size = float.NaN;
             var place = Vector3.positiveInfinity;
             while (still < 3)
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "The view kept moving");
+                patience.Check("The view kept moving");
                 yield return null;
                 still = size.Equals(_camera.orthographicSize) && place == _camera.transform.position ? still + 1 : 0;
                 size = _camera.orthographicSize;
@@ -1289,7 +1380,9 @@ namespace SpaceJunkyard.Tests
         private void CheckFingers(VisualElement root, string where, List<string> misses = null)
         {
             var dp = DpPerPoint;
-            foreach (var control in root.Query<VisualElement>().Where(item => item is Button or TextField && item.name != "pop-up-out" && Shown(item)).ToList())
+            // The head of a panel without its picture takes no finger.
+            foreach (var control in root.Query<VisualElement>().Where(item => item is Button or TextField && item.name != "pop-up-out" &&
+                Shown(item) && !(item.ClassListContains("slim-head") && item.pickingMode == PickingMode.Ignore)).ToList())
             {
                 // Its own size: a pressed button shrinks for a moment, but not where a finger finds it.
                 var size = control.layout.size * dp;

@@ -61,6 +61,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             yield return null;
             Assert.IsTrue(Clock().Paused);
+            Assert.AreEqual(DisplayStyle.None, _hud.Q(className: "station-list").resolvedStyle.display, "Space opened its list");
             Assert.AreEqual(1, _sounds, "One key, one sound");
             Assert.AreEqual((0, "", DisplayStyle.Flex), (sign.Triangles, _hud.Q("time-toggle").Q<Label>(className: "fold-value").text, badge.resolvedStyle.display));
             Assert.IsTrue(_hud.Q("speed-20").ClassListContains("next") && _hud.Q("pause").ClassListContains("chosen"), "What it goes on with");
@@ -92,7 +93,7 @@ namespace SpaceJunkyard.Tests
             }
             Assert.AreEqual(flame.Remaining, Manager.GetComponentData<EngineExhaust>(ship).Remaining, "The flame goes on");
             Manager.SetComponentData(ship, battery);
-            SpaceJunkyardTests.Submit(collect);
+            SpaceJunkyardTests.Order(_hud, "collect");
             yield return SpaceJunkyardTests.AwaitChange(() => Manager.GetComponentData<Collector>(ship).Target != Entity.Null);
             var left = Manager.GetComponentData<OrbitTransfer>(ship).Remaining;
             var end = Time.realtimeSinceStartup + 0.5f;

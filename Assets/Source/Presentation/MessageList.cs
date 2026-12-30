@@ -14,6 +14,8 @@ namespace SpaceJunkyard.Presentation
         private const float Row = 48;
         private const float Gap = 4;
         private const float Below = 6;
+        // What one line or the icon takes from whatever is below.
+        private const float Room = Row + Below;
         // The most of the height of the screen that the lines take.
         private const float Share = 0.4f;
         private const long FadeMilliseconds = 200;
@@ -33,6 +35,8 @@ namespace SpaceJunkyard.Presentation
         private readonly IVisualElementScheduledItem _moveAgain;
         private Line _latest;
         private bool _tight;
+        private bool _shut;
+        private bool _lends;
         private bool _closed;
         // A finger or the wheel scrolled the list. Only a new warning or error moves it again, and no receipt.
         private bool _byHand;
@@ -50,6 +54,9 @@ namespace SpaceJunkyard.Presentation
         internal float Least { get; private set; }
         internal float Wanted => Least > 0 ? Mathf.Max(Row, Mathf.Min(Most, Content - Gap)) + Below : 0;
 
+        // The same with only its highest line, which may have words in two rows. One that waits for room counts too.
+        internal float Fewest => TightHeight() - Gap + Below;
+
         // Only one line in sight, and the others scroll. Without news that is the most important one.
         internal bool Tight
         {
@@ -66,6 +73,48 @@ namespace SpaceJunkyard.Presentation
                 }
             }
         }
+
+        // Without any room for it. What comes or is there waits, and has its full time once it is back.
+        internal bool Shut
+        {
+            set
+            {
+                if (_shut == value)
+                {
+                    return;
+                }
+                _shut = value;
+                foreach (var line in _lines)
+                {
+                    if (value)
+                    {
+                        line.Wait();
+                    }
+                    else
+                    {
+                        line.GoOn();
+                    }
+                }
+                Follow();
+            }
+        }
+
+        // A line made room for the answer to a tap, so nothing else may take that room yet.
+        internal bool Lends
+        {
+            get => _lends;
+            set
+            {
+                if (_lends != value)
+                {
+                    _lends = value;
+                    Changed?.Invoke();
+                }
+            }
+        }
+
+        // There is something to read now, or there would be with some room.
+        internal bool Speaks => _lends || _lines.Exists(line => line.Shown || line.Waits);
 
         private float Most => Mathf.Max(Row, Share * _area.layout.height);
         private float Content => _stack.layout.height;
@@ -233,7 +282,7 @@ namespace SpaceJunkyard.Presentation
                 _badge.Show(worst);
                 _toggle.Value = $"{count}";
                 _gone.Pause();
-                _panel.style.display = DisplayStyle.Flex;
+                _panel.style.display = _shut ? DisplayStyle.None : DisplayStyle.Flex;
             }
             else if (Least > 0)
             {
@@ -241,13 +290,9 @@ namespace SpaceJunkyard.Presentation
             }
             _panel.EnableInClassList("here", count > 0);
             _panel.EnableInClassList("still", UiMotion.Reduced);
-            Least = count > 0 ? Row + Below : 0;
+            Least = count > 0 ? Room : 0;
             // Without a line there is only the icon, though the player left the list open.
             var empty = !_lines.Exists(line => line.Shown);
-            if (empty)
-            {
-                _toggle.Answers = false;
-            }
             _toggle.GiveWay(empty);
             Changed?.Invoke();
         }
@@ -278,7 +323,7 @@ namespace SpaceJunkyard.Presentation
             var height = Row + Gap;
             foreach (var line in _lines)
             {
-                if (line.Shown)
+                if (line.Shown || line.Waits)
                 {
                     height = Mathf.Max(height, line.Footprint);
                 }
@@ -336,6 +381,8 @@ namespace SpaceJunkyard.Presentation
             // Rounded to pixels, its height alone cannot tell.
             internal bool Opened => !_moves && Place.layout.height >= OpenHeight - 0.5f;
             internal bool Missing => Counts && !Shown;
+            // It would be in sight if the list had room.
+            internal bool Waits { get; private set; }
             internal float OpenHeight => _receipt ? _receiptHeight + Gap :
                 UiMotion.Reduced ? (_popUp.layout.height > Row ? _popUp.layout.height : Row) : Row + Gap;
             internal float Footprint => OpenHeight + (UiMotion.Reduced && !_receipt ? Gap : 0);
@@ -384,11 +431,9 @@ namespace SpaceJunkyard.Presentation
                 return _owed && _reason == reason;
             }
 
-            // The same reason again only follows the language. News is over with its line. An answer to the player shows even
-            // while the list is closed. A quiet one only counts on the icon: it comes when it is no longer quiet, or when the
-            // player taps the icon.
-            internal void Tell(int reason, MessageLevel level, string words, string value = "", bool news = false, bool answer = false,
-                bool quiet = false)
+            // The same reason again only follows the language. News is over with its line. A quiet one only counts on the
+            // icon: it comes when it is no longer quiet, or when the player taps the icon.
+            internal void Tell(int reason, MessageLevel level, string words, string value = "", bool news = false, bool quiet = false)
             {
                 var known = _reason == reason;
                 (_reason, Level, _news) = (reason, level, news);
@@ -402,7 +447,7 @@ namespace SpaceJunkyard.Presentation
                     if (_owed && !quiet)
                     {
                         _owed = false;
-                        Come(false);
+                        Come();
                     }
                     return;
                 }
@@ -417,17 +462,39 @@ namespace SpaceJunkyard.Presentation
                     _list.Follow();
                     return;
                 }
-                Come(answer);
+                Come();
             }
 
-            private void Come(bool answer)
+            // The list has no room any more.
+            internal void Wait()
             {
-                if (answer)
+                if (Shown)
                 {
-                    _list._toggle.Answers = true;
+                    Waits = true;
+                    _keepForReview = _news;
+                    Fold();
                 }
-                // In a closed list, only an answer shows. What it turns into is still the answer.
-                if (_list._toggle.Chosen == PanelSize.Open || answer || Shown)
+            }
+
+            internal void GoOn()
+            {
+                if (Waits)
+                {
+                    Waits = _keepForReview = false;
+                    Come();
+                }
+            }
+
+            private void Come()
+            {
+                if (_list._shut && _list._toggle.Chosen == PanelSize.Open)
+                {
+                    Waits = true;
+                    _list.Came?.Invoke();
+                    _list.Follow();
+                    return;
+                }
+                if (_list._toggle.Chosen == PanelSize.Open || Shown)
                 {
                     Say();
                 }
@@ -444,7 +511,7 @@ namespace SpaceJunkyard.Presentation
                 if (_reason != 0)
                 {
                     _reason = 0;
-                    Counts = _owed = false;
+                    Counts = _owed = Waits = false;
                     _popUp.Leave(MessageEnd.Solved);
                     _list.Follow();
                 }
@@ -453,7 +520,7 @@ namespace SpaceJunkyard.Presentation
             internal void Forget()
             {
                 _reason = 0;
-                Counts = _owed = false;
+                Counts = _owed = Waits = false;
                 _popUp.Leave(MessageEnd.Aside, true);
                 _list.Follow();
             }

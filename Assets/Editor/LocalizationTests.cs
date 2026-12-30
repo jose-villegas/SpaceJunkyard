@@ -17,7 +17,7 @@ namespace SpaceJunkyard.Tests
         private static readonly Regex Damage = new(@"\?\s*\?|\?\w|\{[a-z](:[^}]*)?\}\s*\?|\uFFFD");
 
         // The texts that only messages show, and the state of the ship, which leaves the roles out.
-        private static readonly Regex Marked = new(@"^(tip\..+|hud\.(no(Buyer|FuelRoute|Energy)|cannotSave))$");
+        private static readonly Regex Marked = new(@"^(tip\..+|hud\.(noEnergy|cannotSave))$");
 
         [Test]
         public void ShippedLanguages_HaveCompleteTablesAndGlyphs()
