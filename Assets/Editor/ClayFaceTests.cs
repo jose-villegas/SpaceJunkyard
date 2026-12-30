@@ -500,7 +500,7 @@ namespace SpaceJunkyard.Tests
             var slide = typeof(ShipyardHud).GetMethod("Slide", BindingFlags.Instance | BindingFlags.NonPublic);
             try
             {
-                WriteBrokenShips();
+                WriteBrokenShip("part");
                 LoadMochi();
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
@@ -516,6 +516,13 @@ namespace SpaceJunkyard.Tests
                 yield return Seconds(0.3f);
                 yield return AssertGoneOnceOpen(_root.Q("details"), () => Press("design-toggle"), "figures");
                 Press("open");
+                // One ship does not make the list scroll, so its row is there four times.
+                var designs = typeof(ShipyardHud).GetField("_designs", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(Hidden<ShipyardHud>("_hud"));
+                var add = typeof(DesignList).GetMethod("AddRow", BindingFlags.Instance | BindingFlags.NonPublic);
+                for (var i = 0; i < 3; i++)
+                {
+                    add.Invoke(designs, new object[] { ShipFile.Find(_yard.DraftPath, ShipBlueprintTests.Catalog()) });
+                }
                 yield return AssertGone(_root.Q<ScrollView>("choices"), "designs", 1.5f);
             }
             finally
@@ -525,6 +532,149 @@ namespace SpaceJunkyard.Tests
             yield return InLauncher((menu, _) => AssertLanguagesGone(menu), true);
             yield return AssertStationsGone();
             Assert.IsEmpty(_ends, "Steps of 255");
+        }
+
+        // The window of the messages does not cut off their shadow.
+        [UnityTest]
+        public IEnumerator AMessageHasRoomForItsShadow()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            // Open, it says itself that there is no energy.
+            yield return CloseShip();
+            var ship = Ship(World);
+            HoldBattery(ship);
+            SetSale(ship);
+            yield return Within(5, () => Lines().Any(each => Mathf.Abs(each.worldBound.xMin - each.parent.worldBound.xMin) < 0.01f && each.parent.layout.height > 48));
+            yield return LayoutSettles();
+            var line = Lines().Single();
+            var list = _root.Q<ScrollView>("messages");
+            var window = Seen(list, line);
+            Assert.AreEqual(list.worldBound.xMin, line.worldBound.xMin, 0.5f, "It stays in its place");
+            Assert.AreEqual(list.worldBound.xMax, line.worldBound.xMax, 0.5f, "and is as wide");
+            var clay = new FacePaint(ClayFace.Skin.Find("panel"), null, ClayFaces.Colour(line).Value, Color.clear, line.layout.size, 1);
+            Assert.GreaterOrEqual(window.xMax - line.worldBound.xMax, clay.Shadow(Vector2.right), "At its right");
+            Assert.GreaterOrEqual(window.yMax - line.worldBound.yMax, clay.Shadow(Vector2.up), "Below it");
+            Assert.GreaterOrEqual(line.worldBound.yMin - window.yMin, clay.Shadow(Vector2.down), "Above it");
+            Assert.GreaterOrEqual(line.worldBound.xMin - window.xMin, clay.Shadow(Vector2.left), "At its left");
+
+            // On its way it ends before its icon and at its own place, also beside one that stays and keeps its shadow.
+            line.Leave(MessageEnd.SentAway);
+            yield return AssertCutWhileItMoves(list, line, null, "Out alone");
+            SetSale(ship, 2);
+            yield return SetCharge(ship, 0);
+            yield return Within(5, () => Lines().Count == 2);
+            yield return Arrive();
+            var other = Lines()[1];
+            line.Leave(MessageEnd.SentAway);
+            yield return AssertCutWhileItMoves(list, line, other, "Out above another");
+            SetSale(ship, 3);
+            yield return Within(5, () => line.Strays);
+            yield return AssertCutWhileItMoves(list, line, other, "In above another");
+            other.Leave(MessageEnd.SentAway);
+            yield return AssertCutWhileItMoves(list, other, line, "Out below another");
+            Assert.IsTrue(line.Shown);
+        }
+
+        private static IEnumerator AssertCutWhileItMoves(ScrollView list, PopUp line, PopUp other, string way)
+        {
+            var frames = 0;
+            yield return null;
+            while (line.Strays)
+            {
+                frames++;
+                var seen = Seen(list, line);
+                Assert.GreaterOrEqual(seen.xMin, list.worldBound.xMin - 0.5f, $"{way}: under its icon");
+                Assert.GreaterOrEqual(seen.yMin, line.parent.worldBound.yMin - 0.5f, $"{way}: above its place");
+                Assert.IsTrue(other == null || Seen(list, other).xMin < other.worldBound.xMin - 1, $"{way}: the other one lost its shadow");
+                yield return null;
+            }
+            Assert.Greater(frames, 0, $"{way}: it was never on its way");
+            yield return LayoutSettles();
+        }
+
+        // What the list and its own place let through of a line.
+        private static Rect Seen(ScrollView list, PopUp line)
+        {
+            var window = list.contentViewport.worldBound;
+            var place = line.parent.ClassListContains("cut") ? line.parent.worldBound : window;
+            return Rect.MinMaxRect(Mathf.Max(window.xMin, place.xMin), Mathf.Max(window.yMin, place.yMin),
+                Mathf.Min(window.xMax, place.xMax), Mathf.Min(window.yMax, place.yMax));
+        }
+
+        // A list that scrolls ends at the round corners of its panel, and so does its soft end, which has the shadow of the panel in it.
+        [UnityTest]
+        public IEnumerator NothingOfAListLiesOutsideTheCurveOfItsPanel()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            HoldBattery(Ship(World));
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            World.World.GetExistingSystemManaged<SalvageHudSystem>().RequestPause(true);
+            try
+            {
+                UiSize.Choose(130);
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Fold(null, "orbit-toggle", PanelSize.Open);
+                SpaceJunkyardTests.Submit(_root.Q<Button>(className: "map-to-stations"));
+                yield return FadesSettle();
+                yield return AssertCurve(_root.Q("orbit-panel"), _root.Q<ScrollView>(className: "map-station-rows"));
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(saved);
+            }
+        }
+
+        // The rim is half clear, and the soft end lays the same clay on it once more. A sign that shines through makes 100. In steps of 255.
+        private const int MostOnTheRim = 20;
+        private const int MostOutside = 2;
+
+        // Beside the round corners at the bottom of a panel it looks the same with the list as without it.
+        private IEnumerator AssertCurve(VisualElement panel, ScrollView list)
+        {
+            Assert.IsTrue(list.Q("fade-bottom").ClassListContains("shown"), "It goes on below");
+            var (edge, round) = (panel.worldBound, panel.resolvedStyle.borderBottomLeftRadius);
+            var corners = new[] { edge.xMin, edge.xMax - round }.Select(x => new Rect(x, edge.yMax - round, round, round)).ToArray();
+            var with = corners.Select(corner => Pixels(corner)).ToArray();
+            list.style.visibility = Visibility.Hidden;
+            yield return Seconds(0.2f);
+            var without = corners.Select(corner => Pixels(corner)).ToArray();
+            list.style.visibility = StyleKeyword.Null;
+            for (var i = 0; i < corners.Length; i++)
+            {
+                var high = with[i].GetLength(1);
+                foreach (var (from, to, limit) in new[] { (high - 1, high + 1.5f, MostOnTheRim), (high + 1.5f, 2f * high, MostOutside) })
+                {
+                    var (most, where) = Furthest(with[i], without[i], i == 0, from, to);
+                    Assert.LessOrEqual(most, limit, $"Steps of 255 at the {(i == 0 ? "left" : "right")}, {from} from the middle of the curve: {where}");
+                }
+            }
+        }
+
+        // The largest difference of a colour between these distances from the middle of a round corner at the bottom.
+        private static (int Most, string Where) Furthest(Color32[,] one, Color32[,] other, bool left, float from, float to)
+        {
+            var (most, where) = (0, "");
+            for (var x = 0; x < one.GetLength(0); x++)
+            {
+                for (var y = 0; y < one.GetLength(1); y++)
+                {
+                    var away = new Vector2(left ? one.GetLength(0) - x : x, y).magnitude;
+                    var (a, b) = (one[x, y], other[x, y]);
+                    var apart = Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b)));
+                    if (away > from && away <= to && apart > most)
+                    {
+                        (most, where) = (apart, $"{a} instead of {b} at {x}, {y}");
+                    }
+                }
+            }
+            return (most, where);
         }
 
         // The list of an order, over the panel of the ship. The time stands still, so its figures do too.

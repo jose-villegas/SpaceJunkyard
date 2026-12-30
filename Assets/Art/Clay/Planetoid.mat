@@ -32,6 +32,7 @@ Material:
     - _FieldPaint: 0
     - _Grain: 0.78
     - _PlainClay: 1
+    - _Planet: 1
     - _Roughness: 0.57
     - _Scale: 0.31
     - _Wrap: 0.24

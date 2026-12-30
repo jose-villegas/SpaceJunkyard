@@ -387,7 +387,7 @@ namespace SpaceJunkyard.Tests
             try
             {
                 // Waited for by hand: an operation yielded from a nested routine isn't.
-                var load = SceneManager.LoadSceneAsync(0);
+                var load = SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 yield return Within(30, () => load.isDone);
                 yield return null;
                 var document = GameObject.Find("Launcher").GetComponent<UIDocument>();

@@ -470,13 +470,13 @@ namespace SpaceJunkyard.Tests
                 HoldCheck(true);
                 OpenDesign(ShipBlueprintTests.Mochi("hold.large"));
                 Press("launch");
-                yield return SceneManager.LoadSceneAsync("Launcher");
+                yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 Assert.IsFalse(Gate.IsSet, "The old check still runs");
                 Gate.Set();
                 yield return null;
                 yield return null;
                 Assert.AreEqual(0, Launches());
-                yield return SceneManager.LoadSceneAsync("Shipyard");
+                yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
                 yield return EnterYard();
                 AssertSpecs("$0", "$1000", "0", "0");
                 yield return Settle();

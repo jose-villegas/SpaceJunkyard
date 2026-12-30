@@ -17,6 +17,7 @@ namespace SpaceJunkyard.Presentation
         internal const float CornerArm = 7.5f;
         internal const float CornerBend = 6.35f;
         internal const float CornerWidth = 2.28f;
+        internal const float DotRadius = 2.2f;
 
         private readonly int _wide, _high;
         // Of the face in its picture, and its size, in pixels.
@@ -46,12 +47,12 @@ namespace SpaceJunkyard.Presentation
         {
             var y = row - _from.y + 0.5f;
             var isTop = y < _size.y / 2;
-            var straight = _paint.Corner ? default : Along(isTop ? -y : y - _size.y, isTop ? -1 : 1);
+            var straight = _paint.Corner || _paint.Round > 0 ? default : Along(isTop ? -y : y - _size.y, isTop ? -1 : 1);
             var start = (_high - 1 - row) * _wide;
             for (var column = 0; column < _wide; column += 4)
             {
                 var x = column - _from.x + new float4(0.5f, 1.5f, 2.5f, 3.5f);
-                var four = _paint.Corner ? Corner(x, y) : Four(x, y, isTop, straight);
+                var four = _paint.Round > 0 ? Round(x, y) : _paint.Corner ? Corner(x, y) : Four(x, y, isTop, straight);
                 if (column + 4 <= _wide)
                 {
                     _pixels.ReinterpretStore(start + column, four);
@@ -129,6 +130,16 @@ namespace SpaceJunkyard.Presentation
             var inverse = -1 / math.max(distance, 0.75f);
             var width = CornerWidth * (1 - 0.13f * math.saturate(math.abs(u - v) / CornerArm));
             return Surface(x, y, (distance - width) / _point, nx * inverse * math.sign(dx), ny * inverse * math.sign(dy), 1, false);
+        }
+
+        private uint4 Round(float4 x, float y)
+        {
+            var dx = (x - _size.x / 2) * _point;
+            var dy = (y - _size.y / 2) * _point;
+            var length = math.sqrt(dx * dx + dy * dy);
+            // The way out. In the middle there is none.
+            var way = 1 / math.max(length, 0.75f);
+            return Surface(x, y, (length - _paint.Round) / _point, dx * way, dy * way, 1, false);
         }
 
         private uint4 Surface(float4 x, float y, float4 distance, float4 wayX, float4 wayY, float4 rim, bool4 hidden)

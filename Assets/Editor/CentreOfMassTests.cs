@@ -66,7 +66,7 @@ namespace SpaceJunkyard.Tests
             var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
             try
             {
-                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out _, out var error), error);
+                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out var error), error);
                 Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out var loaded, out error), error);
                 Assert.AreEqual(Of(ship).At(40, 0.15), Of(loaded).At(40, 0.15));
             }

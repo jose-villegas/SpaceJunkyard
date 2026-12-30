@@ -44,7 +44,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator OneMenuStaysOpenFromTheLauncherThroughTheYardIntoTheFlight()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var play = Root("Launcher").Q<Button>("play");
             yield return new WaitUntil(() => play.enabledInHierarchy, System.TimeSpan.FromSeconds(25), () => Assert.Fail("No launcher"));
@@ -55,7 +55,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(play.enabledInHierarchy, "Nothing under the menu answers");
             menu.RestoreStars(new[] { "game.money", "yard.parts" });
 
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return SpaceJunkyardTests.AwaitChange(() => Headings().FirstOrDefault() == "Yard");
             Assert.AreSame(menu, GameCheats.Menu);
             Assert.IsTrue(menu.IsOpen);
@@ -68,7 +68,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("yard.parts", Sheet.Q(className: "cheats-chip").userData);
 
             menu.Open();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return SpaceJunkyardTests.AwaitChange(() => Headings().FirstOrDefault() == "Flight");
             Assert.IsTrue(menu.IsOpen);
             var flight = Root("Commands");
@@ -77,7 +77,7 @@ namespace SpaceJunkyard.Tests
             yield return SpaceJunkyardTests.AwaitChange(() => flight.Q("speed-20").enabledInHierarchy);
             CollectionAssert.AreEqual(new[] { "game.money", "yard.parts" }, menu.ExportStars());
 
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             Assert.IsTrue(Root("Launcher").Q("home").enabledInHierarchy);
             Assert.AreSame(menu, GameCheats.Menu);
@@ -87,7 +87,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator FlightCheatsReachTheShipAndGeneralOnesAreNeverSaved()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
             var manager = world.EntityManager;
             var bridge = world.GetExistingSystemManaged<SalvageHudSystem>();
@@ -157,7 +157,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator OpeningTheMenuPutsAVolumeBackThatAFingerMoved()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var root = Root("Launcher");
             yield return new WaitUntil(() => root.Q("play").enabledInHierarchy, System.TimeSpan.FromSeconds(25), () => Assert.Fail("No launcher"));
@@ -432,7 +432,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator UnlimitedMoneyIsOnlyLent([Values("Start", "Yard", "Flight")] string from)
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return SwitchMoney(from == "Start", null);
             yield return OpenYard();
             var funds = Money();
@@ -552,7 +552,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator ARefitFollowsTheLoanButNoOtherMoney()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return MoorMochi();
             var own = Cash(World);
             yield return SwitchMoney(true, "Flight");

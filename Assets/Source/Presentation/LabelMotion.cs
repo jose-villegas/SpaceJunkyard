@@ -6,7 +6,6 @@ namespace SpaceJunkyard.Presentation
     // The target corners return to full light in real time, even while the trip is paused.
     internal struct MarkReveal
     {
-        internal const float Pale = 0.4f;
         private double? _since;
         private float _from;
 

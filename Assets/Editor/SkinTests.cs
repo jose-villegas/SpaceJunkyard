@@ -296,7 +296,35 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void PaleCornersKeepTheSameLightWithOnlyAThinContour()
+        public void ADotTakesTheLightOfTheCorners()
+        {
+            const int scale = 4;
+            const int size = 24 * scale;
+            var kind = Skin.Find("dot");
+            var paint = new FacePaint(kind, null, PaletteTests.Named("bead-tip"), Color.clear, 24 * Vector2.one, 1f / scale);
+            using var pixels = new NativeArray<uint>(size * size, Allocator.Temp);
+            var rows = new FaceRows(pixels, paint, false, size * Vector2Int.one, Vector2Int.zero, size * Vector2Int.one, Vector4.zero, scale);
+            for (var y = 0; y < size; y++)
+            {
+                rows.Execute(y);
+            }
+            var (edge, side) = (kind.Round, kind.Round - 0.6f);
+            foreach (var way in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right, new Vector2(0.6f, 0.8f), new Vector2(-0.8f, 0.6f) })
+            {
+                Assert.AreEqual(255, At(way * (edge - 0.3f)) >> 24, $"Solid to its edge at {way}");
+                // Its dark shadow begins right there.
+                Assert.Less(At(way * (edge + 0.3f)) & 255, 40, $"Ends at {way}");
+            }
+            Assert.Greater(At(new Vector2(0, side)) & 255, At(new Vector2(0, -side)) & 255, "Light above");
+            Assert.Greater(At(new Vector2(-side, 0)) & 255, At(new Vector2(side, 0)) & 255, "Light at the left");
+            Assert.AreEqual(255, At(Vector2.zero) >> 24, "Solid in the middle");
+
+            // Points from the middle, up and to the right.
+            uint At(Vector2 place) => pixels[Mathf.FloorToInt(size / 2 + place.y * scale) * size + Mathf.FloorToInt(size / 2 + place.x * scale)];
+        }
+
+        [Test]
+        public void CoveredCornersKeepTheSameLightWithOnlyAThinContour()
         {
             var face = PaletteTests.Named("bead-tip");
             var ghost = new FacePaint(Skin.Find("corner-ghost"), null, face, Color.clear, 34 * Vector2.one, 1f / 3);
@@ -321,11 +349,11 @@ namespace SpaceJunkyard.Tests
                 var kind = Skin.Find("corner");
                 var face = PaletteTests.Named("bead-tip");
                 FacePictures.Budget = 0;
-                Assert.IsNull(FacePictures.Corners(album, kind, face, true));
+                Assert.IsNull(FacePictures.Mark(album, kind, face, true));
                 FacePictures.Budget = double.PositiveInfinity;
-                var map = FacePictures.Corners(album, kind, face, true);
-                var space = FacePictures.Corners(album, kind, face, false);
-                var ghost = FacePictures.Corners(album, Skin.Find("corner-ghost"), face, false);
+                var map = FacePictures.Mark(album, kind, face, true);
+                var space = FacePictures.Mark(album, kind, face, false);
+                var ghost = FacePictures.Mark(album, Skin.Find("corner-ghost"), face, false);
                 // Finish the jobs before checking how the album publishes them.
                 map.Work.Complete();
                 space.Work.Complete();
@@ -339,9 +367,9 @@ namespace SpaceJunkyard.Tests
                 Assert.IsNull(ghost.Page);
                 Assert.IsNull(map.Page);
                 Assert.IsNull(space.Page);
-                Assert.AreSame(map, FacePictures.Corners(album, kind, face, true));
-                Assert.AreSame(space, FacePictures.Corners(album, kind, face, false));
-                Assert.AreSame(ghost, FacePictures.Corners(album, Skin.Find("corner-ghost"), face, false));
+                Assert.AreSame(map, FacePictures.Mark(album, kind, face, true));
+                Assert.AreSame(space, FacePictures.Mark(album, kind, face, false));
+                Assert.AreSame(ghost, FacePictures.Mark(album, Skin.Find("corner-ghost"), face, false));
                 Assert.LessOrEqual(4 * pale.width * pale.height, 52 * 1024);
                 Assert.LessOrEqual(4 * (small.width * small.height + large.width * large.height), 80 * 1024);
             }

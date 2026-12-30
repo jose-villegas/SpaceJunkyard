@@ -24,18 +24,18 @@ Build, fly, collect, sell, refuel and rebuild with one ship. All panels have the
 - Build a ship in the [yard](../Shipyard/), launch it, collect, sell, and refit it at a habitat after a sale.
 - Parts that [stand on the clay](../Shipyard/Parts.md#how-a-part-stands) under the finger, solar wings one by one, and a good first place for a tapped part.
 - A view in flight that keeps its angle to the ship once it was turned by hand.
-- Refuelling, by itself and for free.
+- Every trip as [an order](Places.md#orders) to a place from a list, also to refuel, which costs money.
+- The ship panel and the map panel [in their final form](../Salvage/Panels.md).
+- Copies of a part around the ship, and parts that [stay in the air](../Shipyard/Bench.md#copies) until they get their place.
 - A second ship like the first, which already reaches into milestone 3.
 - Panels and buttons of clay, with sound and vibration, in 19 languages.
-- A game that [saves itself](../Salvage/README.md#your-game-is-kept) and goes on where it stopped.
+- A game that [saves itself](../Salvage/Saves.md) and goes on where it stopped.
 
-**Being built, in this order:**
+**Being built:**
 
 | Part | What it brings | State |
 |---|---|---|
 | **Code folders** | Nothing for the player. Code is sorted by topic, so new code finds its place | In work |
-| **Ship panel** | Its final form, with [a place chosen from a list and paid refuelling](Places.md) | In work |
-| **Map panel** | Orbit and list of stations, built from the same pieces as the ship panel | Next, after the ship panel |
 
 **The look:**
 
@@ -52,7 +52,6 @@ The last two go in together. With softer clay alone, a ship with the Sun behind 
 
 - **Without help.** It has to be seen with people who have never played it. Until then nobody knows.
 - **Smoothly.** The goal is 60 frames a second. The yard held it in tests on one phone and one tablet while a part was dragged, but parts have learned to stand on the clay since then. That, the new look and weaker phones still have to be measured.
-- **All panels in their final form.** The ship panel and the map panel are not there yet.
 - **The look.** None of the four parts above is finished.
 
 ## 2. Every trip is a decision
@@ -74,7 +73,7 @@ The last two go in together. With softer clay alone, a ship with the Sun behind 
 | Rescue of a ship without fuel | [Rescue](Rescue.md) | Decided |
 | Maintenance, by hand at first | [Economy](Economy.md#open) | That it comes is decided, the rest is open |
 
-Rescue needs paid fuel and chosen places from milestone 1, and burns by hand make it common.
+Rescue builds on paid fuel and chosen places from milestone 1, and burns by hand make it common.
 
 ## 3. A small company
 
@@ -84,7 +83,7 @@ Rescue needs paid fuel and chosen places from milestone 1, and burns by hand mak
 | Stations that grow and make more trash | [Economy](Economy.md#how-a-place-grows) | Direction decided, numbers open |
 | Costs that grow with the fleet | [Economy](Economy.md#open) | Open |
 
-**Led by hand:** the player orders the trips of every ship here. Ships that repeat their trips belong to [milestone 4](#4-it-runs-by-itself). Today three things still happen without an order: a full ship flies to sell, it returns for cells left at its pocket, and a trip can include a stop for fuel. All three end in milestone 1, when every trip [becomes an order](Places.md#orders).
+**Led by hand:** the player orders the trips of every ship here. Ships that repeat their trips belong to [milestone 4](#4-it-runs-by-itself).
 
 ## 4. It runs by itself
 

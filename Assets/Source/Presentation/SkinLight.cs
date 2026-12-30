@@ -66,8 +66,11 @@ namespace SpaceJunkyard.Presentation
         // Where the way through the face ends.
         public Color End;
 
-        // A bent roll takes the bead's light and shadow, brought closer to its narrow edge.
-        internal FaceKind Corner(bool ghost = false)
+        // The radius of a dot, in points.
+        [NonSerialized] internal float Round;
+
+        // A bent roll and a dot take the bead's light and shadow, brought closer to their narrow edge.
+        internal FaceKind Bent(string name, float round, bool ghost)
         {
             var layers = (LightLayer[])Layers.Clone();
             for (var i = 0; i < layers.Length; i++)
@@ -76,7 +79,7 @@ namespace SpaceJunkyard.Presentation
                 var drop = layer.Part == LightPart.Outside;
                 if (drop && ghost)
                 {
-                    // A thin contour keeps the pale clay visible over clouds without casting a shadow.
+                    // A thin contour keeps the darker clay visible over any ground without casting a shadow.
                     layer = new LightLayer { Part = LightPart.OutsideRing, Own = layer.Own, Spread = 1.15f, Strength = 1 };
                     continue;
                 }
@@ -87,7 +90,7 @@ namespace SpaceJunkyard.Presentation
                     layer.Spread += 1.65f;
                 }
             }
-            return new FaceKind { Name = ghost ? "corner-ghost" : "corner", Layers = layers };
+            return new FaceKind { Name = ghost ? $"{name}-ghost" : name, Layers = layers, Round = round };
         }
     }
 
@@ -155,8 +158,14 @@ namespace SpaceJunkyard.Presentation
                 }
                 if (_byName.TryGetValue("bead", out var bead))
                 {
-                    _byName.TryAdd("corner", bead.Corner());
-                    _byName.TryAdd("corner-ghost", bead.Corner(ghost: true));
+                    Bend("corner", 0);
+                    Bend("dot", FaceRows.DotRadius);
+
+                    void Bend(string name, float round)
+                    {
+                        _byName.TryAdd(name, bead.Bent(name, round, false));
+                        _byName.TryAdd($"{name}-ghost", bead.Bent(name, round, true));
+                    }
                 }
             }
             return kind != null && _byName.TryGetValue(kind, out var found) ? found : null;

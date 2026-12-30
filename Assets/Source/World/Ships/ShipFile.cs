@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 using UnityEngine;
@@ -18,7 +17,7 @@ namespace SpaceJunkyard.World.Ships
         Busy
     }
 
-    // One ship of the player on the disk, as it was when listed.
+    // The ship of the player on the disk, as it was when listed.
     internal sealed class ShipFile
     {
         // Longer than any name the game saves.
@@ -28,41 +27,28 @@ namespace SpaceJunkyard.World.Ships
         private static readonly Regex Breaks = new("[\\p{Cc}\\p{Zl}\\p{Zp}]");
 
         internal string Path { get; }
-        // Moved aside by a save, not the file that saves write.
-        internal bool Kept { get; }
         internal ShipFault Fault { get; }
         // On one line. Null if it cannot be read.
         internal string Name { get; }
         internal DateTime Saved { get; }
-        // The player's only good save is not taken away here, nor one that may be good.
-        internal bool Deletable => Fault != ShipFault.Busy && (Kept || Fault != ShipFault.None);
+        // A good ship is not taken away here, nor one that may be good.
+        internal bool Deletable => Fault is not (ShipFault.Busy or ShipFault.None);
 
-        private ShipFile(string path, bool kept, ShipCatalog catalog)
+        private ShipFile(string path, ShipCatalog catalog)
         {
             Path = path;
-            Kept = kept;
             Fault = Inspect(path, catalog, out var name);
             Name = name;
             Saved = WrittenAt(path);
         }
 
-        // The file that saves write, then the copies they kept. Read anew each time: a later version of the game may open
-        // what this one does not.
-        internal static List<ShipFile> List(string path, ShipCatalog catalog)
+        // Null if nothing is saved. Read anew each time, as another program may hold it only for a moment.
+        internal static ShipFile Find(string path, ShipCatalog catalog)
         {
-            var files = new List<ShipFile>();
-            if (File.Exists(path))
-            {
-                files.Add(new ShipFile(path, false, catalog));
-            }
-            foreach (var copy in ShipBlueprintFile.Copies(path))
-            {
-                files.Add(new ShipFile(copy, true, catalog));
-            }
-            return files;
+            return File.Exists(path) ? new ShipFile(path, catalog) : null;
         }
 
-        // Leaves a file alone that is not what the player saw any more. A new list then shows what it is now.
+        // Leaves a file alone that is not what the player saw any more. The list then shows what it is now.
         internal bool TryDelete(ShipCatalog catalog, out string error)
         {
             error = null;
@@ -95,7 +81,7 @@ namespace SpaceJunkyard.World.Ships
             }
             catch (Exception failure)
             {
-                // Such as too little memory. The others must still be listed, and nothing says that this ship is broken.
+                // Such as too little memory. The list must still open, and nothing says that this ship is broken.
                 Debug.LogWarning($"Could not make sense of {path}: {failure}");
                 name = null;
                 return ShipFault.Busy;

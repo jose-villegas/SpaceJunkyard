@@ -542,7 +542,7 @@ namespace SpaceJunkyard.Tests
 
                         // The longest answer to a press, alone with the number of reasons behind it.
                         Judge(new ShipInspection { Over = 150, Missing = ShipNeeds.Drive });
-                        hud.Notify("yard.savedKept", MessageLevel.Warning);
+                        hud.Notify("yard.refused", MessageLevel.Error);
                         yield return null;
                         yield return null;
                         CheckNumber($"{language.Code} at {size} %");
