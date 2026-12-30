@@ -92,7 +92,7 @@ namespace SpaceJunkyard.Crowd
                 ShipDesign.Store(EntityManager, ship, blueprint, specs.Price, _reach, burnSeconds: specs.BurnSeconds);
                 var mesh = _clay.Copy(0);
                 triangles = mesh.GetIndexCount(0) / 3;
-                ClayShipSystem.Fit(EntityManager, ship, mesh, null);
+                ClayShipSystem.Fit(EntityManager, ship, mesh, null, _clay.Forward(0));
             });
             _ready = $"SJ_CROWD_READY seed={run.Seed} ships={run.Ships} stations={run.Stations} pieces={run.Pieces} " +
                 $"parts={blueprint.Parts.Count} hull_triangles={triangles} fingerprint={fingerprint ^ debris:x8}";

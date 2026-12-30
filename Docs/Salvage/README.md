@@ -94,6 +94,7 @@ From a pocket to a habitat with a full hold takes 27 to 59 minutes of game time 
 
 - **Wings are folded** for each burn, and from arrival until the work is done, also while the ship waits for debris. So a ship at work does not charge.
 - **A trip starts only with energy for both burns.** The first is paid at ignition, the second is set aside (`Kept`), and no shadow can drain it. Every ship that leaves can brake.
+- **A ship faces along its balanced push.** The clay frame aligns the design's calculated forward with the orbital heading and follows its reversal for braking. A design whose engines push sideways or toward its tail can lead with that side or tail. Berths and flight markers use the orbit; design pictures keep the yard view. Continue rebuilds the flight frame alongside the clay for each distinct design, without changing its saved burn time.
 - **An empty battery** stops work and takes no orders. The ship opens its wings, charges enough to survive folding them in the dark, folds and goes on.
 - **Shadow:** a ship is dark while a planet or moon covers the middle of the Sun. Beyond 1,400 units from the Sun there is no light.
 - **How the wings roll is only for the eye** (`SolarLeafSystem`).

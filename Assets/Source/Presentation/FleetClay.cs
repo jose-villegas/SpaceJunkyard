@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using SpaceJunkyard.World.Saves;
 using SpaceJunkyard.World.Ships;
+using Unity.Jobs;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -13,7 +15,11 @@ namespace SpaceJunkyard.Presentation
     {
         private readonly Dictionary<int, Mesh> _made = new();
         private readonly Dictionary<int, Texture2D> _pictures = new();
+        private readonly Dictionary<int, float3> _forwards = new();
         private readonly Func<ShipBlueprint, Mesh, Texture2D> _photograph;
+        private readonly ShipCatalog _catalog;
+        private ShipBalanceJob _balance;
+        private JobHandle _balanceWork;
         private ClaySurface _surface;
         private Mesh _mesh;
 
@@ -24,14 +30,20 @@ namespace SpaceJunkyard.Presentation
         private bool Unseen => _photograph != null && _pictures.Count < _made.Count;
 
         // Without someone to photograph them the ships have no pictures.
-        internal FleetClay(GameSave save, Func<ShipBlueprint, Mesh, Texture2D> photograph = null)
+        internal FleetClay(GameSave save, Func<ShipBlueprint, Mesh, Texture2D> photograph = null, ShipCatalog catalog = null)
         {
             Save = save;
             _photograph = photograph;
+            _catalog = catalog != null ? catalog : Resources.Load<ShipCatalog>(PartLibrary.CatalogResource);
         }
 
         public void Dispose()
         {
+            if (_surface != null)
+            {
+                _balance.Stop();
+                _balance.Dispose(_balanceWork);
+            }
             _surface?.Dispose();
             _surface = null;
             CoreUtils.Destroy(_mesh);
@@ -46,6 +58,7 @@ namespace SpaceJunkyard.Presentation
                 CoreUtils.Destroy(picture);
             }
             _pictures.Clear();
+            _forwards.Clear();
         }
 
         // Every frame until it is ready. A frame takes one picture at most.
@@ -67,17 +80,28 @@ namespace SpaceJunkyard.Presentation
                 // No scene refers to it yet, so a scene change would unload it.
                 _mesh = new Mesh { name = "Ship clay", hideFlags = HideFlags.DontUnloadUnusedAsset };
                 _surface = new ClaySurface();
+                _balance = new ShipBalanceJob(design.Blueprint, _catalog);
+                _balanceWork = _balance.Schedule();
+                JobHandle.ScheduleBatchedJobs();
                 _surface.Update(_mesh, ShipClay.Build(design.Blueprint), true);
                 return;
             }
             _surface.Update(_mesh, default, false, 0);
-            if (_surface.Light)
+            if (_surface.Light && _balanceWork.IsCompleted)
             {
+                _balanceWork.Complete();
+                _forwards.Add(design.Number, (float3)_balance.Result.Forward);
+                _balance.Dispose(_balanceWork);
                 _surface.Dispose();
                 _surface = null;
                 _made.Add(design.Number, _mesh);
                 _mesh = null;
             }
+        }
+
+        internal float3 Forward(int design)
+        {
+            return _forwards[design];
         }
 
         // It belongs to whoever takes it. The next ship of the design finds none here.

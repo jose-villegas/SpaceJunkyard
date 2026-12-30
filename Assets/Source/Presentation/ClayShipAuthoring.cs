@@ -30,6 +30,7 @@ namespace SpaceJunkyard.Presentation
                 AddComponent(ship, new ClayShip
                 {
                     Frame = GetEntity(authoring._frame, TransformUsageFlags.Dynamic),
+                    AuthoredRotation = authoring._frame.localRotation,
                     Shell = GetEntity(authoring._shell, TransformUsageFlags.Dynamic),
                     Wing = GetEntity(authoring._wing, TransformUsageFlags.Dynamic),
                     Plume = GetEntity(authoring._plume,
@@ -51,10 +52,27 @@ namespace SpaceJunkyard.Presentation
     internal struct ClayShip : IComponentData
     {
         public Entity Frame;
+        public quaternion AuthoredRotation;
+        public float3 Forward;
         public Entity Shell;
         public Entity Wing;
         public Entity Plume;
         public float NozzleX;
+
+        internal static quaternion AlignForward(quaternion authored, float3 forward)
+        {
+            if (math.lengthsq(forward) == 0)
+            {
+                return authored;
+            }
+            // The orbit's heading is +X in ship space. Keep the deck upright unless the design flies vertically.
+            var way = math.rotate(authored, forward);
+            const float AlmostVertical = 0.999f;
+            var up = math.abs(way.y) < AlmostVertical ? math.up() : math.rotate(authored, math.right());
+            var from = quaternion.LookRotationSafe(way, up);
+            var to = quaternion.LookRotationSafe(math.right(), math.up());
+            return math.mul(math.mul(to, math.inverse(from)), authored);
+        }
     }
 
     // Everything the next design takes off.
@@ -68,6 +86,7 @@ namespace SpaceJunkyard.Presentation
     {
         public UnityObjectRef<Mesh> Mesh;
         public UnityObjectRef<Texture2D> Picture;
+        public float3 Forward;
 
         internal readonly void Destroy()
         {
@@ -138,7 +157,7 @@ namespace SpaceJunkyard.Presentation
         private EntityQuery _ships;
 
         internal static void Send(EntityManager manager, in ShipLaunch launch, ShipBlueprint blueprint, Mesh clay,
-            Texture2D picture = null)
+            Texture2D picture = null, float3 forward = default)
         {
             manager.World.GetExistingSystemManaged<GameLoadSystem>()?.Cancel();
             // A launch that never reached its ship still owns a mesh.
@@ -150,15 +169,15 @@ namespace SpaceJunkyard.Presentation
                     unused.Destroy();
                 }
             }
-            Pack(manager, ShipLaunch.Request(manager, launch), blueprint, launch.Specs, clay, picture);
+            Pack(manager, ShipLaunch.Request(manager, launch), blueprint, launch.Specs, clay, picture, forward);
         }
 
         // The habitat may refuse, so the yard owns the mesh until the request is accepted.
         internal static Entity Send(EntityManager manager, in ShipRefit refit, ShipBlueprint blueprint, Mesh clay,
-            Texture2D picture = null)
+            Texture2D picture = null, float3 forward = default)
         {
             var request = ShipRefit.Request(manager, refit);
-            Pack(manager, request, blueprint, refit.Specs, clay, picture);
+            Pack(manager, request, blueprint, refit.Specs, clay, picture, forward);
             return request;
         }
 
@@ -170,7 +189,8 @@ namespace SpaceJunkyard.Presentation
             {
                 var clay = UnityEngine.Object.Instantiate(worn);
                 clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
-                manager.AddComponentData(request, new YardClay { Mesh = clay });
+                var forward = manager.GetComponentData<ClayShip>(model).Forward;
+                manager.AddComponentData(request, new YardClay { Mesh = clay, Forward = forward });
             }
             return request;
         }
@@ -194,11 +214,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         // The ship has its design but none of its clay. It wears it from the same step on.
-        internal static void Fit(EntityManager manager, Entity ship, Mesh clay, Texture2D picture)
+        internal static void Fit(EntityManager manager, Entity ship, Mesh clay, Texture2D picture, float3 forward)
         {
             var request = manager.CreateEntity();
             manager.AddComponentData(request, new LoadedClay { Ship = ship });
-            manager.AddComponentData(request, new YardClay { Mesh = clay, Picture = picture });
+            manager.AddComponentData(request, new YardClay { Mesh = clay, Picture = picture, Forward = forward });
             ShipDesign.Copy(manager, ship, request);
         }
 
@@ -305,11 +325,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         private static void Pack(EntityManager manager, Entity request, ShipBlueprint blueprint, in ShipSpecs specs, Mesh clay,
-            Texture2D picture)
+            Texture2D picture, float3 forward)
         {
             // The yard closes before the ship wears the mesh. Nothing else keeps it loaded in between.
             clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            manager.AddComponentData(request, new YardClay { Mesh = clay, Picture = picture });
+            manager.AddComponentData(request, new YardClay { Mesh = clay, Picture = picture, Forward = forward });
             ShipDesign.Store(manager, request, blueprint, specs.Price, ShipClay.FlightReach(ShipClay.Build(blueprint)),
                 burnSeconds: specs.BurnSeconds);
         }
@@ -389,7 +409,12 @@ namespace SpaceJunkyard.Presentation
 
         private void Dress(Entity ship, Entity request)
         {
+            var clay = SystemAPI.GetComponent<YardClay>(request);
             var rig = SystemAPI.GetComponent<ClayShip>(ship);
+            rig.Forward = clay.Forward;
+            SystemAPI.SetComponent(ship, rig);
+            var frame = SystemAPI.GetComponentRW<LocalTransform>(rig.Frame);
+            frame.ValueRW.Rotation = ClayShip.AlignForward(rig.AuthoredRotation, rig.Forward);
             using var old = SystemAPI.GetBuffer<ReplacedClay>(ship).Reinterpret<Entity>().ToNativeArray(Allocator.Temp);
             EntityManager.DestroyEntity(old);
             SystemAPI.GetBuffer<ReplacedClay>(ship).Clear();
@@ -398,7 +423,7 @@ namespace SpaceJunkyard.Presentation
             using var fitted = new NativeList<Entity>(parts.Length + 1, Allocator.Temp);
             using var plumes = new NativeList<ExhaustPlume>(parts.Length, Allocator.Temp);
             var field = ShipClay.Build(ShipDesign.Read(EntityManager, request, string.Empty));
-            fitted.Add(AddShell(rig, SystemAPI.GetComponent<YardClay>(request).Mesh, field));
+            fitted.Add(AddShell(rig, clay.Mesh, field));
             // Wings move and nozzles burn, so the clay mesh alone cannot show them.
             foreach (var part in parts)
             {
