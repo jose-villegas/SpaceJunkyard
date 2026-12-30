@@ -22,7 +22,6 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenRichYard(1000);
-            _yard.FrameAtOnce = true;
             var (x, y, z) = (ShipBlueprint.Reach.x, ShipBlueprint.Reach.y, ShipBlueprint.Reach.z);
             var designs = new[]
             {
@@ -46,6 +45,8 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(Mathf.Max(3.94f, 7f * size.y / size.x), _camera.orthographicSize, 1e-4f, "The usual view");
                     AssertInSight($"{size} Mochi");
                     var followed = 0;
+                    // The first extreme design must fit after the ordinary camera glide.
+                    _yard.FrameAtOnce = false;
                     foreach (var parts in designs)
                     {
                         var design = ShipBlueprintTests.Mochi();
@@ -54,6 +55,7 @@ namespace SpaceJunkyard.Tests
                         OpenDesign(design);
                         yield return RoomMade();
                         AssertInSight($"{size}");
+                        _yard.FrameAtOnce = true;
                         Press("place");
                         for (var i = 1; i < Count(); i++)
                         {
