@@ -989,7 +989,7 @@ namespace SpaceJunkyard.Tests
         // A launch that cannot leave opens the design panel at its reasons, both when the check had already finished and
         // when its verdict comes later.
         [UnityTest]
-        public IEnumerator RejectedLaunchShowsItsReasons()
+        public IEnumerator RejectedLaunchShowsItsReasons([Values] bool longFrame)
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
@@ -1009,6 +1009,11 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(Shown(_root.Q("design")));
                 yield return Within(10, () => _yard.Settled);
                 Press("launch");
+                if (longFrame)
+                {
+                    // The next layout must still reveal the reasons after a frame longer than the reveal window.
+                    System.Threading.Thread.Sleep(650);
+                }
                 yield return null;
                 yield return null;
                 yield return null;
