@@ -12,6 +12,7 @@ namespace SpaceJunkyard.Presentation
     internal sealed partial class ShipyardHud : IDisposable
     {
         private const long NameShown = 1600;
+        private const string UndoButton = "undo";
         // Of the words in #ask-box, which has no layout yet when the question is written.
         private const float QuestionWidth = 284;
         // Holding a part this long only names it.
@@ -465,7 +466,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // A held part gets its check only once it is dropped, so the last verdict stays for as long.
-        internal void Show(ShipDraft draft, in ShipInspection inspection, int selected, bool held)
+        internal void Show(ShipDraft draft, in ShipInspection inspection, int selected, bool held, bool waits)
         {
             _notice = null;
             var last = _specs;
@@ -485,7 +486,7 @@ namespace SpaceJunkyard.Presentation
             ShowPrices();
             _count.Show(selected < 0 ? 0 : draft.Blueprint.Copies(selected).Count, selected >= 0 && draft.Blueprint.HasGap(selected));
             _name.SetValueWithoutNotify(draft.Blueprint.Name);
-            Allow("undo", draft.CanUndo);
+            Allow(UndoButton, draft.CanUndo || waits);
             ShowChosen(draft, selected);
             // What is missing is known at once, and ends an error about the balance. Loose parts and blocked wings would come and go.
             var known = inspection.Missing != ShipNeeds.None && _shown is { Inspection: var shown } &&
@@ -710,6 +711,7 @@ namespace SpaceJunkyard.Presentation
                 thumb.style.backgroundImage = new StyleBackground(picture);
             }
             card.Add(thumb);
+            card.Add(new WaitingDots { name = "placing" });
             // Its icon is drawn in front of the value.
             var effect = new Label { name = "effect" };
             effect.AddToClassList("effect");
@@ -720,6 +722,20 @@ namespace SpaceJunkyard.Presentation
             card.RegisterCallback<FocusEvent>(_ => Reveal(card));
             _root.Q("modules").Add(card);
             _cards.Add((module, card));
+        }
+
+        // The part whose place is still looked for, or none.
+        internal void ShowWaiting(string id)
+        {
+            foreach (var (module, card) in _cards)
+            {
+                var dots = card.Q<WaitingDots>("placing");
+                if (dots.Waiting != (module.Id == id))
+                {
+                    dots.Waiting = module.Id == id;
+                    card.EnableInClassList("placing", dots.Waiting);
+                }
+            }
         }
 
         private void Take(Button card, string id)

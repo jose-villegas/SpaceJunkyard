@@ -1307,6 +1307,8 @@ namespace SpaceJunkyard.Tests
             var center = _root.Q(module).worldBound.center;
             Touch(finger, center, TouchPhase.Began);
             Touch(finger, center, TouchPhase.Ended);
+            // Only tests about waiting parts wait for them.
+            _yard.FinishTaps();
         }
 
         // The ship as a whole, which turns while the camera stands still.

@@ -113,6 +113,25 @@ Button {
     flex-shrink: 0;
     -unity-background-scale-mode: scale-to-fit;
 }
+/* While a place for the part is looked for, dots stand on its picture. */
+.card > .thumb {
+    transition-property: opacity;
+    transition-duration: 0.15s;
+}
+.card.placing > .thumb {
+    opacity: 0.35;
+}
+.card > .waiting-dots {
+    position: absolute;
+    left: 50%;
+    top: 17px;
+    width: 30px;
+    height: 30px;
+    margin-left: -15px;
+}
+.compact .card > .waiting-dots {
+    top: 10px;
+}
 /* Picture, this line and the price fill the card to the point. */
 .card #effect {
     flex-shrink: 0;

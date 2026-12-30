@@ -81,7 +81,7 @@ The worst reason decides what the button looks like. `ShipInspection.State` hold
 - **The design panel lists every reason,** mistakes first (`YardVerdict`). The button only shows the worst.
 - **A missing engine partner is no mistake.** The balance is only reported once nothing else is missing, so a half-built ship is not called wrong.
 - **One check runs at a time**, on worker threads. A change stops the one under way, and only the newest design is judged. A part in hand is not checked until it is let go, and only shows by itself whether it holds.
-- **Launch may be pressed early.** The press waits for the check. A change to the design cancels it.
+- **Launch may be pressed early.** The press waits for queued parts and the check. A design edit cancels it; placing parts already in the queue does not. Opening a question cancels a Launch that is waiting for parts.
 - **Then it waits for the clay** of the last edit, but not for the lighter mesh. Money moves only after that.
 - `FirstTrip` tries every debris pocket as the first one, because the player may leave at any time. **It has a copy of the ring:** nine stations at radius 44. `ShipyardTests` compares it with the real scene, so both change together.
 
