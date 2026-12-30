@@ -1,9 +1,28 @@
 # Generated files
 
-Run commands from the project root. Unity recipes use the [pinned editor](README.md). For external recipes, use Python 3.14 (`python3` if needed) and Node 24:
+Run commands from the project root. Unity recipes use the [pinned editor](README.md). For external recipes, install Python 3.14 with `venv` support and Node 24. Create the local, Git-ignored Python environment once, then activate it in each shell before running the Python commands below.
+
+**Windows (PowerShell)**
+
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r "Assets/Art/Source~/requirements.txt"
+```
+
+If PowerShell blocks activation, use `.\.venv\Scripts\python.exe` in place of `python` for the install and every recipe.
+
+**macOS/Linux (bash or zsh)**
+
+```sh
+python3.14 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r "Assets/Art/Source~/requirements.txt"
+```
+
+**Node tools (all platforms)**
 
 ```text
-python -m pip install -r "Assets/Art/Source~/requirements.txt"
 npm install --prefix Temp/AssetTools --ignore-scripts --install-links "./Assets/Art/Source~"
 ```
 
