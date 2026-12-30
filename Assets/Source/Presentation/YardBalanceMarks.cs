@@ -8,7 +8,7 @@ namespace SpaceJunkyard.Presentation
 {
     internal sealed class YardBalanceMarks : IDisposable
     {
-        private const float BallSize = 24;
+        internal const float BallSize = 24;
         private const float TipSize = 18;
         private const float ShaftWidth = 6;
         private const float OneEngine = 23;

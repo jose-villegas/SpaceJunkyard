@@ -10,6 +10,68 @@ namespace SpaceJunkyard.Tests
     public partial class ShipyardTests
     {
         [UnityTest]
+        public IEnumerator AlwaysDrawsBalancedMarksWithoutASelection()
+        {
+            yield return new EnterPlayMode();
+            var old = YardBalanceMode.Read();
+            var screen = new RenderTexture(900, 506, 24);
+            var image = new Texture2D(screen.width, screen.height, TextureFormat.RGB24, false);
+            try
+            {
+                YardBalanceMode.Store(YardBalanceMode.Visibility.Always);
+                yield return OpenYard();
+                yield return UsePhone(screen);
+                LoadMochi();
+                yield return Settle();
+                var preview = Hidden<YardBalancePreview>("_balancePreview");
+                Assert.AreEqual(-1, Hidden<int>("_selected"));
+                Assert.IsTrue(preview.HasAnswer && preview.Balance.Flies);
+                yield return Within(3, () => HasBalancePixels(screen, image));
+                Assert.IsTrue(BalanceMark("shaft").GetComponent<Renderer>().enabled);
+                var reach = BalanceMark("tip").localPosition.magnitude + BalanceMark("tip").localScale.x / 2;
+                Assert.Greater(reach - YardBalanceMarks.BallSize / 2, YardBalanceMarks.BallSize);
+            }
+            finally
+            {
+                PutPhoneAway(screen);
+                UnityEngine.Object.Destroy(screen);
+                UnityEngine.Object.Destroy(image);
+                YardBalanceMode.Store(old);
+            }
+        }
+
+        private Transform BalanceMark(string name)
+        {
+            return Hidden<YardBalanceMarks>("_balanceMarks").Root.transform.Find(name);
+        }
+
+        // Sample well inside each quadrant, away from the rim and the dot/cross at the middle.
+        private bool HasBalancePixels(RenderTexture screen, Texture2D image)
+        {
+            var ball = BalanceMark("ball");
+            if (!ball.gameObject.activeInHierarchy)
+            {
+                return false;
+            }
+            var point = _camera.WorldToViewportPoint(ball.position);
+            var center = new Vector2(point.x * screen.width, point.y * screen.height);
+            var step = Mathf.RoundToInt(ball.lossyScale.x * screen.height / (8 * _camera.orthographicSize));
+            if (point.z <= 0 || step < 1 || center.x < step || center.y < step ||
+                center.x + step >= screen.width || center.y + step >= screen.height)
+            {
+                return false;
+            }
+            var active = RenderTexture.active;
+            RenderTexture.active = screen;
+            image.ReadPixels(new Rect(0, 0, screen.width, screen.height), 0, 0);
+            RenderTexture.active = active;
+            var (x, y) = (Mathf.RoundToInt(center.x), Mathf.RoundToInt(center.y));
+            var dark = Mathf.Max(image.GetPixel(x + step, y + step).grayscale, image.GetPixel(x - step, y - step).grayscale);
+            var light = Mathf.Min(image.GetPixel(x - step, y + step).grayscale, image.GetPixel(x + step, y - step).grayscale);
+            return dark < 0.33f && light > 0.55f;
+        }
+
+        [UnityTest]
         public IEnumerator TappingTheBalanceErrorRevealsAndHidesMarksInOff()
         {
             yield return new EnterPlayMode();
