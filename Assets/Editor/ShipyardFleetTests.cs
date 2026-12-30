@@ -136,7 +136,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(48, _flight.Q("fleet-panel").layout.width, 1);
             Assert.IsTrue(Shown(state));
 
-            yield return TestRunPreferences.OpenLauncher();
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             using var clay = World.CreateEntityQuery(typeof(OwnedClay));
             using var ships = World.CreateEntityQuery(typeof(ShipNumber));
             yield return Within(30, () => clay.IsEmpty && ships.IsEmpty);
@@ -815,7 +815,7 @@ namespace SpaceJunkyard.Tests
             var design = _yard.Draft.Blueprint;
             var clay = Object.Instantiate(Hidden<Mesh>("_mesh"));
             clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            yield return TestRunPreferences.OpenLauncher();
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var launcher = Object.FindAnyObjectByType<Launcher>();
             var picture = (Texture2D)typeof(Launcher).GetMethod("Photograph", System.Reflection.BindingFlags.Instance |

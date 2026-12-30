@@ -338,7 +338,7 @@ namespace SpaceJunkyard.Tests
         private IEnumerator OpenMenu()
         {
             // Waited for by hand: an operation yielded from a nested routine isn't.
-            var load = TestRunPreferences.OpenLauncher();
+            var load = SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return SpaceJunkyardTests.AwaitChange(() => load.isDone);
             yield return AwaitMenu();
             yield return SpaceJunkyardTests.AwaitChange(() => _home.ClassListContains("offered"));

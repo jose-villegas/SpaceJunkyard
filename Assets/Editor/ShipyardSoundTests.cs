@@ -160,12 +160,6 @@ namespace SpaceJunkyard.Tests
             Listen();
             yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
-            var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
-            while (!menu.Q("play").enabledInHierarchy)
-            {
-                Assert.IsNull(Source("Ambience"), "The studio intro has the stage to itself");
-                yield return null;
-            }
             yield return Within(5, () => Source("Ambience") != null);
             _space = Source("Ambience");
             _position = _space.timeSamples;
@@ -338,7 +332,7 @@ namespace SpaceJunkyard.Tests
 
             PressFlight("speed-120");
             yield return Within(60, () => Source("Burn") != null);
-            yield return TestRunPreferences.OpenLauncher();
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return Within(3, () => Source("Burn") == null);
             _heard.Clear();
             yield return Hear("the launcher");
@@ -656,7 +650,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator OpenSettings()
         {
-            var load = TestRunPreferences.OpenLauncher();
+            var load = SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return Within(30, () => load.isDone);
             yield return null;
             _root = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;

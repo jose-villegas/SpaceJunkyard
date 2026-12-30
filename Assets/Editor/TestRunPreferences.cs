@@ -3,13 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using Shared.Baiyuandian;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation;
 using UnityEditor;
 using UnityEditor.TestTools.TestRunner.Api;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
@@ -29,7 +27,6 @@ namespace SpaceJunkyard.Tests
         private static IPreferences _game;
         private static (bool Reduced, int Size, float? Dpi, float? Scale)? _ui;
         private static (PanelSettings Panel, RenderTexture Target)[] _targets;
-        private static Action _restorePreview;
 
         static TestRunPreferences()
         {
@@ -42,22 +39,6 @@ namespace SpaceJunkyard.Tests
 
         internal static IPreferences Own => Memory;
         internal static bool IsRunActive => RunActive();
-
-        internal static AsyncOperation OpenLauncher()
-        {
-            SkipIntro();
-            return SceneManager.LoadSceneAsync(SceneNames.Launcher);
-        }
-
-        internal static void SkipIntro()
-        {
-            if (_restorePreview == null)
-            {
-                var previous = BaiyuandianIntro.EditorPreview;
-                _restorePreview = () => BaiyuandianIntro.EditorPreview = previous;
-                BaiyuandianIntro.EditorPreview = () => null;
-            }
-        }
 
         public void RunStarted(ITestAdaptor testsToRun)
         {
@@ -100,7 +81,6 @@ namespace SpaceJunkyard.Tests
                 Use();
             }
             RestoreUi();
-            RestorePreview();
         }
 
         // A failed nested wait can skip the test's finally. Panel assets outlive the scene and its cameras.
@@ -138,12 +118,6 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        private static void RestorePreview()
-        {
-            _restorePreview?.Invoke();
-            _restorePreview = null;
-        }
-
         private static void Use()
         {
             Memory.Clear();
@@ -160,7 +134,6 @@ namespace SpaceJunkyard.Tests
         private static void PutBack()
         {
             RestoreUi();
-            RestorePreview();
             _targets = null;
             EditorApplication.update -= WatchEachFrame;
             SessionState.EraseBool(Isolated);

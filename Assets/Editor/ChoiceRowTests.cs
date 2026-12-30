@@ -5,6 +5,7 @@ using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
@@ -318,7 +319,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator OpenMenu()
         {
-            var load = TestRunPreferences.OpenLauncher();
+            var load = SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return Within(60, () => load.isDone);
             _root = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
             yield return Within(30, () => _root.Q("play").enabledInHierarchy);

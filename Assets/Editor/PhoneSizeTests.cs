@@ -823,7 +823,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator LauncherFitsPhonesAtEverySize()
         {
             yield return new EnterPlayMode();
-            yield return TestRunPreferences.OpenLauncher();
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var document = GameObject.Find("Launcher").GetComponent<UIDocument>();
             var menu = document.rootVisualElement;
@@ -1074,7 +1074,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator FollowingTheScreenMakesNoGarbage()
         {
             yield return new EnterPlayMode();
-            yield return TestRunPreferences.OpenLauncher();
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try

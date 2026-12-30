@@ -784,7 +784,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(2, manager.GetBuffer<ExhaustPlume>(ship).Length);
 
             // Opening the scene directly still gives the authored Mochi.
-            yield return TestRunPreferences.OpenLauncher();
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             using var owned = manager.CreateEntityQuery(typeof(OwnedClay));
             yield return Within(30, () => owned.IsEmpty);
             yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);

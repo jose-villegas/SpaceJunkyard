@@ -470,7 +470,7 @@ namespace SpaceJunkyard.Tests
                 HoldCheck(true);
                 OpenDesign(ShipBlueprintTests.Mochi("hold.large"));
                 Press("launch");
-                yield return TestRunPreferences.OpenLauncher();
+                yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 Assert.IsFalse(Gate.IsSet, "The old check still runs");
                 Gate.Set();
                 yield return null;

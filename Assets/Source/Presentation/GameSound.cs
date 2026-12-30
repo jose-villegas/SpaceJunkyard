@@ -11,6 +11,7 @@ namespace SpaceJunkyard.Presentation
         internal const string Effects = "Effects";
         internal const string Ambience = "Ambience";
         private const string Preference = "SpaceJunkyard.Volume.";
+        private const string BookResource = "GameSounds";
         private const int Voices = 12;
 
         private static AudioListener _ears;
@@ -25,6 +26,10 @@ namespace SpaceJunkyard.Presentation
 
         internal static SoundBook Book { get; private set; }
         internal static SoundPlayer Player { get; private set; }
+
+#if UNITY_EDITOR
+        internal static Func<SoundBook> ReadBook { get; set; } = LoadBook;
+#endif
 
         internal static SoundHandle Play(Sound sound, float volume = 1, float pitch = 1)
         {
@@ -115,13 +120,21 @@ namespace SpaceJunkyard.Presentation
             Preferences.Store.Save();
         }
 
-        // Loads the clips before the first scene, so that no sound has to wait for one.
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void Begin()
+        // Loads the game's clips before its first scene needs them.
+        internal static void Begin()
         {
-            Player = null;
             Played = null;
-            Use(Resources.Load<SoundBook>("GameSounds"));
+            try
+            {
+                Use(null);
+            }
+            catch
+            {
+                // Volume controls still need a working player if loading preferences failed.
+                Player = new SoundPlayer(Voices, null, Effects, Ambience);
+                Book = ScriptableObject.CreateInstance<SoundBook>();
+                throw;
+            }
             // Cameras come and go with their scenes, and two are loaded while the yard opens over a flight.
             var ears = new GameObject("Ears");
             ears.SetActive(false);
@@ -133,7 +146,18 @@ namespace SpaceJunkyard.Presentation
             SceneManager.sceneLoaded += ListenAfterLoad;
             SceneManager.sceneUnloaded -= ListenAfterUnload;
             SceneManager.sceneUnloaded += ListenAfterUnload;
+#if UNITY_EDITOR
+            var book = ReadBook();
+#else
+            var book = LoadBook();
+#endif
+            if (book != null)
+            {
+                Book = book;
+            }
         }
+
+        private static SoundBook LoadBook() => Resources.Load<SoundBook>(BookResource);
 
         private static void ListenAfterLoad(Scene scene, LoadSceneMode mode)
         {

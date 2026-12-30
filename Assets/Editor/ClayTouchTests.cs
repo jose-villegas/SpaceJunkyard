@@ -35,7 +35,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             _motor.Pulses.Clear();
             GameHaptics.Use(new Haptics(_motor, () => Time.realtimeSinceStartupAsDouble));
-            yield return TestRunPreferences.OpenLauncher();
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
             yield return new WaitUntil(() => menu.Q<Button>("play").enabledInHierarchy, TimeSpan.FromSeconds(30),
