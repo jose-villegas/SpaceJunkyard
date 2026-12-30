@@ -6,8 +6,8 @@
 
 | | |
 |---|---|
-| **Built** | Nine stations on one ring with radius 44. The planner picks the place. A ship refuels by itself and for free, and a full ship sells by itself |
-| **Decided** | The player picks the place from a list and orders every trip, also to refuel and to sell. Fuel starts at $600 per unit, and Refuel works at any balance. Stations stand on rings of different radius. The ship panel looks as drawn |
+| **Built** | Nine stations on one ring with radius 44. The player picks the place from a list and orders every trip, also to refuel and to sell. Fuel costs $600 per unit, and Refuel works at any balance. The ship panel looks as drawn |
+| **Decided** | Stations stand on rings of different radius |
 | **Open** | The radii themselves, and the way to a rebuild |
 
 ## Orders
@@ -23,7 +23,7 @@ One order is one trip to one place, and the place never changes on the way.
 - **At its pocket a ship takes other orders**, while collecting or waiting. The new order replaces Collect. Under way it is busy.
 - **A full ship stays where it is** until it is told to sell.
 - **An order without enough fuel is refused, with the reason.** This keeps a ship from getting stranded by a tap.
-- The automatic detour to a depot goes. It took a decision away from the player.
+- There is no automatic detour to a depot. It would take a decision away from the player.
 
 ## Choosing a place
 
@@ -47,7 +47,7 @@ One order is one trip to one place, and the place never changes on the way.
 | **Details** | Fuel, energy and cargo with bars | Bars stand only here. A second set took room and told nothing new |
 | **Rocket** | Large, small or icon only | A phone needs the room for the flight |
 
-With the bars out of sight, low fuel puts a sign on Refuel and low energy one on the rocket. The small map gets a panel of its own later; it is not drawn here.
+With the bars out of sight, low fuel puts a sign on Refuel and low energy one on the rocket. The small map has a panel of its own; it is not drawn here.
 
 ## The price of fuel
 
@@ -78,26 +78,21 @@ All figures are **radii from Earth's centre**, in world units. The code calls th
 
 | Today | Where |
 |---|---|
-| The order and its state | `CollectRequest`, `Collector`, `CollectionPhase`. `CollectRequest.Check` gives the reason for a grey button |
-| The choice of place | [CollectionRoute](../../Assets/Source/World/Garbage/CollectionRoute.cs) takes the earliest place with fuel to spare, or a detour to a depot. `CollectionSystem` feeds it |
+| The order and its state | `CollectRequest`, `Collector`, `CollectionPhase`. `CollectRequest` carries the kind of order and its place, both saved, and its `Check` gives the reason for a grey button |
+| The choice of place | [PlaceList](../../Assets/Source/World/Garbage/PlaceList.cs) lists the places for an order with time, fuel, price and reason. Buttons, list, simulation and yard all use it. `PlaceSearch` feeds it, and `PlaceListTests` holds its rules |
+| The price of fuel | A field of `FuelDepot`, so each station can have its own, even 0. The ledger charges it once, like a sale, and does not refuse for lack of money |
 | Roles, berths, other ships | `FuelDepot`, `CargoBuyer` and `ShipBuilder` on the station prefabs, `StationBerth`, `OccupiedPlace` |
 | Cost of a trip | `OrbitTransfer.Plan`, `ShipWeight`, `BurnCost` |
 | Rings and roles in them | `PatchedOrbitAreaConfigurationEntry` on Earth in `WorldSubScene`, dealt out by `GarbagePatchActivatorSystem` |
-| The panel | `SalvageHud`, `SalvageHudSystem`, `ShipMessages`. `RunningLow` holds the 20 % limit |
-
-**Planned:**
-
-- `CollectRequest` carries the kind of order and its place. Both are saved.
-- One pure function lists the places for an order with time, fuel, price and reason. Buttons, list, simulation and yard all use it, and it replaces the search in `CollectionRoute`.
-- The price is a field of `FuelDepot`, so each station can have its own, even 0. The ledger charges it once, like a sale, and does not refuse for lack of money.
+| The panels | `ShipFrame`, `StationList`, `MapFrame`, `MapStations`, `SalvageHud`, `SalvageHudSystem`, `ShipMessages`. `RunningLow` holds the 20 % limit |
 
 **What a change must respect:**
 
 - **An accepted order never strands a ship.** Fuel is planned with a full hold on the way back, as cargo makes every burn dearer. `WeightTests.AnAcceptedOrderNeverStrandsAShipThatFillsItsHold` holds it.
-- **The yard has a copy of the ring.** `FirstTrip` assumes nine stations at radius 44 in a fixed order. `ShipyardTests` compares it with the scene, so both change together.
+- **The yard has a copy of the ring.** `FirstTrip` lists the stations with radius, angle and roles, and counts on no number or order of them. `ShipyardTests` compares the list with the scene, so both change together.
 - **Every ring starts with the first station prefab.** Three rings with one station each would be three solar relays. Free roles need another way to deal them out.
 - **Stations are saved by body, ring and slot** (`StationId`). Add rings at the end. A saved flight also stores the radius it is bound for, so moving a ring needs a check of older saves.
-- **`CollectionTests` holds the automatic behaviour** that goes: detours, sale at a full hold, return to the pocket. Energy, debris and fast-forward tests in the same file stay.
+- **A ship does only what it is told.** `OrderTests` holds it: nothing starts without an order, an order goes to the place it names or ends, Collect stays until the hold is full, and a ship at its pocket leaves for any other order. `CollectionTests` holds energy, debris and fast-forward.
 
 **Room to grow:** 20 stations, other planets and stations of the player's own. The planner knows only trips around one body.
 

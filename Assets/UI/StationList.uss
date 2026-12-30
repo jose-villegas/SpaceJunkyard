@@ -1,0 +1,321 @@
+/* The list of stations and the quote for one of them, as wide as the ship's panel: 44 for the head, at most 94 for the rows, 48 for
+   the foot. Palette.uss, Signs.uss, Buttons.uss and Bars.uss come before it. */
+.station-list {
+    width: 100%;
+}
+.station-list Button {
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+}
+.station-list .unity-label {
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+.station-head {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    flex-direction: row;
+    height: 44px;
+}
+.station-back {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--round-button);
+    background-image: url("Lucide/chevron-left.png");
+    background-size: 20px 20px;
+}
+.station-readout {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin: 5px 12px 0 4px;
+}
+.station-title {
+    height: 16px;
+    font-size: 13px;
+    color: var(--text);
+    overflow: hidden;
+    -unity-text-align: middle-left;
+}
+.station-tank {
+    flex-direction: row;
+    align-items: center;
+    height: 16px;
+    margin-top: 2px;
+}
+.station-tank > .icon {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin-right: 5px;
+    background-image: url("Lucide/fuel.png");
+}
+.station-aboard {
+    width: 42px;
+    margin-left: 5px;
+    font-size: 13px;
+    -unity-text-align: middle-right;
+}
+.compact.slim .station-tank > .icon {
+    margin-right: 4px;
+}
+.compact.slim .station-aboard {
+    width: 35px;
+    margin-left: 4px;
+    font-size: 11px;
+}
+
+/* It takes what is left between the sign and the number. */
+.station-tank > .clay-bar {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+}
+
+/* Two rows and the edge of a third. */
+.station-rows {
+    max-height: 94px;
+    margin-top: 44px;
+}
+.ship-tight .station-rows {
+    max-height: 83px;
+}
+.quotes > .station-rows {
+    display: none;
+}
+.station-row {
+    flex-direction: row;
+    height: 44px;
+    margin: 0 5px;
+    border-radius: var(--round-row);
+}
+.station-row.chosen {
+    background-color: var(--hollow);
+}
+/* A bar at the edge of the one whose way is shown. */
+.station-bar {
+    position: absolute;
+    left: 0;
+    top: 7px;
+    bottom: 7px;
+    width: 4px;
+    border-radius: var(--round-handle);
+    background-color: var(--sign);
+    display: none;
+}
+.chosen > .station-bar {
+    display: flex;
+}
+.station-row.off {
+    background-color: var(--row-off);
+}
+.station-details, .station-send {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--round-button);
+}
+.station-details, .station-preview {
+    --kind: "none";
+    background-color: rgba(0, 0, 0, 0);
+}
+.station-details {
+    align-items: center;
+    justify-content: center;
+}
+.station-bead {
+    width: 21px;
+    height: 21px;
+    border-radius: var(--round-tag);
+    --kind: "bead";
+    --face: var(--text);
+    background-size: 14px 14px;
+    background-position-x: center;
+    background-position-y: center;
+    background-repeat: no-repeat;
+    -unity-background-image-tint-color: var(--bead-ink);
+}
+.station-bead.for-collect {
+    background-image: url("Lucide/magnet.png");
+}
+.station-bead.for-sell {
+    background-image: url("Lucide/coins.png");
+}
+.station-bead.for-refuel {
+    background-image: url("Lucide/fuel.png");
+}
+.station-bead.for-refit {
+    background-image: url("Lucide/pencil-ruler.png");
+}
+.station-bead.for-none {
+    background-image: url("Lucide/info.png");
+}
+.station-list .station-preview {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    height: 44px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    padding: 0 2px;
+    border-radius: var(--round-row);
+}
+.station-offer, .station-trip {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-end;
+}
+/* Its price keeps clear of the arrow. */
+.station-offer {
+    height: 17px;
+    padding-right: 4px;
+}
+.station-trip {
+    height: 14px;
+    margin-top: 2px;
+}
+.station-name {
+    flex-shrink: 1;
+    font-size: 13px;
+    color: var(--text);
+}
+.chosen > .station-preview .station-name {
+    color: var(--sign);
+}
+.station-send {
+    background-image: url("Lucide/arrow-right.png");
+    background-size: 20px 20px;
+}
+.station-figure {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    font-size: 11px;
+}
+.station-figure > .icon {
+    flex-shrink: 0;
+    width: 11px;
+    height: 11px;
+    margin-right: 1px;
+}
+/* Digits of both sizes stand on one line. */
+.station-offer > .station-figure {
+    margin-bottom: 1px;
+}
+.station-figure.kind-time > .icon {
+    background-image: url("Lucide/timer.png");
+}
+.station-figure.kind-fuel > .icon {
+    background-image: url("Lucide/fuel.png");
+}
+.station-figure.kind-money > .icon {
+    background-image: url("Lucide/coins.png");
+}
+.station-figure.kind-cargo > .icon {
+    background-image: url("Lucide/package.png");
+}
+
+
+.station-quote {
+    display: none;
+    height: 68px;
+    margin-top: 44px;
+    padding: 10px 12px;
+    justify-content: space-between;
+}
+.quotes > .station-quote {
+    display: flex;
+}
+.station-pair {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    height: 20px;
+}
+.station-pair > .station-figure {
+    font-size: 13px;
+}
+.station-pair > .station-figure > .icon {
+    width: 14px;
+    height: 14px;
+    margin-right: 3px;
+}
+
+/* The rocket of the panel stands in the corner. */
+.station-foot {
+    flex-direction: row;
+    align-items: center;
+    height: 48px;
+    padding: 0 5px 0 51px;
+}
+.station-foot > .station-figure {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+.station-foot > .station-figure > .icon {
+    width: 14px;
+    height: 14px;
+    margin-right: 2px;
+}
+.station-sort {
+    flex-direction: row;
+    flex-shrink: 0;
+    width: 88px;
+    height: 44px;
+    margin-left: 3px;
+    border-radius: var(--round-button);
+    --kind: "groove";
+    --face: var(--groove);
+    color: var(--sign);
+}
+.station-sort .choice-lump {
+    border-radius: var(--round-button);
+}
+.station-list .station-sort > Button {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--round-button);
+    --kind: "none";
+    --dent-dark: var(--groove-dent-dark);
+    --dent-light: var(--groove-dent-light);
+    -unity-background-image-tint-color: var(--sign);
+}
+.station-list .station-sort > Button.chosen {
+    -unity-background-image-tint-color: var(--chosen-ink);
+}
+.sort-time {
+    background-image: url("Lucide/timer.png");
+    background-size: 18px 18px;
+}
+.sort-fuel {
+    background-image: url("Lucide/fuel.png");
+    background-size: 18px 18px;
+}
+.quotes > .station-foot > .station-sort, .quotes > .station-foot > .station-figure {
+    display: none;
+}
+.station-list .station-commit {
+    display: none;
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    height: 44px;
+    padding: 0 30px 0 12px;
+    border-radius: var(--round-button);
+    background-image: url("Lucide/arrow-right.png");
+    background-size: 18px 18px;
+    background-position-x: right 10px;
+    background-repeat: no-repeat;
+    font-size: 13px;
+    white-space: normal;
+}
+.quotes > .station-foot > .station-commit {
+    display: flex;
+}

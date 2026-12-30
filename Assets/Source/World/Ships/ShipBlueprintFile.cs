@@ -7,7 +7,8 @@ namespace SpaceJunkyard.World.Ships
 {
     internal static class ShipBlueprintFile
     {
-        private const int MaxBytes = 64 * 1024;
+        // A full ship takes about half of it.
+        private const int MaxBytes = 128 * 1024;
         // Far more than a ship has. Deeper ones could use up the parser's stack.
         private const int MaxDepth = 64;
         // Added to the name of the file while a save is being written.

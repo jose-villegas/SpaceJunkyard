@@ -67,7 +67,7 @@ namespace SpaceJunkyard.Tests
 
         // However it ends: Cancel calls nobody, and may leave the test's Play Mode on.
         [Test]
-        public void EndOfAnyRunGivesTheEditorItsStoreBack()
+        public void EndOfAnyRunRestoresStoresAndUi()
         {
             Assert.IsTrue(TestRunPreferences.IsRunActive, "The framework still says whether tests run");
             TestRunPreferences.Watch(true, false);
@@ -77,7 +77,13 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(PlayerPreferences.Refused);
             try
             {
+                var ui = (UiMotion.Reduced, UiSize.Percent, UiSize.Dpi, UiSize.Scale);
+                UiMotion.Reduced = !ui.Reduced;
+                UiSize.Dpi = 326;
+                UiSize.Scale = 2;
+                UiSize.Choose(ui.Percent == 130 ? 115 : 130);
                 TestRunPreferences.Watch(false, false);
+                Assert.AreEqual(ui, (UiMotion.Reduced, UiSize.Percent, UiSize.Dpi, UiSize.Scale));
                 Assert.IsInstanceOf<PlayerPreferences>(Preferences.Store);
                 Assert.IsFalse(PlayerPreferences.Refused);
             }

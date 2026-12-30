@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation;
 using UnityEditor;
 using UnityEditor.TestTools.TestRunner.Api;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests
 {
@@ -23,6 +25,8 @@ namespace SpaceJunkyard.Tests
         // Whether the framework still runs tests. A cancelled run ends without any callback, so nothing else says so.
         private static readonly Func<bool> RunActive = FindRunActive();
         private static IPreferences _game;
+        private static (bool Reduced, int Size, float? Dpi, float? Scale)? _ui;
+        private static (PanelSettings Panel, RenderTexture Target)[] _targets;
 
         static TestRunPreferences()
         {
@@ -56,16 +60,51 @@ namespace SpaceJunkyard.Tests
             {
                 Memory.Clear();
                 GameStore.Use(new MemoryBackend());
+                _ui = (UiMotion.Reduced, UiSize.Percent, UiSize.Dpi, UiSize.Scale);
+                _targets ??= AssetDatabase.FindAssets("t:PanelSettings", new[] { "Assets" })
+                    .Select(guid => AssetDatabase.LoadAssetAtPath<PanelSettings>(AssetDatabase.GUIDToAssetPath(guid)))
+                    .Where(panel => panel != null)
+                    .Select(panel => (panel, panel.targetTexture)).ToArray();
             }
         }
 
         // Each test starts from the run's own store, whatever the one before left.
         public void TestFinished(ITestResultAdaptor result)
         {
-            if (!result.Test.IsSuite && (Preferences.Store != Memory || !PlayerPreferences.Refused))
+            if (result.Test.IsSuite)
+            {
+                return;
+            }
+            if (Preferences.Store != Memory || !PlayerPreferences.Refused)
             {
                 Debug.LogError($"{result.Test.FullName} left the real or another preferences store in place");
                 Use();
+            }
+            RestoreUi();
+        }
+
+        // A failed nested wait can skip the test's finally. Panel assets outlive the scene and its cameras.
+        private static void RestoreUi()
+        {
+            if (_ui is not { } ui)
+            {
+                return;
+            }
+            _ui = null;
+            UiMotion.Reduced = ui.Reduced;
+            UiSize.Dpi = ui.Dpi;
+            UiSize.Scale = ui.Scale;
+            foreach (var (panel, target) in _targets)
+            {
+                // A destroyed texture compares equal to null but can still be assigned to the asset.
+                if (panel != null && !ReferenceEquals(panel.targetTexture, target))
+                {
+                    panel.targetTexture = target;
+                }
+            }
+            if (UiSize.Percent != ui.Size)
+            {
+                UiSize.Choose(ui.Size);
             }
         }
 
@@ -94,6 +133,8 @@ namespace SpaceJunkyard.Tests
 
         private static void PutBack()
         {
+            RestoreUi();
+            _targets = null;
             EditorApplication.update -= WatchEachFrame;
             SessionState.EraseBool(Isolated);
             PlayerPreferences.Refused = false;

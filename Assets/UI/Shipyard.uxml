@@ -7,7 +7,6 @@
     <!-- A tabindex comes before everything without one, so the bench needs it too, to stay ahead of the buttons above the parts. -->
     <ui:VisualElement name="space" focusable="true" tabindex="1" />
     <ui:Label name="tag" picking-mode="Ignore" />
-    <SpaceJunkyard.Presentation.PlaceSign name="place-sign" picking-mode="Ignore" />
     <SpaceJunkyard.Presentation.SafeArea name="yard">
         <!-- Building: the parts, the modes of the hands, and what can be done with the chosen part. -->
         <ui:VisualElement name="side-left" class="side" picking-mode="Ignore">
@@ -23,12 +22,15 @@
                     </ui:VisualElement>
                     <!-- The kinds of parts, above the cards while the filter is open, and over those still on their way. -->
                     <ui:ScrollView name="filter-options" mode="Vertical" horizontal-scroller-visibility="Hidden" />
+                    <!-- In the same place, how many of a part the list gives. -->
+                    <ui:ScrollView name="count-options" mode="Vertical" horizontal-scroller-visibility="Hidden" />
                 </ui:VisualElement>
                 <!-- Above the list, but after it, so that its shadow lies on what slides below. The keys still come here first. -->
                 <ui:VisualElement name="build" class="icons" picking-mode="Ignore">
                     <!-- Only in the compact layout, where the side panels fold away. -->
                     <ui:Button name="tray-toggle" tabindex="1" class="choice fold glyph" />
                     <ui:Button name="parts-filter" tabindex="1" class="choice glyph" />
+                    <ui:Button name="parts-count" tabindex="1" class="choice glyph" />
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="modes">

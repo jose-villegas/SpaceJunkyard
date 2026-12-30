@@ -11,8 +11,8 @@ flowchart TB
 
 | | |
 |---|---|
-| **Built** | Every station throws out debris at its own fixed pace, up to 20 cells. A habitat pays $10 per cell. Nothing grows |
-| **Decided** | A place grows only through deliveries. A grown place does its job better and makes more trash. Trash left lying makes it shrink. Fuel costs money, at first $600 per unit, and [may lead into debt](Rescue.md#debt). Ships need upkeep, done by hand until it is automated |
+| **Built** | Every station throws out debris at its own fixed pace, up to 20 cells. A habitat pays $10 per cell. Fuel costs $600 per unit and [may lead into debt](Rescue.md#debt). Nothing grows |
+| **Decided** | A place grows only through deliveries. A grown place does its job better and makes more trash. Trash left lying makes it shrink. Ships need upkeep, done by hand until it is automated |
 | **Open** | All other amounts, and the list at the end |
 
 ## The model: A-Train

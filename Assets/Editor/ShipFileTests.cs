@@ -35,12 +35,12 @@ namespace SpaceJunkyard.Tests
             yield return Case("A good ship", good, ShipFault.None, "Mochi");
             yield return Case("A newer version", newer, ShipFault.Newer, "Mochi");
             yield return Case("A newer version with a new part", newer.Replace("hold.standard", "hold.gone"), ShipFault.Newer, "Mochi");
-            yield return Case("A newer version past the size limit", newer + new string(' ', 70000), ShipFault.Newer, "Mochi");
+            yield return Case("A newer version past the size limit", newer + new string(' ', 140000), ShipFault.Newer, "Mochi");
             yield return Case("A version in other digits", good.Replace("\"Version\":2", "\"Version\":\u0663"), ShipFault.Damaged, "Mochi");
             yield return Case("Line breaks in a good name", good.Replace("\"Mochi\"", "\"Mo\\n\\tchi\""), ShipFault.None, "Mo  chi");
             yield return Case("Line breaks in a damaged name", good.Replace("\"Mochi\"", "\"Mo\\r\\u2028chi\"")[..^9], ShipFault.Damaged, "Mo  chi");
             yield return Case("An unknown part", good.Replace("hold.standard", "hold.gone"), ShipFault.UnknownPart, "Mochi");
-            yield return Case("Too large", good + new string(' ', 70000), ShipFault.Damaged, "Mochi");
+            yield return Case("Too large", good + new string(' ', 140000), ShipFault.Damaged, "Mochi");
             yield return Case("Cut short", good[..(good.Length / 2)], ShipFault.Damaged, "Mochi");
             yield return Case("A name with quotes", good.Replace("\"Mochi\"", "\"The \\\"M\\\" \\u5927\"")[..^9], ShipFault.Damaged, "The \"M\" 大");
             yield return Case("A name cut short", "{\"Version\":2,\"Name\":\"Moc", ShipFault.Damaged, null);

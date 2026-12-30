@@ -18,12 +18,7 @@ namespace SpaceJunkyard.World.Garbage
         {
             if (order.Target != Entity.Null)
             {
-                var berth = order.VisitingDepot || order.Phase == CollectionPhase.FlyingToBuyer;
-                places.Add(new OccupiedPlace { _anchor = order.Target, _pocket = !berth });
-            }
-            if (order.ReturnPocket != Entity.Null)
-            {
-                places.Add(new OccupiedPlace { _anchor = order.ReturnPocket, _pocket = true });
+                places.Add(new OccupiedPlace { _anchor = order.Target, _pocket = !order.ToBerth });
             }
             // One that waits for its burn is still in the way.
             if (flight.Remaining <= 0 || flight.Coasting)

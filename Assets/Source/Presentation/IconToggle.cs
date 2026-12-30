@@ -38,10 +38,11 @@ namespace SpaceJunkyard.Presentation
         // Only for a number that rolls.
         private List<NumberDrum> _drums;
         private bool _givesWay;
-        private bool _answers;
 
         // The player tapped the icon.
         internal event Action Tapped;
+        // By the player, for a neighbour, or for another layout.
+        internal event Action Resized;
 
         // The one number that matters while the panel is closed. The open panel shows it itself, or on its face of the icon.
         internal string Value
@@ -65,29 +66,16 @@ namespace SpaceJunkyard.Presentation
         // Something of the open panel went by itself. The next tap brings it back instead of closing the panel.
         internal Func<bool> Missing { private get; set; }
 
-        // Open for an answer that the player asked for, whatever was chosen. A tap ends it.
-        internal bool Answers
-        {
-            set
-            {
-                if (_answers != value)
-                {
-                    _answers = value;
-                    Show(!UiMotion.Reduced);
-                }
-            }
-        }
-
         // What the player chose, and what there is room for.
         internal PanelSize Chosen { get; private set; }
-        internal PanelSize Size => _answers ? PanelSize.Open : _givesWay && Chosen == PanelSize.Open ? Smaller : Chosen;
+        internal PanelSize Size => _givesWay && Chosen == PanelSize.Open ? Smaller : Chosen;
 
         private PanelSize Smaller => _line ? PanelSize.Line : PanelSize.Icon;
         private string Key => _key + (_area.Compact ? ".compact" : ".usual");
 
         // The panel has the class "fold" and holds a button "fold-icon" with a face for each state, with a label
-        // "fold-value" if there is a number to show, and what unfolds as "fold-body". With a line in between, what that
-        // leaves out is "fold-details". The first size is that of a new game.
+        // "fold-value" if there is a number to show, and what unfolds as "fold-body". With a line in between, the panel
+        // has the class "line" as well. The first size is that of a new game.
         internal IconToggle(VisualElement panel, string key, PanelSize first = PanelSize.Icon, bool line = false)
         {
             _panel = panel;
@@ -154,7 +142,7 @@ namespace SpaceJunkyard.Presentation
                 Preferences.Store.SetInt(Key, (int)Chosen);
                 Preferences.Store.Save();
             }
-            _givesWay = _answers = false;
+            _givesWay = false;
             Show(!UiMotion.Reduced);
             Tapped?.Invoke();
         }
@@ -162,7 +150,7 @@ namespace SpaceJunkyard.Presentation
         private void Restore()
         {
             Chosen = (PanelSize)Preferences.Store.GetInt(Key, (int)_first);
-            _givesWay = _answers = false;
+            _givesWay = false;
             Show(false);
         }
 
@@ -170,6 +158,7 @@ namespace SpaceJunkyard.Presentation
         {
             _panel.EnableInClassList("open", Size != PanelSize.Icon);
             _panel.EnableInClassList("line", Size == PanelSize.Line);
+            Resized?.Invoke();
             // It draws itself, and Unity does not draw it anew for another colour.
             _time?.MarkDirtyRepaint();
             _faces.Show(Size != PanelSize.Icon, animate);

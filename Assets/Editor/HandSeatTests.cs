@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
@@ -42,7 +43,7 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // All over Mochi: what is let go there passes the check of the whole ship.
+        // All over Mochi and beside it: what is let go there passes the check of the whole ship, and holds just where it seemed to.
         [Test]
         public void WhereAPartFitsItMayStay([ValueSource(nameof(Ids))] string id, [ValueSource(nameof(Views))] float2 view)
         {
@@ -57,22 +58,103 @@ namespace SpaceJunkyard.Tests
                 {
                     held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
                     on += held.OnClay ? 1 : 0;
+                    (ship.Parts[part].Position, ship.Parts[part].Rotation) = (held.Pose.position, held.Pose.rotation);
+                    Assert.AreEqual(held.Check.Apart.IsEmpty, ShipAttachment.Loose(ship).IsEmpty, $"{across}, {up}: Launch says the same");
                     if (!held.Fits)
                     {
                         continue;
                     }
                     fits++;
-                    (ship.Parts[part].Position, ship.Parts[part].Rotation) = (held.Pose.position, held.Pose.rotation);
                     var field = ShipClay.Build(ship);
                     var moved = new PartSet();
                     moved.Add(field.Pieces.Length - 1);
                     var bodies = new FixedList512Bytes<PartSet>();
                     bodies.Add(moved);
-                    Assert.IsTrue(Seat.Check(field, ~moved, bodies).Valid, $"{across}, {up}");
+                    var check = Seat.Check(field, ~moved, bodies);
+                    Assert.IsTrue((check.Outside | check.TooDeep).IsEmpty, $"{across}, {up}");
                 }
             }
             Assert.Greater(on, 100);
             Assert.Greater(fits, on / 3, "Most of the ship takes it");
+        }
+
+        [Test]
+        public void NothingShowsTooDeepInOtherClay([ValueSource(nameof(Ids))] string id, [ValueSource(nameof(Views))] float2 view)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            var (seat, eye) = (Take(ship, Add(ship, id)), new Eye(view));
+            for (var up = -1.5f; up < 1.6f; up += 0.5f)
+            {
+                // From the list a part comes in far from the ship.
+                var held = seat.Follow(seat.New(eye.Middle), eye.At(-5.4f, up), eye.Sight, Caught);
+                Assert.IsFalse(held.OnClay);
+                var stay = new HandStay();
+                stay.TakeNew(held);
+                for (var across = -5.4f; across < 3.5f; across += 2 * Point)
+                {
+                    held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
+                    stay.Follow(held);
+                    Assert.IsFalse(stay.Shown.Blocked, $"{across}, {up}");
+                    Assert.IsTrue(held.Blocked || stay.Shown.Pose == held.Pose, $"{across}, {up}: under the finger again at once");
+                }
+            }
+        }
+
+        [Test]
+        public void OnTheFirstMochiPartsAreTooDeepButHold()
+        {
+            var ship = ShipBlueprintTests.FirstMochi();
+            var tank = ship.Parts.FindIndex(part => part.Id == ShipClay.Tank);
+            var held = Take(ship, tank).Stand(new Pose(ship.Parts[tank].Position, ship.Parts[tank].Rotation));
+            Assert.AreEqual((true, true), (held.Blocked, held.Holds), "So it is not see-through in the hand");
+            Assert.IsTrue(ShipAttachment.Loose(ship).IsEmpty);
+        }
+
+        // By small steps too, which must not add up. The hull is above it.
+        [Test]
+        public void TooDeepAlreadyAPartOnlyComesOut()
+        {
+            var ship = ShipBlueprintTests.FirstMochi();
+            var tank = ship.Parts.FindIndex(part => part.Id == ShipClay.Tank);
+            var seat = Take(ship, tank);
+            var start = seat.Stand(new Pose(ship.Parts[tank].Position, ship.Parts[tank].Rotation));
+            Assert.IsFalse(start.Stops(start));
+            var held = start;
+            for (var i = 0; i < 50; i++)
+            {
+                var next = seat.Stand(new Pose(held.Pose.position + 0.002f * Vector3.up, held.Pose.rotation));
+                held = next.Stops(held) ? seat.Push(held, next.Pose) : next;
+            }
+            Assert.Less(held.Pose.position.y, start.Pose.position.y + 0.005f);
+            held = start;
+            for (var i = 0; i < 30; i++)
+            {
+                var next = seat.Stand(new Pose(held.Pose.position + 0.01f * Vector3.down, held.Pose.rotation));
+                Assert.IsFalse(next.Stops(held), $"Step {i} outwards");
+                held = next;
+            }
+            Assert.IsFalse(held.Blocked);
+            Assert.IsTrue(start.Stops(held), "Once it fits it may not go back in");
+        }
+
+        // Pushed on, it does not creep.
+        [Test]
+        public void PushedIntoTheHullAPartStopsAsDeepAsItMayGo()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            var tank = ship.Parts.FindIndex(part => part.Id == ShipClay.Tank);
+            var seat = Take(ship, tank);
+            var free = seat.Stand(new Pose(ship.Parts[tank].Position, ship.Parts[tank].Rotation));
+            Assert.IsTrue(free.Fits);
+            var inwards = new Pose(free.Pose.position + 0.3f * Vector3.up, free.Pose.rotation);
+            Assert.IsTrue(seat.Stand(inwards).Blocked);
+            var deepest = seat.Push(free, inwards);
+            Assert.IsTrue(deepest.Fits);
+            var deeper = new Pose(deepest.Pose.position + 0.01f * Vector3.up, inwards.rotation);
+            Assert.IsTrue(seat.Stand(deeper).Blocked);
+            deeper.position += 0.04f * Vector3.up;
+            var again = seat.Push(deepest, deeper);
+            Assert.AreEqual(again.Pose, seat.Push(again, deeper).Pose);
         }
 
         [Test]
@@ -129,7 +211,7 @@ namespace SpaceJunkyard.Tests
                 {
                     var last = held;
                     held = seat.Follow(held, eye.At(across, up), eye.Sight, held.OnClay ? Freed : Caught);
-                    if (!held.Fits || !last.Fits || held.Corrected || last.Corrected ||
+                    if (!held.Fits || !last.Fits || math.any(held.Off != 0) || math.any(last.Off != 0) ||
                         math.distance(held.Stance.Place, last.Stance.Place) > 8 * Point ||
                         Vector3.Angle(held.Stance.Normal, last.Stance.Normal) > 4)
                     {
@@ -161,7 +243,7 @@ namespace SpaceJunkyard.Tests
                 left = held.OnClay ? 0 : up;
                 if (left != 0)
                 {
-                    Assert.IsFalse(held.Fits, "Nothing to stand on");
+                    Assert.AreEqual(float3.zero, held.Off, "Nothing draws it to the clay any more");
                     Assert.AreEqual(turn, held.Pose.rotation, "As it was turned");
                     var off = held.Stance.Place - from;
                     Assert.Less(math.length(off - math.dot(off, eye.Sight) * eye.Sight), 1e-3f, "Under the finger");
@@ -178,19 +260,21 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void WhereItMayNotStayItSaysWhy()
+        public void AtTheEdgeOfTheBuildAreaAPartStandsStill()
         {
             var ship = Bare();
             var (seat, eye) = (Take(ship, Add(ship, ShipClay.Tank)), new Eye(new float2(5, 0)));
-            var held = seat.New(eye.Middle);
-            Assert.AreEqual(PlaceFault.Apart, seat.Follow(held, eye.At(0, 1.7f), eye.Sight, Caught).Fault, "Over empty space");
-            Assert.AreEqual(PlaceFault.Outside, seat.Follow(held, eye.At(9, 0), eye.Sight, Caught).Fault);
-            held = seat.Follow(held, eye.At(0, -0.4f), eye.Sight, Caught);
-            Assert.AreEqual(PlaceFault.None, held.Fault);
-            held.Burns = true;
-            Assert.AreEqual(PlaceFault.Overlap, held.Fault);
-            held.Check.Outside.Add(0);
-            Assert.AreEqual(PlaceFault.Outside, held.Fault, "One sign, and the first reason counts");
+            var there = seat.Follow(seat.New(eye.Middle), eye.At(3, 1.2f), eye.Sight, Caught);
+            var held = there;
+            for (var across = 3f; across < 9; across += 0.5f)
+            {
+                held = seat.Follow(held, eye.At(across, 1.2f), eye.Sight, Caught);
+                Assert.IsTrue(math.all(math.abs(held.Pose.position) <= ShipBlueprint.Reach), $"{across}");
+            }
+            Assert.AreEqual(ShipBlueprint.Reach.x, held.Pose.position.x, 0.001f);
+            Assert.IsFalse(held.Fits);
+            held = seat.Follow(held, eye.At(3, 1.2f), eye.Sight, Caught);
+            Assert.Less(Vector3.Distance(there.Pose.position, held.Pose.position), 0.001f, "Under the finger again");
         }
 
         [Test]
@@ -223,7 +307,7 @@ namespace SpaceJunkyard.Tests
                 var from = eye.At(across, -0.4f);
                 var held = seat.Follow(seat.Take(eye.Sight), from, eye.Sight, Caught);
                 var fresh = seat.Follow(seat.New(eye.Middle), from, eye.Sight, Caught);
-                Assert.IsTrue(held.Fits, $"{across}: {held.Fault}");
+                Assert.IsTrue(held.Fits, $"{across}");
                 Assert.Less(Vector3.Distance(fresh.Pose.position, held.Pose.position), 0.01f, $"{across}");
                 Assert.Less(Quaternion.Angle(fresh.Pose.rotation, held.Pose.rotation), 1, $"{across}");
             }
@@ -268,6 +352,301 @@ namespace SpaceJunkyard.Tests
             var from = held.Stance.Place - 20 * eye.Sight;
             held = seat.Follow(held, from + 0.3f * eye.Right, eye.Sight, Freed);
             Assert.IsTrue(held.Fits, "Both hold, and neither is too deep");
+        }
+
+        // On the bare hull, held at the side before the fin.
+        [Test]
+        public void CopiesStandAroundTheHullEachOnItsOwnClay([Values(ShipClay.Booster, ShipClay.Tank, ShipClay.Wing)] string id,
+            [Values(2, 3, 4, 6)] int count)
+        {
+            var (seats, eye) = (Copies(id, count), new Eye(new float2(0, 0)));
+            var held = Follow(seats, seats[0].New(eye.Middle), new float3(-0.6f, -0.3f, 0) - 20 * eye.Sight, eye.Sight);
+            PartLibrary.TryFindStand(id, out var stand);
+            for (var i = 0; i < count; i++)
+            {
+                Assert.IsTrue(held[i].Fits, $"Copy {i}");
+                var (one, other) = (Angle(held[i]), Angle(held[(i + 1) % count]));
+                // A pair is a mirror image, wherever it is held.
+                Assert.IsTrue(count == 2 || math.abs(360f / count - math.abs(Mathf.DeltaAngle(one, other))) < 3, $"Copy {i}: {one} and {other}");
+                Assert.AreEqual(0, new Footing().TryTouch(held[i].Pose, stand, out _) ? 0 : 1, $"Copy {i} is in the clay");
+                if (stand.Engine)
+                {
+                    Assert.Greater(math.dot(math.rotate(held[i].Pose.rotation, stand.Front), -FoldLine.Along), 0.999f, "Pushes ahead");
+                }
+            }
+            if (count == 2)
+            {
+                Assert.AreEqual(Vector3.Scale(held[0].Pose.position, new Vector3(1, 1, -1)), held[1].Pose.position);
+            }
+        }
+
+        // Up along the side of the hull, a part and its copies go from one even step to the next, and the dots tell where they are.
+        [Test]
+        public void PartsGoAroundInSteps([Values(1, 2, 4)] int count)
+        {
+            var (seats, eye) = (Copies(ShipClay.Tank, count), new Eye(new float2(0, 0)));
+            var held = seats[0].New(eye.Middle);
+            var steps = new HashSet<float>();
+            for (var y = -0.6f; y < 0.6f; y += 0.05f)
+            {
+                var all = Follow(seats, held, new float3(0.6f, y, 0) - 20 * eye.Sight, eye.Sight);
+                held = all[0];
+                var step = math.round(Angle(held) / Symmetry.Step) * Symmetry.Step;
+                Assert.AreEqual(step, Angle(held), 2, $"{y}");
+                steps.Add(step);
+                var dots = seats[0].Steps(held);
+                Assert.AreEqual(360 / Symmetry.Step, dots.Length);
+                var taken = 0;
+                foreach (var dot in dots)
+                {
+                    Assert.AreEqual(0, math.min(ShipSolid.Hull.Distance(dot.xyz), math.min(ShipSolid.Deck.Distance(dot.xyz), ShipSolid.Fin.Distance(dot.xyz))), 0.02f);
+                    taken += dot.w > 0 ? 1 : 0;
+                }
+                Assert.AreEqual(count, taken);
+            }
+            Assert.Greater(steps.Count, 1);
+        }
+
+        // Out there the steps around the hull would be far apart. Seen from above, along a tank at the side.
+        [Test]
+        public void OnAnotherPartThereAreNoSteps()
+        {
+            var ship = Bare();
+            ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Tank, new Vector3(0.2f, -0.14f, 1.7f)));
+            var (free, sight) = (Take(ship, Add(ship, "frame.beam")), new float3(0, -1, 0));
+            var stepped = free;
+            stepped.Symmetry = new Symmetry { Count = 1, Core = CoreLine.Ship };
+            for (var z = 1.6f; z < 1.95f; z += 0.05f)
+            {
+                var from = new float3(0.2f, 20, z);
+                var held = stepped.Follow(stepped.New(float3.zero), from, sight, Freed);
+                Assert.IsTrue(held.OnClay, $"{z}");
+                Assert.AreEqual(free.Follow(free.New(float3.zero), from, sight, Freed).Pose, held.Pose, $"{z}");
+                Assert.AreEqual(0, stepped.Steps(held).Length, $"{z}");
+            }
+        }
+
+        // Up the side of the fin the next step is at its top or down on the hull. A finger that trembles does not make it flicker.
+        [Test]
+        public void WhereTheNextStepIsFarAPartStaysUnderTheFinger()
+        {
+            var (seats, eye) = (Copies(ShipClay.Tank, 1), new Eye(new float2(0, 0)));
+            var (held, changes, free) = (seats[0].New(eye.Middle), 0, 0);
+            for (var i = 0; i < 160; i++)
+            {
+                var from = new float3(1.8f, 0.45f + 0.005f * i + 0.01f * (i % 2), 0) - 20 * eye.Sight;
+                var last = held;
+                held = seats[0].Follow(held, from, eye.Sight, Freed);
+                var off = held.Stance.Place - from;
+                Assert.Less(math.length(off - math.dot(off, eye.Sight) * eye.Sight), 0.31f, $"{i}");
+                changes += i > 0 && held.Stepped != last.Stepped ? 1 : 0;
+                free += held.Stepped ? 0 : 1;
+            }
+            Assert.Greater(free, 40);
+            Assert.AreEqual(1, changes, "It lets go once");
+        }
+
+        // Under the hull from one side to the other and back. Both ways it is one part for a while, and does not flicker.
+        [Test]
+        public void InTheMiddleAPairIsOnePart()
+        {
+            var (seats, sight) = (Copies(ShipClay.Booster, 2), new float3(0, 1, 0));
+            var held = seats[0].New(float3.zero);
+            foreach (var side in new[] { 1, -1 })
+            {
+                var changes = 0;
+                for (var z = 1.1f; z > -1.1f; z -= 0.02f)
+                {
+                    var last = held;
+                    var both = Follow(seats, held, new float3(-0.6f, -20, side * z), sight);
+                    held = both[0];
+                    Assert.AreEqual(held.Middle ? 0 : 2 * math.abs(held.Pose.position.z),
+                        Vector3.Distance(held.Pose.position, both[1].Pose.position), 0.001f, $"{z}");
+                    changes += held.Middle != last.Middle ? 1 : 0;
+                }
+                Assert.AreEqual(2, changes);
+            }
+        }
+
+        // There both are in one place. That may not hold them back.
+        [Test]
+        public void FromTheMiddleAPairGoesOffIntoTheAir()
+        {
+            var (seats, sight) = (Copies(ShipClay.Tank, 2), new float3(0, 1, 0));
+            var held = Follow(seats, seats[0].New(float3.zero), new float3(-0.6f, -20, 0), sight);
+            Assert.IsTrue(held[0].Middle && held[0].Fits);
+            held = Follow(seats, held[0], new float3(-5, -20, 0), sight);
+            Assert.IsFalse(held[0].OnClay);
+            Assert.AreEqual(held[0].Pose.position, held[1].Pose.position);
+            Assert.IsFalse(HandStay.IsBlocked(held));
+        }
+
+        // Let go there, too deep in each other, they may go along together or apart, but not farther into each other.
+        [Test]
+        public void TooDeepInEachOtherAPairStillMovesByAHandle()
+        {
+            var (ship, copies, home) = (Bare(), new PartSet(), new Vector3(4, 0, 0.18f));
+            foreach (var side in new[] { 1, -1 })
+            {
+                copies.Add(ship.Parts.Count);
+                ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Tank, new Vector3(home.x, home.y, side * home.z)));
+            }
+            var seats = new[] { 1, 2 }.Select(part => HandSeat.Of(ship, new[] { part }, default, true, copies)).ToArray();
+            Held[] At(Vector3 one) => Stand(seats, new[] { new Pose(one, Quaternion.identity), new Pose(Vector3.Scale(one, new Vector3(1, 1, -1)), Quaternion.identity) });
+            var start = At(home);
+            Assert.IsTrue(HandStay.IsBlocked(start));
+            Assert.IsFalse(HandStay.Stops(At(home + 0.3f * Vector3.right), start), "Along");
+            Assert.IsFalse(HandStay.Stops(At(home + 0.1f * Vector3.forward), start), "Apart");
+            Assert.IsTrue(HandStay.Stops(At(home + 0.08f * Vector3.back), start), "Into each other");
+        }
+
+        // Beside the ship, where there is only the other one to run into.
+        [Test]
+        public void AnArrowPushesAPairNoDeeperThanIntoEachOther()
+        {
+            var seats = Copies(ShipClay.Tank, 2);
+            Held[] At(Pose one) => Stand(seats, new[] { one, new Pose(Vector3.Scale(one.position, new Vector3(1, 1, -1)), one.rotation) });
+            var (free, blocked) = (new Pose(new Vector3(0, 1.9f, 1.5f), Quaternion.identity), new Pose(new Vector3(0, 1.9f, 0.05f), Quaternion.identity));
+            Assert.IsFalse(HandStay.IsBlocked(At(free)));
+            Assert.IsTrue(HandStay.IsBlocked(At(blocked)));
+            var pushed = new Held[2];
+            Assert.IsTrue(HandSeat.TryPush(At(free), pushed, new Held[2], blocked, (one, held) =>
+            {
+                At(one).CopyTo(held, 0);
+                return true;
+            }));
+            Assert.IsFalse(HandStay.IsBlocked(pushed));
+            Assert.Less(pushed[0].Pose.position.z, 1.4f);
+            Assert.AreEqual(pushed[0].Pose.position.z, -pushed[1].Pose.position.z);
+        }
+
+        // A hold is in the middle of the place where the second one would go.
+        [Test]
+        public void TheChainPutsNoCopyIntoOtherClay([Values(2, 3)] int count)
+        {
+            var ship = Bare();
+            PartLibrary.TryFindStand(ShipClay.Booster, out var stand);
+            var place = new Footing().At(new float3(0, -0.14f, 2), Quaternion.identity, stand);
+            ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Booster, place.position, place.rotation));
+            Assert.IsTrue(HandSeat.TryCopies(ship, 1, count, out var copies));
+            Assert.AreEqual(count - 1, copies.Length);
+            ship.Parts.Add(ShipLaunchTests.Part("hold.large", copies[0].position, copies[0].rotation));
+            Assert.IsFalse(HandSeat.TryCopies(ship, 1, count, out _));
+        }
+
+        // In an old design the chosen one may be too deep in the cabin. The sixth would be in it, but in nothing else.
+        [Test]
+        public void TheChainPutsNoCopyIntoAPartThatIsTooDeepItself()
+        {
+            var ship = Bare();
+            ship.Parts.Add(ShipLaunchTests.Part("hold.large", new Vector3(-0.6f, 1.2f, 0.35f)));
+            Assert.IsFalse(Take(ship, 1).Stand(new Pose(ship.Parts[1].Position, ship.Parts[1].Rotation)).Check.TooDeep.IsEmpty);
+            Assert.IsFalse(HandSeat.TryCopies(ship, 1, 6, out _));
+        }
+
+        // The one on top of the cabin has no room to stand as high as the others. It goes straight into the clay, and where that is
+        // not enough, on the fin, none of them moves.
+        [Test]
+        public void OnTheClayTheEdgeOfTheBuildAreaMovesNoCopyAside()
+        {
+            var (seats, eye) = (Copies(ShipClay.Booster, 4), new Eye(new float2(0, 0)));
+            var ring = Follow(seats, seats[0].New(eye.Middle), new float3(-0.8f, -0.3f, 0) - 20 * eye.Sight, eye.Sight);
+            foreach (var copy in ring)
+            {
+                var off = (float3)copy.Pose.position - copy.Stance.Place;
+                Assert.IsTrue(copy.Fits);
+                Assert.Less(math.length(off - math.dot(off, copy.Stance.Normal) * copy.Stance.Normal), 0.01f);
+            }
+            for (var i = 0; i < 4; i++)
+            {
+                Assert.AreEqual(90, math.abs(Mathf.DeltaAngle(Angle(ring[i]), Angle(ring[(i + 1) % 4]))), 0.5f, "The feet stay even");
+            }
+            var all = new Held[4];
+            all[0] = seats[0].Follow(seats[0].New(eye.Middle), new float3(1.4f, 0, 0) - 20 * eye.Sight, eye.Sight, Freed);
+            Assert.IsTrue(all[0].OnClay);
+            Assert.IsFalse(HandSeat.TryCopy(seats, all));
+        }
+
+        // Four in the air, moved out past the side of the build area. All stop where the first one meets it, and slide on along it.
+        [Test]
+        public void AtTheEdgeOfTheBuildAreaARingKeepsItsShape()
+        {
+            var (seats, sight) = (Copies(ShipClay.Tank, 4), new float3(0, 1, 0));
+            var held = seats[0].New(float3.zero);
+            for (var z = 1f; z < 7; z += 0.5f)
+            {
+                var all = Follow(seats, held, new float3(4 + z / 10, -20, z), sight);
+                held = all[0];
+                Assert.IsFalse(held.OnClay);
+                var side = Vector3.Distance(all[0].Pose.position, all[1].Pose.position);
+                for (var i = 0; i < 4; i++)
+                {
+                    Assert.AreEqual(side, Vector3.Distance(all[i].Pose.position, all[(i + 1) % 4].Pose.position), 0.001f, $"{z}: {i}");
+                    Assert.IsTrue(math.all(math.abs((float3)all[i].Pose.position) <= ShipBlueprint.Reach), $"{z}: {i} is inside");
+                }
+                Assert.AreEqual(4 + z / 10, held.Pose.position.x, 0.1f, "Along the edge it goes on");
+            }
+            Assert.Greater(math.cmax(math.abs(held.Over)), 1);
+        }
+
+        // The second of four is gone, and the first or the third is in hand. The other two stay a quarter and half a turn from it.
+        [Test]
+        public void WhereACopyIsGoneItsPlaceStaysFree([Values(0, 1)] int first)
+        {
+            var (seats, eye) = (Copies(ShipClay.Tank, 3), new Eye(new float2(0, 0)));
+            var symmetry = Symmetry.Around(4, new[] { 0, 2, 3 }, first);
+            (symmetry.Joins, symmetry.Core) = (true, CoreLine.Ship);
+            for (var i = 0; i < seats.Length; i++)
+            {
+                seats[i].Symmetry = symmetry;
+            }
+            var held = Follow(seats, seats[0].New(eye.Middle), new float3(-0.6f, -0.3f, 0) - 20 * eye.Sight, eye.Sight);
+            var turns = held.Skip(1).Select(copy => math.abs(Mathf.DeltaAngle(Angle(held[0]), Angle(copy)))).ToArray();
+            Assert.AreEqual(first == 0 ? 180 : 90, turns[0], 3);
+            Assert.AreEqual(first == 0 ? 90 : 180, turns[1], 3);
+            var taken = 0;
+            foreach (var dot in seats[0].Steps(held[0]))
+            {
+                taken += dot.w > 0 ? 1 : 0;
+            }
+            Assert.AreEqual(3, taken);
+        }
+
+        private static Held[] Stand(HandSeat[] seats, Pose[] poses)
+        {
+            var held = new Held[seats.Length];
+            HandSeat.Stand(seats, poses, held);
+            return held;
+        }
+
+        private static float Angle(in Held held)
+        {
+            var off = CoreLine.Ship.At(held.Stance.Place).Off(held.Stance.Place);
+            return math.degrees(math.atan2(off.y, off.z));
+        }
+
+        private static Held[] Follow(HandSeat[] seats, in Held held, float3 from, float3 sight)
+        {
+            var all = new Held[seats.Length];
+            all[0] = seats[0].Follow(held, from, sight, Freed);
+            Assert.IsTrue(HandSeat.TryCopy(seats, all));
+            return all;
+        }
+
+        private static HandSeat[] Copies(string id, int count)
+        {
+            var (ship, copies) = (Bare(), new PartSet());
+            for (var i = 0; i < count; i++)
+            {
+                copies.Add(Add(ship, id));
+            }
+            var seats = new HandSeat[count];
+            for (var i = 0; i < count; i++)
+            {
+                seats[i] = HandSeat.Of(ship, new[] { ship.Parts.Count - count + i }, default, false, copies);
+                seats[i].Symmetry = new Symmetry { Count = count, Joins = true, Core = CoreLine.Ship };
+            }
+            return seats;
         }
 
         private static ShipBlueprint Bare()

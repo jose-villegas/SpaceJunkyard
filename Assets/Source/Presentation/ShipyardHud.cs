@@ -28,8 +28,6 @@ namespace SpaceJunkyard.Presentation
         private const float SlideSlop = 8;
         // How far a badge stands over the corner of a button.
         private const float BadgeRim = 3;
-        // A part on its way back to the list ends this far inside of it, in points.
-        private const float ListRim = 40;
         // A tap within so many seconds of another one, and so many points of its place, only repeats it.
         private const float DoubleTap = 0.3f;
         private const float SameSpot = 24;
@@ -86,7 +84,10 @@ namespace SpaceJunkyard.Presentation
         private readonly IVisualElementScheduledItem _revealEnd;
         private readonly IVisualElementScheduledItem _keepEnd;
         private readonly EdgeFades _trayFades;
+        private readonly TrayChoice _kinds;
+        private readonly TrayChoice _counts;
         private readonly PartsFilter _filter;
+        private readonly PartsCount _count;
         private readonly ChoiceRow _tools;
         private readonly Label _tag;
         private readonly Label _tip;
@@ -119,7 +120,7 @@ namespace SpaceJunkyard.Presentation
         private ShipSpecs? _aboard;
         // What came of the last press, until the next edit.
         private (Func<string> Words, MessageLevel Level)? _notice;
-        private string _tagged;
+        private (string Id, int Count) _tagged;
         // How big the name was last laid out, or zero before the first time.
         private Vector2 _tagSize;
         // The question over the yard, or the last one.
@@ -186,11 +187,13 @@ namespace SpaceJunkyard.Presentation
                 return Rect.MinMaxRect(box.xMin, box.yMin - BadgeRim, box.xMax + BadgeRim, box.yMax);
             }
         }
-        internal PlaceSign Sign { get; }
         internal bool Asking => _ask.ClassListContains("shown");
 
         internal event Action TagMeasured;
         internal event Action<string> Tapped;
+        // How many of a part the list gives from now on, and that the chosen part shall have as many.
+        internal event Action<int> Counted;
+        internal event Action Linked;
         internal event Action<string, int, Vector2> DraggedOut;
         internal event Action<string> Renamed;
         internal event Action<ShipFile> Opened
@@ -257,7 +260,6 @@ namespace SpaceJunkyard.Presentation
             _details.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _details.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _tag = root.Q<Label>("tag");
-            Sign = root.Q<PlaceSign>("place-sign");
             _tag.RegisterCallback<GeometryChangedEvent>(MeasureTag);
             _tip = root.Q<Label>("tool-tip");
             _tipEnd = _tip.schedule.Execute(() => _tip.RemoveFromClassList("shown"));
@@ -342,18 +344,15 @@ namespace SpaceJunkyard.Presentation
             }
             // The note about the hull takes the cell after the last card, so seven cards and the note fit four rows.
             root.Q("modules").Add(root.Q("included"));
-            _filter = new PartsFilter(root, _cards, (button, pressed) =>
+            var shelf = new CardShelf(root);
+            _kinds = Choices(shelf, "parts-filter", "filter-options");
+            _counts = Choices(shelf, "parts-count", "count-options");
+            _filter = new PartsFilter(root, _cards, _kinds, () => Slide(-_slid));
+            _count = new PartsCount(_counts, count =>
             {
-                NameOnRequest(button);
-                Connect(button, pressed);
-            }, () =>
-            {
-                // A dismissal over a card consumes the next press before the shelf can start a new stroke.
-                _strokes.Clear();
-                _designs.Close();
-                HideNames();
-                _spent = 0;
-            }, () => Slide(-_slid), Spend, HideNames);
+                Counted?.Invoke(count);
+                ShowPrices();
+            }, () => Linked?.Invoke());
             _language = GameLanguage.Watch(Translate);
         }
 
@@ -388,14 +387,6 @@ namespace SpaceJunkyard.Presentation
         internal bool OverTray(Vector2 position)
         {
             return Shown(_tray) && _parts.worldBound.Contains(position);
-        }
-
-        // The nearest place on the panel of the list, or on what shows of it while the list is folded.
-        internal Vector2 NearList(Vector2 position)
-        {
-            var list = _parts.worldBound;
-            var rim = Vector2.Min(list.size / 2, Vector2.one * ListRim);
-            return Vector2.Max(list.min + rim, Vector2.Min(list.max - rim, position));
         }
 
         // In the compact layout the design panel may be folded. A launch shows what it found there.
@@ -472,10 +463,8 @@ namespace SpaceJunkyard.Presentation
                 Compare("flights-was", Flights(aboard), Flights(_specs));
             }
             _root.Q("left-row").EnableInClassList("over", _budget.Over(_specs.Price) > 0);
-            foreach (var (module, card) in _cards)
-            {
-                card.Q("price").EnableInClassList("over", _budget.Over(_specs.Price + module.Price) > 0);
-            }
+            ShowPrices();
+            _count.Show(selected < 0 ? 0 : draft.Blueprint.Copies(selected).Count, selected >= 0 && draft.Blueprint.HasGap(selected));
             _name.SetValueWithoutNotify(draft.Blueprint.Name);
             Allow("undo", draft.CanUndo);
             ShowChosen(draft, selected);
@@ -575,7 +564,7 @@ namespace SpaceJunkyard.Presentation
         {
             _question = question;
             PutQuestion();
-            _filter.Close(false);
+            CloseChoices();
             for (var pointer = 0; pointer < PointerId.maxPointers; pointer++)
             {
                 if (_root.panel.GetCapturingElement(pointer) is VisualElement held && _yard.Contains(held))
@@ -591,7 +580,7 @@ namespace SpaceJunkyard.Presentation
         // Mochi and the player's own, if there is one, in place of the figures.
         internal void ShowDesigns(string mochi, ShipFile file)
         {
-            _filter.Close(false);
+            CloseChoices();
             HideNames();
             _designs.Show(mochi, file);
             ShowActions();
@@ -599,12 +588,12 @@ namespace SpaceJunkyard.Presentation
 
         // How big the name is, for the yard to find it a place, or nothing yet. A new text is laid out later in the same
         // frame, and if it is not as big as the last one, TagMeasured says so.
-        internal bool ShowTag(string id, out Vector2 size)
+        internal bool ShowTag(string id, int count, out Vector2 size)
         {
-            if (_tagged != id)
+            if (_tagged != (id, count))
             {
-                _tagged = id;
-                _tag.text = ModuleName(id);
+                _tagged = (id, count);
+                _tag.text = count > 1 ? $"{ModuleName(id)} \u00d7{count}" : ModuleName(id);
                 _tag.style.display = DisplayStyle.Flex;
             }
             size = _tagSize;
@@ -629,9 +618,9 @@ namespace SpaceJunkyard.Presentation
 
         internal void HideTag()
         {
-            if (_tagged != null)
+            if (_tagged != default)
             {
-                _tagged = null;
+                _tagged = default;
                 _tag.style.display = DisplayStyle.None;
             }
         }
@@ -651,6 +640,40 @@ namespace SpaceJunkyard.Presentation
                     GameSound.Press(pressed);
                 }
             };
+        }
+
+        private TrayChoice Choices(CardShelf shelf, string handle, string options)
+        {
+            return new TrayChoice(_root, shelf, handle, options, (button, pressed) =>
+            {
+                NameOnRequest(button);
+                Connect(button, pressed);
+            }, () =>
+            {
+                // A dismissal over a card consumes the next press before the shelf can start a new stroke.
+                _strokes.Clear();
+                _designs.Close();
+                HideNames();
+                _spent = 0;
+            }, Spend, HideNames);
+        }
+
+        private void CloseChoices()
+        {
+            _kinds.Close(false);
+            _counts.Close(false);
+        }
+
+        // Of all copies that a tap or a drag gives.
+        private void ShowPrices()
+        {
+            foreach (var (module, card) in _cards)
+            {
+                var price = module.Price * _count.Now;
+                var label = card.Q<Label>("price");
+                label.text = _count.Now > 1 ? $"\u00d7{_count.Now} {Dollars(price)}" : Dollars(price);
+                label.EnableInClassList("over", _budget.Over(_specs.Price + price) > 0);
+            }
         }
 
         // A picture of the part, what it adds and its price. Its name shows when asked for.
@@ -979,7 +1002,7 @@ namespace SpaceJunkyard.Presentation
         // Opens or folds a side panel. Where there is no room for both, opening one folds the other.
         private void Fold(string side)
         {
-            _filter.Close(false);
+            CloseChoices();
             var open = !IsOpen(side);
             _yard.EnableInClassList(side + "-shut", !open);
             if (open && _yard.layout.width < RoomForBoth)
@@ -1075,9 +1098,9 @@ namespace SpaceJunkyard.Presentation
 
         private bool GoBack()
         {
-            if (_filter.IsOpen)
+            if (_kinds.IsOpen || _counts.IsOpen)
             {
-                GameSound.Press(() => _filter.Close(true));
+                GameSound.Press(() => (_kinds.IsOpen ? _kinds : _counts).Close(true));
                 return true;
             }
             if (Asking)
@@ -1145,7 +1168,7 @@ namespace SpaceJunkyard.Presentation
             });
             button.RegisterCallback<FocusEvent>(_ =>
             {
-                if (!_designs.GotBack(button) && !_filter.GotBack(button))
+                if (!_designs.GotBack(button) && !_kinds.GotBack(button) && !_counts.GotBack(button))
                 {
                     NameGlyph(button);
                 }
@@ -1221,7 +1244,7 @@ namespace SpaceJunkyard.Presentation
         {
             for (var item = target; item != null && item != _root; item = item.parent)
             {
-                if (!_filter.IsOpen && !string.IsNullOrEmpty(item.tooltip) && _shelf.Contains(item))
+                if (!_kinds.IsOpen && !_counts.IsOpen && !string.IsNullOrEmpty(item.tooltip) && _shelf.Contains(item))
                 {
                     ShowName(item);
                     _nameEnd.ExecuteLater(NameShown);
@@ -1279,6 +1302,7 @@ namespace SpaceJunkyard.Presentation
         {
             _text = text;
             _filter.Translate(text);
+            _count.Translate(text);
             _designs.Translate(text);
             GameLanguage.ApplyFont(_root, text.Language);
             foreach (var name in Buttons)
@@ -1324,7 +1348,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 effect.text = value;
             }
-            _tagged = null;
+            _tagged = default;
             ShowDetails();
         }
 

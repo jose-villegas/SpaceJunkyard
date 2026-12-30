@@ -31,6 +31,9 @@ namespace SpaceJunkyard.Presentation
         internal Func<bool> YieldReceipt { get; set; }
         internal Func<bool> ReceiptLeaving { get; set; }
 
+        // It says something, or will as soon as it has a place.
+        internal bool Answering => _message.Shown || LiveWaiting() != null;
+
         internal ScreenToast(VisualElement area, params VisualElement[] panels)
         {
             _area = area;
@@ -64,7 +67,7 @@ namespace SpaceJunkyard.Presentation
             _seat.RemoveFromHierarchy();
         }
 
-        internal bool Say(MessageLevel level, string words, Func<bool> stillTrue = null)
+        internal bool Say(MessageLevel level, string words, Func<bool> stillTrue = null, object owner = null)
         {
             if (Refresh(level, words))
             {
@@ -74,7 +77,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return false;
             }
-            var answer = new Answer(level, words, stillTrue);
+            var answer = new Answer(level, words, stillTrue, owner: owner);
             if (Seat(words, avoidShip: true))
             {
                 return Show(answer);
@@ -108,6 +111,15 @@ namespace SpaceJunkyard.Presentation
             if (_message.Shown && _active.Ended != null)
             {
                 _message.Leave(MessageEnd.Aside);
+            }
+        }
+
+        // The answer of this owner, shown or waiting. Any other stays.
+        internal void TakeBack(object owner)
+        {
+            if (_waiting is { } waiting && waiting.Owner == owner || _message.Shown && _active.Owner == owner)
+            {
+                Hide();
             }
         }
 
@@ -191,7 +203,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (_active.CanWaitForPanel)
             {
-                var answer = new Answer(_active.Level, _active.Words, _active.StillTrue, _message.SecondsLeft);
+                var answer = new Answer(_active.Level, _active.Words, _active.StillTrue, _message.SecondsLeft, owner: _active.Owner);
                 Wait(answer, YieldReceipt?.Invoke() == true);
             }
             else
@@ -389,12 +401,15 @@ namespace SpaceJunkyard.Presentation
             internal readonly double? Remaining;
             // Only of what is about the game.
             internal readonly Action<MessageEnd> Ended;
+            // What it goes away with, if anything.
+            internal readonly object Owner;
 
             internal bool CanWaitForPanel => Level != MessageLevel.Info && StillTrue != null;
 
-            internal Answer(MessageLevel level, string words, Func<bool> stillTrue, double? remaining = null, Action<MessageEnd> ended = null)
+            internal Answer(MessageLevel level, string words, Func<bool> stillTrue, double? remaining = null, Action<MessageEnd> ended = null,
+                object owner = null)
             {
-                (Level, Words, StillTrue, Remaining, Ended) = (level, words, stillTrue, remaining, ended);
+                (Level, Words, StillTrue, Remaining, Ended, Owner) = (level, words, stillTrue, remaining, ended, owner);
             }
         }
     }

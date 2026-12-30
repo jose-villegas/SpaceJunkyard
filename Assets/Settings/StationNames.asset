@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 91a8b2f5bb8a49ba96d2a8f24f8c6ce5, type: 3}
+  m_Name: StationNames
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Spacing.StationNames
+  _names:
+  - Name: Cove
+    Place: Earth/0/0
+  - Name: Reef
+    Place: Earth/0/8
+  - Name: Kite
+    Place: Earth/0/16
+  - Name: Fern
+    Place: Earth/0/24
+  - Name: Dew
+    Place: Earth/0/32
+  - Name: Owl
+    Place: Earth/0/40
+  - Name: Pebble
+    Place: Earth/0/48
+  - Name: Moth
+    Place: Earth/0/56
+  - Name: Wisp
+    Place: Earth/0/64
+  - Name: Aster
+    Place: 
+  - Name: Briar
+    Place: 
+  - Name: Egret
+    Place: 
+  - Name: Gully
+    Place: 
+  - Name: Hare
+    Place: 
+  - Name: Islet
+    Place: 
+  - Name: Jade
+    Place: 
+  - Name: Lilac
+    Place: 
+  - Name: Newt
+    Place: 
+  - Name: Quail
+    Place: 
+  - Name: Shoal
+    Place: 
+  - Name: Twig
+    Place: 
+  - Name: Urchin
+    Place: 
+  - Name: Violet
+    Place: 
+  - Name: Yew
+    Place: 

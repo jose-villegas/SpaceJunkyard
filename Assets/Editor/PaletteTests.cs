@@ -80,7 +80,7 @@ namespace SpaceJunkyard.Tests
                     if (Regex.IsMatch(rule.Groups[2].Value, @"(^|[\s;])(-unity-background-image-tint-)?color:\s*var\(--sign\)"))
                     {
                         var ends = rule.Groups[1].Value.Split(',').Select(selector => selector.Trim())
-                            .Where(selector => !Regex.IsMatch(selector, @"^#(modes|speeds|sizes)\b")).Select(selector => selector.Split(' ', '>').Last());
+                            .Where(selector => !Regex.IsMatch(selector, @"^#(modes|speeds|sizes)\b|\.(station-sort|frame-switch)\b")).Select(selector => selector.Split(' ', '>').Last());
                         CollectionAssert.IsEmpty(ends.SelectMany(end => Regex.Matches(end, @"[.#]?[\w-]+").Select(name => name.Value)).Where(buttons.Contains),
                             $"{Path.GetFileName(path)}: {rule.Groups[1].Value.Trim()}");
                     }
@@ -96,7 +96,7 @@ namespace SpaceJunkyard.Tests
             {
                 foreach (Match rule in Regex.Matches(Text(path), @"([^{}]+)\{([^{}]*)\}"))
                 {
-                    var names = Regex.IsMatch(rule.Groups[1].Value, @"\.(meter|spec|caption|value|percent)\b|#(fuel|energy|cargo)-(label|percent)\b|#cargo-count\b");
+                    var names = Regex.IsMatch(rule.Groups[1].Value, @"\.(reading|spec|caption|value)\b|#(fuel|energy|cargo)-(label|value)\b");
                     Assert.IsFalse(names && Regex.IsMatch(rule.Groups[2].Value, @"(^|[\s;])color:"), $"{Path.GetFileName(path)}: {rule.Groups[1].Value.Trim()}");
                 }
             }
@@ -133,11 +133,12 @@ namespace SpaceJunkyard.Tests
             StringAssert.DoesNotMatch(@"new Color|Color\.(white|black)", File.ReadAllText(Directory.GetFiles("Assets/Source/Presentation", file + ".cs", SearchOption.AllDirectories).Single()));
         }
 
-        [TestCase("panel", "text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over done")]
+        [TestCase("panel", "take-sign text text-quiet sign money energy energy-beat fuel fuel-beat cargo weight collect sunlight shadow shadow-beat orbit target warning info error-text over done")]
         [TestCase("groove", "text text-quiet sign")]
         [TestCase("field", "text text-quiet sign warning info error-text")]
         [TestCase("tile", "text sign money over")]
-        [TestCase("hollow", "text energy fuel cargo collect sunlight")]
+        [TestCase("hollow", "text sign money take-sign energy fuel cargo collect sunlight")]
+        [TestCase("row-off", "locked-ink")]
         [TestCase("button", "button-ink button-ink-quiet text sign money over")]
         // Under the mouse.
         [TestCase("button-light", "button-ink button-ink-quiet text sign money over")]

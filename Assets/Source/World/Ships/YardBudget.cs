@@ -24,10 +24,11 @@ namespace SpaceJunkyard.World.Ships
             return _cash - Cost(price);
         }
 
-        // Zero or less when the design is affordable.
+        // Zero or less when the design is affordable. What costs nothing is, even in debt.
         internal long Over(int price)
         {
-            return price - _credit - _cash;
+            var cost = Cost(price);
+            return cost > 0 ? cost - _cash : 0;
         }
     }
 }

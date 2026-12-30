@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Saves;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
@@ -165,7 +166,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(Holds(own, Take(fleet)), "Cargo");
             fleet.Load(ship, 0);
             Assert.IsTrue(Holds(own, Take(fleet)));
-            fleet.Order(ship, false);
+            fleet.Order(ship, OrderAction.Collect);
             Assert.IsFalse(Holds(own, Take(fleet)), "An order");
         }
 

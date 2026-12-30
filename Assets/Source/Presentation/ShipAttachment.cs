@@ -1,5 +1,7 @@
 using SpaceJunkyard.World.Ships;
+using Unity.Burst;
 using Unity.Collections;
+using Unity.Jobs;
 using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
@@ -51,6 +53,14 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             _starts.Add(_near.Length);
+        }
+
+        // The parts of a design that do not reach the hull, at once.
+        internal static PartSet Loose(ShipBlueprint blueprint)
+        {
+            using var attached = new NativeReference<PartSet>(Allocator.TempJob);
+            new AttachJob { Field = ShipClay.Build(blueprint), Attached = attached }.Run();
+            return Loose(blueprint, attached.Value);
         }
 
         // The parts of the design whose pieces are not among those that reach the hull.
@@ -268,6 +278,18 @@ namespace SpaceJunkyard.Presentation
         {
             var axes = new float3x3(rotation);
             return math.abs(axes.c0) * half.x + math.abs(axes.c1) * half.y + math.abs(axes.c2) * half.z;
+        }
+
+        [BurstCompile]
+        private struct AttachJob : IJob
+        {
+            internal ClayField Field;
+            internal NativeReference<PartSet> Attached;
+
+            public void Execute()
+            {
+                Attached.Value = new ShipAttachment(Field).Attach();
+            }
         }
     }
 }
