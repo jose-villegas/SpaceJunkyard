@@ -12,6 +12,7 @@ using SpaceJunkyard.World.Spacing;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Rendering;
 using Unity.Transforms;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -124,6 +125,7 @@ namespace SpaceJunkyard.Tests
                     Assert.AreEqual(planet, manager.GetComponentData<OrbiterPoint>(anchor).Body);
                 }
             }
+            yield return CheckPlanet(manager, planet);
             yield return CheckStationRelease(manager);
             var target = tracker.TrackedEntity;
             var start = manager.GetComponentData<LocalToWorld>(target).Position;
@@ -141,6 +143,41 @@ namespace SpaceJunkyard.Tests
             Assert.Less(math.distance(position, expected), 0.0001f, "Mochi should follow Earth's current position");
             CheckStations(manager, patches);
             yield return CheckCollection(manager, target);
+        }
+
+        private static IEnumerator CheckPlanet(EntityManager manager, Entity planet)
+        {
+            using var clouds = new EntityQueryBuilder(Allocator.Temp).WithAll<PlanetCloud, MaterialMeshInfo, ClaySunlight, LocalToWorld>()
+                .WithOptions(EntityQueryOptions.IgnoreComponentEnabledState).Build(manager);
+            Assert.AreEqual(1, clouds.CalculateEntityCount(), "Clouds in the baked world");
+            var cloud = clouds.GetSingletonEntity();
+            Assert.Less(math.distance(manager.GetComponentData<LocalToWorld>(cloud).Position, manager.GetComponentData<LocalToWorld>(planet).Position), 0.01f);
+            yield return AwaitChange(() => manager.GetComponentData<ClaySunlight>(cloud).Value.w == 2);
+            using var drawn = manager.CreateEntityQuery(typeof(ClaySunlight), typeof(LocalToWorld), typeof(MaterialMeshInfo));
+            Assert.AreEqual(2, AtPlanet(), "Ground and clouds");
+            PlanetEffects.Current = new PlanetEffects { Map = true, Air = true };
+            try
+            {
+                yield return AwaitChange(() => !manager.IsComponentEnabled<MaterialMeshInfo>(cloud));
+                Assert.AreEqual(1, AtPlanet(), "The ground alone");
+            }
+            finally
+            {
+                PlanetEffects.Current = PlanetEffects.All;
+            }
+            yield return AwaitChange(() => manager.IsComponentEnabled<MaterialMeshInfo>(cloud));
+
+            int AtPlanet()
+            {
+                var center = manager.GetComponentData<LocalToWorld>(planet).Position;
+                using var places = drawn.ToComponentDataArray<LocalToWorld>(Allocator.Temp);
+                var count = 0;
+                foreach (var place in places)
+                {
+                    count += math.distance(place.Position, center) < 0.01f ? 1 : 0;
+                }
+                return count;
+            }
         }
 
         private static IEnumerator CheckStationRelease(EntityManager manager)

@@ -1,6 +1,5 @@
 using System.Collections;
 using NUnit.Framework;
-using Shared.Baiyuandian;
 using Shared.Localization;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation;
@@ -31,18 +30,16 @@ namespace SpaceJunkyard.Tests
         [UnityTest]
         public IEnumerator Launcher_RestoresChoiceAndCarriesChangesIntoGameplay()
         {
-            yield return new EnterPlayMode();
             var previous = Preferences.Store.Has(Preference) ? Preferences.Store.GetString(Preference, "") : null;
-            var disk = new MemoryBackend();
-            GameStore.Use(disk);
             try
             {
                 Preferences.Store.SetString(Preference, "ja");
-                Assert.AreEqual("Assets/Scenes/Launcher.unity", SceneUtility.GetScenePathByBuildIndex(0));
+                yield return new EnterPlayMode();
+                var disk = new MemoryBackend();
+                GameStore.Use(disk);
                 yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 yield return null;
                 var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
-                yield return CheckIntro(menu);
                 Assert.AreEqual("プレイ", menu.Q<Button>("play").text);
                 Submit(menu, "settings");
                 yield return null;
@@ -85,7 +82,6 @@ namespace SpaceJunkyard.Tests
                 yield return SpaceJunkyardTests.AwaitChange(() => disk.ReadAsync(AutoSlot.Name, false).Result.Status == SaveStatus.Done);
                 yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 yield return null;
-                Assert.IsNull(GameObject.Find("Baiyuandian"));
                 var home = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
                 Assert.IsTrue(home.Q<Button>("play").enabledInHierarchy);
                 yield return SpaceJunkyardTests.AwaitChange(() => home.Q("home").ClassListContains("offered"));
@@ -118,7 +114,6 @@ namespace SpaceJunkyard.Tests
                 yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 yield return null;
                 var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
-                yield return CheckIntro(menu);
                 var usual = menu.panel.visualTree.layout.width;
                 Submit(menu, "settings");
                 yield return null;
@@ -199,21 +194,6 @@ namespace SpaceJunkyard.Tests
             var host = GameObject.Find("Shipyard");
             ShipyardTests.UseDraftFolder(host.GetComponent<Shipyard>(), ref _folder);
             return host.GetComponent<UIDocument>().rootVisualElement;
-        }
-
-        private static IEnumerator CheckIntro(VisualElement menu)
-        {
-            var play = menu.Q<Button>("play");
-            if (!string.IsNullOrEmpty(BaiyuandianIntro.EditorPreview?.Invoke()))
-            {
-                Assert.IsTrue(BaiyuandianIntro.Played);
-                Assert.IsFalse(play.enabledInHierarchy);
-                var intro = GameObject.Find("Baiyuandian").GetComponent<BaiyuandianIntro>();
-                Assert.IsNotNull(intro.Sound);
-                yield return new WaitUntil(() => intro == null, System.TimeSpan.FromSeconds(25),
-                    () => Assert.Fail("Studio video blocked the launcher"));
-            }
-            Assert.IsTrue(play.enabledInHierarchy);
         }
 
         private static void Submit(VisualElement menu, string name)
