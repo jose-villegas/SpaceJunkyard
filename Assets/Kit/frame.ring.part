@@ -1,0 +1,12 @@
+{
+  "Version": 1,
+  "Id": "frame.ring",
+  "Color": "vanilla",
+  "Shapes": [
+    {"Shape": "ring", "Size": [2.4, 0.18]},
+    {"Shape": "box", "Does": "cut", "Place": [0, -0.78, 0], "Size": [0.6, 1.4, 2.8]},
+    {"Shape": "box", "Size": [0.18, 0.18, 2.3], "Round": 0.05}
+  ],
+  "Out": [0, 1, 0],
+  "Front": [-1, 0, 0]
+}
