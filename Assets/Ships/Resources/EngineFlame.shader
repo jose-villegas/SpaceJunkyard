@@ -69,7 +69,7 @@ Shader "SpaceJunkyard/EngineFlame"
                 // Along the opening, then a bend that ends at the rim, then straight. FlameBend.At is the same line.
                 float3 way = flame.wayRim.xyz;
                 float3 slope = way / dot(way, axis) - axis;
-                float bend = _BendShare * flame.axisRadius.w;
+                float bend = clamp(flame.wayRim.w, 0.00001, _BendShare * flame.axisRadius.w);
                 float inside = min(shift, flame.wayRim.w);
                 float turned = max(0, inside - flame.wayRim.w + bend);
                 float3 middle = axis * inside + slope * (turned * turned / (2 * bend)) + way * (shift - inside);

@@ -1,9 +1,14 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -54,6 +59,134 @@ namespace SpaceJunkyard.Tests
             else
             {
                 Assert.AreEqual(0, answer.Throttles[0]);
+            }
+        }
+
+        // With 10 degrees both push. The least lean lets only the second one fly the ship, another way than before.
+        [Test]
+        public void TheLeastLeanIsFoundWhereItNeedsAnotherForward()
+        {
+            var engines = new[]
+            {
+                new Engine { Place = new double3(2, 0, 1), Push = math.normalize(new double3(-1, 0, -1)) },
+                new Engine { Place = new double3(1.5, 0, -2.5), Push = math.normalize(new double3(-1, 0, 1)) }
+            };
+            var answer = Find(engines, 0, 0, 0, 0);
+            Assert.IsTrue(answer.Balance.Flies);
+            Assert.AreEqual(6.2, answer.Lean(engines), 0.1);
+            AssertBalanced(engines, answer, 0);
+        }
+
+        // Ways may have room for more engines than there are.
+        [Test]
+        public void AsManyEnginesAsAShipCanHaveLeanTogether()
+        {
+            var engines = Crowd();
+            var (throttles, ways) = (new double[engines.Length], new double3[engines.Length + 1]);
+            var answer = new Answer
+            {
+                Throttles = throttles, Ways = ways,
+                Balance = ShipBalance.Find(engines, new double3[1], 16, throttles, ways, new int[1])
+            };
+            Assert.IsTrue(answer.Balance.Flies);
+            Assert.That(answer.Lean(engines), Is.InRange(0.5, 10));
+            AssertBalanced(engines, answer, 0);
+        }
+
+        [Test]
+        public void ASearchForTheLeastLeanStopsMidway()
+        {
+            var engines = Crowd();
+            var whole = Run(engines, double.MaxValue, out var early);
+            Assert.IsFalse(early);
+            Assert.IsTrue(whole.Balance.Flies);
+            // Straight, the ship is refused early on. A slow worker may start late or a fast one be done, so there are more tries.
+            foreach (var share in new[] { 0.6, 0.5, 0.4, 0.3, 0.2 })
+            {
+                var stopped = Run(engines, share * whole.Time, out early);
+                if (early)
+                {
+                    TestContext.WriteLine($"{whole.Time:F1} ms for all of it, ended {stopped.Time - share * whole.Time:F1} ms after the stop");
+                    Assert.IsFalse(stopped.Balance.Flies);
+                    return;
+                }
+            }
+            Assert.Fail("It was always done before it could be stopped.");
+        }
+
+        private static (ShipBalance Balance, double Time) Run(Engine[] engines, double stopAfter, out bool early)
+        {
+            using var job = new FindJob(engines);
+            var clock = Stopwatch.StartNew();
+            var work = job.Schedule();
+            JobHandle.ScheduleBatchedJobs();
+            while (!work.IsCompleted && clock.Elapsed.TotalMilliseconds < stopAfter)
+            {
+                System.Threading.Thread.Yield();
+            }
+            early = !work.IsCompleted;
+            job.Stop();
+            work.Complete();
+            return (job.Result.Value, clock.Elapsed.TotalMilliseconds);
+        }
+
+        // 127 engines behind the ship and to one side, a little askew.
+        internal static Engine[] Crowd()
+        {
+            var random = new Unity.Mathematics.Random(59);
+            var engines = new Engine[ShipBlueprint.MaxParts - 1];
+            for (var i = 0; i < engines.Length; i++)
+            {
+                var turn = random.NextDouble(-0.1, 0.1);
+                engines[i] = new Engine
+                {
+                    Place = random.NextDouble3(new double3(2, -0.5, 0.9), new double3(4, 0.5, 1.5)),
+                    Push = new double3(-math.cos(turn), 0, math.sin(turn))
+                };
+            }
+            return engines;
+        }
+
+        [BurstCompile]
+        internal struct FindJob : IJob, IDisposable
+        {
+            internal NativeReference<ShipBalance> Result;
+            [ReadOnly] private NativeArray<Engine> _engines;
+            [ReadOnly] private NativeArray<double3> _centres;
+            private NativeArray<double> _throttles;
+            private NativeArray<double3> _ways;
+            // The main thread writes it while the job runs.
+            [NativeDisableContainerSafetyRestriction] private NativeArray<int> _stop;
+
+            internal FindJob(Engine[] engines)
+            {
+                Result = new NativeReference<ShipBalance>(Allocator.Persistent);
+                _engines = new NativeArray<Engine>(engines, Allocator.Persistent);
+                _centres = new NativeArray<double3>(CentreOfMass.Loads, Allocator.Persistent);
+                _throttles = new NativeArray<double>(engines.Length, Allocator.Persistent);
+                _ways = new NativeArray<double3>(engines.Length, Allocator.Persistent);
+                _stop = new NativeArray<int>(1, Allocator.Persistent);
+            }
+
+            public void Dispose()
+            {
+                Result.Dispose();
+                _engines.Dispose();
+                _centres.Dispose();
+                _throttles.Dispose();
+                _ways.Dispose();
+                _stop.Dispose();
+            }
+
+            public void Execute()
+            {
+                Result.Value = ShipBalance.Find(_engines.AsReadOnlySpan(), _centres.AsReadOnlySpan(), 16, _throttles.AsSpan(),
+                    _ways.AsSpan(), _stop.AsSpan());
+            }
+
+            internal readonly void Stop()
+            {
+                System.Threading.Volatile.Write(ref _stop.AsSpan()[0], 1);
             }
         }
 
@@ -280,6 +413,31 @@ namespace SpaceJunkyard.Tests
             {
                 AssertNear(axis * along, FlameBend.At(axis, axis, Rim, Bend, along));
             }
+        }
+
+        // With the rim close to the root or at it, the flame still starts in the middle of the opening and along it.
+        [TestCase(0)]
+        [TestCase(0.01f)]
+        [TestCase(0.1f)]
+        public void TheBendNeverStartsBeforeTheRoot(float rim)
+        {
+            var axis = new float3(1, 0, 0);
+            var way = math.normalize(new float3(1, 0, math.tan(math.radians(10f))));
+            AssertNear(0, FlameBend.At(axis, way, rim, FlameBend.Length(rim, 0.36f), 0));
+            var end = FlameBend.At(axis, way, rim, FlameBend.Length(rim, 0.36f), 2);
+            Assert.IsTrue(math.all(math.isfinite(end)));
+            AssertNear(way, math.normalize(end - FlameBend.At(axis, way, rim, FlameBend.Length(rim, 0.36f), 1)));
+        }
+
+        [Test]
+        public void TheFlameLeavesAgainstThePush()
+        {
+            var push = math.normalize(new float3(-1, 0, 0.1f));
+            AssertNear(-push, FlameBend.Way(push, new float3(1, 0, 0), float4x4.identity));
+            // The frame turns the ship and makes it smaller.
+            var frame = float4x4.TRS(new float3(5, 0, 0), quaternion.RotateY(math.PI / 2), 0.25f);
+            AssertNear(-math.rotate(quaternion.RotateY(math.PI / 2), push), FlameBend.Way(push, new float3(1, 0, 0), frame));
+            Assert.AreEqual(new float3(1, 0, 0), FlameBend.Way(0, new float3(1, 0, 0), frame), "Without a push, along the opening");
         }
 
         // Without the lean such a ship counts as one that never balances, and a tapped hold could ground it.

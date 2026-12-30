@@ -35,7 +35,8 @@ namespace SpaceJunkyard.World.Ships
             return keeper;
         }
 
-        // A ship that flies without a lean shall not need one because of a tap. One that needs it already may go on with it.
+        // Leans only count where the quick look finds no push without them. It can miss one that the full search finds, and then
+        // a tap may leave the ship in need of a lean.
         internal void AllowLean()
         {
             _leans = false;

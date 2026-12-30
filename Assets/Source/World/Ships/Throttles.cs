@@ -84,7 +84,7 @@ namespace SpaceJunkyard.World.Ships
             }
             var solver = new Throttles(engines, columns, centres, forward, throttles, drift, lean);
             var found = solver.Solve();
-            for (var i = 0; i < ways.Length; i++)
+            for (var i = 0; i < engines.Length && !ways.IsEmpty; i++)
             {
                 ways[i] = math.normalize(columns[i].Push);
             }

@@ -19,6 +19,8 @@ namespace SpaceJunkyard.World.Ships
         private const int Level = 36;
         // Less push than this is rounding.
         private const double Least = 0.01;
+        // Engines that cancel each other out more than this give no direction to begin from.
+        private const double LeastSum = 0.05;
         // 10 degrees.
         private const double MostLean = math.PI_DBL / 18;
         // Each halves what the least lean may still be off by, which ends below a tenth of a degree.
@@ -61,42 +63,60 @@ namespace SpaceJunkyard.World.Ships
             {
                 search.Lean(MostLean);
                 LookEverywhere(ref search, engines, stop);
-                LeanLess(ref search, stop);
+                LeanLess(ref search, engines, stop);
             }
             return Stopped(stop) ? default : search.Finish(fastest);
         }
 
-        private static void LookEverywhere(ref Search search, ReadOnlySpan<Engine> engines, Span<int> stop)
+        // If any balanced push will do, it ends with the first.
+        private static void LookEverywhere(ref Search search, ReadOnlySpan<Engine> engines, Span<int> stop, bool any = false)
         {
-            for (var i = 0; i < Axes && !Stopped(stop); i++)
+            for (var i = 0; i < Axes && !Ends(search, stop, any); i++)
             {
                 var axis = Axis(i, out var favour);
                 search.Look(axis, favour);
             }
             // Different starts lead to different directions, and a ship that only just balances is found from few of them.
             var sum = search.Sum(false);
-            if (math.length(sum) > 0.05 && !Stopped(stop))
+            if (math.length(sum) > LeastSum && !Ends(search, stop, any))
             {
                 search.Climb(math.normalize(sum));
             }
-            for (var i = 0; i < engines.Length && !Stopped(stop); i++)
+            for (var i = 0; i < engines.Length && !Ends(search, stop, any); i++)
             {
                 search.Climb(math.normalize(engines[i].Push));
             }
-            for (var i = 0; i < Around + Level && !Stopped(stop); i++)
+            for (var i = 0; i < Around + Level && !Ends(search, stop, any); i++)
             {
                 search.Climb(Start(i));
             }
         }
 
-        // Goes on from the direction found last, which hardly moves from one lean to the next.
-        private static void LeanLess(ref Search search, Span<int> stop)
+        private static bool Ends(in Search search, Span<int> stop, bool any)
+        {
+            return Stopped(stop) || any && search.Flies();
+        }
+
+        // The direction found last mostly still does with less lean. Where it does not, another one may, such as that of fewer
+        // engines, so a lean is only too little once all directions have failed.
+        private static void LeanLess(ref Search search, ReadOnlySpan<Engine> engines, Span<int> stop)
         {
             var (little, enough) = (0.0, MostLean);
             for (var i = 0; i < LeanSteps && search.Flies() && !Stopped(stop); i++)
             {
                 var lean = (little + enough) / 2;
-                (little, enough) = search.StillFlies(lean) ? (little, lean) : (lean, enough);
+                var before = search;
+                search.Follow(lean);
+                LookEverywhere(ref search, engines, stop, any: true);
+                if (search.Flies())
+                {
+                    enough = lean;
+                }
+                else
+                {
+                    little = lean;
+                    search = before;
+                }
             }
             search.Lean(enough);
         }
@@ -200,16 +220,12 @@ namespace SpaceJunkyard.World.Ships
                 (_lean, _count) = (lean, 0);
             }
 
-            // Keeps the best direction if there is no push with this lean.
-            internal bool StillFlies(double lean)
+            // Begins again with this lean, from the best direction so far.
+            internal void Follow(double lean)
             {
                 Lean(lean);
-                var score = _score;
                 _score = 0;
                 Climb(_best);
-                var flies = Flies();
-                _score = flies ? _score : score;
-                return flies;
             }
 
             internal void Look(double3 forward, double favour)

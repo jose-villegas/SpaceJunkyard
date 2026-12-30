@@ -133,10 +133,10 @@ namespace SpaceJunkyard.Presentation
             var radius = nozzle.Radius * scale;
             var rim = nozzle.Rim * scale;
             var direction = math.normalizesafe(axis);
-            // The flame leaves against the push.
-            var way = math.normalizesafe(math.rotate(frame, -engine.Direction), direction);
+            var way = FlameBend.Way(engine.Direction, direction, frame);
+            var bend = FlameBend.Length(rim, radius);
             var span = length * new float2(shape.x, shape.x + shape.y);
-            var bounds = FlameBend.Bounds(root, direction, way, new float2(rim, radius * FlameBend.Share), span, radius);
+            var bounds = FlameBend.Bounds(root, direction, way, new float2(rim, bend), span, radius);
             var depth = math.max(LeastDepth, math.dot((float3)bounds.center - (float3)eye.position, eye.forward));
             var screenLength = length * shape.y * pixels / depth;
             if (screenLength < LeastFlamePixels || !GeometryUtility.TestPlanesAABB(_planes, bounds))
