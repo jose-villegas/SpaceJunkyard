@@ -42,15 +42,13 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // The drawn result of every save from before parts had their own joins.
-        [TestCase("", 0.48f)]
-        [TestCase("\"Blend\":0.48,", 0.48f)]
-        [TestCase("\"Blend\":0.2,", 0.2f)]
-        [TestCase("\"Blend\":0,", 0)]
-        public void OldDesignsKeepTheirExactShape(string saved, float blend)
+        // Ships with one join for all of their parts.
+        [TestCase(0.48f)]
+        [TestCase(0.2f)]
+        [TestCase(0)]
+        public void ShipsOfOneJoinHaveTheirExactShape(float blend)
         {
-            var json = File.ReadAllText("Assets/Ships/Mochi.json").Replace("\"Name\"", saved + "\"Name\"");
-            var ship = Parse(json);
+            var ship = Parse(JsonUtility.ToJson(ShipBlueprintTests.Blended(blend)));
             var field = ShipClay.Build(ship);
             Assert.AreEqual(7, field.Pieces.Length);
             var random = new Unity.Mathematics.Random(21);
@@ -60,7 +58,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(Fold(field, blend, _ => true, point), field.Distance(point), 1e-6f, $"{point}");
             }
             var hard = blend == 0;
-            Assert.AreEqual(hard ? ClayJoin.Hard : ClayJoin.Soft, ship.Join, "New parts follow the old ship");
+            Assert.AreEqual(hard ? ClayJoin.Hard : ClayJoin.Soft, ship.Join, "New parts follow the ship");
             foreach (var part in ship.Parts)
             {
                 var join = hard && part.Id != "hull.command" ? ClayJoin.Hard : ClayJoin.Soft;
@@ -193,13 +191,12 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(loose, 20);
         }
 
-        [TestCase("")]
-        [TestCase("\"Blend\":0.2,")]
-        [TestCase("\"Blend\":0,")]
-        public void OldDesignsKeepTheirExactPaint(string saved)
+        [TestCase(0.48f)]
+        [TestCase(0.2f)]
+        [TestCase(0)]
+        public void ShipsOfOneJoinHaveTheirExactPaint(float blend)
         {
-            var json = File.ReadAllText("Assets/Ships/Mochi.json").Replace("\"Name\"", saved + "\"Name\"");
-            var field = ShipClay.Build(Parse(json));
+            var field = ShipClay.Build(ShipBlueprintTests.Blended(blend));
             var random = new Unity.Mathematics.Random(8);
             for (var i = 0; i < 3000; i++)
             {
@@ -243,15 +240,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void AJoinOnTheHullIsReadAsSoft()
-        {
-            var ship = ShipBlueprintTests.Mochi();
-            var clean = JsonUtility.ToJson(ship);
-            ship.Parts[0].Join = ClayJoin.Hard;
-            Assert.AreEqual(clean, JsonUtility.ToJson(Parse(JsonUtility.ToJson(ship))));
-        }
-
-        [Test]
         public void MixedDesignSurvivesSaveAndReopen()
         {
             var folder = Path.Combine(Path.GetTempPath(), "sj-joins-" + Guid.NewGuid().ToString("N"));
@@ -262,13 +250,11 @@ namespace SpaceJunkyard.Tests
                 ship.Join = ClayJoin.Hard;
                 var path = Path.Combine(folder, "draft.json");
                 var catalog = ShipBlueprintTests.Catalog();
-                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out _, out var error), error);
+                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out var error), error);
                 Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out var loaded, out error), error);
                 Assert.AreEqual(JsonUtility.ToJson(ship), JsonUtility.ToJson(loaded));
                 Assert.AreEqual(ClayJoin.Hard, loaded.Parts[2].Join);
                 Assert.AreEqual(ClayJoin.Soft, loaded.Parts[1].Join);
-                // Builds that know one blend for the whole ship refuse this file instead of flattening it.
-                Assert.AreEqual(2, loaded.Version);
             }
             finally
             {
@@ -285,8 +271,7 @@ namespace SpaceJunkyard.Tests
             var good = JsonUtility.ToJson(ShipBlueprintTests.Harden(ShipBlueprintTests.Mochi()));
             StringAssert.Contains("\"Version\":2", good);
             Assert.AreEqual(ClayJoin.Hard, Parse(good).Parts[1].Join);
-            // The old rule covers the whole ship, so joins that someone typed into an old file do not count.
-            Assert.AreEqual(ClayJoin.Soft, Parse(good.Replace("\"Version\":2", "\"Version\":1")).Parts[1].Join);
+            AssertRefused(good.Replace("\"Version\":2", "\"Version\":1"));
             Assert.AreEqual(ClayJoin.Soft, Parse(good.Replace("\"Join\"", "\"Other\"")).Parts[1].Join, "Missing means soft");
             foreach (var damage in new[] { "2", "-1", "256" })
             {
@@ -401,7 +386,7 @@ namespace SpaceJunkyard.Tests
             return ShipClay.Build(ship).Pieces[0];
         }
 
-        // The smooth union that version 1 ships were modelled with, written out again on purpose.
+        // The smooth union of a whole ship with one blend, written out again on purpose.
         private static float Fold(in ClayField field, float blend, Func<ClayPiece, bool> include, float3 point)
         {
             var distance = ClayPiece.RoundedBlock(point - ShapeReference.HullCenter, ShapeReference.HullBlock.xyz, ShapeReference.HullBlock.w);

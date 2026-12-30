@@ -85,7 +85,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator Flight_PagesHaveAnEnd()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             yield return Seconds(1);
             var (most, budget, drops) = (FacePictures.MostPages, FacePictures.Budget, 0);
@@ -122,7 +122,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator Flight_NobodyWaitsForAPicture()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             yield return Seconds(1);
             var budget = FacePictures.Budget;
@@ -162,7 +162,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator Flight_AFaceWithoutRoomDoesNotAskInEveryFrame()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             yield return Seconds(1);
             var (budget, drops, told) = (FacePictures.Budget, 0, 0);
@@ -252,7 +252,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator Flight_AFaceWithoutRoomTakesOneThatIsStillPainted()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             yield return Seconds(1);
             var (budget, drops) = (FacePictures.Budget, 0);

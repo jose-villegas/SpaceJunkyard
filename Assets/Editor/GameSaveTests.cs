@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation;
@@ -504,20 +503,6 @@ namespace SpaceJunkyard.Tests
             AssertGoesOn(game);
         }
 
-        [Test]
-        public void ADesignSavedWithoutABurnTimeFliesWithAllItsEnginesAtFull()
-        {
-            var save = Stored(Working(Balanced));
-            var text = Text(save);
-            var older = Regex.Replace(text, "\"BurnSeconds\"\\s*:\\s*[0-9.]+,", "");
-            Assert.AreNotEqual(text, older);
-            var copy = Load(new JsonSaveFormat().Read<GameSave>(Encoding.UTF8.GetBytes(older)));
-            var full = ShipBlueprintTests.Derive(ShipBlueprintTests.Mochi()).BurnSeconds;
-            Assert.IsFalse(copy.Manager.HasComponent<Grounded>(copy.ShipAt(1)));
-            AssertBurn(copy, copy.ShipAt(1), full, 0);
-            Assert.AreEqual(0, Stored(copy).Designs.Single().BurnSeconds, "Still not known");
-        }
-
         // It flies to its habitat with borrowed engines, whose time must not become its own.
         [Test]
         public void AGroundedDesignKeepsItsOwnBurnTime()
@@ -682,6 +667,7 @@ namespace SpaceJunkyard.Tests
             foreach (var (fault, damage) in new (ShipFault, Action<ShipBlueprint>)[]
             {
                 (ShipFault.Newer, ship => ship.Version = ShipBlueprint.CurrentVersion + 1),
+                (ShipFault.Damaged, ship => ship.Version = ShipBlueprint.CurrentVersion - 1),
                 (ShipFault.UnknownPart, ship => ship.Parts[1].Id = "drive.warp"),
                 (ShipFault.Damaged, ship => ship.Parts[1].Position.x = 99),
                 (ShipFault.Damaged, ship => ship.Parts.RemoveAt(0))
@@ -900,47 +886,6 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(SaveStatus.Missing, backend.ReadAsync("save-1", false).Result.Status);
         }
 
-        // What players of version 2 have on their devices. Once a version is out its text stays as it is, and the next one gets
-        // a text of its own. A field that is not in it was renamed, or came without a new version.
-        [Test]
-        public void AGameStoredByVersionTwoCanStillBeLoaded()
-        {
-            var backend = new MemoryBackend();
-            var text = "save 1 json 2 0123456789abcdef0123456789abcdef 1766620800000\n" + File.ReadAllText("Assets/Editor/GameSaveVersion2.json");
-            Assert.AreEqual(SaveStatus.Done, backend.WriteAsync("auto", Encoding.UTF8.GetBytes(text), null).Result.Status);
-            var loaded = Ask(new Saves(backend), GameSaves.Named("auto"), slot => slot.LoadAsync());
-            Assert.AreEqual(SaveStatus.Done, loaded.Status, loaded.Detail);
-            Assert.IsTrue(loaded.TryGetCurrent(out var stored));
-            var save = stored.Value;
-            var (lost, found) = (new HashSet<string>(), new HashSet<string>());
-            FindValues(save, lost, found);
-            lost.ExceptWith(found);
-            CollectionAssert.IsEmpty(lost, "Never read from the text");
-
-            Assert.AreEqual(ShipFault.None, GameSaves.FindFault(save, ShipBlueprintTests.Catalog()));
-            var copy = Load(save);
-            Assert.AreEqual((1234L, 2, 5000.5), (copy.Cash, copy.Ships(), GameWorld.Get<GameDynamics>(copy.Manager).ElapsedTime));
-            Assert.AreEqual(9, copy.Load(copy.ShipAt(2)));
-            Assert.AreEqual(9.3f, copy.Work(copy.ShipAt(2)).BurnSeconds);
-            Assert.AreEqual("Mochi 2", copy.Manager.GetComponentData<ShipName>(copy.ShipAt(2)).Value.ToString());
-            Assert.AreEqual(copy.ShipAt(2), GameWorld.Get<ShipSelection>(copy.Manager).Ship);
-
-            // Ring 0 is there. Ring 1 is gone, as after an update.
-            var pocket = copy.Manager.GetComponentData<GarbageSpawnControl>(copy.Buyer);
-            Assert.AreEqual((3141592653u, 12.5, 5010.5, 5002.25, 4999.5),
-                (pocket.Random.state, (double)pocket.Interval, pocket.NextSpawnTime, pocket.NextReleaseTime, pocket.LastActiveTime));
-            var cell = copy.Manager.GetBuffer<GarbageInstanceEntry>(copy.Buyer, true).AsNativeArray().Single().Entity;
-            Assert.AreEqual(0.375f, copy.Manager.GetComponentData<LocalTransform>(cell).Scale);
-            Assert.AreEqual(1000.25, copy.Manager.GetComponentData<Orbiter>(copy.Buyer).Time);
-            var order = copy.Work(copy.ShipAt(1));
-            Assert.AreEqual((CollectionPhase.FlyingToBuyer, copy.Buyer, copy.Buyer), (order.Phase, order.Target, order.LastSale.Buyer));
-            var asked = copy.Manager.GetComponentData<CollectRequest>(copy.ShipAt(1));
-            Assert.AreEqual((OrderAction.Refuel, "Earth/0/24"), (asked.Action, copy.Manager.GetComponentData<StationId>(asked.Place).ToString()));
-            Assert.AreEqual(0.0625, order.Refill.Due);
-            Work(copy, 0, false);
-            Assert.AreEqual((copy.Buyer, true), (copy.Work(copy.ShipAt(2)).LastSale.Buyer, copy.Work(copy.ShipAt(2)).Berthed));
-        }
-
         // Asked for in one step, a ship is answered before a cell is paid, whatever came first.
         [Test]
         public void AnswersOutOfOrderAreNoDamage()
@@ -1008,6 +953,45 @@ namespace SpaceJunkyard.Tests
             game.Manager.DestroyEntity(game.ShipAt(1));
             snapshot.TryTake(out var fourth);
             Assert.AreEqual("hold.large", fourth.Designs.Single().Blueprint.Parts.Single(part => part.Id.StartsWith("hold")).Id);
+        }
+
+        // A save with other fields would load halfway, with zeros. Whoever changes a field raises GameSaves.Version, and for a
+        // ship ShipBlueprint.CurrentVersion as well, and only then writes the new fields here. The copies of a part did not
+        // raise that one: zeros mean a part of its own, which is what an older design has.
+        [Test]
+        public void EveryStoredFieldBelongsToItsVersion()
+        {
+            Assert.AreEqual((3, 2), (GameSaves.Version, ShipBlueprint.CurrentVersion));
+            var classes = new HashSet<Type>();
+            Collect(typeof(GameSave), classes);
+            CollectionAssert.AreEqual(new[]
+            {
+                "Exact: Int64 Bits",
+                "GameSave: Int64 Game, Boolean Cheated, Int32 OwnSave, Exact Elapsed, Int64 Cash, Int64 LastDeal, " +
+                    "Int32 LastShip, Int32 LastDesign, Int32 Chosen, SavedDeal[] Deals, SavedDesign[] Designs, " +
+                    "SavedShip[] Ships, SavedAge[] Ages, SavedPocket[] Pockets",
+                "SavedAge: String Body, Int32 Ring, Exact Time",
+                "SavedCell: Exact Release, Vector3 Destination, Quaternion Rotation, Single Scale",
+                "SavedDeal: Int64 Id, DealState State, Refusal Reason",
+                "SavedDesign: Int32 Number, Single BurnSeconds, ShipBlueprint Blueprint",
+                "SavedFlight: Exact HalfBurn, Exact Duration, Exact Elapsed, Exact Departure, Exact Axis, " +
+                    "Exact Eccentricity, Exact Sweep, Exact FirstImpulse, Exact SecondImpulse, Boolean Ignited, " +
+                    "SavedOrbit Arrival, SavedShape Shape, Exact Speed, Exact Heading",
+                "SavedOrbit: Exact Radius, Exact Start, Exact Angle, Exact Time",
+                "SavedOrder: CollectionPhase Phase, OrderAction Action, Exact PickupIn, SavedStation Target, Exact FuelDue, " +
+                    "Boolean Pending, OrderAction Asked, SavedStation Place",
+                "SavedPocket: SavedStation Station, UInt32 Random, Exact Interval, Exact NextSpawnTime, " +
+                    "Exact NextReleaseTime, Exact LastActiveTime, SavedCell[] Cells",
+                "SavedSale: Int32 Number, Int32 Cells, Int64 Paid, SavedStation Buyer",
+                "SavedShape: Exact Axis, Exact Eccentricity, Exact Angle",
+                "SavedShip: Int32 Number, String Name, Int32 Design, Int32 Price, SavedOrbit Orbit, SavedFlight Flight, " +
+                    "Exact Fuel, Exact Charge, Exact Kept, Exact OpenSeconds, Boolean Recovering, Int32 Cells, " +
+                    "SavedOrder Order, SavedSale LastSale, Boolean Berthed, Boolean Refitted, Int32 RefitSale",
+                "SavedStation: String Body, Int32 Ring, Int32 Slot",
+                "ShipBlueprint: Int32 Version, String Name, Single Blend, ClayJoin Join, List`1 Parts",
+                "ShipPart: String Id, Vector3 Position, Quaternion Rotation, ClayJoin Join, Int32 Group, Int32 Ring, Int32 Slot"
+            }, classes.OrderBy(type => type.Name, StringComparer.Ordinal).Select(type => $"{type.Name}: " + string.Join(", ",
+                type.GetFields(BindingFlags.Instance | BindingFlags.Public).Select(field => $"{field.FieldType.Name} {field.Name}"))));
         }
 
         // JsonUtility looks for the fields of these at run time only, so a player may have lost them.
@@ -1214,31 +1198,6 @@ namespace SpaceJunkyard.Tests
             _ = saves.FlushAsync();
             Assert.IsTrue(answer.IsCompleted, "A store in memory answers at once");
             return answer.Result;
-        }
-
-        // Sorts every field below by whether it has another value than in a new object.
-        private static void FindValues(object item, HashSet<string> same, HashSet<string> changed)
-        {
-            var type = item.GetType();
-            var fresh = Activator.CreateInstance(type);
-            foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public))
-            {
-                var value = field.GetValue(item);
-                var list = value as System.Collections.IList;
-                // The field itself too: what it holds has the names of its own type, which others share.
-                (list?.Count == 0 || Equals(value, field.GetValue(fresh)) ? same : changed).Add($"{type.Name}.{field.Name}");
-                if (list != null)
-                {
-                    foreach (var entry in list)
-                    {
-                        FindValues(entry, same, changed);
-                    }
-                }
-                else if (field.FieldType.Assembly == typeof(GameSave).Assembly && !field.FieldType.IsEnum)
-                {
-                    FindValues(value, same, changed);
-                }
-            }
         }
 
         private void AssertGoesOn(FleetTests game, Func<ShipBlueprint, float> measure = null)

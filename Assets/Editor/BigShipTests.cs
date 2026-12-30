@@ -200,16 +200,15 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // Designs saved before ships grew, with every blend they could have, are still drawn as their field.
-        [TestCase("\"Blend\":0.48,", false)]
-        [TestCase("\"Blend\":0,", false)]
-        [TestCase("\"Blend\":0.48,", true)]
-        [TestCase("\"Blend\":0.2,", true)]
-        [TestCase("\"Blend\":0,", true)]
-        public void OldDesignsAreStillTheSurfaceOfTheirClay(string blend, bool loaded)
+        // Small ships are drawn as their field with every blend, too.
+        [TestCase(0.48f, false)]
+        [TestCase(0, false)]
+        [TestCase(0.48f, true)]
+        [TestCase(0.2f, true)]
+        [TestCase(0, true)]
+        public void SmallShipsAreTheSurfaceOfTheirClay(float blend, bool loaded)
         {
-            var json = File.ReadAllText("Assets/Ships/Mochi.json").Replace("\"Name\"", blend + "\"Name\"");
-            Assert.IsTrue(ShipBlueprintFile.TryParse(json, ShipBlueprintTests.Catalog(), out var ship, out var error), error);
+            var ship = ShipBlueprintTests.Blended(blend);
             if (loaded)
             {
                 ship.Parts.RemoveAll(part => part.Id == ShipClay.Wing);
@@ -513,7 +512,7 @@ namespace SpaceJunkyard.Tests
                 Brimful(ship);
                 Assert.AreEqual(128, ship.Parts.Count);
                 var path = Path.Combine(folder, "draft.json");
-                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out _, out var error), error);
+                Assert.IsTrue(ShipBlueprintFile.TrySave(path, ship, catalog, out var error), error);
                 Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out var loaded, out error), error);
                 Assert.AreEqual(JsonUtility.ToJson(ship), JsonUtility.ToJson(loaded));
                 Assert.AreEqual(2, loaded.Version);
@@ -524,7 +523,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(draft.CanUndo, "A refusal leaves nothing behind");
                 ship.Parts.Add(ShipLaunchTests.Part("tank.standard", Vector3.zero));
                 var saved = File.ReadAllText(path);
-                Assert.IsFalse(ShipBlueprintFile.TrySave(path, ship, catalog, out _, out error));
+                Assert.IsFalse(ShipBlueprintFile.TrySave(path, ship, catalog, out error));
                 StringAssert.Contains("up to 128", error);
                 Assert.AreEqual(saved, File.ReadAllText(path));
             }
@@ -549,24 +548,6 @@ namespace SpaceJunkyard.Tests
             var draft = ShipDraftTests.Draft(true);
             draft.Place(3, new Vector3(0, 3 * height, 0), Quaternion.identity);
             Assert.AreEqual(math.sign(height) * 2, draft.Blueprint.Parts[3].Position.y);
-        }
-
-        // Written by the build before this one.
-        [Test]
-        public void SavesFromTheLastVersionLoadAndSaveUnchanged()
-        {
-            const string saved = "{\"Version\":2,\"Name\":\"Comet\",\"Blend\":0.48,\"Join\":1,\"Parts\":[" +
-                "{\"Id\":\"hull.command\",\"Position\":{\"x\":0.0,\"y\":0.0,\"z\":0.0},\"Rotation\":{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":1.0},\"Join\":0}," +
-                "{\"Id\":\"drive.booster\",\"Position\":{\"x\":0.55,\"y\":0.75,\"z\":1.84},\"Rotation\":{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":1.0},\"Join\":1}," +
-                "{\"Id\":\"tank.standard\",\"Position\":{\"x\":-0.2,\"y\":-0.75,\"z\":0.0},\"Rotation\":{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":1.0},\"Join\":0}]}";
-            Assert.IsTrue(ShipBlueprintFile.TryParse(saved, ShipBlueprintTests.Catalog(), out var ship, out var error), error);
-            var again = JsonUtility.ToJson(ship);
-            Assert.IsTrue(ShipBlueprintFile.TryParse(again, ShipBlueprintTests.Catalog(), out var loaded, out error), error);
-            Assert.AreEqual(again, JsonUtility.ToJson(loaded));
-            Assert.AreEqual(ClayJoin.Hard, ship.Join);
-            Assert.AreEqual(ClayJoin.Hard, ship.Parts[1].Join);
-            Assert.AreEqual(new Vector3(0.55f, 0.75f, 1.84f), ship.Parts[1].Position);
-            Assert.AreEqual(2, ship.Version);
         }
 
         // Six tanks melt into one row that just misses the hard tank beside the hull.

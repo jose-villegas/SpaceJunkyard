@@ -84,7 +84,7 @@ namespace SpaceJunkyard.Tests
             CheckAssembly(World, ship, ShipDesign.Read(World, ship, "Mochi"), clay);
 
             // Leaving the flight releases it, and nothing of the refit reaches the next game.
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             yield return SpaceJunkyardTests.AwaitChange(() => clay == null);
             AssertSpecs("$0", "$1000", "0", "0");

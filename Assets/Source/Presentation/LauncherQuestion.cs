@@ -153,7 +153,8 @@ namespace SpaceJunkyard.Presentation
         {
             _question.Close();
             ButtonLock.Set(_menu, false);
-            SceneManager.LoadSceneAsync("Shipyard");
+            GameStore.Auto.GiveUp();
+            SceneManager.LoadSceneAsync(SceneNames.Shipyard);
         }
     }
 }

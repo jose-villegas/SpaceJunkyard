@@ -30,27 +30,31 @@ flowchart TB
 | Name | `auto` | `save-` and a number |
 | How many | One | Ten |
 | Written | By itself | When the player answers **Save** before a new game |
-| Written over | By the next save | Only by the same game |
+| Written over | By the next save | By the same game. One that is damaged or of an earlier version makes way once its place is needed |
 | Opened | **Continue** in the launcher | No screen for it yet |
 
-**New game** asks first if the automatic save holds something that no save of the player has. Time alone does not count, only deals, orders, cargo and fuel (`OwnSaves.HoldsAsync`).
+**New game** asks first if the automatic save holds something that no save of the player has. Time alone does not count, only deals, orders, cargo and fuel (`OwnSaves.HoldsAsync`). It also asks if the automatic save cannot be read, after one more try (`Launcher.Play`).
 
 The files are in the folder `Games` of Unity's persistent data path (`GameStore`).
 
 ## A save that does not open
 
-**Nothing that the player was not offered is ever written over.**
+**The automatic save is only written over once the player was offered it or gave it up by starting a new game.** Nothing is copied or set aside: until the game is out, a save need not survive an update. But one that cannot be read at the moment may be fine, so that one stays.
 
-| Found (`StoredState`) | Offered | Before the next save |
+| Found (`StoredState`) | Offered | What becomes of it |
 |---|---|---|
-| **Ready** | Yes | Makes way. If the slot has to be read again just before a save, as after a failed one, and holds a game the player was not offered, that game is copied first (`AutoSlot.PrepareAsync`) |
-| **Older**: damaged, but the state before it is whole | That state | Set aside |
-| **Damaged** | No, with the reason | Set aside |
-| **Newer**: from a later version of the game | No, with the reason | Set aside |
-| **Unfit**: a part is unknown, or the flight could not take it | No, with the reason | Copied byte for byte |
-| **Unknown**: cannot be read now | No | Nothing is written until it can be read |
+| **Ready** | Yes | The next save takes its place |
+| **Older**: damaged, but the state before it is whole | That state | The next save takes the place of the damaged one |
+| **Damaged**, or of an earlier version | No, with the reason | Stays until the first save of a new game |
+| **Newer**: it, or the state before a damaged one, is from a later version of the game | No, with the reason | Stays until the first save of a new game |
+| **Unfit**: a part is unknown, or a design cannot be built | No, with the reason | Stays until the first save of a new game |
+| **Unknown**: it, or the state before a damaged one, cannot be read now | No | Stays, even if the player starts a new game. That one cannot save itself while the file is there |
 
-Copies made here are called `auto.kept-` with date and time.
+- **Giving up counts for one state only.** `AutoSlot.GiveUp` hands the store the very answer that the launcher showed. If another copy of the game has stored something since, that stays and the save fails (`WhatAnotherCopyOfTheGameStoresStays`).
+- **A state that can be read stays until the new one is on the disk,** so a full disk costs nobody a game (`WhatIsStoredStaysUntilTheNextGameIs`).
+- **A slot that is not free is read again before each save** (`AutoSlot.PrepareAsync`). It is free once nothing is stored there. A game that shows up there was never offered, so it stays (`AGameNobodyCouldReadAtTheStartStays`).
+- **A game that the flight could not take** leads back to the launcher, which says so and offers only a new one. The refusal belongs to that one state, by its revision (`GameLoadSystem.Refused`, `AGameThatFailsInTheFlightComesBackWithTheReason`).
+- **One of the player's own saves** makes way for another game only when all ten places are taken, the store calls it `Unreadable`, that is damaged or of an earlier version, and no previous state is returned (`OwnSaves.GiveUpUnreadableAsync`, `OnlyAnUnreadableSaveMakesWayOnceItsPlaceIsNeeded`). A previous state that is returned protects its save, even if the game cannot build its ships. So does one that is of a later version or cannot be read now (`ADamagedSaveKeepsItsPlaceWhileTheOneBeforeItMayBeGood`).
 
 ## What is stored
 
@@ -66,24 +70,25 @@ Copies made here are called `auto.kept-` with date and time.
 
 ## Versions
 
-`GameSaves.Version` is 2. **Version 1 is not read,** as its orders could be taken for others.
+`GameSaves.Version` is 3. **No other version is read.** With other fields a save would load halfway, with zeros in place of what is missing.
 
-| Change | Version |
+| Change | `GameSaves.Version` |
 |---|---|
-| A new field that may be zero in an older save, and whose loss harms nothing | Stays |
-| A field that must not be read as zero | Up |
-| A new number of an enum, a higher limit, anything an older build would drop or call damaged | Up |
+| A field is new, gone, renamed or of another type | Up |
+| Another number of an enum, another limit | Up |
 
-- **Older saves are not converted.** Every step up ends the saved games of all players, unless the change also teaches the code to read the version before.
+- **A test holds the list of all fields** (`EveryStoredFieldBelongsToItsVersion`). It fails with every change of them: raise the version first, then write the new fields there.
+- **Ships have a version of their own,** [ShipBlueprint.CurrentVersion](../Shipyard/README.md#blueprints-and-files), as the yard stores designs too. It goes up as well, unless zero in the new field says what is true of every older design.
+- **Older saves are not converted** until the game is out. Every step up ends the saved games of all players.
 - **Never rename or reuse** a part ID, a station's place or an enum number.
 
-**To store something new:** a field in `GameSave`, written by `GameSnapshot`, read by `GameRestore`, and checked by `GameSaves.FindProblem` for values no game can have. If the player would miss it, `OwnSaves.IsSameState` has to compare it. If it is news by itself, it belongs into `GameSnapshot.Mark`.
+**To store something new:** a higher version, a field in `GameSave`, written by `GameSnapshot`, read by `GameRestore`, and checked by `GameSaves.FindProblem` for values no game can have. If the player would miss it, `OwnSaves.IsSameState` has to compare it. If it is news by itself, it belongs into `GameSnapshot.Mark`.
 
 ## Tests
 
 | Change | File |
 |---|---|
-| What is stored, and that the flight goes on the same | `GameSaveTests.cs` |
+| What is stored, its version, and that the flight goes on the same | `GameSaveTests.cs` |
 | When it saves, the automatic slot, saves that do not open | `GameAutoSaveTests.cs` |
 | The player's own saves, the question before a new game | `GameOwnSaveTests.cs`, `SaveQuestionTests.cs` |
 | Telling that it cannot save | `SavingTroubleTests.cs` |

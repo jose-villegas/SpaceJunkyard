@@ -23,7 +23,7 @@ namespace SpaceJunkyard.Tests
             ["starter"] = (800, "68AF4CD7AE245E49", "2FC1201148EEEE2B"),
             ["full"] = (2150, "BFB32EFB7BA7D8F0", "EC3DFF03FE0F405E"),
             ["corners"] = (1875, "9DA3E1773C63CA1F", "B03F0C008BA43A48"),
-            ["version 1"] = (800, "1E327CC2020B9084", "0CD3EFF25156E8AE"),
+            ["hard"] = (800, "1E327CC2020B9084", "0CD3EFF25156E8AE"),
             ["many wings"] = (1650, "6B17FD1E431F55E4", "928C94FA89BE74DF")
         };
 
@@ -73,7 +73,7 @@ namespace SpaceJunkyard.Tests
             var designs = new Dictionary<string, ShipBlueprint>
             {
                 ["starter"] = ShipBlueprintTests.FirstMochi(), ["full"] = BigShipTests.Full(), ["corners"] = ClayMeshTests.Corners(),
-                ["version 1"] = ShipBlueprintTests.Harden(ShipBlueprintTests.FirstMochi()), ["many wings"] = BigShipTests.ManyWings()
+                ["hard"] = ShipBlueprintTests.Harden(ShipBlueprintTests.FirstMochi()), ["many wings"] = BigShipTests.ManyWings()
             };
             var found = new List<string>();
             foreach (var (name, design) in designs)

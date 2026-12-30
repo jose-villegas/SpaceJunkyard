@@ -319,7 +319,7 @@ namespace SpaceJunkyard.Presentation
                 // The bridge falls silent under the yard, so nothing would end a burn.
                 _sounds.StopBurn();
                 SetFlightEnabled(false);
-                SceneManager.LoadSceneAsync("Shipyard", LoadSceneMode.Additive).completed += CoverFlight;
+                SceneManager.LoadSceneAsync(SceneNames.Shipyard, LoadSceneMode.Additive).completed += CoverFlight;
             }
             else
             {

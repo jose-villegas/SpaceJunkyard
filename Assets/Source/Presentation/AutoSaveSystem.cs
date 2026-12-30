@@ -100,7 +100,7 @@ namespace SpaceJunkyard.Presentation
             _preparing = true;
             try
             {
-                // A free slot is no save yet. On a full disk it is free again and again.
+                // A free slot is no save yet.
                 if (await GameStore.Auto.PrepareAsync(GameStore.Catalog) is { } problem)
                 {
                     Report(problem, flight);

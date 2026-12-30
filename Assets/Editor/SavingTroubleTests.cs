@@ -826,8 +826,13 @@ namespace SpaceJunkyard.Tests
             Saving.Update();
             Saving.Enabled = true;
             Saving.Update();
+            var refused = disk.Refused;
             disk.Gate.Set();
-            yield return Within(5, () => !GameStore.Auto.IsFree);
+            yield return Within(5, () => disk.Refused > refused);
+            for (var i = 0; i < 3; i++)
+            {
+                yield return null;
+            }
             Assert.IsNull(Saving.Problem, "Of the flight before");
         }
 

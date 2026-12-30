@@ -35,7 +35,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             _motor.Pulses.Clear();
             GameHaptics.Use(new Haptics(_motor, () => Time.realtimeSinceStartupAsDouble));
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
             yield return new WaitUntil(() => menu.Q<Button>("play").enabledInHierarchy, TimeSpan.FromSeconds(30),
@@ -80,7 +80,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator Yard_EveryButtonGivesWay_AndARefusalIsFeltOnce()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return null;
             yield return null;
             GameHaptics.Use(new Haptics(_motor, () => Time.realtimeSinceStartupAsDouble));

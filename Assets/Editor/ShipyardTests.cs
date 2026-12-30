@@ -225,17 +225,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Heavy Mochi", name.value);
 
             StartOver();
-            File.WriteAllText(_yard.DraftPath, "{\"Version\":1");
+            File.WriteAllText(_yard.DraftPath, "{\"Version\":2");
             Press("open");
             Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "Nothing in it to open");
             Press("designs-cancel");
-            LogAssert.Expect(LogType.Warning, new Regex("could not be read and was kept"));
-            Press("save");
-            Assert.AreEqual("Design saved. The old file was kept", Status());
-            Assert.AreEqual("warning", Levels());
-            Assert.AreEqual("{\"Version\":1", File.ReadAllText(Path.Combine(_folder, "draft.unreadable-1.json")));
             Press("save");
             Assert.AreEqual("Design saved", Status());
+            CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder), "No copy of the broken one");
             File.Delete(_yard.DraftPath);
             Directory.CreateDirectory(_yard.DraftPath + ".tmp");
             LogAssert.Expect(LogType.Warning, new Regex("Could not save the draft"));
@@ -434,7 +430,7 @@ namespace SpaceJunkyard.Tests
             design.Parts.RemoveAll(part => part.Id != "hull.command" && part.Position != home);
             design.Parts.Reverse();
             Assert.AreEqual("drive.booster", design.Parts[0].Id);
-            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out _, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out var error), error);
             OpenSaved();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
 
@@ -563,7 +559,7 @@ namespace SpaceJunkyard.Tests
 
             yield return null;
             yield return null;
-            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+            Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
             Assert.IsTrue(_root.enabledInHierarchy);
             Press("undo");
             Assert.AreEqual(JsonUtility.ToJson(loose), JsonUtility.ToJson(_yard.Draft.Blueprint));
@@ -584,7 +580,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$800", "$200", "24", "3");
             yield return AssertRejected("The solar wings need room to unfold");
             yield return null;
-            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+            Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
         }
 
         [UnityTest]
@@ -664,7 +660,7 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             yield return null;
             Assert.AreEqual(0, Launches(), "The launch was called off as the part was moved");
-            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+            Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
             StringAssert.StartsWith("Not attached: Hold", Status());
 
             Touch(1, empty, TouchPhase.Ended);
@@ -766,7 +762,7 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(manager.GetComponentData<ShipFuel>(ship).Remaining, 0);
 
             // A second game starts from its own design, money and speed.
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             yield return SpaceJunkyardTests.AwaitChange(() => mesh == null);
             AssertSpecs("$0", "$1000", "0", "0");
@@ -780,10 +776,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(2, manager.GetBuffer<ExhaustPlume>(ship).Length);
 
             // Opening the scene directly still gives the authored Mochi.
-            yield return SceneManager.LoadSceneAsync("Launcher");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             using var owned = manager.CreateEntityQuery(typeof(OwnedClay));
             yield return Within(30, () => owned.IsEmpty);
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return Within(120, () => Ship(manager) != Entity.Null);
             Assert.IsTrue(owned.IsEmpty);
             ship = Ship(manager);
@@ -1021,7 +1017,7 @@ namespace SpaceJunkyard.Tests
 
         private void OpenDesign(ShipBlueprint design)
         {
-            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out _, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out var error), error);
             OpenSaved();
             _specs = _yard.Draft.Specs;
         }
@@ -1035,7 +1031,7 @@ namespace SpaceJunkyard.Tests
 
         private static IEnumerator EnterOrbit()
         {
-            yield return Within(60, () => SceneManager.GetActiveScene().name == "SampleScene");
+            yield return Within(60, () => SceneManager.GetActiveScene().name == SceneNames.SampleScene);
             yield return Within(120, () => Launches() == 0);
             // Let transforms and exhaust see the new parts.
             yield return null;

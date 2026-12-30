@@ -7,9 +7,9 @@ using UnityEngine;
 namespace SpaceJunkyard.World.Saves
 {
     // One whole game as it is stored: money, clocks, ships and cells always belong together. Settings and ship drafts are the
-    // player's and stay out of it. Raise GameSaves.Version for a new field that must not be read as zero from an older save,
-    // and for whatever an older build would drop or call damaged: a field whose loss matters, a new number of an enum, a
-    // higher limit. Only then does that build say that the game is newer, and leave it alone.
+    // player's and stay out of it. Until the game is out, a save need not survive an update of it: raise GameSaves.Version
+    // whenever a field, the numbers of an enum or a limit change. Then a game of the version before is refused instead of
+    // loaded halfway, and an older build says that this one is newer, and leaves it alone.
     [Serializable]
     internal sealed class GameSave
     {
@@ -66,7 +66,7 @@ namespace SpaceJunkyard.World.Saves
     internal sealed class SavedDesign
     {
         public int Number;
-        // See ShipDesign. Zero, as in a save from before this field, means not known.
+        // See ShipDesign. Zero means not known.
         public float BurnSeconds;
         public ShipBlueprint Blueprint = new();
     }

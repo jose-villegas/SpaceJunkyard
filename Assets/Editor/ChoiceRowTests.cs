@@ -287,7 +287,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator OpenMenu()
         {
-            var load = SceneManager.LoadSceneAsync(0);
+            var load = SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return Within(60, () => load.isDone);
             _root = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
             yield return Within(30, () => _root.Q("play").enabledInHierarchy);

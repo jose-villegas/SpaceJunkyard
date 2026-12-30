@@ -15,7 +15,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator AFlightInRealTimeGoesAsOnTheTestClock()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             var pace = 0.0;
@@ -53,7 +53,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator ATripThatTakesTooLongForAPhoneFailsAndPutsTheClockBack()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             var first = Time.frameCount;
             var trip = TestClock.Trip(2, () => false);
             var failed = "";

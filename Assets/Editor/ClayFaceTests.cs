@@ -500,7 +500,7 @@ namespace SpaceJunkyard.Tests
             var slide = typeof(ShipyardHud).GetMethod("Slide", BindingFlags.Instance | BindingFlags.NonPublic);
             try
             {
-                WriteBrokenShips();
+                WriteBrokenShip("part");
                 LoadMochi();
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
@@ -516,6 +516,13 @@ namespace SpaceJunkyard.Tests
                 yield return Seconds(0.3f);
                 yield return AssertGoneOnceOpen(_root.Q("details"), () => Press("design-toggle"), "figures");
                 Press("open");
+                // One ship does not make the list scroll, so its row is there four times.
+                var designs = typeof(ShipyardHud).GetField("_designs", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(Hidden<ShipyardHud>("_hud"));
+                var add = typeof(DesignList).GetMethod("AddRow", BindingFlags.Instance | BindingFlags.NonPublic);
+                for (var i = 0; i < 3; i++)
+                {
+                    add.Invoke(designs, new object[] { ShipFile.Find(_yard.DraftPath, ShipBlueprintTests.Catalog()) });
+                }
                 yield return AssertGone(_root.Q<ScrollView>("choices"), "designs", 1.5f);
             }
             finally

@@ -721,7 +721,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsFalse(Shown(ask), "Submit answered the question");
             Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint));
-            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+            Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
 
             // A part on the move when a second finger asks to start over.
             var from = At(Part(1).Position);
@@ -899,8 +899,8 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Mochi stays the game's own whatever is saved under its name: an edited Mochi, another design renamed Mochi, and
-        // an old save of version 1 named Mochi each open as the saved design, and Mochi opens as built.
+        // Mochi stays the game's own whatever is saved under its name: an edited Mochi and another design renamed Mochi each
+        // open as the saved design, one of an earlier version does not open, and Mochi opens as built.
         [UnityTest]
         public IEnumerator MochiStaysBuiltInWhateverIsSavedUnderItsName()
         {
@@ -927,17 +927,15 @@ namespace SpaceJunkyard.Tests
 
             var old = ShipBlueprintTests.Mochi();
             old.Parts.RemoveAt(old.Parts.Count - 1);
-            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, old, ShipBlueprintTests.Catalog(), out _, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, old, ShipBlueprintTests.Catalog(), out var error), error);
             File.WriteAllText(_yard.DraftPath, Regex.Replace(File.ReadAllText(_yard.DraftPath), "\"Version\":\\s*\\d+", "\"Version\": 1"));
             StringAssert.IsMatch("\"Version\":\\s*1\\b", File.ReadAllText(_yard.DraftPath));
             Press("open");
             yield return null;
             Assert.AreEqual("Mochi", _root.Q<Label>("design-saved-name").text, "an old save");
+            Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "an old save is refused");
             Press("design-mochi");
             Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), "an old save left Mochi as built");
-            OpenSaved();
-            Assert.AreEqual(old.Parts.Count, Count(), "the old save opens");
-            Assert.AreEqual("Mochi", name.value);
         }
 
         private IEnumerator CheckMochiAndSaved(string mochi, string saved, string what)

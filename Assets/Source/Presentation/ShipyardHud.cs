@@ -201,7 +201,7 @@ namespace SpaceJunkyard.Presentation
             add => _designs.Opened += value;
             remove => _designs.Opened -= value;
         }
-        internal event Action<ShipFile, string, string> Deleting
+        internal event Action<ShipFile, string> Deleting
         {
             add => _designs.Deleting += value;
             remove => _designs.Deleting -= value;
@@ -577,12 +577,12 @@ namespace SpaceJunkyard.Presentation
             _ask.Q("ask-cancel").Focus();
         }
 
-        // Mochi and the player's files, in place of the figures.
-        internal void ShowDesigns(string mochi, IReadOnlyList<ShipFile> files)
+        // Mochi and the player's own, if there is one, in place of the figures.
+        internal void ShowDesigns(string mochi, ShipFile file)
         {
             CloseChoices();
             HideNames();
-            _designs.Show(mochi, files);
+            _designs.Show(mochi, file);
             ShowActions();
         }
 
@@ -1143,8 +1143,7 @@ namespace SpaceJunkyard.Presentation
             {
                 label.SayAbout(name => _text.Format(_question.Ask, "name", name), _question.Name, QuestionWidth);
             }
-            var note = _text.Get(_question.Note);
-            _root.Q<RoleText>("ask-note").Say(_question.Time == null ? note : $"{_question.Time}\n{note}");
+            _root.Q<RoleText>("ask-note").Say(_text.Get(_question.Note));
             var yes = _root.Q<Button>("ask-yes");
             yes.text = _text.Get(_question.Yes);
             ButtonRole.Give(yes, _question.ForGood ? ButtonRole.Take : ButtonRole.TakeLight);

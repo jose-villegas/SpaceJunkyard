@@ -18,6 +18,8 @@ namespace SpaceJunkyard.Presentation
         private Mesh _mesh;
 
         internal GameSave Save { get; }
+        // Which state of the store it is, if it comes from there.
+        internal string Revision { get; set; }
         internal bool Ready => _made.Count == Save.Designs.Length && !Unseen;
         private bool Unseen => _photograph != null && _pictures.Count < _made.Count;
 
