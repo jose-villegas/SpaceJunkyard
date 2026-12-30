@@ -96,7 +96,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$950", "$50", "40", "2");
             Assert.IsTrue(_yard.Draft.Specs.Flightworthy);
 
-            StartOver();
+            yield return StartOver();
             AssertSpecs("$0", "$1000", "0", "0");
             Assert.AreEqual(0, UnityEngine.Object.FindObjectsByType<SolarLeafAuthoring>().Length);
             Press("undo");
@@ -216,7 +216,7 @@ namespace SpaceJunkyard.Tests
             Press("save");
             Assert.AreEqual("Design saved", Status());
             var saved = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            StartOver();
+            yield return StartOver();
             Press("open");
             Assert.AreEqual("Heavy Mochi", _root.Q<Label>("design-saved-name").text);
             Press("design-saved");
@@ -224,7 +224,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$1050", "-$50", "64", "2");
             Assert.AreEqual("Heavy Mochi", name.value);
 
-            StartOver();
+            yield return StartOver();
             File.WriteAllText(_yard.DraftPath, "{\"Version\":2");
             Press("open");
             Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "Nothing in it to open");
@@ -949,7 +949,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator AssertTapped(string cost, string cargo, int boosters, int tanks, params string[] holds)
         {
-            StartOver();
+            yield return StartOver();
             TapAll("drive.booster", boosters);
             for (var i = 0; i < tanks; i++)
             {

@@ -18,6 +18,14 @@ namespace SpaceJunkyard.Presentation
     {
         // How far the camera is from the middle of the ship.
         private const float Away = 20;
+        private const string ResetAsk = "yard.resetAsk";
+        private const string ResetReason = "yard.resetNote";
+        private const string ResetAnswer = "yard.reset";
+        private const string DeleteAsk = "yard.deleteAsk";
+        private const string DeleteReason = "yard.deleteNote";
+        private const string DeleteNewer = "yard.deleteNewer";
+        private const string DeleteAnswer = "yard.delete";
+        private const string DesignName = "name";
 
         // The ship turns around this point.
         internal static readonly Vector3 Middle = ShipPicture.Middle;
@@ -520,10 +528,15 @@ namespace SpaceJunkyard.Presentation
         private void AskReset()
         {
             LetGo();
-            _hud.Ask(new YardQuestion
+            _hud.Ask(opener: "reset", text => new QuestionText
             {
-                Ask = "yard.resetAsk", Note = "yard.resetNote", Yes = "yard.reset", Agreed = ResetDraft
-            });
+                Level = MessageLevel.Info,
+                Title = _ => text.Get(ResetAsk),
+                Reason = text.Get(ResetReason),
+                Do = text.Get(ResetAnswer),
+                Role = ButtonRole.TakeLight,
+                Sign = Question.Erase
+            }, ResetDraft);
         }
 
         private void ResetDraft()
@@ -649,10 +662,14 @@ namespace SpaceJunkyard.Presentation
             LetGo();
             var ask = false;
             AskBeforeSaving(ref ask);
-            if (ask)
+            if (!ask)
             {
-                return;
+                SaveDesign();
             }
+        }
+
+        private void SaveDesign()
+        {
             if (!MayReplace())
             {
                 _hud.Notify("yard.saveFailed", MessageLevel.Error);
@@ -712,12 +729,16 @@ namespace SpaceJunkyard.Presentation
             LetGo();
             // This version cannot open it, but the ship may be whole.
             var hope = file.Fault is ShipFault.Newer or ShipFault.UnknownPart;
-            _hud.Ask(new YardQuestion
+            _hud.Ask(opener: "design-saved-delete", text => new QuestionText
             {
-                ForGood = true,
-                Ask = "yard.deleteAsk", Note = hope ? "yard.deleteNewer" : "yard.deleteNote", Yes = "yard.delete",
-                Agreed = () => Delete(file), Name = name, InList = true
-            });
+                Level = MessageLevel.Warning,
+                Title = written => text.Format(DeleteAsk, DesignName, written),
+                Reason = text.Get(hope ? DeleteNewer : DeleteReason),
+                Do = text.Get(DeleteAnswer),
+                Name = name,
+                Role = ButtonRole.Take,
+                Sign = Question.Bin
+            }, () => Delete(file), fromList: true);
         }
 
         private void Delete(ShipFile file)

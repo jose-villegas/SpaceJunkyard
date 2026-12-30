@@ -12,31 +12,23 @@ namespace SpaceJunkyard.Presentation
     // is stored, it asks first.
     internal sealed partial class Launcher
     {
-        private QuestionBox _question;
-        private VisualElement _card;
-        private Button _save;
-        private Button _lose;
+        private Question _question;
         // Until the stored game is known, and whether it is saved.
         private Task _finding = Task.CompletedTask;
         private bool _unsaved;
+        private bool _saving;
+        private int _questionVisit;
         private OwnSaveResult _result;
 
         private void EnterQuestion(VisualElement root)
         {
-            var dim = root.Q("question");
-            _card = dim.Q("question-card");
-            _save = dim.Q<Button>("question-save");
-            _lose = dim.Q<Button>("question-lose");
-            _question = new QuestionBox(dim, dim.Q<Button>("question-cancel"));
-            _save.clicked += SaveFirst;
-            _lose.clicked += OpenYard;
+            _question = new Question(root);
+            _saving = false;
         }
 
         private void LeaveQuestion()
         {
             _question.Dispose();
-            _save.clicked -= SaveFirst;
-            _lose.clicked -= OpenYard;
         }
 
         private async Task CheckSaved()
@@ -48,6 +40,7 @@ namespace SpaceJunkyard.Presentation
         // What was tapped before the stored game is known waits for it.
         private async void Play()
         {
+            var keyboard = InputInUse.UsedKeys(_play);
             if (!await AwaitGame())
             {
                 return;
@@ -66,10 +59,14 @@ namespace SpaceJunkyard.Presentation
                 OpenYard();
                 return;
             }
-            _play.Focus();
+            if (_question.IsOpen)
+            {
+                return;
+            }
+            _questionVisit++;
             _result = OwnSaveResult.Done;
-            ShowQuestion();
-            _question.Open();
+            _question.Ask(_play, NewGameQuestion, OpenYard, SaveFirst, keyboard: keyboard, holdForAction: true);
+            _question.Busy(_saving);
         }
 
         // False if the player has left by then.
@@ -91,30 +88,37 @@ namespace SpaceJunkyard.Presentation
 
         private async void SaveFirst()
         {
-            // Cancel still works, and then the player stays here.
-            ButtonLock.Set(_save, false);
-            ButtonLock.Set(_lose, false);
+            var question = _question;
+            var visit = _questionVisit;
+            var stored = _stored;
+            _saving = true;
+            question.Busy(true);
+            OwnSaveResult result;
             try
             {
-                _result = await GameStore.Own.SaveAsync(_stored.Save, _catalog);
+                result = await GameStore.Own.SaveAsync(stored.Save, _catalog);
             }
             catch (Exception problem)
             {
                 Debug.LogException(problem, this);
-                _result = OwnSaveResult.Failed;
+                result = OwnSaveResult.Failed;
             }
-            if (this == null || !isActiveAndEnabled)
+            if (this == null || !isActiveAndEnabled || _question != question)
             {
                 return;
             }
-            ButtonLock.Set(_save, true);
-            ButtonLock.Set(_lose, true);
-            _unsaved = _result != OwnSaveResult.Done;
-            if (!_question.IsOpen)
+            _saving = false;
+            if (_stored == stored)
             {
+                _unsaved = result != OwnSaveResult.Done;
+            }
+            if (!question.IsOpen || visit != _questionVisit)
+            {
+                question.Busy(false);
                 return;
             }
-            if (!_unsaved)
+            _result = result;
+            if (_result == OwnSaveResult.Done)
             {
                 OpenYard();
                 return;
@@ -123,35 +127,32 @@ namespace SpaceJunkyard.Presentation
             {
                 Debug.LogWarning($"The game could not be saved: {GameStore.Own.Problem}", this);
             }
-            ShowQuestion();
-            _question.FocusCancel();
+            question.Settle();
+            question.Refresh();
+            question.Busy(false);
         }
 
         // First whether to save, then why that did not work.
-        private void ShowQuestion()
+        private QuestionText NewGameQuestion()
         {
             var text = LocalizerHost.Current;
-            if (text == null)
-            {
-                return;
-            }
             var full = _result == OwnSaveResult.Full;
-            _card.Q<Label>("question-ask").text =
-                text.Get(_unread ? "menu.notLoaded" : _result == OwnSaveResult.Done ? "menu.saveFirst" : "menu.notSaved");
             var note = text.Get(_unread ? "menu.staysStored" : "menu.saveLoses");
-            _card.Q<Label>("question-note").text = full ? $"{text.Format("menu.savesFull", "n", OwnSaves.Most)}\n{note}" : note;
-            _card.Q<Button>("question-cancel").text = text.Get("menu.cancel");
-            _lose.text = text.Get(_unread ? "menu.newGame" : "menu.dontSave");
-            // What nobody could read stays stored, so nothing is lost.
-            ButtonRole.Give(_lose, _unread ? ButtonRole.Plain : ButtonRole.Take);
-            _save.text = text.Get("menu.save");
-            // Trying again would change nothing, and what nobody could read cannot be saved.
-            _save.style.display = full || _unread ? DisplayStyle.None : DisplayStyle.Flex;
+            return new QuestionText
+            {
+                Level = _unread || _result != OwnSaveResult.Done ? MessageLevel.Error : MessageLevel.Warning,
+                Title = _ => text.Get(_unread ? "menu.notLoaded" : _result == OwnSaveResult.Done ? "menu.saveFirst" : "menu.notSaved"),
+                Reason = full ? $"{text.Format("menu.savesFull", "n", OwnSaves.Most)}\n{note}" : note,
+                Do = text.Get(_unread ? "menu.newGame" : "menu.dontSave"),
+                Role = _unread ? ButtonRole.Plain : ButtonRole.Take,
+                Sign = Question.Onward,
+                Save = full || _unread ? null : text.Get("menu.save")
+            };
         }
 
         private void OpenYard()
         {
-            _question.Close();
+            _question.KeepCovered();
             ButtonLock.Set(_menu, false);
             GameStore.Auto.GiveUp();
             SceneManager.LoadSceneAsync(SceneNames.Shipyard);

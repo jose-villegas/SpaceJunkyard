@@ -348,8 +348,7 @@ namespace SpaceJunkyard.Presentation
         {
             GameLanguage.ApplyFont(_menu, text.Language);
             GameLanguage.ApplyFont(_popup, text.Language);
-            GameLanguage.ApplyFont(_card, text.Language);
-            ShowQuestion();
+            _question.Refresh(text.Language);
             ShowGame();
             _settings.text = text.Get("menu.settings");
             _sheet.Q<Label>("heading").text = text.Get("menu.settings");

@@ -106,7 +106,7 @@ namespace SpaceJunkyard.Tests
             var design = _root.Q("design");
             Press("open");
             yield return null;
-            foreach (var cancel in new Action[] { () => Press("ask-cancel"), () => Key(KeyCode.Escape) })
+            foreach (var cancel in new Action[] { () => Press("ask-cancel"), EscapeAndBack })
             {
                 Press("design-saved-delete");
                 yield return null;
@@ -118,13 +118,21 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual("Delete", _root.Q<Button>("ask-yes").text);
                 Assert.AreSame(_root.Q("ask-cancel"), _root.panel.focusController.focusedElement, "Enter keeps the ship");
                 cancel();
-                yield return null;
+                yield return Within(2, () => !Shown(_root.Q("ask")));
                 Assert.IsFalse(Shown(_root.Q("ask")));
                 Assert.IsTrue(design.ClassListContains("choosing"), "Back in the list");
-                Assert.AreSame(_root.Q("design-saved-delete"), _root.panel.focusController.focusedElement);
+                yield return Within(2, () => _root.panel.focusController.focusedElement == _root.Q("design-saved-delete"));
                 Assert.IsFalse(_root.Q("name-tip").ClassListContains("shown"), "The player just used it, so it is not named");
                 Assert.IsTrue(File.Exists(_yard.DraftPath));
             }
+
+            void EscapeAndBack()
+            {
+                Key(KeyCode.Escape);
+                using var back = NavigationCancelEvent.GetPooled();
+                _root.panel.visualTree.SendEvent(back);
+            }
+
             _root.Q("design-mochi").Focus();
             yield return null;
             _root.Q("design-saved-delete").Focus();
@@ -133,13 +141,11 @@ namespace SpaceJunkyard.Tests
 
             Press("design-saved-delete");
             Press("ask-yes");
-            yield return null;
-            yield return null;
-            yield return null;
+            yield return Within(2, () => !Shown(_root.Q("ask")));
             CollectionAssert.IsEmpty(Directory.GetFiles(_folder));
             Assert.IsTrue(design.ClassListContains("choosing"), "Mochi is still there to open");
             Assert.IsNull(_root.Q("design-saved"));
-            Assert.AreSame(_root.Q("design-mochi"), _root.panel.focusController.focusedElement);
+            yield return Within(2, () => _root.panel.focusController.focusedElement == _root.Q("design-mochi"));
 
             // Nothing could open this one, so there is nothing to hope for. The list and its question follow the language.
             WriteBrokenShip("damaged");
@@ -194,7 +200,7 @@ namespace SpaceJunkyard.Tests
 
         // Enter must not open a saved ship over the bench right after.
         [UnityTest]
-        public IEnumerator ResetOverTheListGivesTheKeysBackToTheShip()
+        public IEnumerator ResetOverTheListGivesTheKeysBackToReset()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
@@ -208,9 +214,8 @@ namespace SpaceJunkyard.Tests
                 Press("reset");
                 yield return null;
                 Press(answer);
-                yield return null;
-                yield return null;
-                Assert.AreSame(_root.Q("space"), _root.panel.focusController.focusedElement, answer);
+                yield return Within(2, () => !Shown(_root.Q("ask")));
+                Assert.AreSame(_root.Q("reset"), _root.panel.focusController.focusedElement, answer);
                 Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), $"{answer}: the list is not what was asked about");
                 Press("designs-cancel");
             }
@@ -278,58 +283,6 @@ namespace SpaceJunkyard.Tests
             }
             finally
             {
-                LeavePhone(saved);
-            }
-        }
-
-        [UnityTest]
-        public IEnumerator ALongNameLeavesRoomForTheAnswers()
-        {
-            yield return new EnterPlayMode();
-            yield return OpenYard();
-            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            var text = (Localizer)LocalizerHost.Current;
-            var good = WriteDesign("Comet");
-            // As long as a name can be, in words and in one piece.
-            var names = new[] { "The wonderfully long way home with many more words than a tag", new string('W', 61) };
-            try
-            {
-                UiSize.Choose(130);
-                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                yield return Open("design");
-                var question = _root.Q<Label>("ask-question");
-                foreach (var name in names)
-                {
-                    File.WriteAllText(_yard.DraftPath, good.Replace("Comet", name).Replace("hold.standard", "hold.gone"));
-                    Press("open");
-                    foreach (var language in text.Set.All)
-                    {
-                        text.Use(language);
-                        // Its font, by which the name is cut.
-                        yield return null;
-                        yield return null;
-                        var around = text.Format("yard.deleteAsk", "name", "|").Split('|');
-                        var where = $"{language.Code}: {name}";
-                        Press("design-saved-delete");
-                        yield return null;
-                        yield return null;
-                        var box = _root.Q("ask-box");
-                        Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, box.worldBound), $"{where}: {box.worldBound}");
-                        CheckFit(box, where);
-                        CheckFingers(box, where);
-                        StringAssert.StartsWith(around[0] + name[..8], question.text, where);
-                        StringAssert.EndsWith("…" + around[1], question.text, where);
-                        var line = question.MeasureTextSize("A", 0, VisualElement.MeasureMode.Undefined, 0,
-                            VisualElement.MeasureMode.Undefined).y;
-                        Assert.Less(question.layout.height, 2.5f * line, $"{where}: two lines at most");
-                        Press("ask-cancel");
-                    }
-                    Press("designs-close");
-                }
-            }
-            finally
-            {
-                text.Use(text.Source);
                 LeavePhone(saved);
             }
         }

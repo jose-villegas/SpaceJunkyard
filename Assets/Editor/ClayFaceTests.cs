@@ -18,6 +18,29 @@ namespace SpaceJunkyard.Tests
 {
     public partial class ShipyardTests
     {
+        [TestCase(160, 56, 22, 22)]
+        [TestCase(48, 48, 40, 24)]
+        [TestCase(62, 32, 13, 13)]
+        public void FocusRingKeepsItsGapAtTheEdgeAndCorner(float wide, float high, float requested, float drawn)
+        {
+            var size = new Vector2(wide, high);
+            var corners = ClayFace.DrawnCorners(size, Vector4.one * requested);
+            Assert.AreEqual(Vector4.one * drawn, corners);
+            foreach (var offset in new[] { FocusRing.Gap, FocusRing.Gap + FocusRing.Width })
+            {
+                var (bounds, round) = FocusRing.Parallel(size, corners, offset);
+                Assert.AreEqual(offset, -bounds.xMin);
+                Assert.AreEqual(offset, -bounds.yMin);
+                Assert.AreEqual(offset, bounds.xMax - wide);
+                Assert.AreEqual(offset, bounds.yMax - high);
+                Assert.AreEqual(Vector4.one * offset, round - corners);
+                Assert.AreEqual(drawn, bounds.xMin + round.x, "The top-left arc stays concentric.");
+                Assert.AreEqual(wide - drawn, bounds.xMax - round.y, "The top-right arc stays concentric.");
+                Assert.AreEqual(high - drawn, bounds.yMax - round.z, "The bottom-right arc stays concentric.");
+                Assert.AreEqual(drawn, bounds.xMin + round.w, "The bottom-left arc stays concentric.");
+            }
+        }
+
         [UnityTest]
         public IEnumerator Yard_ItsSurfacesAreClay()
         {

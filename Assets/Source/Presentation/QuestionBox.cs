@@ -4,128 +4,232 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // A question over a screen that dims behind it, and stays as it is: the dim takes its taps, and the question keeps the
-    // keys. Cancel, Escape or a tap on the dim change nothing. What it asks and what its other answers do is up to the screen.
-    internal sealed class QuestionBox : IDisposable
+    internal sealed class Dialog : IDisposable
     {
         private readonly VisualElement _dim;
+        private readonly VisualElement _card;
         private readonly Button _cancel;
-        // How long it takes no answer once it is there, and how long it takes to fade away, in seconds.
-        private readonly float _settles;
-        private readonly float _fades;
-        // Where Cancel and Escape arrive once a tap beside the answers has taken the keys away.
+        private readonly Action _cancelled;
+        private readonly Func<double> _now;
+        private readonly InputInUse _input;
+        private readonly VisualElement[] _pressed = new VisualElement[PointerId.maxPointers];
+        private readonly Glide _motion;
+        private readonly IVisualElementScheduledItem _finish;
         private VisualElement _keys;
-        private Focusable _asked;
+        private VisualElement _opener;
+        private Action _returnFocus;
         private double _answersFrom;
-        // Where the last press went down. None if that was too early, or if the question has changed since.
-        private VisualElement _pressed;
+        private VisualElement _activated;
+        private bool _keyboard;
 
-        internal event Action Closed;
+        internal event Action<bool> Covers;
 
         internal bool IsOpen { get; private set; }
 
-        internal QuestionBox(VisualElement dim, Button cancel, float settles = 0, float fades = 0)
+        internal Dialog(VisualElement dim, VisualElement card, Button cancel, Action cancelled, Func<double> now)
         {
-            _dim = dim;
-            _cancel = cancel;
-            _settles = settles;
-            _fades = fades;
-            _dim.RegisterCallback<PointerDownEvent>(Wait, TrickleDown.TrickleDown);
-            _dim.RegisterCallback<NavigationSubmitEvent>(Wait, TrickleDown.TrickleDown);
-            _cancel.clicked += Close;
-            _dim.RegisterCallback<ClickEvent>(CloseOnDim);
+            (_dim, _card, _cancel, _cancelled, _now) = (dim, card, cancel, cancelled, now);
+            _input = new InputInUse(dim, hideOnMouseMove: true);
+            _dim.RegisterCallback<PointerDownEvent>(Land, TrickleDown.TrickleDown);
+            _dim.RegisterCallback<PointerUpEvent>(LiftOnDim, TrickleDown.TrickleDown);
+            _dim.RegisterCallback<NavigationSubmitEvent>(Submit, TrickleDown.TrickleDown);
             _dim.RegisterCallback<NavigationMoveEvent>(MoveWithin, TrickleDown.TrickleDown);
-            _dim.RemoveFromClassList("open");
-            _dim.RemoveFromClassList("seen");
+            _motion = new Glide(dim, Draw);
+            _finish = _dim.schedule.Execute(Finish);
+            _finish.Pause();
         }
 
         public void Dispose()
         {
-            Close();
-            _cancel.clicked -= Close;
-            _dim.UnregisterCallback<PointerDownEvent>(Wait, TrickleDown.TrickleDown);
-            _dim.UnregisterCallback<NavigationSubmitEvent>(Wait, TrickleDown.TrickleDown);
-            _dim.UnregisterCallback<ClickEvent>(CloseOnDim);
-            _dim.UnregisterCallback<NavigationMoveEvent>(MoveWithin, TrickleDown.TrickleDown);
+            IsOpen = false;
+            _motion.Stop();
+            _finish.Pause();
+            _input.Dispose();
+            Unbind();
+            _dim.RemoveFromHierarchy();
         }
 
-        // The keys start on Cancel, so that Enter or a stray key changes nothing, and return to where they were.
-        internal void Open()
+        internal void Open(VisualElement opener, Action returnFocus, bool keyboard)
         {
-            if (IsOpen)
-            {
-                return;
-            }
+            _opener = opener;
+            _returnFocus = returnFocus;
+            _keyboard = keyboard;
             IsOpen = true;
-            Settle();
-            _keys = _dim.panel.visualTree;
-            _asked = _dim.panel.focusController.focusedElement;
-            _keys.RegisterCallback<NavigationCancelEvent>(CloseOnCancel);
-            _keys.RegisterCallback<KeyDownEvent>(CloseOnEscape);
-            _keys.RegisterCallback<FocusInEvent>(KeepKeys);
+            _finish.Pause();
+            Invalidate();
+            if (_keys == null)
+            {
+                _keys = _dim.panel.visualTree;
+                _keys.RegisterCallback<NavigationCancelEvent>(Back, TrickleDown.TrickleDown);
+                _keys.RegisterCallback<KeyDownEvent>(Key, TrickleDown.TrickleDown);
+                _keys.RegisterCallback<FocusInEvent>(KeepKeys);
+                ReleaseCaptures();
+                Covers?.Invoke(true);
+            }
             _dim.AddToClassList("open");
-            // Fades in once it is laid out.
-            _dim.schedule.Execute(() => _dim.EnableInClassList("seen", IsOpen));
+            _dim.style.display = DisplayStyle.Flex;
+            _dim.EnableInClassList(InputInUse.Keys, keyboard);
+            Travel(1, UiMotion.Middle);
             _cancel.Focus();
         }
 
-        // Whether the press on this answer was meant for the question as it is, however late the finger lifts.
-        internal bool Takes(Button answer)
-        {
-            return IsOpen && (_pressed == answer || answer.Contains(_pressed));
-        }
-
-        // Takes no answer for a moment, in real time, and none from a finger that is already down.
-        internal void Settle()
-        {
-            _pressed = null;
-            _answersFrom = Time.realtimeSinceStartupAsDouble + _settles;
-        }
-
-        // After an answer that did not work.
         internal void FocusCancel()
         {
             _cancel.Focus();
         }
 
+        internal void Invalidate()
+        {
+            Array.Clear(_pressed, 0, _pressed.Length);
+            _activated = null;
+            _answersFrom = _now() + (UiMotion.Reduced ? 0 : UiMotion.Middle);
+        }
+
         internal void Close()
         {
-            if (!IsOpen)
+            if (IsOpen)
             {
-                return;
+                IsOpen = false;
+                Invalidate();
+                Travel(0, UiMotion.Short);
             }
+        }
+
+        internal void KeepCovered()
+        {
             IsOpen = false;
-            _keys.UnregisterCallback<NavigationCancelEvent>(CloseOnCancel);
-            _keys.UnregisterCallback<KeyDownEvent>(CloseOnEscape);
-            _dim.RemoveFromClassList("seen");
-            if (_fades > 0)
+        }
+
+        // Validate the activation before ButtonTaps plays the sound for its answer.
+        internal bool Takes(Button answer)
+        {
+            var target = _activated;
+            _activated = null;
+            return IsOpen && (target == answer || answer.Contains(target));
+        }
+
+        internal void LiftOnAnswer(PointerUpEvent evt)
+        {
+            _activated = _pressed[evt.pointerId];
+            _pressed[evt.pointerId] = null;
+        }
+
+        private void ReleaseCaptures()
+        {
+            for (var pointer = 0; pointer < PointerId.maxPointers; pointer++)
             {
-                _dim.schedule.Execute(() => _dim.EnableInClassList("open", IsOpen)).ExecuteLater((long)(1000 * _fades));
+                _keys.panel.GetCapturingElement(pointer)?.ReleasePointer(pointer);
+            }
+        }
+
+        private void Travel(float to, float seconds)
+        {
+            if (UiMotion.Reduced)
+            {
+                _motion.Stay(to);
             }
             else
             {
-                _dim.RemoveFromClassList("open");
+                _motion.Go(to, seconds);
             }
-            _keys.UnregisterCallback<FocusInEvent>(KeepKeys);
-            _asked?.Focus();
-            Closed?.Invoke();
         }
 
-        private void Wait(EventBase evt)
+        private void Draw(float share)
         {
-            _pressed = IsOpen && Time.realtimeSinceStartupAsDouble >= _answersFrom ? evt.target as VisualElement : null;
-            if (_pressed == null)
+            if (_card.layout.width > 0 && !_keyboard && _opener?.panel == _dim.panel)
             {
+                var anchor = _card.parent.WorldToLocal(_opener.worldBound.center) - _card.layout.position;
+                _card.style.transformOrigin = new TransformOrigin(anchor.x, anchor.y);
+            }
+            else
+            {
+                _card.style.transformOrigin = StyleKeyword.Null;
+            }
+            _card.style.scale = UiMotion.Grown(share);
+            _card.style.opacity = UiMotion.Seen(share);
+            _dim.style.opacity = Mathf.Clamp01(share * UiMotion.Middle / UiMotion.Short);
+            if (!IsOpen && !_motion.Running && share == 0)
+            {
+                _dim.style.display = DisplayStyle.None;
+                if (UiMotion.Reduced)
+                {
+                    // Escape may also send NavigationCancel before the panel's next tick.
+                    _finish.ExecuteLater(0);
+                }
+                else
+                {
+                    Finish();
+                }
+            }
+        }
+
+        private void Finish()
+        {
+            _dim.RemoveFromClassList("open");
+            var panel = _keys.panel;
+            Unbind();
+            Covers?.Invoke(false);
+            if (_returnFocus != null)
+            {
+                _dim.schedule.Execute(() =>
+                {
+                    if (_keys == null)
+                    {
+                        _returnFocus();
+                    }
+                });
+            }
+            else if (_opener?.panel == panel && _opener.enabledInHierarchy && _opener.worldBound.width > 0)
+            {
+                _opener.Focus();
+            }
+        }
+
+        private void Unbind()
+        {
+            if (_keys == null)
+            {
+                return;
+            }
+            _keys.UnregisterCallback<NavigationCancelEvent>(Back, TrickleDown.TrickleDown);
+            _keys.UnregisterCallback<KeyDownEvent>(Key, TrickleDown.TrickleDown);
+            _keys.UnregisterCallback<FocusInEvent>(KeepKeys);
+            _keys = null;
+        }
+
+        private void Land(PointerDownEvent evt)
+        {
+            var target = evt.target as VisualElement;
+            if (IsOpen && (target == _cancel || _cancel.Contains(target) || _now() >= _answersFrom))
+            {
+                _pressed[evt.pointerId] = target;
+            }
+            else
+            {
+                _pressed[evt.pointerId] = null;
                 evt.StopImmediatePropagation();
             }
         }
 
-        // From answer to answer, and nowhere else. Tab goes round.
+        private void LiftOnDim(PointerUpEvent evt)
+        {
+            if (IsOpen && evt.target == _dim && _pressed[evt.pointerId] == _dim)
+            {
+                _cancelled();
+                evt.StopImmediatePropagation();
+            }
+        }
+
+        private void Submit(NavigationSubmitEvent evt)
+        {
+            _activated = IsOpen ? evt.target as VisualElement : null;
+        }
+
         private void MoveWithin(NavigationMoveEvent evt)
         {
-            evt.StopPropagation();
+            evt.StopImmediatePropagation();
             _dim.focusController.IgnoreEvent(evt);
-            var answers = _dim.Query<Button>().Where(button => button.enabledSelf && button.resolvedStyle.display != DisplayStyle.None).ToList();
+            var answers = _card.Query<Button>().Where(button => button.enabledSelf && button.style.display != DisplayStyle.None).ToList();
             var at = answers.IndexOf(_dim.focusController.focusedElement as Button);
             var next = evt.direction switch
             {
@@ -138,35 +242,28 @@ namespace SpaceJunkyard.Presentation
             (at < 0 ? _cancel : answers[next]).Focus();
         }
 
-        // A tap beside the answers takes the keys away, and the next key would find a button of the screen behind.
         private void KeepKeys(FocusInEvent evt)
         {
-            if (!_dim.Contains(evt.target as VisualElement))
+            if (_dim.style.display != DisplayStyle.None && !_dim.Contains(evt.target as VisualElement))
             {
                 _cancel.Focus();
             }
         }
 
-        private void CloseOnDim(ClickEvent evt)
+        private void Back(EventBase evt)
         {
-            if (evt.target == _dim && _pressed == _dim)
+            evt.StopImmediatePropagation();
+            if (IsOpen)
             {
-                Close();
+                _cancelled();
             }
         }
 
-        private void CloseOnCancel(NavigationCancelEvent evt)
-        {
-            Close();
-            evt.StopPropagation();
-        }
-
-        private void CloseOnEscape(KeyDownEvent evt)
+        private void Key(KeyDownEvent evt)
         {
             if (evt.keyCode == KeyCode.Escape)
             {
-                Close();
-                evt.StopPropagation();
+                Back(evt);
             }
         }
     }

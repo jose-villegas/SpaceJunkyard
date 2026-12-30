@@ -260,7 +260,7 @@ namespace SpaceJunkyard.Presentation
         {
             if (_list.Meant)
             {
-                _question.Ask();
+                _question.Ask(_again);
             }
         }
 

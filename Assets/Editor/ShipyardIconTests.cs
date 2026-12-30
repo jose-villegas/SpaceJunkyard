@@ -270,16 +270,17 @@ namespace SpaceJunkyard.Tests
                 AssertColour(PaletteTests.Named("take-sign"), _root.Q("ask-yes").resolvedStyle.unityBackgroundImageTintColor, "Reset takes away");
                 Assert.AreSame(_root.Q("ask-cancel"), _root.panel.focusController.focusedElement, "Enter keeps the design");
                 CheckFit(_root.Q("ask-box"), name);
+                if (name == "a tap beside it")
+                {
+                    yield return Pass(Question.SettleSeconds);
+                }
                 cancel();
-                yield return null;
-                yield return null;
+                yield return Within(2, () => !Shown(ask));
                 Assert.IsFalse(Shown(ask), name);
                 Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), $"{name} keeps the design");
             }
             Assert.IsTrue(Shown(_root.Q("tray")), "The tap beside the question went no further");
-            StartOver();
-            yield return null;
-            yield return null;
+            yield return StartOver();
             Assert.IsFalse(Shown(ask));
             AssertSpecs("$0", "$1000", "0", "0");
             Press("undo");
@@ -607,7 +608,7 @@ namespace SpaceJunkyard.Tests
                 if (way == "launch")
                 {
                     // A bare hull is refused, with its reasons.
-                    StartOver();
+                    yield return StartOver();
                     yield return Within(10, () => _yard.Settled);
                 }
                 if (!_root.Q("design").ClassListContains("choosing"))
@@ -684,6 +685,21 @@ namespace SpaceJunkyard.Tests
             var ask = _root.Q("ask");
             Press("reset");
             yield return null;
+            var cancel = ask.Q<Button>("ask-cancel");
+            Assert.AreSame(cancel, ask.focusController.focusedElement);
+            Assert.IsTrue(ask.ClassListContains(InputInUse.Keys), "A keyboard opener shows the focus");
+            using (var move = PointerMoveEvent.GetPooled(new Event
+                   {
+                       type = EventType.MouseMove, mousePosition = ask.worldBound.center, delta = Vector2.right
+                   }))
+            {
+                move.target = ask;
+                ask.SendEvent(move);
+            }
+            Assert.IsFalse(ask.ClassListContains(InputInUse.Keys), "Moving the mouse hides the focus mark");
+            Assert.AreSame(cancel, ask.focusController.focusedElement);
+            Key(KeyCode.Tab);
+            Assert.IsTrue(ask.ClassListContains(InputInUse.Keys), "The next key shows the focus again");
             foreach (var way in new[] { "Tab", "Shift+Tab", "Next", "Previous" })
             {
                 for (var i = 0; i < 3; i++)
@@ -718,8 +734,7 @@ namespace SpaceJunkyard.Tests
                 submit.target = focused;
                 focused.SendEvent(submit);
             }
-            yield return null;
-            Assert.IsFalse(Shown(ask), "Submit answered the question");
+            yield return Within(2, () => !Shown(ask));
             Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint));
             Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
 
@@ -740,7 +755,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(put, JsonUtility.ToJson(_yard.Draft.Blueprint), "The question put the part down");
             Assert.IsTrue(Shown(ask));
             Press("ask-cancel");
-            yield return null;
+            yield return Within(2, () => !Shown(ask));
 
             // A finger already on a card or an icon no longer presses it.
             foreach (var name in new[] { "tank.standard", "remove" })
@@ -915,7 +930,7 @@ namespace SpaceJunkyard.Tests
             Press("save");
             yield return CheckMochiAndSaved(mochi, edited, "an edited Mochi");
 
-            StartOver();
+            yield return StartOver();
             Tap("drive.booster");
             name.value = "Comet";
             Assert.AreEqual("Comet", _yard.Draft.Blueprint.Name);
@@ -981,10 +996,11 @@ namespace SpaceJunkyard.Tests
         }
 
         // Starts over, answering the question Reset asks.
-        private void StartOver()
+        private IEnumerator StartOver()
         {
             Press("reset");
             Press("ask-yes");
+            yield return Within(2, () => !Shown(_root.Q("ask")));
         }
 
         // Two frames of a busy PC can take longer than a name stays, so meanwhile its clock stands still.

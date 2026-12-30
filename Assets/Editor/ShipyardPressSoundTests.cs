@@ -183,14 +183,14 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(2, Playing("Refuse"), "Neither refusal cuts the other short");
             Press("turn");
             yield return Hear("two refusals and a tool", "Refuse", "Refuse", "Tap");
-            StartOver();
+            yield return StartOver();
             Press("place");
             yield return Hear("a reset, its answer and a tool", "Tap", "Tap", "Tap");
 
             foreach (var (button, sound) in new[]
                 { ("undo", "Tap"), ("blend", "Tap"), ("offset", "Tap"), ("remove", "Remove"), ("cancel", "Tap") })
             {
-                StartOver();
+                yield return StartOver();
                 Press("place");
                 var part = _yard.Draft.Blueprint.Parts.Find(each => each.Id == "hold.standard").Position;
                 _heard.Clear();
