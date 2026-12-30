@@ -8,9 +8,6 @@ namespace SpaceJunkyard.Presentation
     // What is known about a design, as Launch and the messages show it.
     internal struct YardVerdict
     {
-        private const string English = "en";
-        private const string Misses = "Push misses the centre of mass";
-        private const string Opposed = "Engines push against each other";
         internal ShipInspection Inspection;
         // The names of its loose parts, each once.
         internal List<string> Loose;
@@ -82,17 +79,12 @@ namespace SpaceJunkyard.Presentation
 
         private readonly string BalanceReason(ILocalizer text)
         {
-            if (text.Language.Code == English)
+            return text.Get(Inspection.BalanceFault switch
             {
-                switch (Inspection.BalanceFault)
-                {
-                    case YardThrustFault.Reason.Miss:
-                        return Misses;
-                    case YardThrustFault.Reason.Opposed:
-                        return Opposed;
-                }
-            }
-            return text.Get("yard.unbalanced");
+                YardThrustFault.Reason.Miss => "yard.balanceMisses",
+                YardThrustFault.Reason.Opposed => "yard.balanceOpposed",
+                _ => "yard.unbalanced"
+            });
         }
 
         // A part that only came as data has no translation. Its ID is better than an error.
