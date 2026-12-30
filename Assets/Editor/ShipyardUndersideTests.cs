@@ -90,17 +90,17 @@ namespace SpaceJunkyard.Tests
                             var spot = At(hull + Eye.right * aside);
                             Touch(0, _root.Q(id).worldBound.center, TouchPhase.Began);
                             Touch(0, spot, TouchPhase.Moved);
-                            var fault = Hidden<Held>("_held").Fault;
+                            var held = FirstHand.Held;
                             Touch(0, spot, TouchPhase.Ended);
-                            if (fault != PlaceFault.None)
+                            // Too deep all the way, it goes back to the list.
+                            Assert.AreEqual(held.Blocked ? 1 : 2, Count(), where);
+                            if (!held.Fits)
                             {
                                 // On the nose an engine would burn the hull.
-                                Assert.AreEqual(("drive.booster", PlaceFault.Overlap), (id, fault), where);
-                                Assert.AreEqual(1, Count(), where);
+                                Assert.AreEqual(("drive.booster", true), (id, held.Burns), where);
                                 refused++;
                                 continue;
                             }
-                            Assert.AreEqual(2, Count(), where);
                             var part = Part(1);
                             AssertUnder(spot, 1, where);
                             var ray = new Ray(part.Position - Eye.forward * 30, Eye.forward);
@@ -175,7 +175,7 @@ namespace SpaceJunkyard.Tests
             yield return RoomMade();
             Tap(At(top));
             Assert.IsTrue(_root.Q("remove").enabledSelf);
-            // Not to the right: there it climbs the tail fin, past the top of the build area.
+            // Not to the right: there it climbs the tail fin, up to the top of the build area.
             Drag(At(top), At(top) + Vector2.left * 76);
             Assert.Greater(Vector3.Distance(top, Part(1).Position), 0.1f);
             // Pressed into the clay it can still be taken.

@@ -1,0 +1,139 @@
+/* The top of a panel about one thing, and the start of its row when the panel is small. Palette.uss, Signs.uss and Buttons.uss come before it. */
+.panel-head {
+    height: 50px;
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    --kind: "none";
+    background-color: rgba(0, 0, 0, 0);
+}
+.panel-head .unity-label {
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    -unity-text-align: middle-left;
+}
+.head-face {
+    position: absolute;
+    left: 7px;
+    top: 7px;
+    width: 41px;
+    height: 41px;
+    overflow: hidden;
+    border-radius: var(--round-avatar);
+    --kind: "button";
+    --tone: "button";
+    --face: var(--button);
+}
+.head-glow {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    color: var(--avatar-light);
+    -unity-background-image-tint-color: var(--avatar-light-far);
+}
+.head-picture {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    top: 2px;
+    bottom: 2px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+.unknown > .head-face > .head-picture {
+    left: 10px;
+    right: 10px;
+    top: 10px;
+    bottom: 10px;
+    background-image: url("Lucide/rocket.png");
+    -unity-background-image-tint-color: var(--sign);
+}
+.head-title {
+    position: absolute;
+    left: 55px;
+    right: 12px;
+    top: 7px;
+    height: 23px;
+    font-size: 17px;
+    color: var(--text);
+}
+/* As wide as its words, up to 67 less than the panel: 276, 236 or 206. */
+.head-state {
+    position: absolute;
+    left: 53px;
+    top: 30px;
+    height: 18px;
+    max-width: 209px;
+    padding: 0 8px;
+    justify-content: center;
+    border-radius: var(--round-hollow);
+    --kind: "hollow";
+    --face: var(--hollow);
+    font-size: 13px;
+    color: var(--sign);
+}
+.compact .head-state {
+    max-width: 169px;
+}
+.compact.slim .head-state {
+    max-width: 139px;
+    font-size: 12px;
+}
+.head-state-beat {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: var(--round-hollow);
+    --kind: "hollow";
+    --face: var(--state-beat);
+    opacity: 0;
+}
+/* What stops the ship, in the colour of its badge. */
+.head-state.kind-energy {
+    color: var(--energy);
+}
+
+.slim-head {
+    height: 28px;
+}
+.slim-head > .head-face, .slim-head > .head-title {
+    display: none;
+}
+.slim-head > .head-state, .compact .slim-head > .head-state, .compact.slim .slim-head > .head-state {
+    left: 12px;
+    top: 8px;
+    max-width: 252px;
+    font-size: 12px;
+}
+.compact .slim-head > .head-state {
+    max-width: 212px;
+}
+.compact.slim .slim-head > .head-state {
+    max-width: 182px;
+}
+
+.small-head {
+    width: 168px;
+    height: 48px;
+}
+.small-head > .head-face {
+    top: 3.5px;
+}
+.small-head > .head-title {
+    top: 5px;
+    right: 6px;
+    height: 20px;
+}
+/* Its words begin where the name does. */
+.small-head > .head-state, .compact .small-head > .head-state, .compact.slim .small-head > .head-state {
+    left: 47px;
+    top: 25px;
+    max-width: 121px;
+    font-size: 11px;
+}

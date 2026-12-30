@@ -1,10 +1,10 @@
-/* The filter of the parts: a button on top of the list, and the kinds to choose from inside it. */
+/* The filter of the parts and their count: two buttons on top of the list, and what to choose from inside it. */
 /* In the middle of the face, the sign of today over the one before it. */
-#parts-filter {
+#parts-filter, #parts-count {
     align-items: center;
     justify-content: center;
 }
-#parts-filter .filter-icon {
+#parts-filter .filter-icon, #parts-count .filter-icon {
     position: absolute;
     width: 26px;
     height: 26px;
@@ -12,34 +12,35 @@
     transition-duration: 0.15s;
 }
 /* A hollow for as long as the choices are open. Once one is set it is pushed in and mint, open or not. */
-#parts-filter.open {
+#parts-filter.open, #parts-count.open {
     --kind: "groove";
     --face: var(--groove);
 }
-#parts-filter.open .filter-icon {
+#parts-filter.open .filter-icon, #parts-count.open .filter-icon {
     -unity-background-image-tint-color: var(--sign);
     --kind: "none";
 }
-#parts-filter.active, #parts-filter.open.active {
+#parts-filter.active, #parts-count.active, #parts-filter.open.active, #parts-count.open.active {
     --kind: "pushed";
     --face: var(--chosen);
 }
-#parts-filter.active .filter-icon, #parts-filter.open.active .filter-icon {
+#parts-filter.active .filter-icon, #parts-count.active .filter-icon, #parts-filter.open.active .filter-icon,
+#parts-count.open.active .filter-icon {
     -unity-background-image-tint-color: var(--chosen-ink);
 }
-#filter-options {
+#filter-options, #count-options {
     display: none;
     position: absolute;
     top: 0;
 }
-#filter-options.shown {
+#filter-options.shown, #count-options.shown {
     display: flex;
 }
 /* Too little of the cards would stay in sight below the choices. */
 .covered > #shelf {
     visibility: hidden;
 }
-#filter-options .filter-grid {
+#filter-options .filter-grid, #count-options .filter-grid {
     flex-direction: row;
     flex-wrap: wrap;
     align-content: flex-start;
@@ -55,7 +56,7 @@
     align-items: center;
     justify-content: center;
 }
-.with-keys .filter-choice:focus, .with-keys #parts-filter:focus {
+.with-keys .filter-choice:focus, .with-keys #parts-filter:focus, .with-keys #parts-count:focus {
     border-width: 2px;
     border-color: var(--focus);
 }
@@ -84,6 +85,27 @@
 }
 .filter-icon.filter-rocket {
     background-image: url("Lucide/rocket.png");
+}
+.filter-icon.copies-1 {
+    background-image: url("Icons/copies-1.png");
+}
+.filter-icon.copies-2 {
+    background-image: url("Icons/copies-2.png");
+}
+.filter-icon.copies-3 {
+    background-image: url("Icons/copies-3.png");
+}
+.filter-icon.copies-4 {
+    background-image: url("Icons/copies-4.png");
+}
+.filter-icon.copies-6 {
+    background-image: url("Icons/copies-6.png");
+}
+.filter-icon.chain {
+    background-image: url("Icons/chain.png");
+}
+.filter-icon.chain-open {
+    background-image: url("Icons/chain-open.png");
 }
 .active .filter-icon {
     -unity-background-image-tint-color: var(--chosen-ink);

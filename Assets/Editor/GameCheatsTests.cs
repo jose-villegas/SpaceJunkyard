@@ -91,7 +91,7 @@ namespace SpaceJunkyard.Tests
             var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
             var manager = world.EntityManager;
             var bridge = world.GetExistingSystemManaged<SalvageHudSystem>();
-            yield return SpaceJunkyardTests.AwaitChange(() => bridge.CanCollect);
+            yield return SpaceJunkyardTests.AwaitChange(() => bridge.Can(OrderAction.Collect));
             var ship = bridge.Selected;
             GameCheats.Menu.Open();
             yield return SpaceJunkyardTests.AwaitChange(() => Headings().FirstOrDefault() == "Flight");
@@ -127,6 +127,7 @@ namespace SpaceJunkyard.Tests
             yield return TestClock.Trip(15, () => bridge.Berthed);
             Assert.IsTrue(StationBerth.Waiting(manager, ship));
             Press("flight.cargo", "Full");
+            Assert.IsTrue(bridge.Request(OrderAction.Sell));
             yield return TestClock.Trip(15, () => bridge.Sale.Number > 0);
             var earned = GameCheats.Cash;
             Assert.Greater(earned, 0, "A full hold sells where it is");
@@ -147,7 +148,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Press("game.language", "es-419");
             Assert.AreEqual("es-419", LocalizerHost.Current.Language.Code);
-            Assert.AreEqual("Recolectar", Root("Commands").Q<Button>("collect").text);
+            Assert.AreEqual("Recolectar", SpaceJunkyardTests.Word(Root("Commands"), "collect"));
             Assert.IsFalse(store.Has("SpaceJunkyard.Language"), "The player chose no language");
             Assert.IsNull(GameLanguage.Selection.Choice);
         }
@@ -462,6 +463,9 @@ namespace SpaceJunkyard.Tests
             // Both cheats and sales are for the ship in view.
             var other = World.GetComponentData<ShipCargo>(first).Count;
             FlightCheats.SetCargo(World, second, true);
+            // In its berth it still sells only when told to.
+            var bridge = World.World.GetExistingSystemManaged<SalvageHudSystem>();
+            yield return Within(5, () => bridge.Request(OrderAction.Sell));
             yield return TestClock.Trip(20, () => Sales(second) > 0);
             Assert.AreEqual(other, World.GetComponentData<ShipCargo>(first).Count);
             var paid = World.GetComponentData<Collector>(second).LastSale.Paid;
@@ -490,6 +494,7 @@ namespace SpaceJunkyard.Tests
             yield return SwitchMoney(true, "Flight");
             var menu = GameCheats.Menu;
             menu.RestoreStars(new[] { "flight.phase" });
+            PressesTakeNoTime();
             var again = _root.Q("again");
             var controls = new[] { _root.Q("fleet-panel"), _root.Q("selection-panel"), _root.Q("orbit-panel"), _root.Q("simulation-panel"),
                 resources.Q("resources-panel") };
@@ -668,7 +673,7 @@ namespace SpaceJunkyard.Tests
             yield return Fly();
             yield return Settled();
             var menu = GameCheats.Menu;
-            var rests = new[] { Middle(_hud.Q("ship-name")), Middle(_hud.Q("status")) };
+            var rests = _hud.Query(className: "command-pair").ToList().Select(Middle).ToArray();
             for (var finger = 0; finger < resting; finger++)
             {
                 Touch(5 + finger, rests[finger], FingerPhase.Began);
@@ -698,7 +703,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(held, Distance, 0.001f, "One finger zoomed");
 
             yield return SpaceJunkyardTests.AwaitChange(() => _hud.Q("collect").enabledInHierarchy);
-            yield return Tap(9, Middle(_hud.Q("collect")));
+            yield return TapOrder(9);
             var ship = _tracker.TrackedEntity;
             yield return SpaceJunkyardTests.AwaitChange(() => Manager.GetComponentData<Collector>(ship).Target != Entity.Null);
         }
@@ -722,12 +727,14 @@ namespace SpaceJunkyard.Tests
                 motor.Pulses.Clear();
                 var at = Middle(button);
                 Touch(1, at, FingerPhase.Began);
-                yield return SpaceJunkyardTests.AwaitChange(() => button.style.scale.keyword != StyleKeyword.Null);
+                // Some have a face of their own that gives way.
+                var face = button.Q(className: Shared.Press.Presses.FaceClass) ?? button;
+                yield return SpaceJunkyardTests.AwaitChange(() => face.style.scale.keyword != StyleKeyword.Null);
                 Assert.AreEqual(1, motor.Pulses.Count, $"{button.name} is felt");
                 motor.Pulses.Clear();
                 menu.Open(MenuTab.Cheats);
                 // The finger still rests on it.
-                yield return SpaceJunkyardTests.AwaitChange(() => button.style.scale.keyword == StyleKeyword.Null);
+                yield return SpaceJunkyardTests.AwaitChange(() => face.style.scale.keyword == StyleKeyword.Null);
                 Touch(1, at, FingerPhase.Ended);
                 yield return null;
                 yield return null;

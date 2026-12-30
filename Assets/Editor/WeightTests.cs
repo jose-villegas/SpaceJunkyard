@@ -107,32 +107,27 @@ namespace SpaceJunkyard.Tests
                 manager.SetComponentData(ship, tank);
                 Plan(world);
                 var order = manager.GetComponentData<Collector>(ship);
-                if (order.Target != Entity.Null && !order.VisitingDepot)
+                if (order.Target != Entity.Null)
                 {
                     accepted++;
                     Arrive(world, ship);
                     var cargo = manager.GetComponentData<ShipCargo>(ship);
                     cargo.Count = cargo.Capacity;
                     manager.SetComponentData(ship, cargo);
-                    order = new Collector { SecondsPerPiece = order.SecondsPerPiece, BurnSeconds = order.BurnSeconds };
-                    manager.SetComponentData(ship, order);
-                    manager.SetComponentData(ship, new CollectRequest { Pending = true, Sell = true });
-                    for (var leg = 0; leg < 4 && order.Phase != CollectionPhase.FlyingToBuyer; leg++)
+                    foreach (var (action, phase) in new[]
+                             {
+                                 (OrderAction.Refuel, CollectionPhase.FlyingToDepot), (OrderAction.Sell, CollectionPhase.FlyingToBuyer)
+                             })
                     {
+                        order.Finish();
+                        manager.SetComponentData(ship, order);
+                        manager.SetComponentData(ship, new CollectRequest { Pending = true, Action = action });
                         Plan(world);
-                        order = manager.GetComponentData<Collector>(ship);
-                        Assert.AreNotEqual(CollectionPhase.NoFuelRoute, order.Phase, $"{name} left with {level}/40 of a tank");
-                        if (order.VisitingDepot)
-                        {
-                            Arrive(world, ship);
-                            tank.Remaining = tank.Capacity;
-                            manager.SetComponentData(ship, tank);
-                            order.Phase = CollectionPhase.Searching;
-                            order.Target = Entity.Null;
-                            manager.SetComponentData(ship, order);
-                        }
+                        Assert.AreEqual(phase, manager.GetComponentData<Collector>(ship).Phase, $"{name} left with {level}/40 of a tank");
+                        Arrive(world, ship);
+                        tank.Remaining = tank.Capacity;
+                        manager.SetComponentData(ship, tank);
                     }
-                    Assert.AreEqual(CollectionPhase.FlyingToBuyer, order.Phase, name);
                 }
                 manager.DestroyEntity(ship);
             }

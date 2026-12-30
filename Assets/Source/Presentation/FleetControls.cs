@@ -298,6 +298,16 @@ namespace SpaceJunkyard.Presentation
             });
         }
 
+        // The player turned to the other page of the map, which may be longer or shorter.
+        internal void TurnMap()
+        {
+            if (_map.Size == PanelSize.Open)
+            {
+                PreferMap();
+                _toggle.GiveWay(false);
+            }
+        }
+
         // Whichever came last has the column, if there is no room for all.
         private void MakeRoom()
         {
@@ -306,7 +316,8 @@ namespace SpaceJunkyard.Presentation
             var list = _panel.worldBound.yMax - (_toggle.Size == PanelSize.Open ? _list.Height : _panel.layout.height);
             var top = _came ? list - _refusal.resolvedStyle.marginBottom - _refusal.layout.height : list;
             var bottom = _pushed ? _mapBottom : _mapPanel.worldBound.yMax;
-            if (_pushed || !(top < bottom))
+            var beside = !_came && _toggle.Size != PanelSize.Open && _mapPanel.ClassListContains(MapFrame.BesideFleet);
+            if (_pushed || beside || !(top < bottom))
             {
                 // A shorter one took the place of what needed the room, or nothing did.
                 if (_pushed && top >= bottom)

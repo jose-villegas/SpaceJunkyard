@@ -14,7 +14,6 @@
     /* Panels and what lies in them. Clay lets nothing through. */
     --panel: rgb(38, 45, 102);
     --state-beat: rgb(36, 96, 124);
-    --state-error-beat: rgb(76, 35, 80);
     /* The floor under a row of choices. */
     --groove: rgb(23, 28, 71);
     /* What the player writes, and the notes about a design. */
@@ -25,9 +24,14 @@
     --cursor: rgb(255, 184, 44);
     --bar: rgb(20, 25, 68);
     --line: rgb(61, 71, 136);
+    /* A station that takes no order now. */
+    --row-off: rgb(51, 57, 82);
     /* Between the steps of a bar. */
     --notch: rgba(10, 14, 50, 0.55);
     --badge: rgb(17, 22, 58);
+    /* Behind the picture of the ship in view, in the middle and further out. */
+    --avatar-light: rgb(163, 182, 255);
+    --avatar-light-far: rgb(138, 159, 240);
     /* Over everything behind a question. */
     --dim: rgba(8, 10, 28, 0.55);
     /* Darker behind the languages and the question of the menu, which cover all of it. */
@@ -88,6 +92,9 @@
     --energy: rgb(132, 177, 255);
     --fuel: rgb(217, 138, 71);
     --fuel-bar: rgb(201, 118, 47);
+    /* The part of the tank that a trip takes, and the stripes over it. */
+    --fuel-used: rgb(255, 189, 105);
+    --fuel-used-stripe: rgb(115, 59, 41);
     --cargo: rgb(216, 191, 152);
     --weight: rgb(197, 140, 255);
     --collect: rgb(255, 244, 214);
@@ -111,13 +118,6 @@
     --groove-dent-dark: rgb(17, 22, 58);
     --groove-dent-light: rgb(60, 72, 140);
 
-    /* Around a part in hand that may not stay where it is, with a dark line under it for light clay, and the side of the build
-       area that it is past. */
-    --misplaced: rgb(255, 148, 112);
-    --misplaced-under: rgba(14, 20, 44, 0.7);
-    --build-side: rgb(137, 235, 222);
-    --build-side-face: rgba(137, 235, 222, 0.1);
-
     /* The menu. */
     --title: rgb(255, 242, 204);
     --title-accent: rgb(255, 196, 72);
@@ -136,6 +136,12 @@
     --round-card: 21px;
     --round-big: 29px;
     --round-tile: 17px;
+    --round-row: 15px;
+    /* That of the panel, less the 7 between them. */
+    --round-avatar: 15px;
+    /* A command with its word, and with only its sign. */
+    --round-command: 25px;
+    --round-command-line: 21px;
     /* The speed that is on, or comes next, in the corner of its panel. */
     --round-speed: 20px;
     --round-field: 20px;
@@ -144,31 +150,10 @@
     --round-tag: 14px;
     --round-hollow: 10px;
     --round-plate: 8px;
-    --round-sign: 17px;
     --round-bar: 5px;
     --round-bar-menu: 8px;
     --round-filter-choice: 13px;
 
-    /* Room between an edge and what lies beside it. It goes with the corners above: rounder ones need more. */
-    --room-ship-top: 10px;
-    --room-ship-side: 12px;
-    --room-ship-bottom: 6px;
-    /* How much further the row of its values reaches in. */
-    --room-values: 0;
-    --room-meter: 3px;
-    /* Before the first ship of the fleet. */
+    /* Room before the first ship of the fleet. It goes with the corners above: rounder ones need more. */
     --room-fleet: 4px;
-}
-/* Phones, and larger UI sizes. */
-.compact {
-
-    --room-ship-top: 7px;
-    --room-ship-bottom: 3px;
-    --room-meter: 0;
-}
-/* A small phone, or a larger size on one. */
-.compact.slim {
-    --room-ship-top: 8px;
-    --room-ship-bottom: 2px;
-    --room-values: -4px;
 }

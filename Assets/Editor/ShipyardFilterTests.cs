@@ -70,9 +70,14 @@ namespace SpaceJunkyard.Tests
                 (new ShipModule { Id = "unrelated", Kind = PartKind.Holds }, new Button()),
                 (new ShipModule { Id = "other", Kind = PartKind.Holds }, new Button())
             };
-            _ = new PartsFilter(root, cards, (_, _) => { }, () => { }, () => { }, _ => { }, () => { });
+            _ = new PartsFilter(root, cards, Choice(root, (_, _) => { }), () => { });
             var options = root.Query<Button>(className: "filter-choice").ToList();
             CollectionAssert.AreEqual(new[] { "filter-holds" }, options.Select(option => option.name));
+        }
+
+        private static TrayChoice Choice(VisualElement root, Action<Button, Action> connect)
+        {
+            return new TrayChoice(root, new CardShelf(root), "parts-filter", "filter-options", connect, () => { }, _ => { }, () => { });
         }
 
         [Test]
@@ -100,7 +105,7 @@ namespace SpaceJunkyard.Tests
             sample.style.height = 337;
             sample.Q("design").style.display = DisplayStyle.None;
             var cards = Enumerable.Range(1, 7).Select(i => (new ShipModule { Kind = (PartKind)i }, new Button())).ToArray();
-            _ = new PartsFilter(sample, cards, (button, pressed) => button.clicked += pressed, () => { }, () => { }, _ => { }, () => { });
+            _ = new PartsFilter(sample, cards, Choice(sample, (button, pressed) => button.clicked += pressed), () => { });
             _root.Add(sample);
             try
             {
@@ -191,7 +196,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return OpenTray();
             var button = _root.Q("parts-filter");
-            var names = _root.Query<Button>(className: "filter-choice").ToList().Select(choice => choice.name).ToArray();
+            var names = _root.Q("filter-options").Query<Button>(className: "filter-choice").ToList().Select(choice => choice.name).ToArray();
             var first = _root.Q(names[0]);
             var holds = _root.Q("filter-holds");
             Tap("parts-filter");
@@ -255,7 +260,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenTray();
             var button = _root.Q<Button>("parts-filter");
             var options = _root.Q<ScrollView>("filter-options");
-            var names = _root.Query<Button>(className: "filter-choice").ToList().Select(choice => choice.name).ToArray();
+            var names = _root.Q("filter-options").Query<Button>(className: "filter-choice").ToList().Select(choice => choice.name).ToArray();
             var finger = new Vector2(button.worldBound.xMax - 2, button.worldBound.center.y);
             var rotation = Eye.rotation;
             Drag(finger, Bench().center);
@@ -463,6 +468,8 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenTray();
+            // How the choices come and go is still waited for.
+            PressesTakeNoTime();
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             try
@@ -548,7 +555,7 @@ namespace SpaceJunkyard.Tests
             // A shared edge can differ by a few floating-point units in world coordinates.
             area.xMin += 0.01f;
             area.yMin += 0.01f;
-            foreach (var other in new[] { "tray-toggle", "parts-filter", "filter-options", "shelf", "design", "history", "modes", "launch" }
+            foreach (var other in new[] { "tray-toggle", "parts-filter", "parts-count", "filter-options", "shelf", "design", "history", "modes", "launch" }
                          .Select(name => _root.Q(name)).Where(item => item != control && Shown(item)))
             {
                 Assert.IsFalse(area.Overlaps(other.worldBound), $"{where} {control.name} {area} covers {other.name} {other.worldBound}");

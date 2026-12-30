@@ -29,7 +29,7 @@ flowchart TB
 | **The design**, without any screen | `ShipBlueprint`, `ShipDraft`, `ShipSpecs`, `ShipCatalog`, `Economy` |
 | **Judging it** | `ShipCheck` with `ShipAttachment`, `WingClearance` and `ShipBalance`; `FirstTrip`; `ShipInspection` |
 | **The scene** | `Shipyard`, one class in several files: hands, handles, refit, look, cheats |
-| **Panels** | `ShipyardHud`, `YardVerdict`, `PartsFilter`, `DesignList` |
+| **Panels** | `ShipyardHud`, `YardVerdict`, `PartsFilter`, `PartsCount`, `DesignList` |
 | **Files** | `ShipBlueprintFile` writes and reads, `ShipFile` lists |
 
 ## Figures of a design
@@ -44,7 +44,7 @@ flowchart TB
 
 - **Burn time** then follows from the balance: `ShipBalance` throttles the engines until they push without turning the ship, and a throttled engine counts for less.
 - **Burn time, weight and flights are shown for a full tank and a full hold,** the heaviest the ship gets. Boosters are rated for 9.6 t, which is Mochi with a full tank and an empty hold.
-- **Flights** is the range of a full tank with a full hold, divided by a reference transfer: the change of speed from the parking orbit to the first ring. **< 1** means that the tank falls short of that transfer. It does not say whether the first trip needs a stop for fuel: `FirstTrip` works that out on its own.
+- **Flights** is the range of a full tank with a full hold, divided by a reference transfer: the change of speed from the parking orbit to the first ring. **< 1** means that the tank falls short of that transfer. It does not say whether the ship may launch: `FirstTrip` works that out on its own.
 
 | Design | Price | Cells | Full weight | Flights |
 |---|---:|---:|---:|---:|
@@ -62,19 +62,19 @@ The worst reason decides what the button looks like. `ShipInspection.State` hold
 
 | Order | Reason | Known | Button |
 |---|---|---|---|
-| 1 | **A part is loose:** it does not reach the hull, directly or through others | After the check | Grey, mistake |
+| 1 | **Not attached:** a part does not reach the hull, directly or through others. The yard shows it see-through | After the check | Grey, mistake |
 | 1 | **Solar wings have no room** for the mast or the panels | After the check | Grey, mistake |
 | 1 | **No balanced push:** no direction in which the engines push without turning the ship. Tanks and holds may be full or empty | After the check | Grey, mistake |
 | 2 | **Too expensive** | At once | Grey, money |
 | 3 | **Something is missing:** booster, tank, solar wing, collector or hold. The battery must hold two ignitions, 20 units | At once | Grey, incomplete |
-| 3 | **Not enough fuel for a first trip,** a pickup and a sale with refills on the way (`FirstTrip`) | After the check | Grey, incomplete |
+| 3 | **Not enough fuel.** A full tank has to do for the way to every pocket, and from every depot for a sale with a full hold and for a next pickup, each time with enough left to reach a depot (`FirstTrip`) | After the check | Grey, incomplete |
 | 3 | **A refit could not reach a depot** with the fuel and cargo aboard | After the check | Grey, incomplete |
 | 4 | Still checking | | Dots |
 | 5 | None | | Green |
 
 - **The design panel lists every reason,** mistakes first (`YardVerdict`). The button only shows the worst.
 - **A missing engine partner is no mistake.** The balance is only reported once nothing else is missing, so a half-built ship is not called wrong.
-- **One check runs at a time**, on worker threads. A change stops the one under way, and only the newest design is judged. A part in hand is not checked until it is let go.
+- **One check runs at a time**, on worker threads. A change stops the one under way, and only the newest design is judged. A part in hand is not checked until it is let go, and only shows by itself whether it holds.
 - **Launch may be pressed early.** The press waits for the check. A change to the design cancels it.
 - **Then it waits for the clay** of the last edit, but not for the lighter mesh. Money moves only after that.
 - `FirstTrip` tries every debris pocket as the first one, because the player may leave at any time. **It has a copy of the ring:** nine stations at radius 44. `ShipyardTests` compares it with the real scene, so both change together.
@@ -85,7 +85,7 @@ A launch from the yard always starts a new game. The blueprint, its clay and the
 
 ## Refit
 
-`RefitBay` opens the yard on top of the flight. As long as it exists, the simulation stands still.
+**Rebuild** on the ship's panel opens the yard on top of the flight (`RefitBay`). As long as it exists, the simulation stands still.
 
 | Rule | Reason |
 |---|---|
@@ -105,7 +105,7 @@ A launch from the yard always starts a new game. The blueprint, its clay and the
 
 ## Blueprints and files
 
-A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for new parts, and the parts: ID, position, rotation and join. [Mochi.json](../../Assets/Ships/Mochi.json) is the reference. The clay workshop does not read blueprints.
+A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for new parts, and the parts: ID, position, rotation and join. [Copies](Bench.md#copies) share a `Group` number. Once one of them was removed, the others also store how many places their ring has and which one is theirs (`Ring`, `Slot`). [Mochi.json](../../Assets/Ships/Mochi.json) is the reference. The clay workshop does not read blueprints.
 
 | Limit | Value | Reason |
 |---|---|---|
@@ -116,6 +116,7 @@ A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for n
 
 **Versions.** The number is 2. Raise it with every new join or higher limit, or older builds call such a ship damaged instead of newer.
 
+- Copies did not raise it. An older build opens such a design with every part in its place, only no longer tied together. Numbers that make no sense count as a full ring.
 - Version 1 had one join for the whole ship: a `Blend` of 0 made every part hard, anything else soft. Such files still open and look the same.
 - Designs with the old pair of wings, `solar.wings`, no longer open, whatever their version.
 - Builds from before the present limits refuse a larger ship and leave its file alone.
@@ -138,6 +139,7 @@ Saved games keep designs of their own, apart from this file: see [Orbital salvag
 | Prices, weights, abilities | `ShipDraftTests`, `ShipLaunchTests`, `WeightTests` |
 | Engines and balance | `ShipBalanceTests`, `CentreOfMassTests` |
 | Loose parts, joins | `ShipAttachmentTests`, `PartJoinTests` |
+| Where a part in hand and its copies stop, wait and stay | `HandSeatTests`, `HandStayTests`, `ShipyardSeatTests.cs` |
 | Room for the wings | `ShipLaunchTests`, `PanelSpaceTests` |
 | What a part carries along | `ShipCarryTests` |
 | Limits, large ships | `BigShipTests`, `LargerAreaTests` |

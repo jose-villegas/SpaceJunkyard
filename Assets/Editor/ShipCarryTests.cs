@@ -44,12 +44,13 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void WhatWasLooseBeforeStaysWhereItIs()
+        public void OffTheShipTheFirstPartCarriesTheOthers()
         {
             var ship = Ship(Tank(0, -0.14f, 1.62f), Tank(0, -0.14f, 4), Tank(0, -0.14f, 4.9f));
             Assert.AreEqual(0b1100u, Loose(ship).Mask);
-            CollectionAssert.IsEmpty(Carried(ship, 1));
-            CollectionAssert.IsEmpty(Carried(ship, 2));
+            CollectionAssert.IsEmpty(Carried(ship, 1), "They hang on nothing");
+            CollectionAssert.AreEqual(new[] { 3 }, Carried(ship, 2));
+            CollectionAssert.IsEmpty(Carried(ship, 3));
         }
 
         [Test]
@@ -84,6 +85,10 @@ namespace SpaceJunkyard.Tests
                 var loose = Loose(ship);
                 for (var part = 1; part < ship.Parts.Count; part += step)
                 {
+                    if (loose.Contains(part))
+                    {
+                        continue;
+                    }
                     var without = Copy(ship);
                     without.Parts.RemoveAt(part);
                     var left = Loose(without);
@@ -140,6 +145,127 @@ namespace SpaceJunkyard.Tests
             AssertNear(new float3(1.9f, 0, 1.62f), draft.Blueprint.Parts[2].Position);
             draft.Undo();
             Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint));
+        }
+
+        [Test]
+        public void CopiesAreEditedTogetherAndSeparatingThemIsNoRefit()
+        {
+            var draft = Draft(ShipLaunchTests.Part("tank.standard", new Vector3(2, -0.14f, 0)));
+            Assert.IsTrue(draft.TryAdd("tank.standard", Sides(1.62f)));
+            CollectionAssert.AreEqual(new[] { 2, 3 }, draft.Blueprint.Copies(3));
+            CollectionAssert.AreEqual(new[] { 1 }, draft.Blueprint.Copies(1));
+            var before = JsonUtility.ToJson(draft.Blueprint);
+            draft.ToggleJoin(3);
+            Assert.AreEqual((ClayJoin.Soft, ClayJoin.Hard, ClayJoin.Hard),
+                (draft.Blueprint.Parts[1].Join, draft.Blueprint.Parts[2].Join, draft.Blueprint.Parts[3].Join));
+            draft.Undo();
+            draft.Remove(2);
+            Assert.AreEqual(3, draft.Blueprint.Parts.Count, "Only this one");
+            draft.Undo();
+            Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint));
+
+            var same = new ShipDraft(ShipBlueprintTests.Catalog(), Copy(draft.Blueprint));
+            same.Separate(3);
+            CollectionAssert.AreEqual(new[] { 3 }, same.Blueprint.Copies(3));
+            Assert.IsFalse(same.Changed);
+            same.Undo();
+            CollectionAssert.AreEqual(new[] { 2, 3 }, same.Blueprint.Copies(3));
+
+            while (draft.Blueprint.Parts.Count < ShipBlueprint.MaxParts - 1)
+            {
+                Assert.IsTrue(draft.TryAdd("tank.standard", Vector3.zero));
+            }
+            Assert.IsFalse(draft.TryAdd("tank.standard", Sides(1)), "Not one of them without the other");
+            Assert.AreEqual(ShipBlueprint.MaxParts - 1, draft.Blueprint.Parts.Count);
+        }
+
+        // The second of a pair stays where it is and gets others, as one step.
+        [Test]
+        public void NewCopiesTakeThePlaceOfTheOldOnes()
+        {
+            var draft = Draft();
+            Assert.IsTrue(draft.TryAdd("tank.standard", Sides(1.62f)));
+            var before = JsonUtility.ToJson(draft.Blueprint);
+            var (part, place) = (2, draft.Blueprint.Parts[2].Position);
+            Assert.IsTrue(draft.TryCopy(ref part, Sides(1)));
+            Assert.AreEqual((1, 4), (part, draft.Blueprint.Parts.Count));
+            Assert.AreEqual(place, draft.Blueprint.Parts[part].Position);
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, draft.Blueprint.Copies(part));
+            draft.Undo();
+            Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint));
+            while (draft.Blueprint.Parts.Count < ShipBlueprint.MaxParts)
+            {
+                Assert.IsTrue(draft.TryAdd("tank.standard", Vector3.zero));
+            }
+            Assert.IsFalse(draft.TryCopy(ref part, Sides(1)), "Three where there is room for two");
+            Assert.AreEqual(ShipBlueprint.MaxParts, draft.Blueprint.Parts.Count);
+        }
+
+        // Two carriers with a pair on them, one on each or both on the first.
+        [Test]
+        public void CarriedCopiesStayCopiesOnlyWithOneOnEachCarrier([Values] bool each, [Values] bool home)
+        {
+            var draft = Draft();
+            Assert.IsTrue(draft.TryAdd("tank.standard", Sides(1.62f)));
+            Assert.IsTrue(draft.TryAdd("tank.standard", Sides(2.52f)));
+            var ship = draft.Blueprint;
+            var loads = each ? new[] { new ShipLoad(ship, 1, new[] { 3 }), new ShipLoad(ship, 2, new[] { 4 }) }
+                : new[] { new ShipLoad(ship, 1, new[] { 3, 4 }), new ShipLoad(ship, 2) };
+            draft.Begin();
+            Assert.IsTrue(draft.Place(loads, Sides(1.7f)));
+            Assert.IsTrue(!home || draft.Place(loads, Sides(1.62f)));
+            Assert.AreEqual(!home, draft.End());
+            Assert.AreEqual(2, draft.Blueprint.Copies(1).Count);
+            Assert.AreEqual(each || home ? 2 : 1, draft.Blueprint.Copies(3).Count);
+        }
+
+        // Four with one more on each. The second goes with what is on it, and nothing else moves, neither then nor out of its place.
+        [Test]
+        public void OneOfTheCopiesIsRemovedAndLeavesAGap()
+        {
+            var draft = Draft();
+            Assert.IsTrue(draft.TryAdd("tank.standard", Around(1.62f)));
+            Assert.IsTrue(draft.TryAdd("tank.standard", Around(2.52f)));
+            CollectionAssert.AreEqual(new[] { 6 }, CarryCheck.On(draft.Blueprint, 2));
+            var before = JsonUtility.ToJson(draft.Blueprint);
+            var kept = new[] { 1, 3, 4, 5, 7, 8 }.Select(part => draft.Blueprint.Parts[part].Position).ToArray();
+            draft.Remove(2, new[] { 6 });
+            CollectionAssert.AreEqual(kept, draft.Blueprint.Parts.Skip(1).Select(part => part.Position));
+            CheckGap(draft.Blueprint);
+            CheckGap(Copy(draft.Blueprint));
+            draft.Undo();
+            Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint), "One step");
+
+            // Carried around with the gap, those on them stay copies too.
+            draft.Remove(2, new[] { 6 });
+            var loads = new[] { 1, 2, 3 }.Select(part => new ShipLoad(draft.Blueprint, part, new[] { part + 3 })).ToArray();
+            Assert.IsTrue(draft.Place(loads, loads.Select(load => new Pose(load.From.position + Vector3.right * 0.3f, load.From.rotation)).ToArray()));
+            CheckGap(draft.Blueprint);
+            draft.Remove(1);
+            CollectionAssert.AreEqual(new[] { 2, 3 }, draft.Blueprint.Slots(draft.Blueprint.Copies(1), out _));
+            draft.Remove(1);
+            Assert.AreEqual((0, 0, 0), (draft.Blueprint.Parts[1].Group, draft.Blueprint.Parts[1].Ring, draft.Blueprint.Parts[1].Slot), "The last one");
+        }
+
+        private static void CheckGap(ShipBlueprint ship)
+        {
+            foreach (var part in new[] { 1, 4 })
+            {
+                CollectionAssert.AreEqual(new[] { 0, 2, 3 }, ship.Slots(ship.Copies(part), out var ring));
+                Assert.AreEqual(4, ring);
+            }
+        }
+
+        // Four around the hull.
+        private static Pose[] Around(float width)
+        {
+            return Enumerable.Range(0, 4).Select(i => Quaternion.AngleAxis(45 + 90 * i, Vector3.right))
+                .Select(turn => new Pose(new Vector3(0, -0.14f, 0) + turn * new Vector3(0, 0, width), turn)).ToArray();
+        }
+
+        private static Pose[] Sides(float width)
+        {
+            return new[] { new Pose(new Vector3(0, -0.14f, width), Quaternion.identity), new Pose(new Vector3(0, -0.14f, -width), Quaternion.identity) };
         }
 
         // The edge of the build area holds for all of them.

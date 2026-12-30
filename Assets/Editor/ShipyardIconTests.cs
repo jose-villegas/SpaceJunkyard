@@ -101,7 +101,7 @@ namespace SpaceJunkyard.Tests
                             var build = Row("build");
                             var history = Row("history");
                             var listed = Shown(_root.Q("tray"));
-                            Assert.AreEqual(!compact ? new[] { "parts-filter" } : listed ? new[] { "tray-toggle", "parts-filter" } : new[] { "tray-toggle" },
+                            Assert.AreEqual(!compact ? new[] { "parts-filter", "parts-count" } : listed ? new[] { "tray-toggle", "parts-filter", "parts-count" } : new[] { "tray-toggle" },
                                 build.Select(item => item.name).ToArray(), where);
                             Assert.AreEqual(compact ? new[] { "undo", "reset", "design-toggle" } : new[] { "undo", "reset" },
                                 history.Select(item => item.name).ToArray(), where);
@@ -397,7 +397,7 @@ namespace SpaceJunkyard.Tests
                 LoadMochi();
                 Tap("tank.standard");
                 // Set free, they brighten softly.
-                yield return Seconds(0.4f);
+                yield return Within(3, () => (Color32)_root.Q("remove").resolvedStyle.unityBackgroundImageTintColor is var now && now.r == takes.r && now.g == takes.g && now.b == takes.b);
                 foreach (var (name, colour, picture) in new[]
                          {
                              ("remove", takes, "trash-2"), ("undo", ink, "undo-2"),
@@ -472,10 +472,7 @@ namespace SpaceJunkyard.Tests
                     text.Use(language);
                     foreach (var name in Glyphs)
                     {
-                        _root.Q(name).Focus();
-                        yield return null;
-                        yield return null;
-                        CheckGlyphName(name, $"{language.Code}: {name} with the keys");
+                        yield return NameWithTheKeys(name, $"{language.Code}: {name} with the keys");
                     }
                 }
             }
@@ -855,10 +852,7 @@ namespace SpaceJunkyard.Tests
                     text.Use(language);
                     foreach (var (name, _) in folds)
                     {
-                        _root.Q(name).Focus();
-                        yield return null;
-                        yield return null;
-                        CheckGlyphName(name, $"{language.Code}: {name} with the keys");
+                        yield return NameWithTheKeys(name, $"{language.Code}: {name} with the keys");
                     }
                 }
             }
@@ -993,6 +987,18 @@ namespace SpaceJunkyard.Tests
         {
             Press("reset");
             Press("ask-yes");
+        }
+
+        // Two frames of a busy PC can take longer than a name stays, so meanwhile its clock stands still.
+        private IEnumerator NameWithTheKeys(string name, string where)
+        {
+            _root.Q(name).Focus();
+            var end = Field<IVisualElementScheduledItem>(Hidden<ShipyardHud>("_hud"), "_nameEnd");
+            end.Pause();
+            yield return null;
+            yield return null;
+            CheckGlyphName(name, where);
+            end.Resume();
         }
 
         // The name of an icon shows under it, on the screen, lined up with the icon's outer edge. That of Join or Remove

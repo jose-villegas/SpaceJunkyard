@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.Tools.Camera;
@@ -386,7 +389,7 @@ namespace SpaceJunkyard.Tests
         public void AFlightEndsWithTheShipInView([Values(Lowest, 26)] float orbit, [Values(2.7f, 5.4f, 7.8f)] float near,
             [Values] bool slid)
         {
-            var turned = 0;
+            var starts = new List<(int Zoom, int Tilt, int Yaw, int Apart)>();
             foreach (var zoom in new[] { 9, 16, 34, 70 })
             {
                 for (var tilt = -85; tilt <= 85; tilt += 34)
@@ -395,40 +398,57 @@ namespace SpaceJunkyard.Tests
                     {
                         for (var apart = 30; apart < 360; apart += 100)
                         {
-                            Open();
-                            _look.Limit(2.7f, 180, true);
-                            _planet = slid ? 26 * Vector3.back : 1000 * Vector3.up;
-                            Step();
-                            _look.Zoom(zoom / 34f);
-                            Turn(new Vector2(2 * yaw, 2 * (tilt - 60)), 90);
-                            _planet = 26 * Vector3.back;
-                            Run(1);
-                            var kept = _look.Rotation;
-                            var (from, to, ease) = (-_planet, Quaternion.Euler(0, apart, 0) * (orbit * Vector3.forward), 0f);
-                            var pace = CameraTracker.Pace(from, to);
-                            _look.Limit(near, 180, true);
-                            _look.Arrive(-to, Planet, false);
-                            while (ease < 1)
-                            {
-                                from = CameraTracker.Round(from, to, ref ease, Frame, pace);
-                                _planet = -from;
-                                Step();
-                            }
-                            _planet = -to;
-                            Run(1);
-                            var at = $"zoom {zoom}, tilt {tilt}, yaw {yaw}, {apart} apart";
-                            Assert.Greater(Seen(), Planet, $"The ship is hidden: {at}");
-                            if (Quaternion.Angle(kept, _look.Rotation) > 0.1f)
-                            {
-                                turned++;
-                                Assert.AreEqual(60, _look.Tilt, 0.01f, $"Not the usual view: {at}");
-                                Assert.Less(Vector3.Angle(_planet, kept * Vector3.back), Mathf.Asin(1.151f * Planet / orbit) * Mathf.Rad2Deg, $"No reason to turn: {at}");
-                            }
+                            starts.Add((zoom, tilt, yaw, apart));
                         }
                     }
                 }
             }
+            var turned = 0;
+            CheckAll(starts, (test, start) =>
+            {
+                var fault = test.EndFlight(orbit, near, slid, start, out var turns);
+                Interlocked.Add(ref turned, turns ? 1 : 0);
+                return fault;
+            });
             Assert.Greater(turned, 0);
+        }
+
+        // One flight from one view. What is wrong at its end, or null, and whether the view had to turn.
+        private string EndFlight(float orbit, float near, bool slid, (int Zoom, int Tilt, int Yaw, int Apart) start, out bool turned)
+        {
+            _look = new FlightLook(60, 0, 34);
+            _look.Limit(2.7f, 180, true);
+            _planet = slid ? 26 * Vector3.back : 1000 * Vector3.up;
+            Step();
+            _look.Zoom(start.Zoom / 34f);
+            Turn(new Vector2(2 * start.Yaw, 2 * (start.Tilt - 60)), 90);
+            _planet = 26 * Vector3.back;
+            Run(1);
+            var kept = _look.Rotation;
+            var (from, to, ease) = (-_planet, Quaternion.Euler(0, start.Apart, 0) * (orbit * Vector3.forward), 0f);
+            var pace = CameraTracker.Pace(from, to);
+            _look.Limit(near, 180, true);
+            _look.Arrive(-to, Planet, false);
+            while (ease < 1)
+            {
+                from = CameraTracker.Round(from, to, ref ease, Frame, pace);
+                _planet = -from;
+                Step();
+            }
+            _planet = -to;
+            Run(1);
+            turned = Quaternion.Angle(kept, _look.Rotation) > 0.1f;
+            if (!(Seen() > Planet))
+            {
+                return $"The ship is hidden: {start}";
+            }
+            if (turned && !(Mathf.Abs(_look.Tilt - 60) <= 0.01f))
+            {
+                return $"Not the usual view but {_look.Tilt}: {start}";
+            }
+            return turned && !(Vector3.Angle(_planet, kept * Vector3.back) < Mathf.Asin(1.151f * Planet / orbit) * Mathf.Rad2Deg)
+                ? $"No reason to turn: {start}"
+                : null;
         }
 
         // A pinch asks for a place before the planet, and the camera is still beyond it. Hands that hold the view keep it.
@@ -987,41 +1007,64 @@ namespace SpaceJunkyard.Tests
         public void WithoutAFingerTheCameraDrawsBackCalmlyAndFarEnough([Values(Lowest, 24, 26)] float orbit, [Values(2.7f, 4, 5.4f, 7.8f)] float near,
             [Values(30, 120)] int rate)
         {
-            var speed = 45 * Mathf.Pow(26 / orbit, 1.5f);
-            var hidden = 0;
+            var starts = new List<(int Tilt, float Zoom)>();
             for (var tilt = -85; tilt < 60; tilt += 12)
             {
                 for (var zoom = near; zoom < 56; zoom *= 1.1f)
                 {
-                    _look = new FlightLook(60, 0, 34);
-                    _look.Limit(near, 180, true);
-                    _look.Zoom(zoom / _look.Distance);
-                    _planet = 1000 * Vector3.up;
-                    Turn(new Vector2(0, 2 * (tilt - 60)), 60);
-                    Run(3);
-                    for (var angle = 180f; angle < 900; angle += speed / rate)
-                    {
-                        _planet = Quaternion.Euler(0, angle, 0) * (orbit * Vector3.forward);
-                        var last = _look.Distance;
-                        _look.Step(1f / rate, _planet, Planet);
-                        if (angle < 500)
-                        {
-                            continue;
-                        }
-                        // A ship without room before the planet sends the camera beyond it from much closer.
-                        var fits = orbit - Clear > near;
-                        var most = orbit < 24 ? fits ? 4.7f : 9.7f : fits ? 3.5f : orbit < 26 ? 7 : 4.2f;
-                        Assert.Less(Mathf.Abs(Mathf.Log(_look.Distance / last)) * rate, most, $"A tug at {angle}, tilt {tilt}, zoom {zoom}");
-                        var along = Mathf.Clamp01(Vector3.Dot(_planet, _look.Place) / _look.Place.sqrMagnitude);
-                        if (Vector3.Distance(_planet, along * _look.Place) < Planet)
-                        {
-                            hidden++;
-                            Assert.Greater(Vector3.Distance(_planet, _look.Place), Planet + 10.95f, $"Close to the ground at {angle}, tilt {tilt}, zoom {zoom}");
-                        }
-                    }
+                    starts.Add((tilt, zoom));
                 }
             }
+            var hidden = 0;
+            CheckAll(starts, (test, start) =>
+            {
+                var fault = test.DrawBack(orbit, near, rate, start.Tilt, start.Zoom, out var hides);
+                Interlocked.Add(ref hidden, hides);
+                return fault;
+            });
             Assert.Greater(hidden, 0);
+        }
+
+        // Two rounds of the planet from one start. What went wrong first, or null, and in how many frames the ship was hidden.
+        private string DrawBack(float orbit, float near, int rate, int tilt, float zoom, out int hidden)
+        {
+            hidden = 0;
+            var speed = 45 * Mathf.Pow(26 / orbit, 1.5f);
+            // A ship without room before the planet sends the camera beyond it from much closer.
+            var fits = orbit - Clear > near;
+            var most = orbit < 24 ? fits ? 4.7f : 9.7f : fits ? 3.5f : orbit < 26 ? 7 : 4.2f;
+            _look = new FlightLook(60, 0, 34);
+            _look.Limit(near, 180, true);
+            _look.Zoom(zoom / _look.Distance);
+            _planet = 1000 * Vector3.up;
+            Turn(new Vector2(0, 2 * (tilt - 60)), 60);
+            Run(3);
+            for (var angle = 180f; angle < 900; angle += speed / rate)
+            {
+                _planet = Quaternion.Euler(0, angle, 0) * (orbit * Vector3.forward);
+                var last = _look.Distance;
+                _look.Step(1f / rate, _planet, Planet);
+                if (angle < 500)
+                {
+                    continue;
+                }
+                var tug = Mathf.Abs(Mathf.Log(_look.Distance / last)) * rate;
+                if (!(tug < most))
+                {
+                    return $"A tug of {tug}, more than {most}, at {angle}, tilt {tilt}, zoom {zoom}";
+                }
+                if (Seen() >= Planet)
+                {
+                    continue;
+                }
+                hidden++;
+                var away = Vector3.Distance(_planet, _look.Place);
+                if (!(away > Planet + 10.95f))
+                {
+                    return $"Close to the ground, {away} from its middle, at {angle}, tilt {tilt}, zoom {zoom}";
+                }
+            }
+            return null;
         }
 
         // The planet is gone, and the camera waits at the ship. One finger begins late.
@@ -1238,6 +1281,15 @@ namespace SpaceJunkyard.Tests
                 Step();
             }
             Assert.Greater(_look.Distance, 50, "Beyond the planet");
+        }
+
+        // From every start on all cores, each with a camera of its own. The checks say what is wrong instead of asserting it, as
+        // they run on other threads, and build no text for a frame that is right: there are millions.
+        private static void CheckAll<T>(IReadOnlyList<T> starts, Func<FlightLookTests, T, string> check)
+        {
+            var faults = new string[starts.Count];
+            Parallel.For(0, starts.Count, i => faults[i] = check(new FlightLookTests(), starts[i]));
+            Assert.IsNull(Array.Find(faults, fault => fault != null));
         }
 
         // How far the line from the camera to the ship stays from the planet's centre.

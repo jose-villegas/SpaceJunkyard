@@ -342,6 +342,25 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
+        // Whether one of these, all too deep, is deeper in any other piece than it was before the body moved.
+        internal bool IsDeeper(in SeatSearch before, PartSet body, PartSet deep)
+        {
+            for (var i = deep.Next(-1); i < _ship.Pieces.Length; i = deep.Next(i))
+            {
+                var (now, was) = (Solid(i), before.Solid(i));
+                for (var j = 0; j < _ship.Pieces.Length + Fixed; j++)
+                {
+                    var other = Solid(j);
+                    var most = (Seat.Most + Seat.Tolerance) * math.min(now.Thickness(), other.Thickness());
+                    if (!body.Contains(j) && Filled(now, other) > math.max(most, Filled(was, before.Solid(j)) + Close))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         // Adds the bodies that hold on to these pieces or to the hull, directly or through each other.
         private PartSet Hold(in FixedList512Bytes<PartSet> bodies, PartSet on)
         {

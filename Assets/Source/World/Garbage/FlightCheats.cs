@@ -94,8 +94,9 @@ namespace SpaceJunkyard.World.Garbage
                 {
                     var order = manager.GetComponentData<Collector>(ship);
                     order.Finish();
-                    // A sale that waits for its answer was made elsewhere.
+                    // A deal that waits for its answer was made elsewhere.
                     order.Offer = default;
+                    order.Refill = default;
                     order.LastSale.Buyer = area.Entity;
                     manager.SetComponentData(ship, order);
                     manager.SetComponentData(ship, berth);

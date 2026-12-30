@@ -1,8 +1,8 @@
 # Parts
 
-![Three views of a booster in hand: on the side of the hull, farther aft, and see-through over the cabin with the sign for a place past the build area](place.webp)
+![Three views of the yard: a large hold follows the finger over the cabin, waits behind it while the finger has gone on, and a collector floats see-through beside the ship](place.webp)
 
-*In hand: two places where the booster may stay, and one past the build area, where it may not.*
+*The pale dot is the finger. The hold follows it, and waits before it would get too deep. The collector was let go in the air, stays there and is see-through.*
 
 Every part has **two halves with one ID:** what it does is a module in the catalogue, what it looks like is a `.part` file.
 
@@ -59,19 +59,35 @@ These fields say how a part meets the clay:
 
 **What holds:**
 
-- **Attached means one thing.** Launch, picking up and tapping all ask `ShipAttachment` which pieces reach the hull. A seam is soft only if both sides are. Soft clay holds across a small gap, hard clay has to touch.
+- **Attached means one thing** for launch, picking up, tapping and what the yard shows see-through. All ask `ShipAttachment` which pieces reach the hull. A seam is soft only if both sides are. Soft clay holds across a small gap, hard clay has to touch.
 - **A new place needs more.** The part has to sit at least 0.03 deep, and at most 65 % of the thinner of the two pieces, so that neither swallows the other (`Seat`). An engine must not burn into the clay.
 - **In hand,** a part follows the finger at the depth and turn it had (`HandSeat`). One that was loose keeps only its turn and goes in as deep as a new one. The same finger on the same way always leads to the same place, so nothing flickers.
 - **A place that breaks the rules** is corrected if one that keeps them is less than 0.3 away (`SeatSearch`). The drag itself has no such limit.
-- **Where there is none,** the part comes off the ship, and `PlaceSign` tells which rule it breaks. Let go there, it goes back and leaves no undo step.
+- **Too deep with no such place near,** or on an engine's own flame, a part waits where it last fitted in this stroke, and the search goes on under the finger (`HandStay`). Clay beside the finger can stop a part in the air too. Handles, keys and the wheel stop as deep as it may go.
+- **The phone answers once** with a dull thud, and again only after the part was free for 24 points (`HandStop`).
+- **In the air a part stays** wherever it is let go, off the clay of the ship and see-through (`StrayClay`). So does all that hangs only on it. Arrows, rings, keys and the wheel can leave a part there too. The design can be saved, but launch and refit refuse it as **Not attached**.
+- **A heap off the ship** moves as one with the part that comes first in the design. Any other part of it takes along only what hangs on it.
+- **At the edge of the build area** every part stops.
+- **A new part that was too deep all the way** goes back to the tray when it is let go.
+- **Too deep is a matter for the hand alone.** Launch does not ask, as the first Mochi had its tank and collector deeper than allowed, and ships like it still fly. A handle may move such a part farther out, but no deeper into any other than it was taken.
 
 **Not covered yet:**
 
-- Arrows and rings do not keep to the depths, and launch does not check them.
-- **Remove** leaves loose whatever hung on the part.
+- A ring keeps the last angle that it was given before the clay, so a quick pull can stop a few degrees early.
 - A wing that hangs on the part in hand is not fully checked before launch.
 
 Launch refuses loose parts and blocked wings in every case.
+
+### Copies on the clay
+
+`Symmetry` in `HandCopies.cs` says where each copy goes when the first one moves. `YardHand` carries one of them, with what hangs on it.
+
+- **Two are a mirror image** across the ship, exact in place and turn. **Three or more stand in a ring** around a line through the middle of the clay (`FoldLine`). It is worked out once from hull, cabin and fin, so no part that is added moves it. Each one in a ring finds its own depth.
+- **Steps** (`Symmetry.Step`) hold a part on hull, cabin and fin. On another part it is free, and also where the next step is more than 0.25 away along the clay, as on the sides of the fin.
+- **All wait together.** Where one copy would be too deep, all stay at the last place where every one of them fitted. Handles stop all of them as deep as the first one may go.
+- **Each is judged by itself** whether it holds. One that does not is see-through, and the others are not.
+- **Dragged through the air copies may go through each other,** but not through the ship. Lifted off the middle they are all in one place, and could not leave it otherwise. Handles do stop them.
+- **The middle** draws a single part from 0.12 away.
 
 ### Solar wings
 
@@ -96,7 +112,7 @@ A wing stands straight out with its folded panels on top. Only its foot is clay.
 
 Room for the wings counts only while every wing on the ship has it. If one is blocked already, a tap does not look at it.
 
-**Tests:** `SeatTests`, `HandSeatTests`, `FootingTests` and `SpotSearchTests` for places, `PanelSpaceTests` and `ShipLaunchTests` for wings, `PartDefinitionTests` and `PartTableTests` for the files.
+**Tests:** `SeatTests`, `HandSeatTests`, `HandStayTests`, `FootingTests`, `FoldLineTests` and `SpotSearchTests` for places and copies, `PanelSpaceTests` and `ShipLaunchTests` for wings, `PartDefinitionTests` and `PartTableTests` for the files.
 
 ## Tray pictures
 

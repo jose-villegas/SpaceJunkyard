@@ -15,6 +15,9 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             Remaining = capacity;
         }
 
+        // Rounding while it fills does not count.
+        internal readonly bool Full => Remaining >= Capacity - 1e-9;
+
         internal readonly bool CanSpend(double cost)
         {
             // A long burn in thousands of short steps rounds as often. A reserve that only just fits must still do.
@@ -28,9 +31,9 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             return new ShipFuel(capacity) { Remaining = Capacity > 0 ? capacity * math.min(1, Remaining / Capacity) : 0 };
         }
 
-        internal void Refill(double seconds, double fullTankSeconds)
+        internal void Add(double amount)
         {
-            Remaining = math.min(Capacity, Remaining + Capacity * seconds / fullTankSeconds);
+            Remaining = math.min(Capacity, Remaining + amount);
         }
     }
 }
