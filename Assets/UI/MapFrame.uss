@@ -225,7 +225,7 @@
 .map-stations {
     padding-top: 48px;
 }
-/* A point inside the panel, whose outermost pixels are half clear and would let a bright sign through. */
+/* A point inside the panel: ClayFace.Inset. */
 .map-station-rows {
     margin-bottom: 1px;
     max-height: 241px;
@@ -240,11 +240,11 @@
 .compact.narrow .map-station-rows #unity-content-container {
     padding-bottom: 25px;
 }
-.compact.narrow.explains .map-station-rows {
+.compact.narrow.explains .map-station-rows, .compact.narrow.explains .map-place {
     max-height: 71px;
 }
 .compact.narrow.explains .map-place {
-    max-height: 72px;
+    margin-bottom: 1px;
 }
 /* A class of its own, so the rules for Button do not reach it. */
 .station-list .map-station {

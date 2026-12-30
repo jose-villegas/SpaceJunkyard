@@ -34,9 +34,10 @@ namespace SpaceJunkyard.Presentation
             _offset = offset;
             _top = Put(host, "fade-top", Edge.Top);
             _bottom = Put(host, "fade-bottom", Edge.Bottom);
-            _later = host.schedule.Execute(Update);
+            _later = host.schedule.Execute(Measure);
             _later.Pause();
-            host.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
+            // The host, or a panel around it.
+            _bottom.Moved += Cut;
             window.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
             content.RegisterCallback<GeometryChangedEvent>(_ => Refresh());
         }
@@ -71,24 +72,36 @@ namespace SpaceJunkyard.Presentation
         // Now, and again once the panel has laid out what changed, such as words in another language.
         internal void Refresh()
         {
-            Update();
+            Measure();
             _later.ExecuteLater(0);
         }
 
+        // It has scrolled.
         internal void Update()
         {
             var offset = _offset();
-            var more = Reach() - _window.layout.height;
             Show(_top, offset);
-            Show(_bottom, more - offset);
-            Cut(more > Slack && ClayFaces.Behind(_host, out var place) is { } clay
-                ? clay.Round(new Rect(place, _host.layout.size))
-                : Vector4.zero);
+            Show(_bottom, Beyond() - offset);
+        }
+
+        private void Measure()
+        {
+            Update();
+            Cut();
+        }
+
+        // How far it scrolls.
+        private float Beyond()
+        {
+            return Reach() - _window.layout.height;
         }
 
         // Unity cuts by the corners of the host. It costs a mask, so only where there is something to cut.
-        private void Cut(Vector4 corners)
+        private void Cut()
         {
+            var corners = Beyond() > Slack && ClayFaces.Behind(_host, out var place) is { } clay
+                ? clay.Round(new Rect(place, _host.layout.size))
+                : Vector4.zero;
             if (corners == _corners)
             {
                 return;
@@ -99,10 +112,8 @@ namespace SpaceJunkyard.Presentation
             style.borderTopRightRadius = corners.y;
             style.borderBottomRightRadius = corners.z;
             style.borderBottomLeftRadius = corners.w;
-            if (corners != Vector4.zero)
-            {
-                style.overflow = Overflow.Hidden;
-            }
+            // As a class, so that the host has its own overflow again afterwards.
+            _host.EnableInClassList("cut", corners != Vector4.zero);
         }
 
         private static void Show(Shade fade, float beyond)
@@ -163,6 +174,9 @@ namespace SpaceJunkyard.Presentation
             // From the edge, in points, as far as the sheet lets it reach.
             private float _length = float.PositiveInfinity;
 
+            // Something it lies in has another place or size.
+            internal event Action Moved;
+
             internal Shade(Edge edge)
             {
                 _edge = edge;
@@ -206,6 +220,7 @@ namespace SpaceJunkyard.Presentation
             private void Move(GeometryChangedEvent evt)
             {
                 MarkDirtyRepaint();
+                Moved?.Invoke();
             }
 
             private void Draw(MeshGenerationContext context)

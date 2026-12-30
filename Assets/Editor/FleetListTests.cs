@@ -185,7 +185,7 @@ namespace SpaceJunkyard.Tests
                 .Append(FlightScreens().Where(screen => screen.Cutout == 0).OrderBy(screen => screen.Height / screen.Dpi / screen.Size).First()).ToList();
             var ships = 1;
             PressesTakeNoTime();
-            var glides = 0;
+            var (glides, scrolled, again) = (0, false, false);
             list.RegisterCallback<TransitionRunEvent>(evt => glides += evt.target == list ? 1 : 0);
             try
             {
@@ -199,7 +199,8 @@ namespace SpaceJunkyard.Tests
                     yield return LayoutSettles();
                     // Still open from the screen before.
                     Assert.IsTrue(count != 7 || glides > 0, "New rows are there at once");
-                    foreach (var screen in screens)
+                    // Ten fit on the first screen, scroll on the second, and fit once more.
+                    foreach (var screen in count == 10 ? screens.Append(screens[0]) : screens)
                     {
                         var where = $"{count} ships, {screen.Name} at {screen.Size}%";
                         glides = 0;
@@ -233,9 +234,12 @@ namespace SpaceJunkyard.Tests
                             PressesTakeTime();
                             yield return CheckScrolling(list, where);
                             PressesTakeNoTime();
+                            scrolled = true;
                         }
                         else
                         {
+                            CheckWhole(list, where);
+                            again |= scrolled;
                             Assert.Less(count, 18, $"{where}: nothing to scroll");
                         }
                         yield return Fold(resources, "orbit-toggle", PanelSize.Open);
@@ -246,6 +250,7 @@ namespace SpaceJunkyard.Tests
                         Assert.IsFalse(panel.worldBound.Overlaps(map.worldBound), $"{where}: the list came last");
                     }
                 }
+                Assert.IsTrue(again, "None fitted again after it had scrolled");
                 PressesTakeTime();
                 yield return CheckStart(commands);
             }
@@ -276,6 +281,18 @@ namespace SpaceJunkyard.Tests
             var list = _root.Q<ScrollView>("fleet-list");
             Assert.AreEqual(PanelSize.Open, SizeOf(_root.Q("fleet-panel")));
             Assert.IsTrue(ShipTiles()[17].ClassListContains("chosen") && Inside(list.worldBound, ShipTiles()[17].worldBound), "It begins far from the ship in view");
+        }
+
+        // Nothing of the one before it, when it scrolled: the badges of the first row reach over the panel.
+        private void CheckWhole(ScrollView list, string where)
+        {
+            Assert.IsFalse(list.ClassListContains("cut"), $"{where}: it still cuts");
+            Assert.AreEqual(0, list.resolvedStyle.borderTopLeftRadius, $"{where}: it is still round");
+            var tile = ShipTiles()[0];
+            var badge = tile.Q<PanelBadge>().worldBound;
+            Assert.IsTrue(Inside(list.contentViewport.worldBound, badge), $"{where}: the badge at {badge} is cut by {list.contentViewport.worldBound}");
+            // A finger on the badge means the picture under it.
+            AssertHit(tile, tile.worldBound);
         }
 
         private static int Columns(ScrollView list)

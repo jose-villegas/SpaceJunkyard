@@ -538,11 +538,15 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => Lines().Any(each => Mathf.Abs(each.worldBound.xMin - each.parent.worldBound.xMin) < 0.01f && each.parent.layout.height > 48));
             yield return LayoutSettles();
             var line = Lines().Single();
-            var window = _root.Q<ScrollView>("messages").contentViewport.worldBound;
+            var list = _root.Q<ScrollView>("messages");
+            var window = list.contentViewport.worldBound;
+            Assert.AreEqual(list.worldBound.xMin, line.worldBound.xMin, 0.5f, "It stays in its place");
+            Assert.AreEqual(list.worldBound.xMax, line.worldBound.xMax, 0.5f, "and is as wide");
             var clay = new FacePaint(ClayFace.Skin.Find("panel"), null, ClayFaces.Colour(line).Value, Color.clear, line.layout.size, 1);
             Assert.GreaterOrEqual(window.xMax - line.worldBound.xMax, clay.Shadow(Vector2.right), "At its right");
             Assert.GreaterOrEqual(window.yMax - line.worldBound.yMax, clay.Shadow(Vector2.up), "Below it");
             Assert.GreaterOrEqual(line.worldBound.yMin - window.yMin, clay.Shadow(Vector2.down), "Above it");
+            Assert.GreaterOrEqual(line.worldBound.xMin - window.xMin, clay.Shadow(Vector2.left), "At its left");
         }
 
         // A list that scrolls ends at the round corners of its panel, and so does its soft end, which has the shadow of the panel in it.
@@ -573,6 +577,10 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // The rim is half clear, and the soft end lays the same clay on it once more. A sign that shines through makes 100. In steps of 255.
+        private const int MostOnTheRim = 20;
+        private const int MostOutside = 2;
+
         // Beside the round corners at the bottom of a panel it looks the same with the list as without it.
         private IEnumerator AssertCurve(VisualElement panel, ScrollView list)
         {
@@ -586,9 +594,8 @@ namespace SpaceJunkyard.Tests
             list.style.visibility = StyleKeyword.Null;
             for (var i = 0; i < corners.Length; i++)
             {
-                // The rim is half clear, and the soft end lays the same clay on it once more. A sign that shines through makes 100.
                 var high = with[i].GetLength(1);
-                foreach (var (from, to, limit) in new[] { (high - 1, high + 1.5f, 20), (high + 1.5f, 2f * high, 2) })
+                foreach (var (from, to, limit) in new[] { (high - 1, high + 1.5f, MostOnTheRim), (high + 1.5f, 2f * high, MostOutside) })
                 {
                     var (most, where) = Furthest(with[i], without[i], i == 0, from, to);
                     Assert.LessOrEqual(most, limit, $"Steps of 255 at the {(i == 0 ? "left" : "right")}, {from} from the middle of the curve: {where}");
