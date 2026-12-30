@@ -8,7 +8,7 @@ flowchart LR
     WebP --> Pages["Showcase and guides"]
 ```
 
-**The kit does not match the game right now.** It still opens a scene that is gone and presses the old 10× button. Update `CaptureDocs.cs` before the next run. Until then its images show the panels from before the clay look. Three newer ones on the [front page](../../README.md) were not made by the kit, and it does not replace them: `yard.webp`, `flight.webp` and `wings.webp`. Take all three again when you can. They show Mochi before its solar wings moved forward, and `yard.webp` still has the pair of wings for $150 in its tray. It was also made with test money and shows $99200 left, while a new game starts with $1,000.
+**The kit does not match the game right now.** It still opens a scene that is gone and presses the old 10× button. Update `CaptureDocs.cs` before the next run. Until then its images show the panels from before the clay look, so the guide to the flight uses none of them. Its drawings `ring` and `trips` do not come from the kit. Three newer images on the [front page](../../README.md) were not made by the kit, and it does not replace them: `yard.webp`, `flight.webp` and `wings.webp`. Take all three again when you can. They show Mochi before its solar wings moved forward, and `yard.webp` still has the pair of wings for $150 in its tray. It was also made with test money and shows $99200 left, while a new game starts with $1,000.
 
 The pictures come from **the local kit**, a set of scripts that is not in the repository. Run it from the project root. Use the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) with Windows Build Support, Python 3.10+ and Pillow 10+. The Windows desktop needs room for a 1600 × 900 player.
 

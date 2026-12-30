@@ -16,7 +16,7 @@ Install the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) in H
 
 The **Baiyuandian** intro plays once per launch, centered at half size in landscape. For an editor preview, run **Tools → Baiyuandian → Bake preview**. Without a cached video the editor opens the menu directly.
 
-**Play** opens the yard: build a ship, then **Launch**. Once a game has been saved, **Continue** stands above it and Play becomes **New game**. What is saved and when is told in [Orbital salvage](../Salvage/README.md#your-game-is-kept).
+**Play** opens the yard: build a ship, then **Launch**. Once a game has been saved, **Continue** stands above it and Play becomes **New game**. What is saved and when is told in [Saved games](../Salvage/Saves.md).
 
 **Settings** has a volume for effects and one for the [ambience](../Sound/), each with [minus and plus in five steps](../Clay/README.md#controls-of-clay). **UI size** draws every panel at 100, 115 or 130 %. On a phone, buttons stay at least 48 dp and words at least 11 points at every size, and small screens fold panels instead of covering the ship. **Language** offers 19 languages and regional variants. **Automatic** follows the device, with English as fallback. The game remembers manual choices.
 
@@ -69,7 +69,7 @@ The cheat menu sets up what would take minutes to reach. [GameCheats](../../Asse
 - **A cheat that lends money or changes the flight marks the game for good,** and it stops saving itself. So a state made by cheats never replaces an honest save, but it cannot test saving either.
 - **Unlimited money is lent,** through the ledger like every other amount, and taken back when it is switched off.
 
-Saved games are JSON documents. To test an older one, keep a copy of the `Games` folder; [Orbital salvage](../Salvage/README.md#your-game-is-kept) says where it is.
+Saved games are JSON documents. To test an older one, keep a copy of the `Games` folder; [Saved games](../Salvage/Saves.md#two-kinds) says where it is.
 
 ## Verify
 
@@ -77,7 +77,8 @@ Saved games are JSON documents. To test an older one, keep a copy of the `Games`
 
 | Change | Test files |
 |---|---|
-| Orders, debris, fast-forward, pause | `CollectionTests`, `FleetTests` |
+| Orders, places, debris, fast-forward, pause | `OrderTests`, `PlaceListTests`, `CollectionTests`, `FleetTests` |
+| The flight panels | [Listed with them](../Salvage/Panels.md#tests) |
 | Orbits, fuel, weight, energy | `OrbitTransferTests`, `BurnCostTests`, `WeightTests`, `SolarEnergyTests` |
 | Anything that is saved | `GameSaveTests`, `GameAutoSaveTests`, `GameOwnSaveTests`, `SavingTroubleTests`, `ShipFileTests` |
 | Parts and their data | `PartDefinitionTests`, `PartTableTests`, `PartThumbnailTests` |
