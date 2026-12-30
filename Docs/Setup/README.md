@@ -16,6 +16,8 @@ flowchart LR
 2. In Unity Hub, activate a Unity license and install the [pinned editor](../../ProjectSettings/ProjectVersion.txt). In **Projects → Add → Add project from disk**, select the clone root (the folder containing `Assets`, `Packages` and `ProjectSettings`). Allow access to GitHub and the Unity package registry on first import.
 3. After import and compilation, open [Launcher](../../Assets/Scenes/Launcher.unity) from the Project window and enter Play Mode.
 
+Unity may rewrite a few settings files on first import. Check `git status` and leave those automatic changes out of your commits.
+
 The standalone **Baiyuandian** studio scene is first in a player build. It picks a 60, 90 or 120 fps video to suit the display and decoder, then restores game pacing and holds its last picture through Launcher's first frame. In the editor, press Play from Launcher, Shipyard or a flight scene to open it directly. For the optional 60 fps preview, see the [studio package instructions](https://github.com/jose-villegas/unity-shared/tree/baiyuandian/v0.2.0/Packages/com.sharedkit.baiyuandian); a cold preview needs the same tools as a cold player build.
 
 **Play** opens the yard: build a ship, then **Launch**. Once a game has been saved, **Continue** stands above it and Play becomes **New game**. What is saved and when is told in [Saved games](../Salvage/Saves.md).
@@ -35,7 +37,11 @@ For direct gameplay, open [SampleScene](../../Assets/Scenes/SampleScene.unity). 
 
 On Windows, macOS or Linux, install **Android Build Support** for the pinned editor in Hub, including **Android SDK & NDK Tools** and **OpenJDK**.
 
+On Windows, keep the clone and Gradle cache in short paths to avoid Ninja's path limit. For example, clone into a folder named `sj` directly on the drive, set the environment variable `GRADLE_USER_HOME` to a folder named `gradle` beside it, and then start Unity Hub.
+
 Before the first build, install **Node 22+**, **Chrome** and **ffmpeg with libx264 and AAC encoders**. Start the editor with Node and ffmpeg on `PATH`, or set `NODE` and `FFMPEG` to their executables. On macOS, set `CHROME` to the executable inside the `.app` bundle; on Linux or a nonstandard Windows install, set it to the Chrome executable there. Set these variables before starting Hub or the editor so the editor inherits them. The studio package renders and caches three 1080p videos. `BAIYUANDIAN_CACHE` optionally selects a cache folder. Keep the generated MP4s out of `Assets`.
+
+The first build's intro bake takes about half an hour on a fast PC. Later builds reuse the cached videos.
 
 In **File → Build Profiles**, select **Android → Switch Platform**. Use the global scene list: the studio package's `Studio.unity`, then `Launcher`, `Shipyard`, `SampleScene`. Keep **Export Project** and **Build App Bundle** off, and **Optimized Frame Pacing** on so Unity can request the intro's higher refresh rate. In **Player Settings → Publishing Settings** leave **Custom Keystore** off for Unity's debug signing. Choose **Build** and save an `.apk` under `Builds/`. The project targets ARM64 on Android 8 or later with Vulkan or OpenGL ES 3.1+.
 
