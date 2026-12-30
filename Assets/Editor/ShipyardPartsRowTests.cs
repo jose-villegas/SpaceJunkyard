@@ -27,6 +27,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
+            _yard.FrameAtOnce = true;
             ChoicesTakeNoTime();
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try

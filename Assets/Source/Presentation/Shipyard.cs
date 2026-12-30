@@ -18,6 +18,7 @@ namespace SpaceJunkyard.Presentation
     {
         // How far the camera is from the middle of the ship.
         private const float Away = 20;
+        private const float FramingSpeed = 4;
 
         // The ship turns around this point.
         internal static readonly Vector3 Middle = ShipPicture.Middle;
@@ -99,6 +100,9 @@ namespace SpaceJunkyard.Presentation
         // Where the player's own design is kept, unless a test run says otherwise.
         internal static string Folder { private get; set; }
         internal string DraftPath { get; set; }
+#if UNITY_EDITOR
+        internal bool FrameAtOnce { get; set; }
+#endif
 
         private void Awake()
         {
@@ -250,7 +254,6 @@ namespace SpaceJunkyard.Presentation
             // A folded panel in the compact layout leaves the bench to one side of the screen. The ship goes with it.
             var free = _hud.FreeSpace();
             var aim = _hud.Compact && free.width > 0 && free.height > 0 ? free.center : Vector2.zero;
-            _aim = Vector2.MoveTowards(_aim, aim, 4 * Time.unscaledDeltaTime);
             var key = (_draft.Revision, _pitch, _yaw, _hud.Layout);
             if (key != _roomFor)
             {
@@ -269,6 +272,15 @@ namespace SpaceJunkyard.Presentation
             var usual = UsualView();
             var view = Mathf.Max(usual, _room);
             var goal = Panned ? Mathf.Min(view, _view) : view;
+#if UNITY_EDITOR
+            if (FrameAtOnce)
+            {
+                _aim = aim;
+                _view = goal;
+                return;
+            }
+#endif
+            _aim = Vector2.MoveTowards(_aim, aim, FramingSpeed * Time.unscaledDeltaTime);
             // A view twice as large travels twice as fast, so drawing back takes as long at any size.
             _view = Mathf.MoveTowards(Mathf.Max(_view, usual), goal, 4 * Mathf.Max(1, goal / usual) * Time.unscaledDeltaTime);
         }

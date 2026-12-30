@@ -22,6 +22,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenRichYard(1000);
+            _yard.FrameAtOnce = true;
             var (x, y, z) = (ShipBlueprint.Reach.x, ShipBlueprint.Reach.y, ShipBlueprint.Reach.z);
             var designs = new[]
             {

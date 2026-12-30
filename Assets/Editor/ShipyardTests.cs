@@ -43,6 +43,10 @@ namespace SpaceJunkyard.Tests
         [UnityTearDown]
         public IEnumerator LeaveYard()
         {
+            if (_yard != null)
+            {
+                _yard.FrameAtOnce = false;
+            }
             _choicesTakeTime?.Invoke();
             _choicesTakeTime = null;
             if (Application.isPlaying)
