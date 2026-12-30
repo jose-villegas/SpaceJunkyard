@@ -127,7 +127,7 @@ namespace SpaceJunkyard.Presentation
             _draft.Begin();
             PickUp(false);
             _holding = true;
-            _hud.Show(_draft, _inspection, _selected, _holding);
+            _hud.Show(_draft, _inspection, _selected, _holding, Placing);
             return true;
         }
 

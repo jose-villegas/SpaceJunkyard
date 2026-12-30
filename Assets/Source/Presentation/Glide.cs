@@ -4,24 +4,77 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation
 {
-    // How far something on a panel has come, from 0 to 1, for whoever draws it. It slows down as it arrives, and turns round
-    // from where it is seen. In real time, as panels also move while the game stands still.
-    internal sealed class Glide
+    // How far a change has come, in real time. It slows as it arrives, and turns round from where it is seen.
+    internal struct GlideValue
     {
         // A slower frame does not skip the way.
         private const float LongestFrame = 0.05f;
 
-        private readonly Action<float> _draw;
-        private readonly IVisualElementScheduledItem _frames;
-        private double _last;
         private float _from;
         private float _to;
         private float _gone;
         private float _length;
 
         internal float At { get; private set; }
-        // It asks for frames only on its way.
         internal bool Running { get; private set; }
+
+        internal void Go(float to, float seconds)
+        {
+            if (seconds <= 0)
+            {
+                Stay(to);
+                return;
+            }
+            if (to == _to && Running || to == At && !Running)
+            {
+                return;
+            }
+            RestartTo(to, seconds);
+        }
+
+        internal void RestartTo(float to, float seconds)
+        {
+            (_from, _to, _gone, _length) = (At, to, 0, seconds);
+            Running = true;
+        }
+
+        internal void Stay(float at)
+        {
+            At = at;
+            Stop();
+        }
+
+        internal void Stop()
+        {
+            Running = false;
+        }
+
+        internal void Pass(double seconds)
+        {
+            if (!Running)
+            {
+                return;
+            }
+            _gone += Mathf.Clamp((float)seconds, 0, LongestFrame);
+            var left = 1 - Mathf.Clamp01(_gone / _length);
+            At = Mathf.Lerp(_from, _to, 1 - left * left);
+            if (left <= 0)
+            {
+                Stay(_to);
+            }
+        }
+    }
+
+    // A glide on a panel asks for frames only on its way.
+    internal sealed class Glide
+    {
+        private readonly Action<float> _draw;
+        private readonly IVisualElementScheduledItem _frames;
+        private GlideValue _value;
+        private double _last;
+
+        internal float At => _value.At;
+        internal bool Running => _value.Running;
 #if UNITY_EDITOR
         internal bool AtOnce { get; set; }
 #endif
@@ -42,9 +95,8 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
 #endif
-            (_from, _to, _gone, _length) = (At, to, 0, seconds);
+            _value.RestartTo(to, seconds);
             _last = Time.realtimeSinceStartupAsDouble;
-            Running = true;
             _frames.Resume();
             _draw(At);
         }
@@ -52,22 +104,22 @@ namespace SpaceJunkyard.Presentation
         // There at once, wherever it was on its way to.
         internal void Stay(float at)
         {
-            At = at;
-            Stop();
+            _value.Stay(at);
+            _frames.Pause();
             _draw(At);
         }
 
         // Where it is, and without drawing.
         internal void Stop()
         {
-            Running = false;
+            _value.Stop();
             _frames.Pause();
         }
 
         // From the start again.
         internal void Restart(float seconds)
         {
-            At = 0;
+            _value.Stay(0);
             Go(1, seconds);
         }
 
@@ -77,13 +129,10 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            _gone += Mathf.Clamp((float)seconds, 0, LongestFrame);
-            var left = 1 - Mathf.Clamp01(_gone / _length);
-            At = Mathf.Lerp(_from, _to, 1 - left * left);
-            if (left <= 0)
+            _value.Pass(seconds);
+            if (!Running)
             {
-                At = _to;
-                Stop();
+                _frames.Pause();
             }
             _draw(At);
         }

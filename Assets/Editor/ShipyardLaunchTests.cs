@@ -149,7 +149,7 @@ namespace SpaceJunkyard.Tests
                 yield return Settle();
                 Assert.AreEqual(0, Launches());
                 Assert.IsTrue(_root.Q("design-toggle").ClassListContains("active"), "Shows the reason");
-                AssertShown("wrong", "error", "No balanced push");
+                AssertShown("wrong", "error", "Push misses the centre of mass");
             }
             finally
             {
@@ -180,7 +180,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(usual, _root.Q<Label>("burn").text);
                 Gate.Set();
                 yield return Settle();
-                AssertShown("wrong", "error", "No balanced push");
+                AssertShown("wrong", "error", "Push misses the centre of mass");
                 Assert.AreEqual("-", _root.Q<Label>("burn").text);
                 Press("launch");
                 Assert.AreEqual(0, Launches());

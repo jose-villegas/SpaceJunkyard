@@ -172,7 +172,7 @@ namespace SpaceJunkyard.Presentation
                 PickUp(false);
                 _holding = true;
                 GameSound.Act(GameSound.Book.Pick);
-                _hud.Show(_draft, _inspection, _selected, _holding);
+                _hud.Show(_draft, _inspection, _selected, _holding, Placing);
             }
         }
 
@@ -183,7 +183,7 @@ namespace SpaceJunkyard.Presentation
             PickUp(false);
             (_holding, _stroke, _afar, _inland) = (true, true, afar, !afar);
             _early = Time.unscaledTime + EarlySeconds;
-            _hud.Show(_draft, _inspection, _selected, _holding);
+            _hud.Show(_draft, _inspection, _selected, _holding, Placing);
         }
 
         private void TakeFromTray(string id, int pointer, Vector2 position)
@@ -591,6 +591,7 @@ namespace SpaceJunkyard.Presentation
         {
             _two.CatchUp(float.PositiveInfinity);
             _zoom = 1;
+            _returnTo = _opening;
             _returning = true;
             LookAt(Middle);
         }
@@ -603,10 +604,10 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var step = ReturnSpeed * Time.unscaledDeltaTime;
-            _pitch = Mathf.MoveTowards(_pitch, _opening.x, step);
-            var left = Mathf.DeltaAngle(_yaw, _opening.y);
-            _yaw = Mathf.Abs(left) <= step ? _opening.y : _yaw + Mathf.Sign(left) * step;
-            _returning = _pitch != _opening.x || _yaw != _opening.y;
+            _pitch = Mathf.MoveTowards(_pitch, _returnTo.x, step);
+            var left = Mathf.DeltaAngle(_yaw, _returnTo.y);
+            _yaw = Mathf.Abs(left) <= step ? _returnTo.y : _yaw + Mathf.Sign(left) * step;
+            _returning = _pitch != _returnTo.x || _yaw != _returnTo.y;
         }
 
         // A part carried to the edge of the free space slides the view that way, as long as the part can follow.

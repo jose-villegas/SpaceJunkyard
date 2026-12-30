@@ -412,7 +412,7 @@ namespace SpaceJunkyard.Tests
                 World.SetComponentData(ship, saved);
                 var draft = (ShipDraft)typeof(Shipyard).GetMethod("StartDraft", hidden).Invoke(_yard, null);
                 hud.ForgetVerdict();
-                hud.Show(draft, ShipInspection.Of(draft.Specs, Hidden<YardBudget>("_budget")), -1, false);
+                hud.Show(draft, ShipInspection.Of(draft.Specs, Hidden<YardBudget>("_budget")), -1, held: false, waits: false);
                 return draft;
             }
         }

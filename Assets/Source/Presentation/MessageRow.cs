@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -24,6 +25,9 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _before;
         private readonly VisualElement _after;
         private float _ran;
+        private Action _focus;
+        private Clickable _click;
+        private VisualElement _focusSign;
 
         private float Hidden => _words.layout.width - _window.layout.width;
         // So far that the last letter stands clear of the soft edge.
@@ -71,6 +75,44 @@ namespace SpaceJunkyard.Presentation
                 Add(_window ?? _words);
                 Add(_value);
             }
+        }
+
+        internal void FocusOnTap(Action focus)
+        {
+            var was = _focus != null;
+            _focus = focus;
+            if (was == (focus != null))
+            {
+                return;
+            }
+            focusable = focus != null;
+            EnableInClassList("message-focus", focusable);
+            if (focusable)
+            {
+                _click ??= new Clickable(Activate);
+                _focusSign ??= new VisualElement { pickingMode = PickingMode.Ignore };
+                _focusSign.AddToClassList("message-focus-sign");
+                Add(_focusSign);
+                this.AddManipulator(_click);
+                RegisterCallback<NavigationSubmitEvent>(Submit);
+            }
+            else
+            {
+                _focusSign.RemoveFromHierarchy();
+                this.RemoveManipulator(_click);
+                UnregisterCallback<NavigationSubmitEvent>(Submit);
+            }
+        }
+
+        private void Submit(NavigationSubmitEvent evt)
+        {
+            Activate();
+            evt.StopPropagation();
+        }
+
+        private void Activate()
+        {
+            GameSound.Press(_focus);
         }
 
         // Nothing to say hides it.
