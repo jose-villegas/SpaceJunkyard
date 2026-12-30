@@ -5,6 +5,11 @@ using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Spacing;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Rendering;
+using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -128,6 +133,58 @@ namespace SpaceJunkyard.Tests
                 bridge.RequestPause(false);
                 LeaveFlightScreen(settings, null);
             }
+        }
+
+        // The station beside it is part of the target, whatever side it is seen from.
+        [UnityTest]
+        public IEnumerator ABerthReachesToTheFarEndOfItsStation()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit(false);
+            var bridge = FlightBridge;
+            var anchor = AnyDepot();
+            bridge.ShowWay(OrderAction.Refuel, anchor);
+            try
+            {
+                yield return Within(5, () => bridge.Trip.Active && bridge.Trip.Anchor == anchor);
+                bridge.RequestPause(true);
+                yield return Within(5, () => bridge.Paused);
+                yield return null;
+                var station = World.GetComponentData<GarbageSpawnControl>(anchor).Station;
+                var place = World.GetComponentData<LocalToWorld>(station).Value;
+                var box = World.GetComponentData<RenderBounds>(station).Value;
+                var ship = World.GetComponentData<LocalToWorld>(bridge.Selected).Position;
+                var berth = ship + (float3)bridge.PlanetFromShip + bridge.Trip.Target.Local;
+                for (var i = 0; i < 8; i++)
+                {
+                    var way = new float3((i & 1) - 0.5f, (i >> 1 & 1) - 0.5f, (i >> 2) - 0.5f) * 2;
+                    Assert.LessOrEqual(math.distance(berth, math.transform(place, box.Center + way * box.Extents)), bridge.Trip.TargetReach + 0.3f);
+                }
+                Assert.Less(bridge.Trip.TargetReach, 9, "And not much farther");
+                yield return ZoomOutToMeeting();
+                yield return Within(5, () => GameObject.Find("Target berth").GetComponent<MeshRenderer>().enabled &&
+                    GameObject.Find("Target corners").GetComponent<MeshRenderer>().enabled);
+            }
+            finally
+            {
+                bridge.ShowWay(OrderAction.None, Entity.Null);
+                bridge.RequestPause(false);
+            }
+        }
+
+        private static Entity AnyDepot()
+        {
+            using var query = World.CreateEntityQuery(typeof(GarbageSpawnControl), typeof(StationId));
+            using var anchors = query.ToEntityArray(Allocator.Temp);
+            foreach (var anchor in anchors)
+            {
+                if (World.HasComponent<FuelDepot>(World.GetComponentData<GarbageSpawnControl>(anchor).Station))
+                {
+                    return anchor;
+                }
+            }
+            Assert.Fail("No depot");
+            return Entity.Null;
         }
 
         // Shortly before it arrives the ship stands over one of them.
