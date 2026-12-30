@@ -65,6 +65,15 @@ namespace SpaceJunkyard.World.Ships
             return (_dry + _cargo * holds + _fuel * tanks) / _weight.Total(holds * _holds, tanks * _tanks);
         }
 
+        internal readonly bool ShiftedFrom(in CentreOfMass other, double distance)
+        {
+            var squared = distance * distance;
+            return math.distancesq(Filled(0, 0), other.Filled(0, 0)) >= squared ||
+                math.distancesq(Filled(0, 1), other.Filled(0, 1)) >= squared ||
+                math.distancesq(Filled(1, 0), other.Filled(1, 0)) >= squared ||
+                math.distancesq(Filled(1, 1), other.Filled(1, 1)) >= squared;
+        }
+
         // A part's own middle counts as its centre.
         internal void Add(in PartLoad part, double3 place)
         {

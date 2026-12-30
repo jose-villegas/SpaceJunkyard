@@ -108,8 +108,7 @@ namespace SpaceJunkyard.Presentation
         internal static event Action Dropped;
 
         // An Editor may keep them from one play to the next.
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void Begin()
+        internal static void Begin()
         {
             CloseAll();
             (MostPages, Budget) = (UsualPages, UsualBudget);

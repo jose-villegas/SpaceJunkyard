@@ -91,6 +91,7 @@ namespace SpaceJunkyard.Tests
                 using var stage = new Stage("Mobile");
                 var line = stage.Line(Quaternion.identity);
                 var planet = stage.Add(PrimitiveType.Sphere, new Vector3(0, 0, 10), 8 * Vector3.one, paints[0]);
+                var ship = stage.Add(PrimitiveType.Cube, new Vector3(1, 0, 5), Vector3.one, Art("Clay/Dough"));
                 foreach (var paint in paints)
                 {
                     planet.sharedMaterial = paint;
@@ -98,8 +99,17 @@ namespace SpaceJunkyard.Tests
                     var seen = stage.Shot();
                     line.enabled = false;
                     var bare = stage.Shot();
-                    var (a, b) = (Stage.At(seen, 0, 0), Stage.At(bare, 0, 0));
-                    Assert.Greater(Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b), 10, paint.name);
+                    var covered = Stage.At(seen, -12, 0);
+                    var open = Stage.At(seen, 28, 0);
+                    Assert.Greater(Difference(covered, Stage.At(bare, -12, 0)), 10, $"Dark fill over {paint.name}");
+                    Assert.Greater(open.r, 220, "The same line goes on in the open");
+                    Assert.Less(covered.r, open.r, "The far side is darker");
+                    Assert.LessOrEqual(Difference(Stage.At(seen, 11, 0), Stage.At(bare, 11, 0)), 3, "The ship hides the line");
+                }
+
+                int Difference(Color32 one, Color32 other)
+                {
+                    return Mathf.Abs(one.r - other.r) + Mathf.Abs(one.g - other.g) + Mathf.Abs(one.b - other.b);
                 }
             }
             finally

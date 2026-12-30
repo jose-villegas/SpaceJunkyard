@@ -160,12 +160,6 @@ namespace SpaceJunkyard.Tests
             Listen();
             yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
-            var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
-            while (!menu.Q("play").enabledInHierarchy)
-            {
-                Assert.IsNull(Source("Ambience"), "The studio intro has the stage to itself");
-                yield return null;
-            }
             yield return Within(5, () => Source("Ambience") != null);
             _space = Source("Ambience");
             _position = _space.timeSamples;

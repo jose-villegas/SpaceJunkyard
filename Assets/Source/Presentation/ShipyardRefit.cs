@@ -125,6 +125,7 @@ namespace SpaceJunkyard.Presentation
             }
             _leaving = true;
             LetGo();
+            DropTaps();
             // The check may still finish before the scene unloads.
             _launching = false;
             _hud.Lock(true);

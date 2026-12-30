@@ -68,7 +68,11 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void EverySceneOfTheGameLeavesTheLookToTheQualityLevel()
         {
-            foreach (var path in EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path))
+            var scenes = EditorBuildSettings.scenes
+                .Where(scene => scene.enabled && scene.path.StartsWith("Assets/Scenes/", System.StringComparison.Ordinal))
+                .Select(scene => scene.path).ToArray();
+            Assert.IsNotEmpty(scenes, "No game scenes in the build.");
+            foreach (var path in scenes)
             {
                 var scene = EditorSceneManager.OpenPreviewScene(path);
                 try

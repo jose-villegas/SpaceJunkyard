@@ -66,7 +66,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var revision = _draft.Revision;
                 var path = DraftPath;
-                _hud.Ask(opener: "save", _ => new QuestionText
+                Ask(opener: "save", _ => new QuestionText
                 {
                     Level = MessageLevel.Warning, Title = _ => ReplaceTrial, Reason = TrialReason,
                     Do = ReplaceAnswer, Role = ButtonRole.Take, Sign = Question.Disk

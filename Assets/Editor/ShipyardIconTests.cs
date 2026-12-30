@@ -561,7 +561,7 @@ namespace SpaceJunkyard.Tests
             Press("open");
             yield return null;
             yield return null;
-            var covered = new[] { _root.Q("ship-name"), _root.Q("details") };
+            var covered = new[] { _root.Q("ship-name"), _root.Q("details"), _root.Q("design-actions") };
             var visited = new HashSet<string>();
             var reached = new HashSet<string>();
             foreach (var way in new[]

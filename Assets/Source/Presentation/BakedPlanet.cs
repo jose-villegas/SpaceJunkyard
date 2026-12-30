@@ -10,12 +10,13 @@ namespace SpaceJunkyard.Presentation
         public float Radius;
         // How far its highest mountain or cloud is from the middle.
         public float Highest;
-        // Red of the colours is how open a corner is to the sky.
+        // Its colours are roots of what is drawn without the map. Alpha is how open a corner is to the sky.
         public Mesh Ground;
         public Mesh Clouds;
-        // Looked up by the direction from the middle. Red is the way to the coast, positive on land. Green is the way to the
-        // edge of a wood where positive, of dry land where negative. Blue is the way to the edge of the ice, positive on it.
-        // They are packed, see PlanetBake.Pack. Alpha is how high a mountain rises above the land, 1 for two units.
+        // Looked up by the direction from the middle: the finished colours, water included, see PlanetPaint. Alpha is how much of
+        // the clay is not glazed.
         public Cubemap Map;
+        public Material GroundMaterial;
+        public Material CloudsMaterial;
     }
 }

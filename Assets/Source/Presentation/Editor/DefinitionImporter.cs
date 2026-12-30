@@ -21,7 +21,7 @@ namespace SpaceJunkyard.Presentation.Editor
                     throw DefinitionFields.TooLong(What, MostBytes);
                 }
                 var file = Path.GetFileNameWithoutExtension(context.assetPath);
-                var baked = Bake(File.ReadAllText(context.assetPath), file);
+                var baked = Bake(File.ReadAllText(context.assetPath), file, context);
                 baked[0].name = file;
                 context.AddObjectToAsset(What, baked[0]);
                 context.SetMainObject(baked[0]);
@@ -37,7 +37,7 @@ namespace SpaceJunkyard.Presentation.Editor
         }
 
         // The asset itself, then whatever it keeps inside, each with a name of its own.
-        private protected abstract Object[] Bake(string text, string file);
+        private protected abstract Object[] Bake(string text, string file, AssetImportContext context);
 
         private protected static void ExpectId(string id, string file)
         {

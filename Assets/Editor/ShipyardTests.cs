@@ -521,7 +521,7 @@ namespace SpaceJunkyard.Tests
             var turning = JsonUtility.FromJson<ShipBlueprint>(design);
             (turning.Parts[1].Position, turning.Parts[1].Rotation) = (Boosters(1).Parts[1].Position, Boosters(1).Parts[1].Rotation);
             OpenDesign(turning);
-            yield return AssertRejected("No balanced push");
+            yield return AssertRejected("Push misses the centre of mass");
             Assert.AreEqual(0, Launches());
             OpenDesign(JsonUtility.FromJson<ShipBlueprint>(design));
             yield return Settle();
@@ -1307,6 +1307,8 @@ namespace SpaceJunkyard.Tests
             var center = _root.Q(module).worldBound.center;
             Touch(finger, center, TouchPhase.Began);
             Touch(finger, center, TouchPhase.Ended);
+            // Only tests about waiting parts wait for them.
+            _yard.FinishTaps();
         }
 
         // The ship as a whole, which turns while the camera stands still.

@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The launcher comes first in a build and brings the skin. In the editor any scene can come first.
+        // Launcher brings the skin on the normal startup path. Direct Editor entry can use the yard skin.
         internal static void Mount(CheatSkin skin)
         {
             if (Menu != null)
