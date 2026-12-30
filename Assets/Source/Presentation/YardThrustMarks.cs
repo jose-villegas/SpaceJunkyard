@@ -63,7 +63,7 @@ namespace SpaceJunkyard.Presentation
         {
             var engines = preview.Engines;
             var throttles = preview.Throttles;
-            opacity = !repair && throttles.IsEmpty ? 0 : opacity;
+            opacity = !repair && throttles.Length < 2 ? 0 : opacity;
             Fade(engines.IsEmpty ? 0 : opacity);
             if (!_item.activeSelf)
             {
@@ -77,7 +77,15 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        internal void Fade(float opacity)
+        internal void FadeOut(float opacity)
+        {
+            if (_item.activeSelf)
+            {
+                Fade(opacity);
+            }
+        }
+
+        private void Fade(float opacity)
         {
             var visible = opacity > 0;
             if (_item.activeSelf != visible)
@@ -125,6 +133,7 @@ namespace SpaceJunkyard.Presentation
             var centre = preview.Fault.Centre;
             var engines = preview.Engines;
             var noses = preview.EngineNoses;
+            var separate = repair || TwoWorking(throttles);
             for (var i = 0; i < engines.Length; i++)
             {
                 var engine = engines[i];
@@ -136,8 +145,29 @@ namespace SpaceJunkyard.Presentation
                     Quad(Art.Idle, place, Vector2.right * QuietRing, Vector2.up * QuietRing);
                     continue;
                 }
-                Arrow(place, inverse * (Vector3)(float3)math.normalizesafe(engine.Push), 0, EngineReach * share, repair);
+                if (separate)
+                {
+                    Arrow(place, inverse * (Vector3)(float3)math.normalizesafe(engine.Push), 0, EngineReach * share, repair);
+                }
             }
+        }
+
+        private static bool TwoWorking(ReadOnlySpan<float> throttles)
+        {
+            var first = false;
+            foreach (var throttle in throttles)
+            {
+                if (throttle <= 0)
+                {
+                    continue;
+                }
+                if (first)
+                {
+                    return true;
+                }
+                first = true;
+            }
+            return false;
         }
 
         private void Arrow(Vector2 at, Vector3 way, float tail, float reach, bool repair)

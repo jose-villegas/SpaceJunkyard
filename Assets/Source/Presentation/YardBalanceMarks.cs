@@ -88,8 +88,8 @@ namespace SpaceJunkyard.Presentation
             }
             var (centre, empty, view, point, push, _, _) = _shown;
             Paint(false, centre, empty, view, point, push, seconds);
-            _repair.Fade(_visibility.At * _faultBlend.At);
-            _engines.Fade(_visibility.At * (1 - _faultBlend.At));
+            _repair.FadeOut(_visibility.At * _faultBlend.At);
+            _engines.FadeOut(_visibility.At * (1 - _faultBlend.At));
         }
 
         internal void Show(YardBalancePreview preview, Quaternion view, float point, float seconds)
