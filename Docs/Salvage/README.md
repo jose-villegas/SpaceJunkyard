@@ -22,7 +22,8 @@ The flight: ships carry debris from stations to habitats on real orbits, and eve
 | **Depot** | `FuelDepot` | Fills tanks | Reef, Dew, Moth |
 | **Habitat** | `CargoBuyer`, `ShipBuilder` | Buys cells, refits and builds ships | Kite, Owl, Wisp |
 
-- **Every station has a pocket,** the place its debris drifts to, 10° behind it. Its **berth**, where ships wait, lies 3.5 units ahead, or [more for a large ship](../Shipyard/README.md#blueprints-and-files).
+- **Every station has a pocket,** the place its debris drifts to, 10° behind it. Ships that collect wait there.
+- **Depots and habitats also have a berth,** 3.5 units ahead, or [more for a large ship](../Shipyard/README.md#blueprints-and-files). A station without a role has none.
 - **A role is not a kind of station.** `PlaceSearch` reads the components, so one station can have several roles, and a depot can have its own price.
 - **Debris:** a station starts with 7 cells and then sends 1 or 2 at a fixed pace of its own, between 2 and 20 seconds. A cell drifts for 6 seconds before it can be picked up. At 20 cells, those on their way included, the station pauses, and what it missed is not made up for (`GarbageSpawnSystem`).
 - **The numbers are random but seeded by the slot,** so every new game has the same debris.
@@ -110,7 +111,7 @@ From a pocket to a habitat with a full hold takes 27 to 59 minutes of game time 
 
 - **The same number is never paid twice.** The ledger remembers 32 answers, also in a saved game, and refuses a number older than those.
 - **It looks again by itself:** a ship must be in its berth with the cells it offered.
-- **A sale, a refill** and what follows are settled in the step the ship arrives, as the ledger runs a second time after `CollectionSystem`.
+- **A sale or a refill** is settled in the step in which the ship asks for it, as the ledger runs a second time after `CollectionSystem`. That is not always the step it arrives: without power it waits first. Filling the tank then takes its time.
 - **Another ship** is built for the price the player said yes to (`ShipLaunch.Agreed`) or not at all. The fleet has at most two ships, and the new one needs a free berth at a habitat.
 
 ## The same at every speed

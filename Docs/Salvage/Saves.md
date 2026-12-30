@@ -43,7 +43,7 @@ The files are in the folder `Games` of Unity's persistent data path (`GameStore`
 
 | Found (`StoredState`) | Offered | Before the next save |
 |---|---|---|
-| **Ready** | Yes | Makes way. A game the player was not offered is copied first |
+| **Ready** | Yes | Makes way. If the slot has to be read again just before a save, as after a failed one, and holds a game the player was not offered, that game is copied first (`AutoSlot.PrepareAsync`) |
 | **Older**: damaged, but the state before it is whole | That state | Set aside |
 | **Damaged** | No, with the reason | Set aside |
 | **Newer**: from a later version of the game | No, with the reason | Set aside |
@@ -58,8 +58,8 @@ Copies made here are called `auto.kept-` with date and time.
 
 - **Numbers come back bit for bit.** `Exact` stores a double as a whole number, as text changes the last digits of some.
 - **What parts can do is not stored.** A design holds its parts, and weight, tank and size are worked out from the parts of today. If a tank got smaller, the ship keeps what fits. Cargo stays, even beyond a smaller hold.
-- **Stations are known by body, ring and slot** (`StationId`), never by entity. If one is gone, a ship bound for it ends its flight and keeps its cargo. A station that is new starts as in a new game.
-- **A ship that can no longer fly** is still loaded. It borrows what it lacks and waits at a habitat for a refit (`Grounded`).
+- **Stations are known by body, ring and slot** (`StationId`), never by entity. If one is gone, the order of a ship bound for it ends, and the cargo stays aboard. A trip that still waits for its first burn is dropped. One that has begun is flown to its end, with both burns. A station that is new starts as in a new game.
+- **A ship that can no longer fly** is still loaded. It borrows what it lacks, ends a trip that has begun, flies to a habitat and waits there for a refit (`Grounded`).
 - **Speed and pause are not stored.** A loaded game runs at 1×.
 
 **Loading waits for the scene** until its stations are there. `GameRestore` first works out every design, and only then changes the world. So a save that fails there leaves the running game whole.

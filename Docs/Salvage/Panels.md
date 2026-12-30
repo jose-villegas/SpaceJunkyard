@@ -10,7 +10,7 @@ flowchart TB
     Bridge -->|"CollectRequest, ShipLaunch"| Sim
 ```
 
-**`SalvageHudSystem` is the only bridge.** It reads after the step is over and raises an event when a value changed. Panels never look into the simulation themselves. Under the yard it falls silent, and catches up when the yard closes.
+**`SalvageHudSystem` is the only bridge to ships and orders.** Only whether saving works comes from elsewhere, from `AutoSaveSystem`. The bridge reads after the step is over and raises an event when a value changed. Panels never look into the simulation themselves. Under the yard it falls silent, and catches up when the yard closes.
 
 ## Where it lives
 
@@ -41,7 +41,8 @@ A command opens a list and sends nobody. The arrow of a row sends the ship.
 
 | Rule | Reason |
 |---|---|
-| The ship gets exactly what its row showed as the finger came down. If fuel, price or reason have changed, the row shows the new offer and waits for another tap (`PlaceRows.Agrees`) | No surprise in the last moment |
+| An order is only sent if the row still shows what it did as the finger came down. If fuel, price or reason have changed, it shows the new offer and waits for another tap (`PlaceRows.Agrees`) | No surprise in the last moment |
+| That fixes neither trip nor price. The trip is planned again when the ship leaves, and a depot bills on arrival for what the tank lacks then | The ship may have waited for energy |
 | Figures follow four times a second, but rows change places only when the player sorts | Nothing jumps away under a finger |
 | Fuel is rounded up, and for Collect and Sell it includes the way on to a depot | The figure decides whether the order works |
 | A row out of reach stays, in grey | A missing row would explain nothing |

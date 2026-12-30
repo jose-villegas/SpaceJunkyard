@@ -35,7 +35,7 @@ An arrow is an order that the code enforces with `UpdateBefore`, `UpdateAfter` o
 | **2. Load, money, new ships** | `GameLoadSystem` → `LedgerSystem` → `ShipLaunchSystem` → `ClayShipSystem` | Requests for launches and refits are answered |
 | **3. Stations and debris** | `OrbitalPatchInstancingSystem` → `GarbagePatchActivatorSystem` → `GarbageSpawnSystem` | Stations are set up, cells released |
 | **4. Movement** | `SolarEnergySystem` → `OrbitingSystem` | Charge first, as it decides whether a ship may leave |
-| **5. Orders** | `EngineExhaustSystem` → `CollectionSystem` → `SolarLeafSystem` → `CargoPaymentSystem` | Flames follow the movement. Ships plan, load and refuel, then the wings follow. The ledger runs again, so a sale and a refill are paid in the same step |
+| **5. Orders** | `EngineExhaustSystem` → `CollectionSystem` → `SolarLeafSystem` → `CargoPaymentSystem` | Flames follow the movement. Ships plan, load and refuel, then the wings follow. The ledger runs again, so a sale or a refill is paid in the step the ship asks for it |
 | **6. Picture** | `LocalToWorldSystem` → `ShipExtentSystem` → `CameraTrackerSystem` → `ClaySunlightSystem` | Drawn positions come from this step's rules |
 | **7. Screen** | `SalvageHudSystem` → `AutoSaveSystem` and `ClayDeliverySystem` | The first two read the finished step. The third puts lighter clay meshes on ships as soon as they are ready |
 
