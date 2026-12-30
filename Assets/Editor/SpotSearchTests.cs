@@ -87,8 +87,8 @@ namespace SpaceJunkyard.Tests
             }
             var last = Find(ship, ShipClay.Booster);
             Assert.IsFalse(last.Found);
-            Assert.Greater(last.Tried, hull, "No place is left out");
-            Assert.LessOrEqual(last.Tried, hull + 20);
+            Assert.Greater(last.Tried, 2 * hull, "No place is left out, neither at first nor on the closer look");
+            Assert.LessOrEqual(last.Tried, 2 * (hull + 20));
             Assert.Less(hull, 600, "Only around the hull");
         }
 
@@ -114,6 +114,18 @@ namespace SpaceJunkyard.Tests
                 ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Tank, new Vector3(4, 0, 4)));
             }
             Assert.IsFalse(Tap(ship, id, count));
+        }
+
+        // The last hold that Mochi has room for takes more corrections than a quick try makes.
+        [Test]
+        public void ATapNeverRefusesWhatTheFullSearchFindsAPlaceFor()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            while (Tap(ship, "hold.standard"))
+            {
+            }
+            var full = SpotSearch.Find(ShipBlueprintTests.Catalog(), "hold.standard", ship, ShipBlueprintTests.Mochi(), hasty: false);
+            Assert.IsFalse(full.Found, $"{ship.Parts.Count} parts, {full.Pose.position}");
         }
 
         [Test]

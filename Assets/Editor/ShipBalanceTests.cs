@@ -198,37 +198,43 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, Of(ship, out _).Push);
         }
 
-        // As if boosters did not burn, so that there is no balance to look for.
+        // As if boosters did not burn, so that there is no balance to look for. Compared with the search that takes its time.
         [TestCase("collector.scoop", 1, 7)]
         [TestCase("frame.beam", 2, 3)]
         public void WhereNothingBalancesATapGoesWhereItWouldWithoutBalance(string id, int count, int taps)
         {
             var catalog = UnityEngine.Object.Instantiate(ShipBlueprintTests.Catalog());
-            using var changed = new UnityEditor.SerializedObject(catalog);
-            var modules = changed.FindProperty("_modules");
-            for (var i = 0; i < modules.arraySize; i++)
+            try
             {
-                modules.GetArrayElementAtIndex(i).FindPropertyRelative("BurnSeconds").floatValue = 0;
-            }
-            changed.ApplyModifiedPropertiesWithoutUndo();
-            var ship = ShipBlueprintTests.Mochi();
-            ship.Parts.RemoveAll(part => part.Id is "drive.booster" or "solar.wing");
-            ship.Parts.Insert(1, ShipLaunchTests.Part("drive.booster", new Vector3(4, 0, 0), Quaternion.Euler(0, 90, 0)));
-            for (var i = 0; i < taps; i++)
-            {
-                var spot = Presentation.SpotSearch.Find(ShipBlueprintTests.Catalog(), id, ship, ShipBlueprintTests.Mochi(), count);
-                var plain = Presentation.SpotSearch.Find(catalog, id, ship, ShipBlueprintTests.Mochi(), count);
-                Assert.IsTrue(spot.Found && plain.Found, $"{i}");
-                Assert.AreEqual(plain.Pose, spot.Pose, $"{i}");
-                Assert.IsTrue(plain.Copies == spot.Copies, $"{i}");
-                ship.Parts.Add(ShipLaunchTests.Part(id, spot.Pose.position, spot.Pose.rotation));
-                foreach (var copy in spot.Copies)
+                using var changed = new UnityEditor.SerializedObject(catalog);
+                var modules = changed.FindProperty("_modules");
+                for (var i = 0; i < modules.arraySize; i++)
                 {
-                    ship.Parts.Add(ShipLaunchTests.Part(id, copy.position, copy.rotation));
+                    modules.GetArrayElementAtIndex(i).FindPropertyRelative("BurnSeconds").floatValue = 0;
                 }
-                Assert.AreEqual(0, Of(ship, out _).Push, $"{i}");
+                changed.ApplyModifiedPropertiesWithoutUndo();
+                var ship = ShipBlueprintTests.Mochi();
+                ship.Parts.RemoveAll(part => part.Id is "drive.booster" or "solar.wing");
+                ship.Parts.Insert(1, ShipLaunchTests.Part("drive.booster", new Vector3(4, 0, 0), Quaternion.Euler(0, 90, 0)));
+                for (var i = 0; i < taps; i++)
+                {
+                    var spot = Presentation.SpotSearch.Find(ShipBlueprintTests.Catalog(), id, ship, ShipBlueprintTests.Mochi(), count);
+                    var plain = Presentation.SpotSearch.Find(catalog, id, ship, ShipBlueprintTests.Mochi(), count, hasty: false);
+                    Assert.IsTrue(spot.Found && plain.Found, $"{i}");
+                    Assert.AreEqual(plain.Pose, spot.Pose, $"{i}");
+                    Assert.IsTrue(plain.Copies == spot.Copies, $"{i}");
+                    ship.Parts.Add(ShipLaunchTests.Part(id, spot.Pose.position, spot.Pose.rotation));
+                    foreach (var copy in spot.Copies)
+                    {
+                        ship.Parts.Add(ShipLaunchTests.Part(id, copy.position, copy.rotation));
+                    }
+                    Assert.AreEqual(0, Of(ship, out _).Push, $"{i}");
+                }
             }
-            UnityEngine.Object.DestroyImmediate(catalog);
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(catalog);
+            }
         }
 
         // The hull, engines and one more part are the most that a ship can have.

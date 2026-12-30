@@ -160,9 +160,9 @@ namespace SpaceJunkyard.Presentation
         // Leaves a part where it is if it may stay there. Otherwise it goes out or in, no farther than it has to. False if
         // there is no such place either, or if an engine would burn into the clay.
         // Cover is how much of each piece is hidden already, for whoever tries many places. As a field it would make the seat
-        // of a part in hand too large to be passed on.
+        // of a part in hand too large to be passed on. A hasty look may miss a place that takes many corrections.
         internal readonly bool TrySeat(ClayPiece piece, in Stance stance, in PartStand stand, ref Pose part,
-            in FixedList512Bytes<float> cover = default)
+            in FixedList512Bytes<float> cover = default, bool hasty = false)
         {
             if (stand.Burns(part.rotation, stance.Normal))
             {
@@ -174,7 +174,8 @@ namespace SpaceJunkyard.Presentation
             ship.Pieces.Add(piece);
             var moved = new PartSet();
             moved.Add(last);
-            var place = new SeatSearch(ship, ~(moved | Loose), 0, cover).SettleSoon(moved, last, stance.Normal);
+            var search = new SeatSearch(ship, ~(moved | Loose), 0, cover);
+            var place = hasty ? search.SettleSoon(moved, last, stance.Normal) : search.Settle(moved, last, stance.Normal, default);
             part.position = place.Center;
             return place.Valid;
         }

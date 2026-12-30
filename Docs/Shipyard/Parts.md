@@ -119,7 +119,7 @@ Room for the wings counts only while every wing on the ship has it. If one is bl
 
 On a ship with engines, a place where it has a balanced push comes before all others, or a hold swapped for a larger one could ground it. `PushKeeper` checks this with a quick look, as the full search for the best direction takes too long for a tap. If the ship tips everywhere, or at all of the first 200 places, balance does not count and the part goes where the other rules put it. An engine is not checked, since it changes the push itself.
 
-A tap on a crowded ship may look at over 400 places, so each gets only a quick try: it is given up at once if three parts would be too deep there, and after three corrections otherwise. A part in hand gets twelve.
+A tap on a crowded ship may look at over 400 places, so each gets only a quick try first: it is given up at once if three parts would be too deep there, and after three corrections otherwise. Only if that finds nothing, or if balance does not count, each place gets the full twelve corrections, as a part in hand does. So a tap never says that there is no room where the full search would find some.
 
 **Tests:** `ClayMassTests`, `SeatTests`, `HandSeatTests`, `HandStayTests`, `FootingTests`, `FoldLineTests` and `SpotSearchTests` for places and copies, `PanelSpaceTests` and `ShipLaunchTests` for wings, `PartDefinitionTests` and `PartTableTests` for the files.
 
