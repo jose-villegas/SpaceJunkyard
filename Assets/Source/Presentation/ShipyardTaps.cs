@@ -15,6 +15,7 @@ namespace SpaceJunkyard.Presentation
         private int _spotFor;
         // Launch or Save, pressed while parts still wait.
         private Action _afterTaps;
+        private int _afterTapsFor;
 
         internal bool Placing => _taps.Count > 0;
 
@@ -75,6 +76,7 @@ namespace SpaceJunkyard.Presentation
 
         private void Place()
         {
+            CancelChangedTapAction();
             var (tap, spot) = (_taps[0], _spot.Finish());
             _taps.RemoveAt(0);
             var places = new List<Pose> { spot.Pose };
@@ -84,6 +86,8 @@ namespace SpaceJunkyard.Presentation
             }
             if (spot.Found && _draft.TryAdd(tap.Id, places))
             {
+                // This was already asked for when Save or Launch was pressed.
+                _afterTapsFor = _draft.Revision;
                 _selected = _draft.Blueprint.Parts.Count - tap.Count;
                 GameSound.Act(GameSound.Book.Place);
                 Refresh();
@@ -144,7 +148,16 @@ namespace SpaceJunkyard.Presentation
             }
             GameSound.Await();
             _afterTaps = press;
+            _afterTapsFor = _draft.Revision;
             return true;
+        }
+
+        private void CancelChangedTapAction()
+        {
+            if (_afterTapsFor != _draft.Revision)
+            {
+                _afterTaps = null;
+            }
         }
 
         private void ShowTaps()
@@ -154,7 +167,8 @@ namespace SpaceJunkyard.Presentation
             _hud.ShowWaiting(Placing && Time.unscaledTime - _taps[0].Time > Patience ? _taps[0].Id : null);
         }
 
-        // For whoever cannot go on without the parts.
+#if UNITY_EDITOR
+        // Existing editor tests can continue in the same frame.
         internal void FinishTaps()
         {
             while (Placing && !_holding)
@@ -163,5 +177,6 @@ namespace SpaceJunkyard.Presentation
                 Place();
             }
         }
+#endif
     }
 }

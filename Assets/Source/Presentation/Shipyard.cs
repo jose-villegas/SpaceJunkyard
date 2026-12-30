@@ -373,6 +373,7 @@ namespace SpaceJunkyard.Presentation
                 _inspection = ShipInspection.Of(_draft.Specs, _budget);
                 // A launch that waits is about another design.
                 _launching = _departing = false;
+                CancelChangedTapAction();
                 StartCheck();
             }
             _hud.Show(_draft, _inspection, _selected, _holding, Placing);
@@ -506,8 +507,7 @@ namespace SpaceJunkyard.Presentation
 
         private void AskReset()
         {
-            LetGo();
-            _hud.Ask(new YardQuestion
+            Ask(new YardQuestion
             {
                 Ask = "yard.resetAsk", Note = "yard.resetNote", Yes = "yard.reset", Agreed = ResetDraft
             });
@@ -706,15 +706,21 @@ namespace SpaceJunkyard.Presentation
 
         private void AskDelete(ShipFile file, string name)
         {
-            LetGo();
             // This version cannot open it, but the ship may be whole.
             var hope = file.Fault is ShipFault.Newer or ShipFault.UnknownPart;
-            _hud.Ask(new YardQuestion
+            Ask(new YardQuestion
             {
                 ForGood = true,
                 Ask = "yard.deleteAsk", Note = hope ? "yard.deleteNewer" : "yard.deleteNote", Yes = "yard.delete",
                 Agreed = () => Delete(file), Name = name, InList = true
             });
+        }
+
+        private void Ask(YardQuestion question)
+        {
+            LetGo();
+            _afterTaps = null;
+            _hud.Ask(question);
         }
 
         private void Delete(ShipFile file)

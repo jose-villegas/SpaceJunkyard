@@ -1,4 +1,5 @@
 using System.Collections;
+using System.IO;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
@@ -85,12 +86,13 @@ namespace SpaceJunkyard.Tests
             yield return OpenTapYard();
             var start = Count();
             TapOnly("tank.standard");
+            TapOnly("hold.standard");
             Press("save");
             yield return Within(5, () => !_yard.Placing);
             Assert.AreEqual("Design saved", Status());
             Hands("ResetDraft");
             OpenSaved();
-            Assert.AreEqual(start + 1, Count());
+            Assert.AreEqual(start + 2, Count());
         }
 
         [UnityTest]
@@ -122,6 +124,55 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsFalse(Hidden<bool>("_launching") || Hidden<bool>("_departing") || Hidden<bool>("_launched"));
             Assert.AreEqual((start, 0), (Count(), Launches()));
+        }
+
+        [UnityTest]
+        public IEnumerator RemovingAHeldPartCancelsTheActionWaitingForATap([Values("launch", "save")] string action)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTapYard();
+            yield return Settle();
+            var start = Count();
+            var saved = File.ReadAllText(_yard.DraftPath);
+            TapOnly("tank.standard");
+            Press(action);
+            Assert.IsNotNull(Hidden<System.Action>("_afterTaps"));
+
+            var booster = At(Part(2).Position);
+            Touch(0, booster, TouchPhase.Began);
+            Assert.IsTrue(Hidden<bool>("_holding"));
+            yield return null;
+            Assert.IsTrue(_yard.Placing);
+            Press("remove");
+            Assert.IsTrue(_yard.Placing);
+            Assert.IsNull(Hidden<System.Action>("_afterTaps"));
+
+            yield return Settle();
+            Assert.AreEqual(start, Count(), "One booster was removed and the waiting tank was placed");
+            Assert.AreEqual("tank.standard", Part(start - 1).Id);
+            Assert.AreEqual(0, Launches());
+            Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath));
+        }
+
+        [UnityTest]
+        public IEnumerator AResetQuestionCancelsTheActionWaitingForATap([Values("launch", "save")] string action)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTapYard();
+            var start = Count();
+            var saved = File.ReadAllText(_yard.DraftPath);
+            TapOnly("tank.standard");
+            Press(action);
+            Assert.IsNotNull(Hidden<System.Action>("_afterTaps"));
+
+            Press("reset");
+            Assert.AreEqual("Reset the design?", _root.Q<Label>("ask-question").text);
+            Assert.IsNull(Hidden<System.Action>("_afterTaps"));
+            yield return Settle();
+            Assert.IsTrue(_root.Q("ask").ClassListContains("shown"), "The question was left open");
+            Assert.AreEqual(start + 1, Count(), "The part may still be placed");
+            Assert.AreEqual(0, Launches());
+            Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath));
         }
 
         // By its button, and when its scene goes without another update.
