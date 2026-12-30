@@ -7,8 +7,6 @@ namespace SpaceJunkyard.Presentation
     // The part supplies its own glyph and name; the same ink as flight makes its pointer.
     internal sealed class PartNameLabel : IDisposable
     {
-        private const float AcrossName = -100;
-        private const float HalfHeight = -50;
         private readonly VisualElement _root;
         private readonly VisualElement _layer;
         private readonly OrbitBead _bead = new(LabelSign.None);
@@ -46,6 +44,7 @@ namespace SpaceJunkyard.Presentation
             Body.Add(Text = text);
             text.AddToClassList("part-pointing-name");
             ClayFaces.Dress(Body);
+            _bead.RegisterCallback<GeometryChangedEvent>(BeadMeasured);
             root.RegisterCallback<CustomStyleResolvedEvent>(Paint);
             _layer.generateVisualContent += Draw;
             Hide();
@@ -54,6 +53,7 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             _root.UnregisterCallback<CustomStyleResolvedEvent>(Paint);
+            _bead.UnregisterCallback<GeometryChangedEvent>(BeadMeasured);
             _layer.generateVisualContent -= Draw;
             _layer.RemoveFromHierarchy();
         }
@@ -101,18 +101,27 @@ namespace SpaceJunkyard.Presentation
                 }
             }
             var start = _layer.WorldToLocal(bead);
-            // Tie it to the bead even while a new name's width is being laid out.
-            Body.style.left = start.x + Head / 2 * (left ? 1 : -1);
-            Body.style.top = start.y;
-            Body.style.translate = new Translate(Length.Percent(left ? AcrossName : 0), Length.Percent(HalfHeight));
             Body.style.opacity = opacity;
             Text.style.opacity = fold;
             var end = _layer.WorldToLocal(mark);
             if (_start != start || _mark != end || _opacity != opacity || _dot != dot)
             {
                 (_start, _mark, _opacity, _dot) = (start, end, opacity, dot);
+                MoveBead();
                 _layer.MarkDirtyRepaint();
             }
+        }
+
+        private void BeadMeasured(GeometryChangedEvent evt)
+        {
+            MoveBead();
+        }
+
+        private void MoveBead()
+        {
+            // Keep layout at the origin: moving its edges would round the bead's width differently from frame to frame.
+            var offset = _start - _bead.layout.center;
+            Body.style.translate = new Translate(offset.x, offset.y);
         }
 
         private void Paint(CustomStyleResolvedEvent evt)
