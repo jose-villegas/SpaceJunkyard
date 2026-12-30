@@ -54,6 +54,37 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void TheYardSearchesOncePerChangeAndDoesNotStepAtRest()
+        {
+            var tag = new PartLabelPlace();
+            var mark = Bench.center;
+            var around = Around("offset", new Vector2(34, 22), mark);
+            Assert.IsTrue(tag.Follow(0, mark, Size, 21, around, Frame, out var first));
+            Assert.AreEqual(1, tag.Searches);
+            Assert.IsTrue(tag.Follow(0, mark, Size, 21, around, Frame, out var still));
+            Assert.IsFalse(tag.Changed);
+            Assert.AreEqual(first, still);
+            Assert.AreEqual(1, tag.Searches);
+
+            around.Actions = new Rect(first, Size);
+            Assert.IsTrue(tag.Follow(0, mark, Size, 21, around, Frame, out _));
+            Assert.IsTrue(tag.Moving);
+            for (var i = 0; i < 120; i++)
+            {
+                Assert.IsTrue(tag.Follow(0, mark, Size, 21, around, Frame, out _));
+                Assert.AreEqual(2, tag.Searches);
+            }
+            Assert.IsFalse(tag.Moving);
+            Assert.IsFalse(tag.Changed);
+
+            // The gizmo can change a stroke in place without replacing its list.
+            var strokes = (YardGizmo.LabelStroke[])around.Handles;
+            strokes[0] = new YardGizmo.LabelStroke(mark, mark + Vector2.left * 50, 8);
+            Assert.IsTrue(tag.Follow(0, mark, Size, 21, around, Frame, out _));
+            Assert.AreEqual(3, tag.Searches);
+        }
+
+        [Test]
         public void ALongPartKeepsItsLineAsTheBeadTurnsAndTheViewZooms()
         {
             var tag = new PartLabelPlace();

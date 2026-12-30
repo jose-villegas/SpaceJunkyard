@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SpaceJunkyard.Presentation.Labels;
 using UnityEngine;
@@ -29,10 +30,15 @@ namespace SpaceJunkyard.Presentation
         private const float KeepGoal = 0.2f;
         private const float PartOverlapCost = 8;
         private const float PixelSlack = 1.5f;
+        private readonly List<Rect> _others = new();
+        private readonly List<YardGizmo.LabelStroke> _handles = new();
         private LabelCircle _circle;
         private LabelFold _fold;
         private int _part = -1;
         private (int Reach, int Angle, bool Left)? _goal;
+        private (float Angle, float Distance, bool Left) _picked;
+        private (Vector2 Mark, Vector2 Size, float Head, Rect Part, Rect Bench, Rect Actions, bool Reduced) _inputs;
+        private Vector2 _position;
 
         internal Vector2 Bead { get; private set; }
         internal Vector2 Mark { get; private set; }
@@ -40,6 +46,8 @@ namespace SpaceJunkyard.Presentation
         internal bool Left => _fold.Left;
         internal bool Moving => _circle.Moving || _fold.Moving;
         internal float Fold { get; private set; }
+        internal bool Changed { get; private set; }
+        internal int Searches { get; private set; }
 
         internal Vector2 End(Rect box)
         {
@@ -73,14 +81,71 @@ namespace SpaceJunkyard.Presentation
             {
                 Leave();
                 _part = part;
+                Changed = true;
             }
-            Mark = mark;
+            else
+            {
+                Changed = false;
+            }
+            var inputs = (mark, size, head, around.Part, around.Bench, around.Actions, UiMotion.Reduced);
+            Changed |= !_inputs.Equals(inputs) || ListsChanged(around);
+            if (Changed)
+            {
+                _inputs = inputs;
+                Remember(_others, around.Others);
+                Remember(_handles, around.Handles);
+                Search(around);
+            }
+            if (_goal.HasValue && (Changed || Moving))
+            {
+                Move(seconds);
+                Changed = true;
+            }
+            position = _position;
+            return _goal.HasValue;
+        }
+
+        private bool ListsChanged(in Surroundings around) =>
+            !Same(_others, around.Others, static (a, b) => a.Equals(b)) ||
+            !Same(_handles, around.Handles, static (a, b) =>
+                a.From.Equals(b.From) && a.To.Equals(b.To) && a.Width == b.Width);
+
+        private static bool Same<T>(List<T> saved, IReadOnlyList<T> current, Func<T, T, bool> equal)
+        {
+            if (saved.Count != (current?.Count ?? 0))
+            {
+                return false;
+            }
+            for (var i = 0; i < saved.Count; i++)
+            {
+                if (!equal(saved[i], current[i]))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static void Remember<T>(List<T> saved, IReadOnlyList<T> current)
+        {
+            saved.Clear();
+            for (var i = 0; i < (current?.Count ?? 0); i++)
+            {
+                saved.Add(current[i]);
+            }
+        }
+
+        private V2 Half() => new(Mathf.Max(Mark.x - _inputs.Part.xMin, _inputs.Part.xMax - Mark.x),
+            Mathf.Max(Mark.y - _inputs.Part.yMin, _inputs.Part.yMax - Mark.y));
+
+        private void Search(in Surroundings around)
+        {
+            Searches++;
+            Mark = _inputs.Mark;
             var wish = -Mathf.PI / 2;
-            var half = new V2(Mathf.Max(mark.x - around.Part.xMin, around.Part.xMax - mark.x),
-                Mathf.Max(mark.y - around.Part.yMin, around.Part.yMax - mark.y));
+            var half = Half();
             var best = float.PositiveInfinity;
-            var picked = default((float Angle, float Distance, bool Left));
-            var goal = _goal;
+            (int Reach, int Angle, bool Left)? goal = null;
             for (var reach = 0; reach < Reaches && best > reach * Farther - KeepGoal; reach++)
             {
                 for (var i = 0; i < LabelCircle.Angles; i++)
@@ -88,37 +153,35 @@ namespace SpaceJunkyard.Presentation
                     var angle = LabelCircle.At(wish, i);
                     var ray = LabelCircle.Ray(angle);
                     var distance = LeastDistance(ray, half) + reach * SearchStep;
-                    var at = mark + new Vector2(ray.X, ray.Y) * distance;
+                    var at = Mark + new Vector2(ray.X, ray.Y) * distance;
                     var left = ray.X < 0;
                     var turn = _circle.Cost(angle, wish, 1) + reach * Farther;
-                    var cost = Cost(Box(at, size, head, left), around, turn - Bias(reach, i, left), best);
-                    var mirror = Cost(Box(at, size, head, !left), around, turn + OtherSide - Bias(reach, i, !left), Mathf.Min(best, cost));
+                    var cost = Cost(Box(at, _inputs.Size, _inputs.Head, left), around, turn - Bias(reach, i, left), best);
+                    var mirror = Cost(Box(at, _inputs.Size, _inputs.Head, !left), around, turn + OtherSide - Bias(reach, i, !left), Mathf.Min(best, cost));
                     if (mirror < cost)
                     {
                         (cost, left) = (mirror, !left);
                     }
                     if (cost < best)
                     {
-                        (best, picked) = (cost, (angle, distance, left));
+                        (best, _picked) = (cost, (angle, distance, left));
                         goal = (reach, i, left);
                     }
                 }
             }
-            position = default;
-            if (float.IsPositiveInfinity(best))
-            {
-                return false;
-            }
             _goal = goal;
-            var offset = _circle.Follow(picked.Angle, picked.Distance, seconds, UiMotion.Reduced);
-            var direction = V2.Normalize(offset);
-            var distanceShown = Mathf.Max(offset.Length(), LeastDistance(direction, half));
-            Bead = Mark + new Vector2(direction.X, direction.Y) * distanceShown;
-            Fold = _fold.Follow(picked.Left, seconds, UiMotion.Reduced);
-            position = Box(Bead, size, head, Left).min;
-            return true;
+        }
 
-            float Bias(int reach, int angle, bool left) => _goal == (reach, angle, left) ? KeepGoal : 0;
+        private float Bias(int reach, int angle, bool left) => _goal == (reach, angle, left) ? KeepGoal : 0;
+
+        private void Move(float seconds)
+        {
+            var offset = _circle.Follow(_picked.Angle, _picked.Distance, seconds, _inputs.Reduced);
+            var direction = V2.Normalize(offset);
+            var distanceShown = Mathf.Max(offset.Length(), LeastDistance(direction, Half()));
+            Bead = Mark + new Vector2(direction.X, direction.Y) * distanceShown;
+            Fold = _fold.Follow(_picked.Left, seconds, _inputs.Reduced);
+            _position = Box(Bead, _inputs.Size, _inputs.Head, Left).min;
         }
 
         private static float LeastDistance(V2 direction, V2 half)
@@ -133,9 +196,9 @@ namespace SpaceJunkyard.Presentation
             {
                 return float.PositiveInfinity;
             }
-            return turn + (PartOverlapCost * SafeArea.Overlap(box, around.Part) +
-                ForeignWeight * Foreign(box, around.Others)) / (box.width * box.height) +
-                HandleCost * Covered(box, around.Handles);
+            var cost = turn + (PartOverlapCost * SafeArea.Overlap(box, around.Part) +
+                ForeignWeight * Foreign(box, around.Others)) / (box.width * box.height);
+            return cost + HandleCost * Covered(box, around.Handles, (best - cost) / HandleCost);
         }
 
         private static Rect Box(Vector2 bead, Vector2 size, float head, bool left)
@@ -154,12 +217,12 @@ namespace SpaceJunkyard.Presentation
             return most;
         }
 
-        private static int Covered(Rect name, IReadOnlyList<YardGizmo.LabelStroke> handles)
+        private static int Covered(Rect name, IReadOnlyList<YardGizmo.LabelStroke> handles, float needed)
         {
             var count = 0;
             var box = new LabelBox(new System.Numerics.Vector2(name.center.x, name.center.y),
                 new System.Numerics.Vector2(name.width, name.height));
-            for (var i = 0; i < (handles?.Count ?? 0); i++)
+            for (var i = 0; count < needed && i < (handles?.Count ?? 0); i++)
             {
                 var line = handles[i];
                 if (box.Crosses(new System.Numerics.Vector2(line.From.x, line.From.y),

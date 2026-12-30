@@ -89,6 +89,8 @@ namespace SpaceJunkyard.Presentation
         private readonly List<Rect> _neighbours = new();
         private (int Part, int Revision, Matrix4x4 Camera, Matrix4x4 Projection, Matrix4x4 Ship, Vector2 Size) _tagPointKey;
         private Vector2 _tagPoint;
+        private Rect _tagOutline;
+        private int _tagSpot = -1;
         private (int Part, int Revision) _tagCopiesKey = (-1, -1);
         private int _tagCopies;
 
@@ -820,7 +822,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Where the other parts show, as far as the name of the chosen one could come to them.
-        private List<Rect> Neighbours()
+        private void FindNeighbours()
         {
             _neighbours.Clear();
             var middle = SpotOf(_draft.Blueprint.Parts[_selected].Position);
@@ -832,28 +834,39 @@ namespace SpaceJunkyard.Presentation
                     _neighbours.Add(OutlineOf(part));
                 }
             }
-            return _neighbours;
         }
 
         private Vector2 PartLabelPoint(ShipPart part, Rect outline)
         {
             var middle = SpotOf(part.Position);
-            if (PartAt(middle))
+            var last = _tagSpot < 0 ? middle : OutlineSpot(outline, _tagSpot);
+            if (PartAt(last))
             {
+                return last;
+            }
+            if (_tagSpot >= 0 && PartAt(middle))
+            {
+                _tagSpot = -1;
                 return middle;
             }
             // Look for a visible piece when another part covers the centre.
-            const float Quarter = 0.25f;
-            foreach (var side in LabelBox.Around)
+            for (var i = 0; i < LabelBox.Around.Length; i++)
             {
-                var offset = new Vector2(side.X * outline.width, side.Y * outline.height) * Quarter;
-                var point = outline.center + offset;
-                if (PartAt(point))
+                var point = OutlineSpot(outline, i);
+                if (i != _tagSpot && PartAt(point))
                 {
+                    _tagSpot = i;
                     return point;
                 }
             }
             return middle;
+        }
+
+        private static Vector2 OutlineSpot(Rect outline, int index)
+        {
+            const float Quarter = 0.25f;
+            var side = LabelBox.Around[index];
+            return outline.center + new Vector2(side.X * outline.width, side.Y * outline.height) * Quarter;
         }
 
         private bool PartAt(Vector2 point)
@@ -876,21 +889,30 @@ namespace SpaceJunkyard.Presentation
                 }
                 if (_hud.ShowTag(part.Id, _tagCopies, out var size))
                 {
-                    var around = new PartLabelPlace.Surroundings
-                    {
-                        Part = OutlineOf(part), Others = Neighbours(), Bench = _hud.Bench, Actions = _hud.Actions,
-                        Handles = _gizmo.LabelStrokes()
-                    };
                     var key = (_selected, _draft.Revision, _camera.worldToCameraMatrix, _camera.projectionMatrix,
                         _ship.localToWorldMatrix, PanelSize());
                     if (!_tagPointKey.Equals(key))
                     {
-                        _tagPoint = PartLabelPoint(part, around.Part);
+                        if (_tagPointKey.Part != _selected)
+                        {
+                            _tagSpot = -1;
+                        }
+                        _tagOutline = OutlineOf(part);
+                        _tagPoint = PartLabelPoint(part, _tagOutline);
+                        FindNeighbours();
                         _tagPointKey = key;
                     }
+                    var around = new PartLabelPlace.Surroundings
+                    {
+                        Part = _tagOutline, Others = _neighbours, Bench = _hud.Bench, Actions = _hud.Actions,
+                        Handles = _gizmo.LabelStrokes()
+                    };
                     var mark = _tagPoint;
                     var placed = _tag.Follow(_selected, mark, size, _hud.TagHead, around, seconds, out _);
-                    _hud.PlaceTag(_tag.Bead, mark, _tag.Left, placed ? _tag.Opacity : 0, _tag.Fold);
+                    if (_tag.Changed)
+                    {
+                        _hud.PlaceTag(_tag.Bead, mark, _tag.Left, placed ? _tag.Opacity : 0, _tag.Fold);
+                    }
                 }
             }
             else
