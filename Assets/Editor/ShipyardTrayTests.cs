@@ -247,6 +247,14 @@ namespace SpaceJunkyard.Tests
             }
             Assert.Greater(_root.Q<Label>("cost").resolvedStyle.fontSize, _root.Q<Label>("cargo").resolvedStyle.fontSize,
                 "Money reads first");
+            var weight = _root.Q("weight-row");
+            var burn = _root.Q("burn-row");
+            var balance = _root.Q("balance");
+            Assert.AreEqual(weight.worldBound.width, burn.worldBound.width, 0.5f, "Equal travel columns");
+            Assert.AreEqual(_root.Q("weight").worldBound.yMin, _root.Q("burn").worldBound.yMin, 0.5f,
+                "The current weight and burn time line up");
+            Assert.IsTrue(weight.Contains(balance), "Balance belongs to full weight");
+            Assert.IsTrue(Inside(weight.worldBound, balance.worldBound), "Balance fits in its column");
         }
 
         [UnityTest]

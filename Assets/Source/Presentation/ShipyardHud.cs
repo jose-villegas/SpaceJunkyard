@@ -79,6 +79,7 @@ namespace SpaceJunkyard.Presentation
         private readonly VisualElement _ask;
         private readonly TextField _name;
         private readonly ScrollView _details;
+        private readonly VisualElement _designActions;
         private readonly DesignList _designs;
         private readonly VisualElement _status;
         private readonly MessageBox _messages;
@@ -259,6 +260,7 @@ namespace SpaceJunkyard.Presentation
             }
             _name = root.Q<TextField>("ship-name");
             _details = root.Q<ScrollView>("details");
+            _designActions = root.Q("design-actions");
             EdgeFades.Watch(_details);
             _edge = _details.Q(className: "fade-bottom");
             _status = root.Q("status");
@@ -1017,6 +1019,7 @@ namespace SpaceJunkyard.Presentation
         // its sizes.
         private void Arrange()
         {
+            PlaceDesignActions(_yard.ClassListContains("slim"));
             var compact = _yard.ClassListContains("compact");
             if (compact == _compact)
             {
@@ -1032,6 +1035,22 @@ namespace SpaceJunkyard.Presentation
             _yard.RemoveFromClassList("tray-shut");
             _yard.EnableInClassList("design-shut", compact && _yard.layout.width < RoomForBoth);
             MarkFolds();
+        }
+
+        private void PlaceDesignActions(bool scroll)
+        {
+            var parent = scroll ? _details.contentContainer : _design;
+            if (_designActions.parent == parent)
+            {
+                return;
+            }
+            var focused = _designActions.focusController.focusedElement as VisualElement;
+            var keepFocus = focused != null && _designActions.Contains(focused);
+            parent.Insert(scroll ? parent.childCount : _design.IndexOf(_details) + 1, _designActions);
+            if (keepFocus)
+            {
+                focused.Focus();
+            }
         }
 
         // Opens or folds a side panel. Where there is no room for both, opening one folds the other.

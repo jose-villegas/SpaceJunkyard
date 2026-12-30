@@ -55,7 +55,6 @@ Button {
     right: 18px;
     width: 264px;
 }
-/* Snug, so that every language's figures, reasons, Open and Save fit a desktop without sliding. */
 #design {
     padding: 10px 10px 11px;
 }
@@ -453,15 +452,19 @@ Button.glyph.active {
     background-repeat: no-repeat;
     -unity-background-image-tint-color: var(--text-quiet);
 }
-.balance-row {
-    align-items: center;
-    padding-right: 3px;
-}
-.refit .balance-row {
-    min-height: 53px;
+/* Reserve the same space above both current figures for the previous weight. */
+.refit .travel-pair > .spec {
+    padding-top: 21px;
 }
 .refit #weight-was {
     display: flex;
+}
+.travel-pair .caption {
+    padding-left: 0;
+}
+.weight-controls .caption {
+    flex-grow: 1;
+    flex-shrink: 1;
 }
 .message-focus-sign {
     width: 14px;
@@ -476,18 +479,19 @@ Button.glyph.active {
     -unity-background-image-tint-color: var(--text);
 }
 #weight-was {
-    align-self: flex-start;
-    margin-left: 25px;
+    position: absolute;
+    top: 0;
+    left: 25px;
 }
 #balance {
-    width: 75px;
+    width: 48px;
     height: 48px;
     flex-shrink: 0;
-    margin: 0;
+    margin: 0 0 0 3px;
     padding: 0;
 }
 .compact #balance {
-    width: 71px;
+    width: 44px;
     height: 44px;
 }
 .state-sign {
@@ -504,13 +508,13 @@ Button.glyph.active {
     height: 25px;
 }
 .state-picture {
-    width: 26px;
+    width: 21px;
     height: 100%;
     background-size: contain;
     -unity-background-image-tint-color: var(--button-ink);
 }
 .compact .state-picture {
-    width: 25px;
+    width: 19px;
 }
 .state-fold {
     overflow: hidden;
@@ -561,6 +565,10 @@ Button.glyph.active {
     align-self: flex-end;
     margin-left: 6px;
     color: var(--text-quiet);
+}
+/* Keep file buttons in sight unless the panel needs all its height for the scroll area. */
+#design-actions {
+    flex-shrink: 0;
 }
 #save, #open, #cancel {
     flex-grow: 1;
@@ -656,7 +664,7 @@ Button.glyph.active {
     display: flex;
 }
 /* Covered by the list, so no key reaches them. They keep their place and scroll for when it closes. */
-.choosing #ship-name, .choosing #details {
+.choosing #ship-name, .choosing #details, .choosing #design-actions {
     visibility: hidden;
 }
 /* Slides where the panel is shorter than the list. Cancel stays below it. */
