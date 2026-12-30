@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Localization;
+using Shared.Odometer;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
@@ -278,6 +279,7 @@ namespace SpaceJunkyard.Tests
                                 {
                                     Tap("solar.wing");
                                 }
+                                SettleYardNumbers();
                                 yield return null;
                                 yield return null;
                                 yield return Rolled();
@@ -793,6 +795,15 @@ namespace SpaceJunkyard.Tests
             foreach (var part in manager.GetBuffer<ReplacedClay>(ship).ToNativeArray(Allocator.Temp))
             {
                 Assert.IsTrue(manager.Exists(part.Value));
+            }
+        }
+
+        private void SettleYardNumbers()
+        {
+            var hud = Hidden<ShipyardHud>("_hud");
+            foreach (var figure in new[] { "cost", "left", "cargo", "flights" })
+            {
+                Field<NumberDrum>(hud, "_" + figure).Show(_root.Q<Label>(figure).text, direction: 0);
             }
         }
 

@@ -605,6 +605,7 @@ namespace SpaceJunkyard.Tests
                 text.Use(language);
                 for (var changed = 0; changed < 2; changed++)
                 {
+                    SettleYardNumbers();
                     yield return null;
                     yield return null;
                     yield return Rolled();
