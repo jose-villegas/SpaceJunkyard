@@ -2,6 +2,7 @@
 // picture that is not in the yard. bake.py builds and runs it.
 #include <atomic>
 #include <thread>
+#include "prints.h"
 #include "yard.h"
 
 using namespace std;
@@ -119,7 +120,7 @@ namespace
     class Bake
     {
     public:
-        explicit Bake(const Yard& yard) : _yard(yard), _space(yard), _lights(yard.lights), _keys(yard.hasKey)
+        Bake(const Yard& yard, const Prints& prints) : _yard(yard), _prints(prints), _space(yard), _lights(yard.lights), _keys(yard.hasKey)
         {
             // The planet below the hatch: wide, blue, and so far away that it is no thing in the yard.
             const V at{-9, -16, 8}, aim = norm(at * -1), u = norm(cross({0, 1, .01f}, aim)), v = cross(aim, u);
@@ -149,6 +150,7 @@ namespace
 
     private:
         const Yard& _yard;
+        const Prints& _prints;
         const Space _space;
         vector<Light> _lights;
         const int _keys;
@@ -179,9 +181,16 @@ namespace
             _space.near(p, solid);
             const Solid& s = _yard.solids[solid];
             const Place& place = _yard.places[s.place];
-            const V normal = norm({near({p.x + h, p.y, p.z}) - near({p.x - h, p.y, p.z}), near({p.x, p.y + h, p.z}) - near({p.x, p.y - h, p.z}),
+            V normal = norm({near({p.x + h, p.y, p.z}) - near({p.x - h, p.y, p.z}), near({p.x, p.y + h, p.z}) - near({p.x, p.y - h, p.z}),
                 near({p.x, p.y, p.z + h}) - near({p.x, p.y, p.z - h})});
-            return {p, normal, partPaint(*place.part, place.own(p)) * place.tint, s.glass};
+            const V paint = partPaint(*place.part, place.own(p)) * place.tint;
+            if (s.glass >= 0) return {p, normal, paint, s.glass};
+            // Prints are as large on a large piece as on a small one, and each piece has others.
+            V bent{dot(normal, place.x), dot(normal, place.y), dot(normal, place.z)};
+            const V other = V{.37f, .71f, .53f} * (float)(s.place % 997);
+            const float lighter = _prints.press(place.own(p) * place.scale + other, bent);
+            normal = place.turn(bent);
+            return {p, normal, paint * lighter, s.glass};
         }
 
         // Around the normal, more often straight out.
@@ -271,12 +280,14 @@ namespace
 
 int main(int count, char** given)
 {
-    if (count < 15) refuse("bake yard pigments out width height middleX middleY sizeX sizeY samples fromRow toRow threads folder...");
-    PartFiles parts(vector<string>(given + 14, given + count), given[2]);
+    if (count < 16) refuse("bake yard pigments prints out width height middleX middleY sizeX sizeY samples fromRow toRow threads folder...");
+    PartFiles parts(vector<string>(given + 15, given + count), given[2]);
     const Yard yard(given[1], parts);
+    const Prints prints(given[3]);
+    given++;
     const int width = atoi(given[4]), height = atoi(given[5]), samples = atoi(given[10]), from = atoi(given[11]), to = atoi(given[12]);
     const float middleX = atof(given[6]), middleY = atof(given[7]), wide = atof(given[8]) / width, high = atof(given[9]) / height;
-    const Bake bake(yard);
+    const Bake bake(yard, prints);
     vector<float> picture((size_t)width * (to - from) * Channels);
     atomic<int> next{from};
     auto work = [&]

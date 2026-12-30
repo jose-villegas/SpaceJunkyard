@@ -23,6 +23,7 @@ YARD = ASSETS / "Yards" / "yard.bay.yard"
 FOLDERS = [ASSETS / "Kit", ASSETS / "Ships" / "Resources" / "Parts"]
 PAINT = ASSETS / "Source" / "Presentation" / "Editor" / "PartBake.cs"
 CLAY = ASSETS / "Art" / "Clay"
+PRINTS = CLAY / "Impressions.png"
 AROUND = json.loads(YARD.read_text("utf-8"))["Picture"]
 # Name, middle and size in units of the view, and whether the key lamp's share is kept: only the ship's surroundings need it.
 # The first is the sharp one, as YardDock has it. The second reaches as far as the yard's file says.
@@ -47,6 +48,14 @@ def pigments():
     return "".join(f"{name} {r} {g} {b}\n" for name, r, g, b in found)
 
 
+def prints(path):
+    """The fingerprints of the clay for the baker: their side, then the pixels from the bottom up, as shaders read them."""
+    pixels = np.asarray(Image.open(PRINTS).convert("RGB"))[::-1]
+    if pixels.shape[0] != pixels.shape[1] or pixels.shape[0] & (pixels.shape[0] - 1):
+        raise SystemExit(f"{PRINTS} is no square with a power of two")
+    path.write_bytes(np.int32(pixels.shape[0]).tobytes() + pixels.tobytes())
+
+
 def build(work):
     program = work / "bake.exe"
     # No AVX: GCC on Windows misaligns its stack.
@@ -57,10 +66,11 @@ def build(work):
 
 def fingerprint():
     """Changes with everything a picture depends on, however the lines of the files end."""
-    files = [YARD, PAINT, *sorted(SOURCE.glob("*.h")), SOURCE / "bake.cpp", *(f for d in FOLDERS for f in sorted(d.glob("*.part")))]
+    files = [YARD, PAINT, PRINTS, *sorted(SOURCE.glob("*.h")), SOURCE / "bake.cpp", *(f for d in FOLDERS for f in sorted(d.glob("*.part")))]
     digest = hashlib.sha256()
     for file in files:
-        digest.update(file.name.encode() + b"\0" + file.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+        content = file.read_bytes()
+        digest.update(file.name.encode() + b"\0" + (content if file == PRINTS else content.replace(b"\r\n", b"\n")) + b"\0")
     return digest.hexdigest()[:16]
 
 
@@ -71,6 +81,8 @@ def bake(program, work, picture, wide, high, samples, threads):
     folder.mkdir(exist_ok=True)
     paint = work / "pigments.txt"
     paint.write_text(pigments(), "utf-8")
+    pressed = work / "prints.bin"
+    prints(pressed)
     strips = []
     for row in range(0, high, ROWS):
         end = min(high, row + ROWS)
@@ -78,7 +90,7 @@ def bake(program, work, picture, wide, high, samples, threads):
         if not strip.exists():
             part = strip.with_suffix(".part")
             numbers = [wide, high, *middle, *size, samples, row, end, threads]
-            subprocess.run([str(program), str(YARD), str(paint), str(part), *map(str, numbers), *map(str, FOLDERS)], check=True)
+            subprocess.run([str(program), str(YARD), str(paint), str(pressed), str(part), *map(str, numbers), *map(str, FOLDERS)], check=True)
             part.replace(strip)
         strips.append(np.memmap(strip, np.float32, "r", shape=(end - row, wide, CHANNELS)))
     return strips
@@ -116,7 +128,7 @@ def clean(a):
             other = sum(shift(other, j, i) for j in (-1, 0, 1) for i in (-1, 0, 1)) / 9
             bend = ((normal - shift(normal, y, x)) ** 2).sum(-1)
             step = np.abs(way - shift(way, y, x)) / (steep * (far + 1) * 1.5)
-            w = np.exp(-other / GRAIN ** 2 - bend / 0.12 - step - (far / REACH) ** 2) * (solid & shift(solid, y, x))
+            w = np.exp(-other / GRAIN ** 2 - bend / 0.03 - step - (far / REACH) ** 2) * (solid & shift(solid, y, x))
             total += w[..., None] * shift(light, y, x)
             weight += w
     light = np.where((weight > 1e-4)[..., None], total / np.maximum(weight, 1e-4)[..., None], light)
