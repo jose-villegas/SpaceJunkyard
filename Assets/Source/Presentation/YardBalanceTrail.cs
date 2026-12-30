@@ -23,6 +23,7 @@ namespace SpaceJunkyard.Presentation
         private Trail _way;
         private Trail _miss;
         private (int Sample, int Answer) _read = (-1, -1);
+        private int _design;
         private bool _flies;
         private Picture _due;
         private float _held;
@@ -37,12 +38,15 @@ namespace SpaceJunkyard.Presentation
         internal Picture Shown { get; private set; }
         internal int Version { get; private set; }
 
-        // Fresh marks start at their goals and know no earlier answer.
+        // Fresh marks, and those of another ship, start at their goals and know no earlier answer.
         internal void Follow(YardBalancePreview preview, float seconds, bool fresh)
         {
+            fresh |= _design != preview.DesignNumber;
+            _design = preview.DesignNumber;
             if (fresh)
             {
                 _engines.Clear();
+                _way = _miss = default;
                 (_flies, _push.Goal, _read) = (true, default, (-1, -1));
             }
             var read = (preview.SampleNumber, preview.ThrottleVersion);
@@ -63,6 +67,10 @@ namespace SpaceJunkyard.Presentation
             if (!fault.Individual)
             {
                 (_way.Goal, _miss.Goal) = (fault.Way, fault.Miss);
+                if (_way.At.Equals(Vector3.zero))
+                {
+                    (_way.At, _miss.At) = (_way.Goal, _miss.Goal);
+                }
             }
             if (preview.Engines.IsEmpty)
             {
@@ -72,8 +80,10 @@ namespace SpaceJunkyard.Presentation
             {
                 var balance = preview.Balance;
                 _flies = balance.Flies;
-                _push.Goal = _flies
-                    ? Vector3.ClampMagnitude((float3)(balance.Forward * balance.Push) * OneEngine, MaxReach) : _push.Goal;
+                if (_flies)
+                {
+                    _push.Goal = Vector3.ClampMagnitude((float3)(balance.Forward * balance.Push) * OneEngine, MaxReach);
+                }
             }
             _due = _flies ? Picture.Push : fault.Individual ? Picture.Opposed : Picture.Gap;
             ReadEngines(preview);
@@ -89,7 +99,14 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < preview.Engines.Length; i++)
             {
                 var part = preview.EnginePart(i);
-                _engines.Find(engine => !engine.Here && engine.Part.StandsLike(part))?.Take(part, i);
+                foreach (var engine in _engines)
+                {
+                    if (!engine.Here && engine.Part.StandsLike(part))
+                    {
+                        engine.Take(part, i);
+                        break;
+                    }
+                }
             }
             var working = 0;
             for (var i = 0; i < preview.Engines.Length; i++)
@@ -110,8 +127,16 @@ namespace SpaceJunkyard.Presentation
 
         private EngineTrail Find(ShipPart part, int order)
         {
-            var found = _engines.Find(engine => engine.Part == part) ??
-                _engines.Find(engine => !engine.Here && engine.Order == order && engine.Part.Id == part.Id);
+            EngineTrail found = null;
+            foreach (var engine in _engines)
+            {
+                if (engine.Part == part)
+                {
+                    found = engine;
+                    break;
+                }
+                found ??= !engine.Here && engine.Order == order && engine.Part.Id == part.Id ? engine : null;
+            }
             if (found == null)
             {
                 found = new EngineTrail();

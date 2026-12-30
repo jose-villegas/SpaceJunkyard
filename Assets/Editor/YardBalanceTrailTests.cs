@@ -44,7 +44,7 @@ namespace SpaceJunkyard.Tests
             _trail.Follow(_preview, Frame, true);
             var length = _trail.Push.magnitude;
             Assert.AreEqual(2 * YardBalanceTrail.OneEngine, length, 0.01f);
-            var share = 1 - Mathf.Exp(-15 * Frame);
+            var share = UiMotion.Follow(Frame);
             for (var frame = 1; frame <= 240; frame++)
             {
                 MoveTank(frame);
@@ -174,6 +174,21 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void AnotherShipStartsAfreshWithoutTheRedMarksOfTheOneBefore()
+        {
+            Turn(2);
+            Answer(default(ShipBalance));
+            _trail.Follow(_preview, Frame, true);
+            Assert.AreEqual(YardBalanceTrail.Picture.Opposed, _trail.Shown);
+            _draft.Load(ShipBlueprintTests.Mochi());
+            Answer(null);
+            _trail.Follow(_preview, Frame, false);
+            Assert.AreEqual(YardBalanceTrail.Picture.Push, _trail.Shown);
+            Assert.AreEqual(Vector3.zero, _trail.Push);
+            Assert.AreEqual(_preview.Fault.Centre, _trail.Centre);
+        }
+
+        [Test]
         public void WithLessMotionItJumpsButKeepsTheLastAnswer()
         {
             UiMotion.Reduced = true;
@@ -195,6 +210,10 @@ namespace SpaceJunkyard.Tests
         {
             var throttles = Enumerable.Repeat(1f, _draft.Blueprint.Parts.Count).ToArray();
             _preview.Show(_draft, default, true, false, answer, throttles);
+            if (answer is { } balance)
+            {
+                _draft.Balance(balance);
+            }
         }
 
         // The live answer, however long it takes.
