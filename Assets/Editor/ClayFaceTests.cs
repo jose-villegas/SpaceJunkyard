@@ -547,6 +547,31 @@ namespace SpaceJunkyard.Tests
             Assert.GreaterOrEqual(window.yMax - line.worldBound.yMax, clay.Shadow(Vector2.up), "Below it");
             Assert.GreaterOrEqual(line.worldBound.yMin - window.yMin, clay.Shadow(Vector2.down), "Above it");
             Assert.GreaterOrEqual(line.worldBound.xMin - window.xMin, clay.Shadow(Vector2.left), "At its left");
+
+            // On its way out and in it ends before its icon, and nothing of it shows above its place.
+            line.Leave(MessageEnd.SentAway);
+            yield return AssertCutWhileItMoves(list, line, "Out");
+            SetSale(Ship(World), 2);
+            yield return Within(5, () => line.Strays);
+            yield return AssertCutWhileItMoves(list, line, "In");
+            Assert.IsTrue(line.Shown);
+            Assert.Less(list.contentViewport.worldBound.xMin, line.worldBound.xMin - 1, "Room again once it stands");
+        }
+
+        private static IEnumerator AssertCutWhileItMoves(ScrollView list, PopUp line, string way)
+        {
+            var frames = 0;
+            yield return null;
+            while (line.Strays)
+            {
+                frames++;
+                var window = list.contentViewport.worldBound;
+                Assert.GreaterOrEqual(window.xMin, list.worldBound.xMin - 0.5f, $"{way}: under its icon");
+                Assert.IsTrue(line.Stands || window.yMin >= list.worldBound.yMin - 0.5f, $"{way}: above its place");
+                yield return null;
+            }
+            Assert.Greater(frames, 0, $"{way}: it was never on its way");
+            yield return LayoutSettles();
         }
 
         // A list that scrolls ends at the round corners of its panel, and so does its soft end, which has the shadow of the panel in it.

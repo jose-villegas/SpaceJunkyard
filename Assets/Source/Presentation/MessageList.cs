@@ -46,6 +46,7 @@ namespace SpaceJunkyard.Presentation
         // A finger or the wheel scrolled the list. Only a new warning or error moves it again, and no receipt.
         private bool _byHand;
         private bool _dragged;
+        private bool _scrolls;
         private float _before;
         // What comes now belongs to what the panel just changed to.
         private bool _atOnce;
@@ -315,9 +316,9 @@ namespace SpaceJunkyard.Presentation
             // a part of a pixel, which rounds their height anew and asks for another one, without end.
             _rows.style.maxHeight = most;
             // While everything is in sight there is nothing to scroll, so what misses a line is for the game.
-            var scrolls = Content > most + 0.5f;
-            var picking = scrolls ? PickingMode.Position : PickingMode.Ignore;
-            GiveShadows(!scrolls);
+            _scrolls = Content > most + 0.5f;
+            var picking = _scrolls ? PickingMode.Position : PickingMode.Ignore;
+            GiveShadows();
             for (var part = _stack; part != _panel; part = part.hierarchy.parent)
             {
                 part.pickingMode = picking;
@@ -325,16 +326,18 @@ namespace SpaceJunkyard.Presentation
             _scroll.ExecuteLater(0);
         }
 
-        // Around the lines, which stay where they are. While they scroll the next one would show there.
-        private void GiveShadows(bool room)
+        // Around the lines, which stay where they are. While they scroll the next one would show there. One on its way ends before
+        // the icon, or it would show at its round corners, and the last one goes with its place.
+        private void GiveShadows()
         {
             var style = _rows.contentViewport.style;
-            var share = room ? 1 : 0;
-            style.marginLeft = -(share * ShadowLeft);
+            var share = !_scrolls && _lines.Exists(line => line.View.Stands) ? 1 : 0;
+            var left = _lines.Exists(line => line.View.Strays) ? 0 : share;
+            style.marginLeft = -(left * ShadowLeft);
             style.marginTop = -(share * ShadowTop);
             style.marginRight = -(share * ShadowRight);
             style.marginBottom = -(share * ShadowBottom);
-            style.paddingLeft = share * ShadowLeft;
+            style.paddingLeft = left * ShadowLeft;
             style.paddingTop = share * ShadowTop;
             style.paddingRight = share * ShadowRight;
             style.paddingBottom = share * ShadowBottom;
@@ -433,6 +436,7 @@ namespace SpaceJunkyard.Presentation
                     _popUp.RegisterCallback<GeometryChangedEvent>(MeasureReceipt);
                 }
                 _popUp.Left += Leave;
+                _popUp.Moved += list.GiveShadows;
                 _over = list._panel.schedule.Execute(Expire);
                 _over.Pause();
             }
