@@ -43,10 +43,10 @@ namespace SpaceJunkyard.Tests
                     var centre = new Vector2(30, 30);
                     var unit = pe.Q(className: "bead").layout.height / 21;
                     pen.lineWidth = 5;
-                    pe.Point(pen, centre, centre + Vector2.down * (18 * unit), colors);
+                    pe.Point(pen, centre, centre + Vector2.down * (16 * unit), colors);
                     Assert.AreEqual(5, pen.lineWidth, "A nearby mark needs only the tip");
                     Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
-                    pe.Point(pen, centre, centre + Vector2.down * (20 * unit), colors);
+                    pe.Point(pen, centre, centre + Vector2.down * (18 * unit), colors);
                     Assert.AreEqual(1.5f, pen.lineWidth);
                     Assert.AreEqual(PaletteTests.Named("text"), (Color32)pen.strokeColor);
                     Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
@@ -213,7 +213,7 @@ namespace SpaceJunkyard.Tests
             var capture = Time.captureDeltaTime;
             var failures = new List<string>();
             // Hold the scene switch until both animations are running, even on a slow first load.
-            var load = SceneManager.LoadSceneAsync("Shipyard", LoadSceneMode.Single);
+            var load = SceneManager.LoadSceneAsync(SceneNames.Shipyard, LoadSceneMode.Single);
             load.allowSceneActivation = false;
             try
             {

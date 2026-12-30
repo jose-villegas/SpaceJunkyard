@@ -378,26 +378,6 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // The clay without a part and what hangs on it.
-        private Footing Ground(IReadOnlyList<int> without)
-        {
-            var footing = new Footing { Clay = new ClayField { Blend = _field.Blend } };
-            var piece = 0;
-            for (var i = 0; i < _draft.Blueprint.Parts.Count; i++)
-            {
-                if (!ShipClay.IsPiece(_draft.Blueprint.Parts[i]))
-                {
-                    continue;
-                }
-                if (piece < _field.Pieces.Length && !without.Contains(i))
-                {
-                    footing.Clay.Pieces.Add(_field.Pieces[piece]);
-                }
-                piece++;
-            }
-            return footing;
-        }
-
         private void Release(PointerUpEvent evt)
         {
             if (evt.pointerId == _panner)
@@ -524,6 +504,8 @@ namespace SpaceJunkyard.Presentation
                 }
                 var part = _draft.Blueprint.Parts[_selected];
                 Load();
+                // A ring may have turned it deeper than it was taken.
+                HandSeat.Rest(_seats, Poses(_stay.All));
                 var lifted = MoveTo(part.Position + Vector3.down * (0.1f * step), part.Rotation);
                 _moved = true;
                 Restart(evt.mousePosition);
@@ -739,18 +721,23 @@ namespace SpaceJunkyard.Presentation
             (_symmetry.Joins, _symmetry.Core) = (Array.TrueForAll(_loads, load => load.Parts.Count == 1), CoreLine.Ship);
             for (var i = 0; i < _inHand; i++)
             {
-                _seats[i] = _hands[i].Sit(_draft.Blueprint, taken, _symmetry);
+                _seats[i] = _hands[i].Sit(_draft.Blueprint, taken, _symmetry, i > 0 ? _seats[0] : default);
                 if (_holding)
                 {
                     _hands[i].TakeLook(_draft.Blueprint, _loose);
                 }
             }
+            HandSeat.Rest(_seats, _poses);
             HandSeat.Stand(_seats, _poses, _places);
             if (_holding && _handle < 0)
             {
                 var ray = RayAt(_pressed);
                 var held = _new ? _seats[0].New(Middle) : _seats[0].Take(ray.direction);
                 (held.Check, held.Burns) = (_places[0].Check, _places[0].Burns);
+                if (!_new)
+                {
+                    HandSeat.TakeUp(_seats, held);
+                }
                 _places[0] = held;
                 var from = (Vector3)held.Stance.Place - ray.origin;
                 _grabOffset = _new ? Vector3.zero : from - Vector3.Project(from, ray.direction);

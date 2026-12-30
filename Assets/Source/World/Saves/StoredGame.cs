@@ -25,6 +25,8 @@ namespace SpaceJunkyard.World.Saves
         internal StoredState State { get; }
         // Only if it can be loaded.
         internal GameSave Save { get; }
+        // The store's mark of this very state. Null if none can be read.
+        internal string Revision { get; }
         // By the clock of the device.
         internal DateTime SavedAtUtc { get; }
         // Why it is unfit.
@@ -41,7 +43,7 @@ namespace SpaceJunkyard.World.Saves
             if (saved != null)
             {
                 Save = state is StoredState.Ready or StoredState.Older ? saved.Value : null;
-                SavedAtUtc = saved.SavedAtUtc;
+                (Revision, SavedAtUtc) = (saved.Revision, saved.SavedAtUtc);
             }
         }
 

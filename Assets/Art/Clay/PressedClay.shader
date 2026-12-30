@@ -17,6 +17,8 @@ Shader "SpaceJunkyard/Pressed Clay"
         [HideInInspector] _SrcBlend ("Source blend", Float) = 1
         [HideInInspector] _DstBlend ("Target blend", Float) = 0
         [HideInInspector] _ZWrite ("Depth", Float) = 1
+        // 1 marks the pixels of a planet, for what is drawn over it. Whatever stands in front of it takes the mark away.
+        [HideInInspector] _Planet ("Planet", Float) = 0
     }
 
     SubShader
@@ -42,6 +44,11 @@ Shader "SpaceJunkyard/Pressed Clay"
             Tags { "LightMode"="UniversalForwardOnly" }
             Blend [_SrcBlend] [_DstBlend]
             ZWrite [_ZWrite]
+            Stencil
+            {
+                Ref [_Planet]
+                Pass Replace
+            }
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex ClayVertex

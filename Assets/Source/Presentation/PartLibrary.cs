@@ -73,7 +73,7 @@ namespace SpaceJunkyard.Presentation
             return new PartStand
             {
                 Out = part.Out, Front = part.Front, Pivot = part.Pivot, Ends = part.Ends, Engine = part.Flame.x != 0,
-                Rig = !string.IsNullOrEmpty(part.Rig)
+                Mass = part.Mass, Rig = !string.IsNullOrEmpty(part.Rig)
             };
         }
 

@@ -1,5 +1,4 @@
 using System.Collections;
-using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Shared.Haptics;
@@ -86,20 +85,24 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(0, tool.resolvedStyle.backgroundColor.a, "Nothing lies behind it");
             Touch(0, tool.worldBound.center, TouchPhase.Canceled);
             yield return Pass(0.6f);
-            WriteBrokenShips();
-            for (var number = 4; number <= 9; number++)
-            {
-                File.WriteAllText(CopyPath(number), "damaged");
-            }
             var motor = new ClayTouchTests.Motor();
             GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
-            Press("open");
-            yield return null;
-            yield return null;
             var list = _root.Q<ScrollView>("choices");
             var bench = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            foreach (var name in new[] { "design-kept-1", "design-kept-2-delete" })
+            foreach (var name in new[] { "design-saved-delete", "design-saved" })
             {
+                if (name == "design-saved")
+                {
+                    WriteDesign("Pebble");
+                }
+                else
+                {
+                    WriteBrokenShip("damaged");
+                }
+                Press("open");
+                LengthenList();
+                yield return null;
+                yield return null;
                 list.scrollOffset = Vector2.zero;
                 yield return Pass(0.1f);
                 var button = _root.Q(name);
@@ -128,7 +131,7 @@ namespace SpaceJunkyard.Tests
 
             list.scrollOffset = Vector2.zero;
             yield return Pass(0.1f);
-            var start = _root.Q("design-kept-1").worldBound.center;
+            var start = _root.Q("design-saved").worldBound.center;
             motor.Pulses.Clear();
             Touch(0, start, TouchPhase.Began);
             Touch(0, start + 30 * Vector2.down, TouchPhase.Moved);
@@ -147,19 +150,24 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            WriteBrokenShips();
-            for (var number = 4; number <= 9; number++)
-            {
-                File.WriteAllText(CopyPath(number), "damaged");
-            }
+            WriteBrokenShip("damaged");
             var motor = new ClayTouchTests.Motor();
             GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
             Press("open");
-            yield return null;
-            yield return null;
             var list = _root.Q<ScrollView>("choices");
             Assert.Greater(list.scrollDecelerationRate, 0, "It runs out");
-            var at = _root.Q("design-kept-1").worldBound.center;
+            // The bin has to be in sight where the list comes to rest, and its end near enough to run there.
+            var filler = LengthenList(toTheEnd);
+            yield return null;
+            yield return null;
+            if (toTheEnd)
+            {
+                filler.style.height = filler.layout.height - list.verticalScroller.highValue + 300;
+                yield return null;
+                yield return null;
+                Assert.AreEqual(300, list.verticalScroller.highValue, 1);
+            }
+            var at = (toTheEnd ? list.contentViewport : _root.Q("design-saved")).worldBound.center;
             var reach = toTheEnd ? 40 : 10;
             Touch(0, at, TouchPhase.Began);
             for (var step = 1; step <= 5; step++)
@@ -179,7 +187,8 @@ namespace SpaceJunkyard.Tests
                 Assert.Greater(list.scrollOffset.y, lifted + 5, "It ran out to its end");
             }
             yield return Pass(0.15f);
-            var bin = list.Query<Button>(className: "bin").ToList().First(each => list.contentViewport.worldBound.Contains(each.worldBound.center));
+            var bin = _root.Q("design-saved-delete");
+            Assert.IsTrue(list.contentViewport.worldBound.Contains(bin.worldBound.center), "The bin is in sight");
             motor.Pulses.Clear();
             Touch(0, bin.worldBound.center, TouchPhase.Began);
             yield return Pass(0.15f);

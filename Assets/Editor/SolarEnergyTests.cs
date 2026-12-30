@@ -1,3 +1,4 @@
+using System.Collections;
 using NUnit.Framework;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
@@ -6,6 +7,7 @@ using Unity.Core;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
+using UnityEngine.TestTools;
 
 namespace SpaceJunkyard.Tests
 {
@@ -16,10 +18,12 @@ namespace SpaceJunkyard.Tests
         private EntityManager _manager;
         private Entity _sun;
         private Entity _planet;
+        private int _steps;
 
         [SetUp]
         public void SetUp()
         {
+            _steps = 0;
             _world = new Unity.Entities.World("Eclipse");
             _manager = _world.EntityManager;
             _world.CreateSystem<GameInitializer>();
@@ -215,15 +219,18 @@ namespace SpaceJunkyard.Tests
         }
 
         // At 60 frames a second, at 120 times the speed and in one go.
-        [Test]
-        public void ATripTakesEnergyForBothBurnsHoweverLongTheSteps()
+        [UnityTest]
+        public IEnumerator ATripTakesEnergyForBothBurnsHoweverLongTheSteps()
         {
             _manager.DestroyEntity(_sun);
             var flight = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(44, 0.6), Mass);
             foreach (var step in new[] { 1f / 60, 2, 5000 })
             {
                 var ship = Fueled(flight, 5000);
-                Until(ship, step);
+                foreach (var frame in Until(ship, step))
+                {
+                    yield return frame;
+                }
                 var left = 5000 - 20 - flight.Remaining;
                 // The last step goes on in the dark after the arrival.
                 Assert.That(Energy(ship).Remaining, Is.InRange(left - step - 0.001, left + 0.001), $"{step} s");
@@ -234,8 +241,8 @@ namespace SpaceJunkyard.Tests
         }
 
         // On the ring it is on, a ship without preparation ignites at once, also if the clock stands still just then.
-        [Test]
-        public void ATripPlannedWhileTheClockStandsStillPaysForBothBurns()
+        [UnityTest]
+        public IEnumerator ATripPlannedWhileTheClockStandsStillPaysForBothBurns()
         {
             _manager.DestroyEntity(_sun);
             var flight = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(26, 0.6), Mass);
@@ -247,7 +254,10 @@ namespace SpaceJunkyard.Tests
                 {
                     Step(0);
                 }
-                Until(ship, 1f / 60);
+                foreach (var frame in Until(ship, 1f / 60))
+                {
+                    yield return frame;
+                }
                 var left = 5000 - 20 - flight.Remaining;
                 Assert.That(Energy(ship).Remaining, Is.InRange(left - 0.02, left + 0.001), $"{pauses} ticks of 0 s");
                 Assert.AreEqual(0, Energy(ship).Kept);
@@ -266,8 +276,8 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        [Test]
-        public void DarknessCannotDrainWhatIsKeptForBraking()
+        [UnityTest]
+        public IEnumerator DarknessCannotDrainWhatIsKeptForBraking()
         {
             _manager.DestroyEntity(_sun);
             var flight = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(44, 0.6), Mass);
@@ -279,11 +289,18 @@ namespace SpaceJunkyard.Tests
                     _manager.GetComponentData<OrbitTransfer>(ship).Coasting)
                 {
                     Step(step);
+                    if (FrameIsDue)
+                    {
+                        yield return null;
+                    }
                 }
                 Assert.AreEqual(10, Energy(ship).Remaining, "Kept until the ship brakes");
                 Assert.AreEqual(10, Energy(ship).Kept);
                 Assert.IsTrue(Energy(ship).Powered);
-                Until(ship, step);
+                foreach (var frame in Until(ship, step))
+                {
+                    yield return frame;
+                }
                 Assert.AreEqual(0, Energy(ship).Remaining);
                 Assert.AreEqual(0, Energy(ship).Kept);
                 Assert.AreEqual(44, _manager.GetComponentData<Orbiter>(ship).Radius);
@@ -326,11 +343,18 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        private void Until(Entity ship, float step)
+        // Unity only gives back the memory of the jobs with a frame. Without one these tests held over 2 GB.
+        private bool FrameIsDue => ++_steps % 10000 == 0;
+
+        private IEnumerable Until(Entity ship, float step)
         {
             while (_manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0)
             {
                 Step(step);
+                if (FrameIsDue)
+                {
+                    yield return null;
+                }
             }
         }
 

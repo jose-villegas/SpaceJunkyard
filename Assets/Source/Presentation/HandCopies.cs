@@ -16,6 +16,8 @@ namespace SpaceJunkyard.Presentation
         // Degrees between the places around the line that a part and its copies can take, counted from the top of the ship, so a step is always
         // the same place. This many divide evenly into every ring. 0 leaves them free, and less than 12 are too many to show.
         internal const float Step = 15;
+        // A part this near to a step is on it. The clay can hold it a little beside.
+        private const float On = 2;
 
         // Places around the ship, with those of copies that were removed. Such a gap is a bit here, counted from the first one.
         internal int Count;
@@ -52,11 +54,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Where the copy with this number goes from here as the first one goes from there to there, turning about this point of
-        // the part: the same way, mirrored or turned around the ship.
-        internal readonly Pose Move(Pose first, Pose to, Pose copy, int number, float3 foot)
+        // the part, its centre of mass: the same way, mirrored or turned around the ship.
+        internal readonly Pose Move(Pose first, Pose to, Pose copy, int number, float3 mass)
         {
             var turn = math.normalize(math.mul(to.rotation, math.conjugate(first.rotation)));
-            var arm = math.rotate(first.rotation, foot);
+            var arm = math.rotate(first.rotation, mass);
             var way = (float3)(to.position - first.position) - arm + math.rotate(turn, arm);
             if (Count == 2)
             {
@@ -68,7 +70,7 @@ namespace SpaceJunkyard.Presentation
                 var round = Round(Core.At(first.position), number);
                 way = math.rotate(round, way);
                 turn = math.mul(math.mul(round, turn), math.conjugate(round));
-                arm = math.rotate(copy.rotation, foot);
+                arm = math.rotate(copy.rotation, mass);
             }
             return new Pose((float3)copy.position + way + arm - math.rotate(turn, arm), math.normalize(math.mul(turn, copy.rotation)));
         }
@@ -84,7 +86,7 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < Count; i++)
             {
                 var copy = Count == 2 && i == 1 ? -angle : angle + i * 360f / Count;
-                if (!IsGap(i) && Between(step, copy) < Step / 2)
+                if (!IsGap(i) && Between(step, copy) < On)
                 {
                     return true;
                 }
@@ -124,6 +126,26 @@ namespace SpaceJunkyard.Presentation
         private const int Rounds = 16;
 
         internal Symmetry Symmetry;
+        // Where a finger has picked it up, and its angle around the line, or none on other clay than the hull. It rests there as it
+        // does on a step or in the middle.
+        private bool _taken;
+        private float3 _from;
+        private float _angle;
+        // From where a copy in a ring would go by itself to where it stood as it was picked up, seen from there. It keeps that in the
+        // air, and on the clay if it was taken from there. Taken in the air it can hold the shape of the clay that it once stood on,
+        // which would count twice.
+        private bool _apart;
+        private bool _grounded;
+        private Pose _own;
+
+        // A finger has the first of these here now, so that none moves before that does.
+        internal static void TakeUp(HandSeat[] seats, in Held first)
+        {
+            using var hands = new NativeArray<HandSeat>(seats, Allocator.TempJob);
+            var job = new TakeUpJob { Seats = hands, First = first };
+            job.Run();
+            hands.CopyTo(seats);
+        }
 
         // Puts all copies where they go with the first of these. False if one has no room for its turn there, so none may move.
         internal static bool TryCopy(HandSeat[] seats, Held[] held)
@@ -138,11 +160,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Just where they were put, one after the other as they are kept, so that two copies cannot be too deep in each other.
-        internal static void Stand(HandSeat[] seats, Pose[] poses, Held[] held)
+        internal static void Stand(HandSeat[] seats, Pose[] poses, Held[] held, bool turns = false)
         {
             using var hands = new NativeArray<HandSeat>(seats, Allocator.TempJob);
             using var places = new NativeArray<Held>(poses.Length, Allocator.TempJob);
-            var job = new StandAllJob { Seats = hands, Held = places };
+            var job = new StandAllJob { Seats = hands, Held = places, Turns = turns };
             for (var i = 0; i < poses.Length; i++)
             {
                 job.Held[i] = new Held { Pose = poses[i], OnClay = true, Image = float3x3.identity };
@@ -177,6 +199,8 @@ namespace SpaceJunkyard.Presentation
             var bare = seat;
             bare._load = default;
             bare._load.Pieces.Add(seat._load.Pieces[0]);
+            // Only the part that is there may stay as deep as a turn has left it.
+            bare._turned = default;
             var seats = Enumerable.Repeat(bare, count).ToArray();
             seats[0] = seat;
             var held = new Held[count];
@@ -190,7 +214,7 @@ namespace SpaceJunkyard.Presentation
             Stand(seats, held.Select(each => each.Pose).ToArray(), held);
             // Too deep itself, as in an old design, this one was left out above.
             var alone = bare;
-            alone._ground.Clay = new ClayField { Blend = seat._ground.Clay.Blend };
+            (alone._ground.Clay, alone.Cover) = (new ClayField { Blend = seat._ground.Clay.Blend }, default);
             seat.Load(ref alone._ground.Clay, first.Pose);
             if (held.Skip(1).Any(copy => !copy.Check.TooDeep.IsEmpty || !alone.Stand(copy.Pose).Check.TooDeep.IsEmpty))
             {
@@ -259,7 +283,7 @@ namespace SpaceJunkyard.Presentation
             if (Symmetry.Count <= 2)
             {
                 var middle = Symmetry.Count == 1 ? Drawn : Symmetry.Joins ? Breadth(held) : 0;
-                if (math.abs(spot.z) < near * middle)
+                if (math.abs(spot.z) < near * middle && !IsHome(new float3(0, 0, spot.z - _from.z), math.abs(spot.z), last.Middle))
                 {
                     spot.z = 0;
                     held.Stepped = OnHull(spot, last.Stepped);
@@ -275,7 +299,7 @@ namespace SpaceJunkyard.Presentation
             }
             var half = math.length(off) * math.sin(math.PI / Symmetry.Count);
             var ahead = math.dot(_ground.Facing(spot, _stand), line.Way);
-            if (Symmetry.Joins && math.abs(ahead) > Facing && half < near * Breadth(held))
+            if (Symmetry.Joins && math.abs(ahead) > Facing && half < near * Breadth(held) && !IsHome(spot - _from, math.length(off), last.Middle))
             {
                 var way = -math.sign(ahead) * line.Way;
                 var start = spot - off;
@@ -289,23 +313,33 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
+        // Whether the place of the pick-up is nearer to the finger than the middle. Once in the middle it has to be clearly nearer.
+        private readonly bool IsHome(float3 off, float middle, bool joined)
+        {
+            return _taken && math.length(off) + (joined ? Stays : 0) < middle;
+        }
+
         private readonly bool TryStep(in FoldLine line, in Held last, ref float3 spot)
         {
             if (Symmetry.Step <= 0 || !OnHull(spot, last.Stepped))
             {
                 return false;
             }
-            // Of the steps on both sides the nearer one along the clay, not by its angle. It keeps the one it is on for longer.
+            // Of the steps on both sides the nearer one along the clay, not by its angle. It keeps the one it is on for longer. The
+            // place of the pick-up is one more, but only beside others.
             var (angle, before) = (Angle(line, spot), Angle(line, last.Stance.Place));
             var (from, best) = (spot, float.MaxValue);
-            for (var side = 0; side < 2; side++)
+            var low = math.floor(angle / Symmetry.Step) * Symmetry.Step;
+            var steps = new float3(low, low + Symmetry.Step, _angle);
+            var home = _taken && Symmetry.Between(_angle, angle) < Symmetry.Step;
+            var off = new float3(Symmetry.Between(low, before), Symmetry.Between(steps.y, before), home ? Symmetry.Between(_angle, before) : Far);
+            for (var i = 0; i < 2 || i == 2 && home && best < float.MaxValue; i++)
             {
-                var step = (math.floor(angle / Symmetry.Step) + side) * Symmetry.Step;
-                var place = Turned(line, from, step - angle);
+                var place = Turned(line, from, steps[i] - angle);
                 // Only with clay straight in or out from there. The nearest would be some other.
                 var found = TryReach(line, ref place);
                 _ground.Surface(ref place, math.up(), _stand);
-                var stays = last.Stepped && Symmetry.Between(step, before) < Symmetry.Step / 2;
+                var stays = last.Stepped && off[i] < Symmetry.Step / 2 && off[i] == math.cmin(off);
                 var far = math.distance(from, place);
                 if (found && far <= (last.Stepped ? Kept : Caught) && far - (stays ? Stays : 0) < best)
                 {
@@ -394,6 +428,7 @@ namespace SpaceJunkyard.Presentation
             {
                 SetDown(ref copy, line);
             }
+            copy.Pose = _apart && (_grounded || !first.OnClay) ? new Pose(copy.Pose.position + copy.Pose.rotation * _own.position, copy.Pose.rotation * _own.rotation) : copy.Pose;
             return copy;
         }
 
@@ -448,6 +483,32 @@ namespace SpaceJunkyard.Presentation
         }
 
         [BurstCompile]
+        private struct TakeUpJob : IJob
+        {
+            internal NativeArray<HandSeat> Seats;
+            internal Held First;
+
+            public void Execute()
+            {
+                var first = Seats[0];
+                (first._taken, first._from) = (First.OnClay, First.Stance.Place);
+                first._angle = first.OnHull(first._from, false) ? Angle(first.Symmetry.Core.At(first._from), first._from) : float.NaN;
+                Seats[0] = first;
+                // A mirror image is always exact.
+                for (var i = 1; i < Seats.Length && first.Symmetry.Count > 2; i++)
+                {
+                    var seat = Seats[i];
+                    seat._apart = false;
+                    var (alone, home) = (seat.Copy(First, seat.Symmetry.Number(i)).Pose, seat.Home());
+                    var back = math.conjugate(alone.rotation);
+                    (seat._apart, seat._grounded) = (true, First.OnClay);
+                    seat._own = new Pose(math.rotate(back, home.position - alone.position), math.mul(back, home.rotation));
+                    Seats[i] = seat;
+                }
+            }
+        }
+
+        [BurstCompile]
         private struct StepJob : IJob
         {
             internal HandSeat Seat;
@@ -475,6 +536,7 @@ namespace SpaceJunkyard.Presentation
         {
             [ReadOnly] internal NativeArray<HandSeat> Seats;
             internal NativeArray<Held> Held;
+            internal bool Turns;
 
             public void Execute()
             {
@@ -482,9 +544,9 @@ namespace SpaceJunkyard.Presentation
                 var before = ship;
                 for (var i = 0; i < Seats.Length; i++)
                 {
-                    var (seat, held) = (Seats[i], Held[i]);
+                    var (seat, held) = (Seats[i].For(Turns), Held[i]);
                     seat.Judge(ref held, ship, attached);
-                    held.Deeper = seat.IsDeeper(held, before, ship, attached);
+                    held.Deeper = seat.IsDeeper(held, before, ship, attached, Turns);
                     var count = ship.Pieces.Length;
                     seat.Keep(held, ref ship, ref attached);
                     if (ship.Pieces.Length > count)

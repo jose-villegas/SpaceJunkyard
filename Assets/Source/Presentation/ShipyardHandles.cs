@@ -26,9 +26,6 @@ namespace SpaceJunkyard.Presentation
         private float _reach;
         private Vector3 _fromPlace;
         private Quaternion _fromTurn;
-        // Where the selected part touches the clay, seen from the part, and what that was found for.
-        private Vector3 _foot;
-        private (ShipDraft Draft, int Revision, int Part) _footed;
         // Made once, for each push against clay.
         private Func<Pose, Held[], bool> _standAt;
         // What the last key left. Keys in a row are one push for the hand.
@@ -49,64 +46,41 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var part = _draft.Blueprint.Parts[_selected];
-            var foot = part.Position + part.Rotation * Foot();
-            _gizmo.Show(_eye, foot, SpotOf(foot), PerPoint(), _tool == Tool.Turn, _hud.Bench, DpPerPoint());
+            var middle = part.Position + part.Rotation * Mass();
+            _gizmo.Show(_eye, middle, SpotOf(middle), PerPoint(), _tool == Tool.Turn, _hud.Bench, DpPerPoint());
         }
 
-        // The handles stand here, and the part turns about it, so a turn never tears it off. It stays the same point of the
-        // part for as long as that is in hand.
-        private Vector3 Foot()
+        // The centre of mass of the selected part's clay, seen from the part. The handles stand there, and it turns about that: one
+        // end goes in as the other comes out, so it hardly gets deeper. Panels do not count, so a wing keeps its foot in the clay.
+        private Vector3 Mass()
         {
-            var now = (_draft, _draft.Revision, _selected);
-            if (_holding || now == _footed)
-            {
-                return _foot;
-            }
-            _footed = now;
-            var part = _draft.Blueprint.Parts[_selected];
-            var pose = new Pose(part.Position, part.Rotation);
-            var load = new ShipLoad(_draft.Blueprint, _selected, new CarryCheck(_draft.Blueprint, _selected).Finish(_draft.Blueprint));
-            var ground = Ground(load.Parts);
-            PartLibrary.TryFindStand(part.Id, out var stand);
-            if (ground.TryTouch(pose, stand, out var foot))
-            {
-                return _foot = foot;
-            }
-            // Neither its pivot nor an end is in the clay. A part that holds nowhere turns about its middle.
-            var shared = Seat.Shared(ground.Clay, ShipClay.Alone(part).Value.Pieces[0]) ?? part.Position;
-            return _foot = Quaternion.Inverse(part.Rotation) * ((Vector3)shared - part.Position);
+            PartLibrary.TryFindStand(_draft.Blueprint.Parts[_selected].Id, out var stand);
+            return stand.Mass;
         }
 
-        // Turns the selected part about its foot. Its middle moves along, and a turn that would lead that or anything it
-        // carries past the edge does not happen: pushed back in, the part could come loose.
+        // Its middle may move along, and a turn that would lead that or anything it carries past the edge does not happen: pushed
+        // back in, the part could come loose.
         private bool TurnTo(Vector3 place, Quaternion from, Quaternion to)
         {
-            place += from * _foot - to * _foot;
-            var known = _footed == (_draft, _draft.Revision, _selected);
-            if (!Stays(Load(), new Pose(place, to)) || !MoveTo(place, to))
-            {
-                return false;
-            }
-            // That stays where it is, so the next turn is about it too. Looked for anew it can be another one, and then the
-            // way back leads elsewhere.
-            _footed = known ? (_draft, _draft.Revision, _selected) : _footed;
-            return true;
+            var mass = Mass();
+            place += from * mass - to * mass;
+            return Stays(Load(), new Pose(place, to)) && MoveTo(place, to, true);
         }
 
         // The part here, and each copy where the same move takes it, mirrored or turned around the ship. False where one has no
         // room.
-        private bool StandAt(Pose first, Held[] held)
+        private bool StandAt(Pose first, Held[] held, bool turns = false)
         {
             _poses[0] = first;
             for (var i = 1; i < _inHand; i++)
             {
-                _poses[i] = _symmetry.Move(_loads[0].From, first, _loads[i].From, _symmetry.Number(i), _foot);
+                _poses[i] = _symmetry.Move(_loads[0].From, first, _loads[i].From, _symmetry.Number(i), Mass());
                 if (!Stays(_loads[i], _poses[i]))
                 {
                     return false;
                 }
             }
-            HandSeat.Stand(_seats, _poses, held);
+            HandSeat.Stand(_seats, _poses, held, turns);
             return true;
         }
 
@@ -213,10 +187,10 @@ namespace SpaceJunkyard.Presentation
 
         // By an arrow, a ring, a key or the wheel, whether it holds there or not. It stops where it would be too deep in other
         // clay. One that is already may go farther out, but no deeper than it was taken. False if it stays where it is.
-        private bool MoveTo(Vector3 place, Quaternion turn)
+        private bool MoveTo(Vector3 place, Quaternion turn, bool turns = false)
         {
             // One alone goes on along the edge of the build area. Of copies none does, or they would no longer be alike.
-            if (!Load().TryKeep(place, turn, out var kept) || _inHand > 1 && !ShipLoad.IsSame(kept, place) || !StandAt(new Pose(kept, turn), _places))
+            if (!Load().TryKeep(place, turn, out var kept) || _inHand > 1 && !ShipLoad.IsSame(kept, place) || !StandAt(new Pose(kept, turn), _places, turns))
             {
                 return false;
             }
@@ -227,8 +201,8 @@ namespace SpaceJunkyard.Presentation
             Tell(stops, _holding ? _finger : (held.position + held.rotation * (0.5f * Vector3.one)) / PerPoint());
             if (stops)
             {
-                _standAt ??= StandAt;
-                next = ShipLoad.IsSame((Quaternion)held.rotation, turn) && HandSeat.TryPush(_stay.All, _best, _places, _places[0].Pose, _standAt)
+                _standAt ??= (pose, places) => StandAt(pose, places);
+                next = !turns && HandSeat.TryPush(_stay.All, _best, _places, _places[0].Pose, _standAt)
                     ? _best : _stay.All;
             }
             if (!_draft.Place(_loads, Poses(next)))
@@ -307,7 +281,6 @@ namespace SpaceJunkyard.Presentation
                 return false;
             }
             LetGo();
-            Foot();
             var part = _draft.Blueprint.Parts[_selected];
             var along = YardGizmo.Axes[axis] * step;
             _draft.Begin();

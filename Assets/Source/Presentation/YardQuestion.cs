@@ -12,8 +12,6 @@ namespace SpaceJunkyard.Presentation
         internal Action Agreed;
         // What the question is about, for one that asks for a name.
         internal string Name;
-        // Tells it from others of that name. Null if there are none.
-        internal string Time;
         // Undo does not bring back what goes.
         internal bool ForGood;
         // It was asked from the list of designs, so the keys return there.

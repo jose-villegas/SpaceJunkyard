@@ -70,10 +70,10 @@ namespace SpaceJunkyard.Presentation
             _stood = !fresh;
         }
 
-        // Expects all parts in hand.
-        internal HandSeat Sit(ShipBlueprint ship, in PartSet inHand, in Symmetry symmetry)
+        // Expects all parts in hand, and the seat of the first of them if this is another.
+        internal HandSeat Sit(ShipBlueprint ship, in PartSet inHand, in Symmetry symmetry, in HandSeat first)
         {
-            var seat = HandSeat.Of(ship, Load.Parts, _attached, _loose, inHand);
+            var seat = HandSeat.Of(ship, Load.Parts, _attached, _loose, inHand, first.Cover);
             seat.Symmetry = symmetry;
             return seat;
         }

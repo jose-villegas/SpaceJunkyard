@@ -83,7 +83,20 @@ namespace SpaceJunkyard.Tests
             return ship;
         }
 
-        // Every join hard, as a version 1 save without blending.
+        // Mochi with one blend for the whole ship, where zero makes every join hard.
+        internal static ShipBlueprint Blended(float blend)
+        {
+            var ship = Mochi();
+            if (blend == 0)
+            {
+                ship.Join = ClayJoin.Hard;
+                return Harden(ship);
+            }
+            ship.Blend = blend;
+            return ship;
+        }
+
+        // Every join hard.
         internal static ShipBlueprint Harden(ShipBlueprint blueprint)
         {
             foreach (var part in blueprint.Parts)
@@ -126,7 +139,7 @@ namespace SpaceJunkyard.Tests
             saved.Parts[1].Rotation = Quaternion.Euler(13.7f, -41.3f, 88.1f);
             saved.Parts[1].Position = new Vector3(0.1f, -1f / 3, 2.7182817f);
             var path = Path.Combine(_folder, "ship.json");
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, saved, Catalog(), out _, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, saved, Catalog(), out var error), error);
             Assert.IsTrue(ShipBlueprintFile.TryLoad(path, Catalog(), out var loaded, out error), error);
 
             Assert.AreEqual(name, loaded.Name);
@@ -272,7 +285,7 @@ namespace SpaceJunkyard.Tests
         {
             var saved = LongRotation();
             var path = Path.Combine(_folder, "ship.json");
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, saved, Catalog(), out _, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, saved, Catalog(), out var error), error);
             Assert.IsTrue(ShipBlueprintFile.TryLoad(path, Catalog(), out var loaded, out error), error);
             var field = ShipClay.Build(loaded);
             Assert.IsTrue(saved.Parts[3].Rotation.Equals(loaded.Parts[3].Rotation), "The save changed the rotation");
@@ -319,22 +332,22 @@ namespace SpaceJunkyard.Tests
 
         [TestCase("", TestName = "Empty file")]
         [TestCase("null", TestName = "Null document")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[", TestName = "Truncated file")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[", TestName = "Truncated file")]
         [TestCase("{\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "No version")]
+        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "Older version")]
         [TestCase("{\"Version\":3,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}", TestName = "Newer version")]
-        [TestCase("{\"Version\":1,\"Parts\":[" + Hull + "]}", TestName = "No name")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\"}", TestName = "No parts")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[null]}", TestName = "Null part")]
+        [TestCase("{\"Version\":2,\"Parts\":[" + Hull + "]}", TestName = "No name")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\"}", TestName = "No parts")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[null]}", TestName = "Null part")]
         [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",null]}", TestName = "Null part beside the hull")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":null}", TestName = "Null parts in version 1")]
         [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":null}", TestName = "Null parts")]
-        [TestCase("{\"Version\":1,\"Blend\":0,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":null," + Pose + "}]}",
-            TestName = "Hard part without an ID")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "," + Hull + "]}", TestName = "Two hulls")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":\"hold.gone\"," + Pose + "}]}",
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":null," + Pose + "}]}",
+            TestName = "Part without an ID")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "," + Hull + "]}", TestName = "Two hulls")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[" + Hull + ",{\"Id\":\"hold.gone\"," + Pose + "}]}",
             TestName = "Unknown module")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[{\"Id\":\"hull.command\"}]}", TestName = "No pose")]
-        [TestCase("{\"Version\":1,\"Name\":\"Mochi\",\"Parts\":[{\"Id\":\"hull.command\"," +
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[{\"Id\":\"hull.command\"}]}", TestName = "No pose")]
+        [TestCase("{\"Version\":2,\"Name\":\"Mochi\",\"Parts\":[{\"Id\":\"hull.command\"," +
             "\"Rotation\":{\"x\":0,\"y\":0,\"z\":0,\"w\":1}}]}", TestName = "No position")]
         public void DamagedSaveIsRejectedWithAReason(string json)
         {
@@ -368,20 +381,20 @@ namespace SpaceJunkyard.Tests
             var catalog = Catalog();
             var path = Path.Combine(_folder, "ship.json");
             var blueprint = Mochi();
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, blueprint, catalog, out _, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, blueprint, catalog, out var error), error);
             var good = File.ReadAllText(path);
             blueprint.Parts[1].Id = "drive.gone";
-            Assert.IsFalse(ShipBlueprintFile.TrySave(path, blueprint, catalog, out _, out error));
+            Assert.IsFalse(ShipBlueprintFile.TrySave(path, blueprint, catalog, out error));
             Assert.AreEqual(good, File.ReadAllText(path));
 
             // A directory in the draft's place makes the write itself fail.
             Directory.CreateDirectory(path + ".tmp");
-            Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), catalog, out _, out error));
+            Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), catalog, out error));
             Assert.IsNotEmpty(error);
             Assert.AreEqual(good, File.ReadAllText(path));
             Directory.Delete(path + ".tmp");
 
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), catalog, out _, out error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), catalog, out error), error);
             Assert.AreEqual(1, Directory.GetFiles(_folder).Length);
             Assert.IsTrue(ShipBlueprintFile.TryLoad(path, catalog, out blueprint, out error), error);
             Assert.AreEqual(40, Derive(blueprint).CargoCapacity);
@@ -390,60 +403,41 @@ namespace SpaceJunkyard.Tests
         private static IEnumerable<TestCaseData> UnreadableSaves()
         {
             var mochi = File.ReadAllText(MochiPath);
-            yield return new TestCaseData(Encoding.UTF8.GetBytes(mochi.Replace("hold.standard", "hold.gone"))).SetName("Unknown part is kept");
+            yield return new TestCaseData(Encoding.UTF8.GetBytes(mochi.Replace("hold.standard", "hold.gone"))).SetName("Unknown part makes way");
             yield return new TestCaseData(Encoding.UTF8.GetBytes("{\"Version\":3,\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}"))
-                .SetName("Newer version is kept");
+                .SetName("Newer version makes way");
             // Not even text: reading and writing it again would change it.
             yield return new TestCaseData(new byte[] { 0xEF, 0xBB, 0xBF, (byte)'{', 0xFF, 0, 0xC3, (byte)'\r', (byte)'\n' })
-                .SetName("Damaged file is kept");
-            yield return new TestCaseData(new byte[0]).SetName("Empty file is kept");
-            yield return new TestCaseData(Encoding.UTF8.GetBytes(mochi + new string(' ', 140000))).SetName("Too large file is kept");
+                .SetName("Damaged file makes way");
+            yield return new TestCaseData(new byte[0]).SetName("Empty file makes way");
+            yield return new TestCaseData(Encoding.UTF8.GetBytes(mochi + new string(' ', 140000))).SetName("Too large file makes way");
         }
 
         [TestCaseSource(nameof(UnreadableSaves))]
-        public void SavingKeepsTheFileThatCouldNotBeRead(byte[] old)
+        public void SavingReplacesTheFileThatCannotBeRead(byte[] old)
         {
             var path = WriteSave(old);
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), Catalog(), out var kept, out var error), error);
-            Assert.AreEqual(Path.Combine(_folder, "ship.unreadable-1.json"), kept);
-            CollectionAssert.AreEqual(old, File.ReadAllBytes(kept));
-            Assert.IsTrue(ShipBlueprintFile.TryLoad(path, Catalog(), out var loaded, out error), error);
-            Assert.AreEqual(40, Derive(loaded).CargoCapacity);
-            Assert.AreEqual(2, Directory.GetFileSystemEntries(_folder).Length);
+            Assert.IsFalse(ShipBlueprintFile.TryLoad(path, Catalog(), out _, out _));
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), Catalog(), out var error), error);
+            AssertSaved(path, Mochi("hold.large"));
+            CollectionAssert.AreEqual(new[] { path }, Directory.GetFileSystemEntries(_folder), "No copy");
         }
 
-        [Test]
-        public void EveryUnreadableFileGetsACopyOfItsOwn()
-        {
-            for (var i = 1; i <= 3; i++)
-            {
-                var path = WriteSave(Encoding.UTF8.GetBytes($"damaged {i}"));
-                Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out _, out var error), error);
-            }
-            for (var i = 1; i <= 3; i++)
-            {
-                Assert.AreEqual($"damaged {i}", File.ReadAllText(Path.Combine(_folder, $"ship.unreadable-{i}.json")));
-            }
-            Assert.AreEqual(4, Directory.GetFileSystemEntries(_folder).Length);
-        }
-
-        // Elsewhere an open file can still be renamed.
+        // Elsewhere an open file can still be replaced.
         [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]
-        public void SaveFailsWhenTheUnreadableFileCannotBeMovedAside()
+        public void SaveFailsWhileTheOldFileIsHeld()
         {
             var old = Encoding.UTF8.GetBytes("damaged");
             var path = WriteSave(old);
             // Others may read the file, but not move it.
             using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var none, out var reason));
-                Assert.IsNull(none);
+                Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var reason));
                 Assert.IsNotEmpty(reason);
                 CollectionAssert.AreEqual(old, File.ReadAllBytes(path));
-                CollectionAssert.IsEmpty(Directory.GetFiles(_folder, "*unreadable*"));
             }
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var kept, out var error), error);
-            CollectionAssert.AreEqual(old, File.ReadAllBytes(kept));
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var error), error);
+            AssertSaved(path, Mochi());
         }
 
         [Test]
@@ -453,98 +447,25 @@ namespace SpaceJunkyard.Tests
             var path = WriteSave(old);
             var invalid = Mochi();
             invalid.Parts[1].Id = "drive.gone";
-            Assert.IsFalse(ShipBlueprintFile.TrySave(path, invalid, Catalog(), out var kept, out _));
-            Assert.IsNull(kept);
+            Assert.IsFalse(ShipBlueprintFile.TrySave(path, invalid, Catalog(), out _));
             CollectionAssert.AreEqual(new[] { path }, Directory.GetFileSystemEntries(_folder));
 
             Directory.CreateDirectory(path + ".tmp");
-            Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out kept, out _));
-            Assert.IsNull(kept);
+            Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out _));
             CollectionAssert.AreEquivalent(new[] { path, path + ".tmp" }, Directory.GetFileSystemEntries(_folder));
             CollectionAssert.AreEqual(old, File.ReadAllBytes(path));
         }
 
-        [TestCase(1)]
-        [TestCase(2)]
-        public void ReadableFileIsReplacedWithoutACopy(int version)
-        {
-            var path = WriteSave(Encoding.UTF8.GetBytes("{\"Version\":" + version + ",\"Name\":\"Mochi\",\"Parts\":[" + Hull + "]}"));
-            Assert.IsTrue(ShipBlueprintFile.TryLoad(path, Catalog(), out _, out var error), error);
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var kept, out error), error);
-            Assert.IsNull(kept);
-            CollectionAssert.AreEqual(new[] { path }, Directory.GetFileSystemEntries(_folder));
-            AssertSaved(path, Mochi());
-        }
-
-        [Test]
-        public void ReadableFileIsKeptWhenAsked()
-        {
-            var old = Encoding.UTF8.GetBytes(JsonUtility.ToJson(Mochi()));
-            var path = WriteSave(old);
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), Catalog(), out var kept, out var error, true), error);
-            CollectionAssert.AreEqual(old, File.ReadAllBytes(kept));
-            AssertSaved(path, Mochi("hold.large"));
-
-            File.Delete(path);
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out kept, out error, true), error);
-            Assert.IsNull(kept, "Nothing there to keep");
-        }
-
-        // The state after a crash between moving the old file aside and moving the new one in.
-        [Test]
-        public void InterruptedSaveIsFinished()
-        {
-            var ship = Mochi("hold.large");
-            var path = WriteSave(Encoding.UTF8.GetBytes(JsonUtility.ToJson(ship)), ".tmp");
-            var aside = Path.Combine(_folder, "ship.unreadable-1.json");
-            File.WriteAllText(aside, "damaged");
-            Assert.IsTrue(ShipBlueprintFile.TryRecover(path, Catalog(), out var kept, out var error), error);
-            Assert.IsNull(kept);
-            AssertSaved(path, ship);
-            Assert.AreEqual("damaged", File.ReadAllText(aside));
-            CollectionAssert.AreEquivalent(new[] { path, aside }, Directory.GetFileSystemEntries(_folder));
-        }
-
-        [Test]
-        public void SavingFinishesTheInterruptedSaveFirst()
-        {
-            var old = Encoding.UTF8.GetBytes(JsonUtility.ToJson(Mochi("hold.large")));
-            var path = WriteSave(old, ".tmp");
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var kept, out var error, true), error);
-            CollectionAssert.AreEqual(old, File.ReadAllBytes(kept));
-            AssertSaved(path, Mochi());
-        }
-
-        [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]
-        public void FailedSaveLeavesTheInterruptedOneWhole()
-        {
-            var old = Encoding.UTF8.GetBytes(JsonUtility.ToJson(Mochi("hold.large")));
-            var path = WriteSave(old, ".tmp");
-            // Others may write the file, but not move it.
-            using (new FileStream(path + ".tmp", FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            {
-                Assert.IsFalse(ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out var kept, out var error));
-                Assert.IsNull(kept);
-                Assert.IsNotEmpty(error);
-            }
-            CollectionAssert.AreEqual(old, File.ReadAllBytes(path + ".tmp"));
-            CollectionAssert.AreEqual(new[] { path + ".tmp" }, Directory.GetFileSystemEntries(_folder));
-        }
-
+        // The state after a crash between writing the new file and moving it in. A damaged one shows in the list like any other.
         [TestCase(false)]
         [TestCase(true)]
-        public void DamagedDraftWithoutASaveIsKept(bool save)
+        public void InterruptedSaveIsFinished(bool whole)
         {
-            var old = Encoding.UTF8.GetBytes("{\"Version\":2");
+            var old = Encoding.UTF8.GetBytes(whole ? JsonUtility.ToJson(Mochi("hold.large")) : "{\"Version\":2");
             var path = WriteSave(old, ".tmp");
-            string kept, error;
-            var done = save
-                ? ShipBlueprintFile.TrySave(path, Mochi(), Catalog(), out kept, out error)
-                : ShipBlueprintFile.TryRecover(path, Catalog(), out kept, out error);
-            Assert.IsTrue(done, error);
-            Assert.AreEqual(Path.Combine(_folder, "ship.unreadable-1.json"), kept);
-            CollectionAssert.AreEqual(old, File.ReadAllBytes(kept));
-            CollectionAssert.AreEquivalent(save ? new[] { path, kept } : new[] { kept }, Directory.GetFileSystemEntries(_folder));
+            Assert.IsTrue(ShipBlueprintFile.TryRecover(path, out var error), error);
+            CollectionAssert.AreEqual(old, File.ReadAllBytes(path));
+            CollectionAssert.AreEqual(new[] { path }, Directory.GetFileSystemEntries(_folder));
         }
 
         [TestCase(false)]
@@ -554,13 +475,11 @@ namespace SpaceJunkyard.Tests
             var draft = Encoding.UTF8.GetBytes(whole ? JsonUtility.ToJson(Mochi("hold.large")) : "{\"Version\":2");
             WriteSave(draft, ".tmp");
             var path = WriteSave(Encoding.UTF8.GetBytes(JsonUtility.ToJson(Mochi())));
-            Assert.IsTrue(ShipBlueprintFile.TryRecover(path, Catalog(), out var kept, out var error), error);
-            Assert.IsNull(kept);
+            Assert.IsTrue(ShipBlueprintFile.TryRecover(path, out var error), error);
             AssertSaved(path, Mochi());
             CollectionAssert.AreEqual(draft, File.ReadAllBytes(path + ".tmp"));
 
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), Catalog(), out kept, out error), error);
-            Assert.IsNull(kept);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), Catalog(), out error), error);
             AssertSaved(path, Mochi("hold.large"));
             CollectionAssert.AreEqual(new[] { path }, Directory.GetFileSystemEntries(_folder));
         }
@@ -568,8 +487,7 @@ namespace SpaceJunkyard.Tests
         [Test]
         public void NothingSavedIsNothingToRecover()
         {
-            Assert.IsTrue(ShipBlueprintFile.TryRecover(Path.Combine(_folder, "ship.json"), Catalog(), out var kept, out var error), error);
-            Assert.IsNull(kept);
+            Assert.IsTrue(ShipBlueprintFile.TryRecover(Path.Combine(_folder, "ship.json"), out var error), error);
             Assert.IsFalse(Directory.Exists(_folder));
         }
 
@@ -609,7 +527,7 @@ namespace SpaceJunkyard.Tests
         {
             var draft = Mochi();
             draft.Parts.RemoveAll(part => part.Id == missing);
-            Assert.IsTrue(ShipBlueprintFile.TrySave(Path.Combine(_folder, "draft.json"), draft, Catalog(), out _, out var error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(Path.Combine(_folder, "draft.json"), draft, Catalog(), out var error), error);
             var specs = Derive(draft);
             Assert.IsFalse(specs.Flightworthy);
             using var world = new Unity.Entities.World("Incomplete ship");

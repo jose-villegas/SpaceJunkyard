@@ -87,8 +87,8 @@ namespace SpaceJunkyard.Tests
             }
             var last = Find(ship, ShipClay.Booster);
             Assert.IsFalse(last.Found);
-            Assert.Greater(last.Tried, hull, "No place is left out");
-            Assert.LessOrEqual(last.Tried, hull + 20);
+            Assert.Greater(last.Tried, 2 * hull, "No place is left out, neither at first nor on the closer look");
+            Assert.LessOrEqual(last.Tried, 2 * (hull + 20));
             Assert.Less(hull, 600, "Only around the hull");
         }
 
@@ -114,6 +114,34 @@ namespace SpaceJunkyard.Tests
                 ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Tank, new Vector3(4, 0, 4)));
             }
             Assert.IsFalse(Tap(ship, id, count));
+        }
+
+        // The last hold that Mochi has room for takes more corrections than a quick try makes.
+        [Test]
+        public void ATapNeverRefusesWhatTheFullSearchFindsAPlaceFor()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            while (Tap(ship, "hold.standard"))
+            {
+            }
+            var full = SpotSearch.Find(ShipBlueprintTests.Catalog(), "hold.standard", ship, ShipBlueprintTests.Mochi(), hasty: false);
+            Assert.IsFalse(full.Found, $"{ship.Parts.Count} parts, {full.Pose.position}");
+        }
+
+        [Test]
+        public void EveryPairIsEvenUntilThereIsNoRoom([ValueSource(nameof(Ids))] string id, [Values] bool mochi)
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            ship.Parts.RemoveAll(part => !mochi && part.Id != ShipClay.Hull);
+            for (var spot = Find(ship, id, 2); spot.Found; spot = Find(ship, id, 2))
+            {
+                Assert.AreEqual(1, spot.Copies.Length, $"{ship.Parts.Count}");
+                var (one, other) = (spot.Pose.position, spot.Copies[0].position);
+                Assert.Less(Vector3.Distance(one, new Vector3(other.x, other.y, -other.z)), 0.001f, $"{ship.Parts.Count}: {one} and {other}");
+                ship.Parts.Add(ShipLaunchTests.Part(id, one, spot.Pose.rotation));
+                ship.Parts.Add(ShipLaunchTests.Part(id, other, spot.Copies[0].rotation));
+                AssertLastMayStay(ship, 2);
+            }
         }
 
         // Where the second one lies on the first, all of its parts do.
@@ -190,13 +218,16 @@ namespace SpaceJunkyard.Tests
             return SpotSearch.Find(ShipBlueprintTests.Catalog(), id, ship, ShipBlueprintTests.Mochi(), count);
         }
 
-        private static void AssertLastMayStay(ShipBlueprint ship)
+        private static void AssertLastMayStay(ShipBlueprint ship, int count = 1)
         {
-            var field = ShipClay.Build(ship);
-            var last = new PartSet();
-            last.Add(field.Pieces.Length - 1);
-            var bodies = new FixedList512Bytes<PartSet>();
-            bodies.Add(last);
+            var (field, last, bodies) = (ShipClay.Build(ship), new PartSet(), new FixedList512Bytes<PartSet>());
+            for (var i = 1; i <= count; i++)
+            {
+                var body = new PartSet();
+                body.Add(field.Pieces.Length - i);
+                last |= body;
+                bodies.Add(body);
+            }
             Assert.IsTrue(Seat.Check(field, ~last, bodies).Valid, $"{ship.Parts[^1].Id} {ship.Parts.Count} at {ship.Parts[^1].Position}");
         }
     }

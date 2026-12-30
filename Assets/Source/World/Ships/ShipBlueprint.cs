@@ -65,7 +65,7 @@ namespace SpaceJunkyard.World.Ships
     internal sealed class ShipBlueprint
     {
         // Raise it with every new join or higher limit too, or older builds call such a ship damaged instead of newer.
-        // Version 1 had one join for the whole ship. Builds from then refuse this version rather than flatten it.
+        // A ship of an earlier version is refused.
         internal const int CurrentVersion = 2;
         // The command hull and 127 more, the most that the clay lists and the ship check hold: 127 pieces of 32 bytes fill
         // a FixedList4096Bytes.
@@ -79,7 +79,7 @@ namespace SpaceJunkyard.World.Ships
 
         public int Version;
         public string Name;
-        // How far soft neighbours flow together. Saves from before this field keep the soft joins.
+        // How far soft neighbours flow together.
         public float Blend = SoftBlend;
         // What new parts start with.
         public ClayJoin Join;
@@ -130,27 +130,6 @@ namespace SpaceJunkyard.World.Ships
             var copies = Copies(index);
             Slots(copies, out var ring);
             return ring > copies.Count;
-        }
-
-        // Expects a blueprint straight from a file. In version 1 a blend of zero made every join hard.
-        internal void Upgrade(ShipCatalog catalog)
-        {
-            var old = Version == 1;
-            if (old)
-            {
-                Version = CurrentVersion;
-                Join = Blend == 0 ? ClayJoin.Hard : ClayJoin.Soft;
-                Blend = Blend == 0 ? SoftBlend : Blend;
-            }
-            foreach (var part in Parts)
-            {
-                part.Join = old ? Join : part.Join;
-                if (part.Join == ClayJoin.Hard && catalog.TryFind(part.Id, out var module) && !module.HasJoin)
-                {
-                    // Nobody could see it or change it back, but it would count as a change to the ship.
-                    part.Join = ClayJoin.Soft;
-                }
-            }
         }
 
         internal bool TryDerive(ShipCatalog catalog, out ShipSpecs specs, out string error)

@@ -92,8 +92,7 @@ namespace SpaceJunkyard.Tests
             AssertNamed("Hold");
             Touch(0, hold, TouchPhase.Ended);
             Assert.AreEqual(2, Count(), "A long press adds nothing");
-            yield return Wait(2.2f);
-            Assert.IsFalse(tip.ClassListContains("shown"), "The name goes away by itself");
+            yield return AssertNameGoes(tip);
 
             // After a long press the part can still be pulled out.
             var booster = _root.Q("drive.booster").worldBound.center;
@@ -379,6 +378,11 @@ namespace SpaceJunkyard.Tests
         {
             Assert.IsTrue(tip.ClassListContains("shown"), "Named until the finger lifts");
             yield return Wait(2.2f);
+            // A late frame can reach the deadline before the panel has processed the timer.
+            for (var frame = 0; frame < 2 && tip.ClassListContains("shown"); frame++)
+            {
+                yield return null;
+            }
             Assert.IsFalse(tip.ClassListContains("shown"), "The name goes away by itself");
         }
 

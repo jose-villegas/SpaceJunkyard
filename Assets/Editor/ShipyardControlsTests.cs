@@ -99,14 +99,12 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            foreach (var id in new[] { "drive.booster" })
+            foreach (var id in new[] { "tank.standard" })
             {
-                OpenUnturned(id, BesideNose);
+                OpenUnturned(id, new Vector3(1.9f, -0.1f, -1.6f));
                 Press("turn");
                 var start = Part(1).Position;
                 yield return null;
-                var foot = Field<Vector3>(_yard, "_foot");
-                Assert.Less(Presentation.ShipSolid.Hull.Distance(start + foot), 0.01f, "It turns about a point in the clay");
                 for (var axis = 0; axis < 3; axis++)
                 {
                     foreach (var (angle, mouse) in new[] { (40, false), (-80, true), (370, false) })
@@ -115,7 +113,7 @@ namespace SpaceJunkyard.Tests
                         var where = $"{id}, axis {axis}, {angle} degrees";
                         var goal = Quaternion.AngleAxis(angle, ShipAxes[axis]);
                         Assert.Less(Quaternion.Angle(goal, Part(1).Rotation), 4, where);
-                        AssertNear(start + foot, Part(1).Position + Part(1).Rotation * foot);
+                        AssertNear(start, Part(1).Position);
                         Press("undo");
                         Assert.AreEqual(Quaternion.identity, Part(1).Rotation, where);
                         Choose(start);
@@ -151,7 +149,6 @@ namespace SpaceJunkyard.Tests
                 Press(mode);
                 yield return Hear(mode, "Tap");
                 yield return null;
-                var foot = Field<Vector3>(_yard, "_foot");
                 var axes = new HashSet<int>();
                 foreach (var (key, back) in new[] { (KeyCode.RightArrow, KeyCode.LeftArrow), (KeyCode.UpArrow, KeyCode.DownArrow),
                     (KeyCode.PageUp, KeyCode.PageDown) })
@@ -171,7 +168,7 @@ namespace SpaceJunkyard.Tests
                         Part(1).Rotation.ToAngleAxis(out var angle, out var around);
                         Assert.AreEqual(15, angle, 0.01f);
                         axes.Add(Enumerable.Range(0, 3).Single(axis => Mathf.Abs(Mathf.Abs(around[axis]) - 1) < 1e-3f));
-                        AssertNear(home + foot, Part(1).Position + Part(1).Rotation * foot);
+                        AssertNear(home, Part(1).Position);
                     }
                     yield return Hear($"{key}", "Place");
                     yield return null;
@@ -549,7 +546,7 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(new[] { mode }, Modes.Where(each => _root.Q(each).ClassListContains("active")));
         }
 
-        // Here a booster holds beside the nose, and can turn by a right angle about each axis before it meets the hull.
+        // Here a booster holds beside the nose.
         private static readonly Vector3 BesideNose = new(1.9f, -0.1f, -1.84f);
 
         // Parts of one kind that are turned like the ship, whatever the clay under them. The last one is chosen.

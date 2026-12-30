@@ -112,21 +112,19 @@ A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for n
 | Parts | 128 with the hull | The fixed lists of the clay and the check hold 127 more |
 | Middle of a part, from the hull's | 5.6 along, 5.5 across, 2 up or down | The build area. The camera frames it |
 | Name | 61 bytes in UTF-8 | The flight keeps it in a `FixedString64Bytes` |
-| File | 64 KB, 64 levels deep | A damaged file must not use up the memory |
+| File | 128 KB, 64 levels deep | A damaged file must not use up the memory |
 
-**Versions.** The number is 2. Raise it with every new join or higher limit, or older builds call such a ship damaged instead of newer.
+**Versions.** The number is 2, and a design of any other version does not open. Raise it with every change of what is stored and with every higher limit, except for a new field whose zero means the same as before. Designs need not survive an update until the game is out.
 
-- Copies did not raise it. An older build opens such a design with every part in its place, only no longer tied together. Numbers that make no sense count as a full ring.
-- Version 1 had one join for the whole ship: a `Blend` of 0 made every part hard, anything else soft. Such files still open and look the same.
+- Copies are such an exception: a `Group` of 0 is a part that stands alone, as all did before. Numbers that make no sense count as a full ring.
 - Designs with the old pair of wings, `solar.wings`, no longer open, whatever their version.
-- Builds from before the present limits refuse a larger ship and leave its file alone.
 
 **Saving** writes one design to `Ships/draft.json` in the game's data folder. It may be unfinished or too expensive.
 
-1. The design goes to a second file, which reaches the disk before it takes the place of the first. If a crash leaves only the second file, the next save or look at the list puts it in place if it can be read, and otherwise keeps it as a copy like those in step 2. Beside a first file it is ignored, as that save never counted.
-2. **A file that cannot be read is never written over.** It stays as `draft.unreadable-1.json` and so on, because a newer build may still open it.
-3. The list shows Mochi first, then the player's design, then such copies, each with its reason: newer version, unknown part, damaged, or in use (`ShipFault`).
-4. Every copy can be deleted, also one that opens again, and so can a design that does not open. Protected are only the player's design while it opens, and any file in use.
+1. The design goes to a second file, which reaches the disk before it takes the place of the first. If a crash leaves only the second file, the next save or look at the list puts it in place. Beside a first file it is ignored, as that save never counted.
+2. The list shows Mochi first, then the player's design. One that does not open says why: newer version, unknown part, damaged, or in use (`ShipFault`).
+3. **A design that does not open makes way.** It can be deleted, and stays until the next save replaces it. There is no copy.
+4. **A file in use is left alone,** because its design may be fine. Save then opens the list instead, and only writes once the player has seen what is there.
 
 Saved games keep designs of their own, apart from this file: see [Saved games](../Salvage/Saves.md#what-is-stored). `ShipBlueprintTests` and `ShipFileTests` hold all of this.
 

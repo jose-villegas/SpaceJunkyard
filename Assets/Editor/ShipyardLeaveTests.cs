@@ -37,10 +37,11 @@ namespace SpaceJunkyard.Tests
             Press("cancel");
 
             // The check completes before the unloading yard gets its last update.
-            var deadline = Time.realtimeSinceStartup + 10;
-            while (!Hidden<ShipCheck>("_check").Done)
+            var check = Hidden<ShipCheck>("_check");
+            var deadline = System.Diagnostics.Stopwatch.StartNew();
+            while (!check.Done)
             {
-                Assert.Less(Time.realtimeSinceStartup, deadline, "The check never finished");
+                Assert.Less(deadline.Elapsed.TotalSeconds, 10, "The check never finished before unloading");
                 Thread.Sleep(1);
             }
             _yard.SendMessage("Update");
@@ -84,7 +85,7 @@ namespace SpaceJunkyard.Tests
             CheckAssembly(World, ship, ShipDesign.Read(World, ship, "Mochi"), clay);
 
             // Leaving the flight releases it, and nothing of the refit reaches the next game.
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             yield return SpaceJunkyardTests.AwaitChange(() => clay == null);
             AssertSpecs("$0", "$1000", "0", "0");

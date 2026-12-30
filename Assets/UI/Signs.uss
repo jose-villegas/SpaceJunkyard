@@ -509,3 +509,7 @@
 .fade.shown {
     opacity: 1;
 }
+/* A list that scrolls, at the round corners of its panel. */
+.cut {
+    overflow: hidden;
+}

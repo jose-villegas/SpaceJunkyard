@@ -163,6 +163,17 @@ namespace SpaceJunkyard.Tests
             ["for-collect"] = new[] { "hud.placeDebris", "hud.cells", "hud.waitTime" }
         };
 
+        // Also at its corners.
+        private static void AssertHit(VisualElement icon, Rect area)
+        {
+            for (var i = 0; i < 25; i++)
+            {
+                var at = area.min + Vector2.one + (area.size - Vector2.one * 2) * new Vector2(i % 5, i / 5) / 4;
+                var hit = icon.panel.Pick(at);
+                Assert.IsTrue(hit == icon || icon.Contains(hit), $"A tap at {at} reaches {hit?.name}");
+            }
+        }
+
         // On the smallest phone the list goes on under the folded fleet. Everything in it can be read, and the icon keeps its taps.
         [UnityTest]
         public IEnumerator TheFoldedFleetLiesOnTheStationsAndHidesNothing()
@@ -189,12 +200,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsTrue(covered.All(map.worldBound.Overlaps), "They do meet");
                 foreach (var area in covered)
                 {
-                    for (var i = 0; i < 25; i++)
-                    {
-                        var at = area.min + Vector2.one + (area.size - Vector2.one * 2) * new Vector2(i % 5, i / 5) / 4;
-                        var hit = _root.panel.Pick(at);
-                        Assert.IsTrue(hit == icon || icon.Contains(hit), $"A tap at {at} reaches {hit?.name}");
-                    }
+                    AssertHit(icon, area);
                 }
 
                 var list = map.Q<ScrollView>(className: "map-station-rows");

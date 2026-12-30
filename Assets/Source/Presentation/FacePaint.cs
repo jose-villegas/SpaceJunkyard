@@ -43,12 +43,15 @@ namespace SpaceJunkyard.Presentation
         // How far any shadow reaches.
         internal readonly float Furthest;
         internal readonly bool Corner;
+        // As in its kind.
+        internal readonly float Round;
 
         // Without a tone only the skin's own layers show. The size is in points, and so is a pixel.
         internal FacePaint(FaceKind kind, FaceTone? wanted, Color face, Color rim, Vector2 size, float pixel)
         {
             var tone = wanted?.On(face);
             Corner = kind.Name is "corner" or "corner-ghost";
+            Round = kind.Round;
             (_pixel, _roll, _through) = (pixel, kind.Roll, kind.Shade == FaceShade.Through);
             _face = Plain(face);
             _light = tone is { } lit ? math.lerp(_face, Plain(lit.Light), kind.Broad) : _face;

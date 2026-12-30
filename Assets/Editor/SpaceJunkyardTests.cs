@@ -262,7 +262,7 @@ namespace SpaceJunkyard.Tests
             Assert.LessOrEqual(cash.worldBound.yMax, resources.worldBound.yMax);
             var current = GameObject.Find("Current orbit").GetComponent<LineRenderer>();
             var target = GameObject.Find("Target orbit").GetComponent<LineRenderer>();
-            var marker = GameObject.Find("Rendezvous").GetComponent<LineRenderer>();
+            var marker = GameObject.Find("Rendezvous").GetComponent<MeshRenderer>();
             Assert.IsTrue(current.enabled && !target.enabled && !marker.enabled);
             Assert.AreEqual(26f, current.GetPosition(0).magnitude, 0.01f);
             CheckLineStyles(current, target);
@@ -294,7 +294,7 @@ namespace SpaceJunkyard.Tests
             var flight = manager.GetComponentData<OrbitTransfer>(ship);
             Assert.AreEqual(World.Ships.ShipSpecs.FirstFlight, flight.TotalDeltaV, 1e-6, "The yard promises this range");
             var arrival = flight.Arrival.CalculateCurrentEllipticalPosition(default);
-            Assert.Less(math.distance(arrival, marker.transform.localPosition), 0.01f);
+            Assert.Less(Vector3.Distance(target.transform.TransformPoint(arrival), marker.transform.position), 0.02f);
             Assert.AreEqual(44f, target.GetPosition(0).magnitude, 0.01f);
             yield return TestClock.Trip(15, () => manager.GetComponentData<OrbitTransfer>(ship).Burning);
             CheckPanels(manager, ship, false);

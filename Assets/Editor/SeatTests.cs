@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
@@ -83,15 +84,14 @@ namespace SpaceJunkyard.Tests
             }
         }
 
-        // Where Mochi's parts are and, for the tank and the collector, where they will go.
+        // At least a third of a part has to stay in sight, whichever way it lies. How deep it is does not matter by itself.
         [TestCase(Booster, 0.55f, -0.13f, 1.84f, 0.046f, true)]
         [TestCase(Booster, 0.55f, -0.13f, -1.84f, 0.046f, true)]
         [TestCase(Hold, 2.1f, -0.14f, 0, 0.65f, true)]
         [TestCase(Tank, -0.2f, -0.75f, 0, 0.768f, false)]
-        [TestCase(Tank, -0.2f, -0.89f, 0, 0.641f, true)]
-        [TestCase(Collector, -2.2f, -0.45f, 0, 0.718f, false)]
-        [TestCase(Collector, -2.25f, -0.45f, 0, 0.632f, true)]
-        public void MochisPartsSitThisDeepInTheHull(string id, float x, float y, float z, float share, bool valid)
+        [TestCase(Tank, -0.2f, -0.93f, 0, 0.605f, true)]
+        [TestCase(Collector, -2.2f, -0.45f, 0, 0.718f, true)]
+        public void APartMayStandWhereAThirdOfItStaysInSight(string id, float x, float y, float z, float share, bool valid)
         {
             var part = Part(id, x, y, z);
             var thickness = math.min(Solid(part).Thickness(), ShipSolid.Hull.Thickness());
@@ -103,22 +103,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void TheSharedClayIsInBoth()
-        {
-            foreach (var part in new[] { Part(Hold, 2.1f, -0.14f, 0), Part(Booster, -2.9f, -0.13f, 1.7f), Part(Tank, -0.2f, 1.2f, 0.6f) })
-            {
-                var middle = Seat.Shared(new ClayField(), PartJoinTests.Piece(part));
-                Assert.IsNotNull(middle, part.Id);
-                Assert.LessOrEqual(Solid(part).Distance(middle.Value), 0.001f, part.Id);
-                Assert.LessOrEqual(math.min(ShipSolid.Hull.Distance(middle.Value), ShipSolid.Deck.Distance(middle.Value)), 0.001f, part.Id);
-            }
-            Assert.IsNull(Seat.Shared(new ClayField(), PartJoinTests.Piece(Part(Tank, 0, 0, 4))));
-            var other = Field(Part(Tank, 0, 0, 4.8f));
-            var between = Seat.Shared(other, PartJoinTests.Piece(Part(Tank, 0, 0, 4))).Value;
-            Assert.Less(math.distance(new float3(0, 0, 4.4f), between), 0.23f, "Of two tanks side by side");
-        }
-
-        [Test]
         public void APartInsideAnotherIsAsDeepAsItIsThick()
         {
             var tank = Part(Tank, -0.12f, -0.14f, 0);
@@ -127,20 +111,34 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Check(Field(tank), default, Set(0)).TooDeep.Contains(0));
         }
 
-        // Straight through each other they share all of their thickness, however long they are.
+        // The points of a part against a count of many more.
         [Test]
-        public void BeamsThatCrossAreTooDeep()
+        public void HowMuchIsHiddenIsWhatASlowCountFinds()
+        {
+            var random = new Unity.Mathematics.Random(8);
+            var (seen, worst) = (0, 0f);
+            for (var n = 0; n < 30; n++)
+            {
+                var way = random.NextFloat3Direction() * new float3(2.1f, 1.1f, 1.4f) * random.NextFloat(0.6f, 1.2f);
+                var part = Part(Ids[n % Ids.Length], way.x - 0.12f, way.y - 0.14f, way.z, random.NextQuaternionRotation());
+                var counted = CountHidden(Solid(part));
+                var hidden = new SeatSearch(Field(part), default).Hidden(0, Set(0), default).x;
+                worst = math.max(worst, math.abs(counted - hidden));
+                seen += counted is > 0.05f and < 0.95f ? 1 : 0;
+            }
+            Assert.Greater(seen, 12);
+            Assert.Less(worst, 0.04f);
+        }
+
+        // Straight through each other they share all of their thickness, but most of both stays in sight.
+        [Test]
+        public void BeamsMayCross()
         {
             var beam = Part(Beam, 0, -0.14f, 2.3f, Quaternion.Euler(0, 90, 0));
             var across = Part(Beam, 0.275f, -0.14f, 2.3f + 0.275f);
             Assert.AreEqual(0.3f, Depth(Solid(beam), Solid(across)), 0.0005f);
             var field = Field(beam, across);
-            var check = Check(field, Set(0), Set(1));
-            Assert.AreEqual(Set(1), check.TooDeep);
-            Assert.IsTrue(check.Apart.IsEmpty);
-            // One on top of the other is fine.
-            across.Position.y += 0.2f;
-            Assert.IsTrue(Check(Field(beam, across), Set(0), Set(1)).Valid);
+            Assert.IsTrue(Check(field, Set(0), Set(1)).Valid);
         }
 
         // The end of a tank over the opening of a collector. The bowl counts as clay for the depth, but only its rim holds.
@@ -178,7 +176,8 @@ namespace SpaceJunkyard.Tests
             var place = Seat.From(field, Set(0), Set(1), 1, new float3(0, 9, 2.4f), new float3(0, -1, 0));
             Assert.IsTrue(place.Valid);
             Assert.LessOrEqual(place.Center.y, reach);
-            // On its way out there is nowhere to go on to.
+            // Straight above one like it, it would go on into that.
+            field = Field(Part(Tank, 0, reach + 0.1f, 1.4f), Part(Tank, 9, 9, 9));
             Assert.IsFalse(Seat.From(field, Set(0), Set(1), 1, new float3(0, 9, 1.4f), new float3(0, -1, 0)).Valid);
         }
 
@@ -231,10 +230,10 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(Set(0, 1), Check(field, default, Set(0), Set(1)).TooDeep);
         }
 
-        // From above, to the depth that is asked for, but never past the limits.
+        // From below, to the depth that is asked for, but it always holds.
         [TestCase(0.25f, 0.25f * 1.1f)]
         [TestCase(0, Seat.Least)]
-        [TestCase(0.768f, Seat.Most * 1.1f)]
+        [TestCase(0.6f, 0.6f * 1.1f)]
         public void APartComesInToTheDepthItIsGiven(float share, float depth)
         {
             var field = Field(Part(Tank, 9, 9, 9));
@@ -264,7 +263,7 @@ namespace SpaceJunkyard.Tests
         public void WhatAPartCarriesComesAlong()
         {
             var field = Field(Part(Tank, 0, 4, 0), Part(Tank, 0, 4.9f, 0), Part(Tank, 1.9f, 1.7f, 0));
-            var place = Seat.From(field, Set(2), Set(0, 1), 0, new float3(1.8f, -9, 0), new float3(0, 1, 0));
+            var place = Seat.From(field, Set(2), Set(0, 1), 0, new float3(1, -9, 0), new float3(0, 1, 0));
             Assert.IsTrue(place.Found);
             Assert.AreEqual(0.275f, Depth(At(field, 0, place.Center), ShipSolid.Hull), 0.0025f);
             Assert.IsTrue(place.Check.TooDeep.Contains(1), "The one it carries went into the hull");
@@ -337,6 +336,30 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(missed, 5);
         }
 
+        // The boxes of all the others meet that of the tank, and hide nothing of it. The part in hand goes right over it, and it is
+        // the last that is asked for.
+        [Test]
+        public void InACrowdThePartInHandStillCounts()
+        {
+            var at = new float3(3, 1, 3);
+            var parts = new List<ShipPart> { Part(Tank, at.x, at.y, at.z) };
+            var reach = Solid(parts[0]).Extents() + Solid(Part("collector.scoop", 0, 0, 0)).Extents();
+            while (parts.Count < ClayField.MaxPieces - 1)
+            {
+                var corner = at + 0.97f * reach * new float3((parts.Count & 1) * 2 - 1, (parts.Count & 2) - 1, (parts.Count & 4) / 2 - 1);
+                parts.Add(Part("collector.scoop", corner.x, corner.y, corner.z));
+            }
+            parts.Add(Part("hold.large", at.x, at.y, at.z));
+            var field = Field(parts.ToArray());
+            var hidden = new SeatSearch(field, default).Hidden(0, Set(field.Pieces.Length - 1), default);
+            Assert.Greater(hidden.x, 0.9f);
+            Assert.Less(hidden.y, 0.05f);
+            var bodies = new FixedList512Bytes<PartSet>();
+            bodies.Add(Set(field.Pieces.Length - 1));
+            Assert.IsTrue(Seat.Check(field, ~default(PartSet), bodies).TooDeep.Contains(0));
+            Assert.GreaterOrEqual(new FixedList4096Bytes<SeatSearch.NearSolid>().Capacity, ClayField.MaxPieces + SeatSearch.Fixed);
+        }
+
         // As the drag will ask, once a frame: one part of 128, one that carries 60, and six copies. The median counts, in
         // steps and in milliseconds. A step gets 50 ns of the time, so both limits are the same.
         [Test]
@@ -346,28 +369,62 @@ namespace SpaceJunkyard.Tests
             {
                 var field = ShipClay.Build(ship);
                 var carried = new PartSet();
-                var copies = new FixedList512Bytes<PartSet>();
+                var copies = new PartSet();
                 for (var i = 0; i < 61; i++)
                 {
                     carried.Add(i);
                 }
-                for (var i = 0; i < 6; i++)
+                // The hull is the first of the parts.
+                var six = Enumerable.Range(0, 6).Select(i => 10 * i + 1).ToArray();
+                foreach (var part in six)
                 {
-                    copies.Add(Set(10 * i));
+                    copies.Add(part);
                 }
+                var seats = six.Select(part => HandSeat.Of(ship, new[] { part }, ~default(PartSet), false, copies)).ToArray();
+                var poses = six.Select(part => new Pose(ship.Parts[part].Position, ship.Parts[part].Rotation)).ToArray();
+                var held = new Held[6];
                 var all = ~default(PartSet);
                 var one = Measure(field, (piece, start, direction) => Seat.From(field, all, Set(piece), piece, start, direction).Check.Steps);
                 var many = Measure(field, (_, start, direction) => Seat.From(field, all, carried, 0, start, direction).Check.Steps);
-                var six = Measure(field, (_, _, _) => Seat.Check(field, all, copies).Steps);
-                TestContext.WriteLine($"{name}, {field.Pieces.Length} pieces, median, 95 % and longest in ms: one {one.Times}, with 60 {many.Times}, check of six {six.Times}");
-                TestContext.WriteLine($"{name}, median and most steps: one {one.Steps}, with 60 {many.Steps}, check of six {six.Steps}");
-                foreach (var (what, most, seen) in new[] { ("one", 0.2, one), ("with 60", 0.8, many), ("check of six", 0.5, six) })
+                var ring = Measure(field, (_, _, _) =>
+                {
+                    HandSeat.Stand(seats, poses, held);
+                    return held.Sum(each => each.Check.Steps);
+                });
+                TestContext.WriteLine($"{name}, {field.Pieces.Length} pieces, median, 95 % and longest in ms: one {one.Times}, with 60 {many.Times}, check of six {ring.Times}");
+                TestContext.WriteLine($"{name}, median and most steps: one {one.Steps}, with 60 {many.Steps}, check of six {ring.Steps}");
+                foreach (var (what, most, seen) in new[] { ("one", 0.2, one), ("with 60", 0.8, many), ("check of six", 0.5, ring) })
                 {
                     Assert.Greater(seen.Steps.x, 0, $"{name}, {what}: steps");
                     Assert.Less(seen.Steps.x, most * StepsInAMillisecond, $"{name}, {what}: steps");
                     MachineTime.Under(most, seen.Times.x, $"{name}, {what}");
                 }
             }
+        }
+
+        // The share of its clay that is in the hull, the deck or the fin.
+        private static float CountHidden(in ShipSolid solid)
+        {
+            const float step = 0.05f;
+            var half = PartTable.Row(solid.Piece.Part).Size;
+            var (all, hidden) = (0, 0);
+            for (var at = -half; at.x < half.x; at.x += step)
+            {
+                for (at.y = -half.y; at.y < half.y; at.y += step)
+                {
+                    for (at.z = -half.z; at.z < half.z; at.z += step)
+                    {
+                        if (PartTable.Distance(solid.Piece.Part, at) > 0)
+                        {
+                            continue;
+                        }
+                        all++;
+                        var point = solid.Piece.Center + math.rotate(solid.Piece.Rotation, at);
+                        hidden += ShipSolid.Hull.Distance(point) <= 0 || ShipSolid.Deck.Distance(point) <= 0 || ShipSolid.Fin.Distance(point) <= 0 ? 1 : 0;
+                    }
+                }
+            }
+            return (float)hidden / all;
         }
 
         // Turns in steps of 15 degrees and places in steps of 0.05.

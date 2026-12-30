@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
@@ -263,7 +264,16 @@ namespace SpaceJunkyard.Tests
                     map.Offer(ref hit);
                     marks.Offer(ref hit);
                     Assert.AreSame(owner, hit.Source);
-                    Tap(hit.Bounds.max - Vector2.one * 4);
+                    // At a corner that no label lies on.
+                    var (least, most) = (hit.Bounds.min + Vector2.one * 4, hit.Bounds.max - Vector2.one * 4);
+                    var corners = new[] { most, least, new Vector2(least.x, most.y), new Vector2(most.x, least.y) };
+                    Tap(corners.First(at =>
+                    {
+                        var found = new LabelHit(at);
+                        map.Offer(ref found);
+                        marks.Offer(ref found);
+                        return found.Source == owner && found.Bounds == hit.Bounds;
+                    }));
                     yield return Within(3, () => tag.Shown && tag.resolvedStyle.opacity == 1);
                     Assert.AreEqual(LocalizerHost.Current.Get("label.debris"), tag.Q<RoleText>(className: "words").Words);
                     Assert.IsFalse(tag.worldBound.Overlaps(hit.Bounds));

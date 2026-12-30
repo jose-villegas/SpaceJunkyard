@@ -24,7 +24,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             var loose = ShipBlueprintTests.LooseTank();
             OpenDesign(loose);
@@ -80,7 +80,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();
@@ -112,7 +112,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();
@@ -159,7 +159,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return MoorMochi();
             // Open, Mochi, two speeds, Sell and the arrow of a habitat are taps. The launch waited for its check.
             Assert.AreEqual((6, 1, 1, 1, 0), (Count("Tap"), Count("Launch"), Count("Cell"), Count("Sale"), Count("Refuse")));
@@ -207,7 +207,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
@@ -238,7 +238,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
@@ -275,7 +275,7 @@ namespace SpaceJunkyard.Tests
             try
             {
                 // The first one brings a listener along, as a new scene does. The last one is a second Play in a row.
-                foreach (var scene in new[] { "", "Launcher", "Shipyard", "SampleScene", "SampleScene" })
+                foreach (var scene in new[] { "", SceneNames.Launcher, SceneNames.Shipyard, SceneNames.SampleScene, SceneNames.SampleScene })
                 {
                     if (scene == "")
                     {
@@ -291,7 +291,7 @@ namespace SpaceJunkyard.Tests
                     yield return null;
                     yield return null;
                     Assert.AreEqual(1, Listeners(), $"'{scene}' after two frames");
-                    yield return SceneManager.LoadSceneAsync("Shipyard");
+                    yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
                     Assert.AreEqual(1, Listeners(), $"'{scene}' replaced by the yard");
                     yield return null;
                     Assert.AreEqual(1, Listeners(), $"'{scene}' replaced by the yard, a frame later");
@@ -342,7 +342,7 @@ namespace SpaceJunkyard.Tests
         {
             UseDefaultSettings();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
@@ -388,7 +388,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
@@ -467,7 +467,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();

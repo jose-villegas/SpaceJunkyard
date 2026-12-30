@@ -39,7 +39,7 @@ namespace SpaceJunkyard.Tests
             {
                 Preferences.Store.SetString(Preference, "ja");
                 Assert.AreEqual("Assets/Scenes/Launcher.unity", SceneUtility.GetScenePathByBuildIndex(0));
-                yield return SceneManager.LoadSceneAsync(0);
+                yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 yield return null;
                 var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
                 yield return CheckIntro(menu);
@@ -64,26 +64,26 @@ namespace SpaceJunkyard.Tests
                 Submit(menu, "back");
                 Assert.AreEqual("Jugar", menu.Q<Button>("play").text);
                 Submit(menu, "play");
-                yield return new WaitUntil(() => SceneManager.GetActiveScene().name == "Shipyard",
+                yield return new WaitUntil(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard,
                     System.TimeSpan.FromSeconds(30), () => Assert.Fail("Play did not open the shipyard"));
                 yield return null;
                 var yard = UseYard();
                 Assert.AreEqual("Lanzar", yard.Q<Button>("launch").text);
                 Submit(yard, "launch");
                 yield return null;
-                Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+                Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
                 StringAssert.Contains("Falta: Propulsor", ShipyardTests.Words(yard));
                 Submit(yard, "open");
                 Submit(yard, "design-mochi");
                 Submit(yard, "launch");
-                yield return new WaitUntil(() => SceneManager.GetActiveScene().name == "SampleScene",
+                yield return new WaitUntil(() => SceneManager.GetActiveScene().name == SceneNames.SampleScene,
                     System.TimeSpan.FromSeconds(60), () => Assert.Fail("Launch did not enter gameplay"));
                 yield return null;
                 var commands = GameObject.Find("Commands").GetComponent<UIDocument>().rootVisualElement;
                 Assert.AreEqual("Recolectar", SpaceJunkyardTests.Word(commands, "collect"));
                 Assert.AreEqual("es-419", LocalizerHost.Current.Language.Code);
                 yield return SpaceJunkyardTests.AwaitChange(() => disk.ReadAsync(AutoSlot.Name, false).Result.Status == SaveStatus.Done);
-                yield return SceneManager.LoadSceneAsync(0);
+                yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 yield return null;
                 Assert.IsNull(GameObject.Find("Baiyuandian"));
                 var home = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
@@ -115,7 +115,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             try
             {
-                yield return SceneManager.LoadSceneAsync(0);
+                yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 yield return null;
                 var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
                 yield return CheckIntro(menu);
@@ -135,7 +135,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(usual / 1.3f, menu.panel.visualTree.layout.width, 1, "Everything is drawn larger");
                 Submit(menu, "back");
                 Submit(menu, "play");
-                yield return new WaitUntil(() => SceneManager.GetActiveScene().name == "Shipyard",
+                yield return new WaitUntil(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard,
                     System.TimeSpan.FromSeconds(30), () => Assert.Fail("Play did not open the shipyard"));
                 yield return null;
                 yield return null;

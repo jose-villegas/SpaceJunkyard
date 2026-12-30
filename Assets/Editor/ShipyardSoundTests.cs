@@ -50,7 +50,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(field.Name == "Ambience" ? GameSound.Ambience : "", sound.Group, field.Name);
                 Assert.That(sound.Volume, NUnit.Framework.Is.InRange(0.1f, 1f), field.Name);
             }
-            foreach (var scene in new[] { "Launcher", "Shipyard", "SampleScene" })
+            foreach (var scene in new[] { SceneNames.Launcher, SceneNames.Shipyard, SceneNames.SampleScene })
             {
                 StringAssert.DoesNotContain("AudioListener:", System.IO.File.ReadAllText($"Assets/Scenes/{scene}.unity"), scene);
             }
@@ -61,7 +61,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             yield return Hear("opening the yard");
 
@@ -112,7 +112,7 @@ namespace SpaceJunkyard.Tests
                 yield return Hear("a design that does not read", "Refuse");
             }
             Press("save");
-            yield return Hear("a save that keeps the old file", "Tap");
+            yield return Hear("a save over what does not read", "Tap");
 
             Press("reset");
             yield return Hear("reset", "Tap");
@@ -158,7 +158,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             UseDefaultSettings();
             Listen();
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
             while (!menu.Q("play").enabledInHierarchy)
@@ -174,7 +174,7 @@ namespace SpaceJunkyard.Tests
             try
             {
                 yield return Within(6, () => _space.volume > 0.1f);
-                yield return SceneManager.LoadSceneAsync("Shipyard");
+                yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
                 yield return MoorMochi();
                 _heard.Clear();
                 yield return OpenBay();
@@ -190,7 +190,7 @@ namespace SpaceJunkyard.Tests
                 Press("cancel");
                 yield return LeaveBay();
                 yield return Hear("a look around", "Tap", "Tap");
-                yield return SceneManager.LoadSceneAsync(0);
+                yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 yield return null;
                 yield return Hear("back in the launcher");
             }
@@ -209,7 +209,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             yield return Hear("a ship that was already there");
@@ -290,7 +290,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             OrderFlight("collect");
@@ -338,7 +338,7 @@ namespace SpaceJunkyard.Tests
 
             PressFlight("speed-120");
             yield return Within(60, () => Source("Burn") != null);
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return Within(3, () => Source("Burn") == null);
             _heard.Clear();
             yield return Hear("the launcher");
@@ -350,7 +350,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
@@ -394,7 +394,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             Listen();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             // In real time on purpose, see TestClockTests.
             yield return CollectPocket(realTime: true);
@@ -536,7 +536,7 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             GameSound.Use(null);
             Listen();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             Press("launch");
             Tap("drive.booster");
@@ -656,7 +656,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator OpenSettings()
         {
-            var load = SceneManager.LoadSceneAsync(0);
+            var load = SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return Within(30, () => load.isDone);
             yield return null;
             _root = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
