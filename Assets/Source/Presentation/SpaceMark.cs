@@ -8,10 +8,14 @@ using Object = UnityEngine.Object;
 namespace SpaceJunkyard.Presentation
 {
     // A mark of clay at a point in space, as deep as its point, so whatever is solid can hide it. A dot is a square that always
-    // faces the camera. A roll has a mesh of its own, in points, and takes its light from the picture of the dot.
+    // faces the camera. A roll has a mesh of its own, in points, and takes its light from the picture of the dot. The corners of the
+    // target are a square in four pieces, which can stand apart.
     internal sealed class SpaceMark : IDisposable
     {
         private const float EdgeInset = 0.3f;
+        private const string Dot = "dot";
+        private const string Ghost = "-ghost";
+        private const string WholeSquare = "Quad.fbx";
         private static readonly int Full = Shader.PropertyToID("_Full");
         private static readonly int Covered = Shader.PropertyToID("_Covered");
         private static readonly int FullPlace = Shader.PropertyToID("_FullPlace");
@@ -19,10 +23,12 @@ namespace SpaceJunkyard.Presentation
         private static readonly int CoveredTint = Shader.PropertyToID("_CoveredTint");
         private static readonly int Ball = Shader.PropertyToID("_Ball");
         private static readonly int Opacity = Shader.PropertyToID("_Opacity");
+        private static readonly int Apart = Shader.PropertyToID("_Apart");
         private readonly VisualElement _owner;
         private readonly MeshRenderer _square;
         private readonly IVisualElementScheduledItem _again;
         private readonly bool _roll;
+        private readonly string _picture;
         private readonly MaterialPropertyBlock _properties = new();
         private FacePictures.Picture _full;
         private FacePictures.Picture _covered;
@@ -31,15 +37,17 @@ namespace SpaceJunkyard.Presentation
         private float _point;
         private float _growth;
         private float _opacity = 1;
+        private float _apart;
         private bool _shown;
         private bool _dressed;
 
-        internal SpaceMark(string name, VisualElement owner, Transform camera, Material material, int order, Mesh roll = null)
+        internal SpaceMark(string name, VisualElement owner, Transform camera, Material material, int order, Mesh mesh = null,
+            string picture = Dot)
         {
-            (_owner, _roll) = (owner, roll != null);
+            (_owner, _picture, _roll) = (owner, picture, mesh != null && picture == Dot);
             var square = new GameObject(name);
             square.transform.SetParent(camera, false);
-            square.AddComponent<MeshFilter>().sharedMesh = _roll ? roll : Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+            square.AddComponent<MeshFilter>().sharedMesh = mesh != null ? mesh : Resources.GetBuiltinResource<Mesh>(WholeSquare);
             _square = square.AddComponent<MeshRenderer>();
             _square.sharedMaterial = material;
             _square.shadowCastingMode = ShadowCastingMode.Off;
@@ -107,6 +115,21 @@ namespace SpaceJunkyard.Presentation
             _square.transform.localScale = (_roll ? 1 : _size) * _point * _growth * size * Vector3.one;
         }
 
+        // Moves the pieces of the square out from its middle by so many points, before it grows.
+        internal void Spread(float apart)
+        {
+            if (_apart == apart)
+            {
+                return;
+            }
+            _apart = apart;
+            if (_dressed && _square != null)
+            {
+                _properties.SetFloat(Apart, apart / _size);
+                _square.SetPropertyBlock(_properties);
+            }
+        }
+
         private void Undress()
         {
             _dressed = false;
@@ -127,8 +150,8 @@ namespace SpaceJunkyard.Presentation
             if (!_dressed)
             {
                 // Ask for both at once.
-                var full = OrbitMarks.Find(_owner, ref _full, "dot", _face);
-                if (!OrbitMarks.Find(_owner, ref _covered, "dot-ghost", _face) || !full)
+                var full = OrbitMarks.Find(_owner, ref _full, _picture, _face);
+                if (!OrbitMarks.Find(_owner, ref _covered, _picture + Ghost, _face) || !full)
                 {
                     _square.enabled = false;
                     _again.Resume();
@@ -151,6 +174,7 @@ namespace SpaceJunkyard.Presentation
             _properties.SetVector(CoveredPlace, Place(_covered));
             _properties.SetColor(CoveredTint, OrbitMarks.CoveredTint);
             _properties.SetFloat(Opacity, _opacity);
+            _properties.SetFloat(Apart, _apart / _size);
             // Up to just inside the edge of the dot, where its picture is still solid.
             _properties.SetFloat(Ball, _roll ? (FaceRows.DotRadius - EdgeInset) / _size : 0);
             _square.SetPropertyBlock(_properties);

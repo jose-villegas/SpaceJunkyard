@@ -125,7 +125,7 @@ namespace SpaceJunkyard.Presentation
         {
             _panel = panel;
             _tracks = panel.Q("tracks");
-            _targetMark = new TargetMark(_tracks, map: true);
+            _targetMark = new TargetMark(_tracks);
             _arrivalRow = panel.Q("arrival");
             _hollow = panel.Q("arrival-state");
             _state = panel.Q<Label>("arrival-time");

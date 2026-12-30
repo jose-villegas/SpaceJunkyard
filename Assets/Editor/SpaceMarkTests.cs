@@ -226,6 +226,57 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Whole, and open around a ship. Only what lies behind the solid at the upper left is dark.
+        [TestCase(0)]
+        [TestCase(0.25f)]
+        public void TheCornersOfTheTargetAreCoveredOnlyWhereSomethingIsInFront(float apart)
+        {
+            using var stage = new Stage("Mobile");
+            // Half as wide as the picture.
+            var pixel = 2 * Mathf.Tan(30 * Mathf.Deg2Rad) * 10 / 64;
+            var mark = stage.Add(PrimitiveType.Quad, new Vector3(0, 0, 10), 32 * pixel * Vector3.one, Art("Look/SpaceMark"));
+            var shape = TargetCorners.Shape();
+            mark.GetComponent<MeshFilter>().sharedMesh = shape;
+            var properties = new MaterialPropertyBlock();
+            properties.SetTexture("_Full", Texture2D.whiteTexture);
+            properties.SetTexture("_Covered", Texture2D.whiteTexture);
+            properties.SetColor("_CoveredTint", OrbitMarks.CoveredTint);
+            properties.SetFloat("_Apart", apart);
+            mark.SetPropertyBlock(properties);
+            var black = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { color = Color.black };
+            try
+            {
+                stage.Add(PrimitiveType.Quad, new Vector3(-16 * pixel, 16 * pixel, 5) / 2 + Vector3.forward * 2.5f, 16 * pixel * Vector3.one, black);
+                var seen = stage.Shot();
+                Assert.Greater(Stage.At(seen, 14, 14).r, 200);
+                Assert.Greater(Stage.At(seen, 14, -14).r, 200);
+                Assert.Greater(Stage.At(seen, -14, -14).r, 200);
+                Assert.That(Stage.At(seen, -14, 14).r, Is.InRange(30, 80), "Behind the solid");
+                Assert.AreEqual(apart == 0, Stage.At(seen, 4, -4).r > 200, "Open in the middle");
+                Assert.AreEqual(apart > 0, Stage.At(seen, 20, -20).r > 200, "As far out");
+            }
+            finally
+            {
+                Object.DestroyImmediate(black);
+                Object.DestroyImmediate(shape);
+            }
+        }
+
+        [Test]
+        public void TheTargetLiesBehindItsCornersAndAShipThatFliesInDoesNot()
+        {
+            const float middle = 40;
+            const float ship = 1.5f;
+            foreach (var reach in new[] { 3.84f, 7 })
+            {
+                Assert.AreEqual(middle - reach, TargetCorners.Depth(middle, reach, 100), "At the front of the target, whatever the side");
+                for (var before = 0f; before < 20; before += 0.1f)
+                {
+                    Assert.GreaterOrEqual(TargetCorners.Depth(middle, reach, before - ship), middle - before - 1e-4f, "The near half of the ship is in front");
+                }
+            }
+        }
+
         [Test]
         public void TheRingLiesFlatAndNeverClosesInTheView()
         {

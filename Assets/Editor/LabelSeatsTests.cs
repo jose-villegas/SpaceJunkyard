@@ -168,28 +168,6 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void APlanetCrossingCanReverseAndComesToRest()
-        {
-            var reveal = new MarkReveal();
-            Assert.IsFalse(reveal.Moving);
-            reveal.Show(true, 1);
-            Assert.AreEqual(0, reveal.Full);
-            Assert.IsFalse(reveal.Moving);
-            reveal.Show(false, 2);
-            Assert.IsTrue(reveal.Moving);
-            reveal.Show(false, 2.1);
-            Assert.AreEqual(0.5f, reveal.Full, 0.001f);
-            reveal.Show(true, 2.1);
-            Assert.AreEqual(0.5f, reveal.Full, 0.001f);
-            reveal.Show(true, 2.31);
-            Assert.AreEqual(0, reveal.Full);
-            reveal.Show(false, 3);
-            reveal.Show(false, 3.21);
-            Assert.AreEqual(1, reveal.Full);
-            Assert.IsFalse(reveal.Moving);
-        }
-
-        [Test]
         public void CrossingThePlanetDoesNotMoveTheSignOrChangeItsScale()
         {
             var target = At(0, LabelSign.Magnet, 30, true);

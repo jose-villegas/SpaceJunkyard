@@ -74,7 +74,8 @@ The same signs stand in space and on the small map:
 - **Both paths are cut from one set of points** and shorten as the ship flies. They are only worked out again when trip, light or bodies change.
 - **In space the ring lies around the paths,** in the plane of the orbit and 33 points wide at any distance (`MeetingRing`). In a low view it is raised, so that it never looks flatter than 1 to 4. The paths run over its far side and under its near side: the order of drawing decides that, not the depth. The map has a small round ring.
 - **The clock stands above the ring where there is room,** and its point ends in the middle. When it moves aside, its bead turns around the ring instead of moving straight across it.
-- **What is covered turns dark and does not go.** That is the part of the ring or of the dots of Pe and Ap behind a planet, a ship or a station, and the part of a path behind a planet. The corners turn dark as a whole, and only behind a planet. Labels stay as they are. For the paths, [the shader of a planet marks its pixels](../Clay/README.md#what-the-shader-of-a-planet-has-to-write).
+- **What is covered turns dark and does not go.** That is the part of the ring, of the corners or of a dot behind a planet, a ship or a station, and the part of a path behind a planet. Only the small direction marks still turn dark as a whole, and only behind a planet. Labels stay as they are. For the paths, [the shader of a planet marks its pixels](../Clay/README.md#what-the-shader-of-a-planet-has-to-write).
+- **The target never covers its own corners.** `TargetCorners` draws them as near as its front: the reach of a pocket's debris, or of the station beside a berth. A ship that is closer to the target than that still covers them. Once it has arrived, they stand around it.
 
 Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`, `LabelCircle`). A label follows its point, with a straight piece of line after the tip. It turns and changes distance in real time, including in a pause. The yard points to the selected part or to a card that was held.
 
@@ -113,7 +114,7 @@ Flight labels and numbers on the map plot shrink evenly toward their beads and f
 | Messages, low fuel and energy | `MessageListTests.cs`, `MessageTimeTests.cs`, `LowPulseTests.cs` |
 | Fleet | `FleetListTests.cs`, `ShipyardFleetTests.cs` |
 | Paths and numbers of the map | `TripPredictionTests.cs`, `OrbitBeadTests.cs`, `OrbitBeadPanelTests.cs` |
-| Ring, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `LabelSeatsTests.cs`, `LabelTapTests.cs` |
+| Ring, corners, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `TargetCornerTests.cs`, `LabelSeatsTests.cs`, `LabelTapTests.cs` |
 | View and hands | `FlightViewTests.cs`, `FlightTurnTests.cs`, `FlightLookTests.cs`, `FlightZoomLimitTests.cs` |
 | Whether all of it fits | `FlightPanelTests.cs`, `PhoneSizeTests.cs` |
 

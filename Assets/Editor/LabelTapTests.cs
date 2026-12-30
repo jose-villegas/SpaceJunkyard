@@ -78,6 +78,18 @@ namespace SpaceJunkyard.Tests
             Assert.IsNull(beside.Source, "A visible corner's extra reach stops at the ship");
         }
 
+        [TestCase(14, 14, false)]
+        [TestCase(20, 14, false)]
+        [TestCase(22, 8, true)]
+        [TestCase(6, 20, true)]
+        [TestCase(-14, -14, true)]
+        public void ACornerBehindTheShipBelongsToTheTargetAllAroundIt(float x, float y, bool target)
+        {
+            var hit = new LabelHit(new Vector2(x, y));
+            hit.Corners(_a, Vector2.zero, 14, LabelSign.Magnet, false, (new Vector2(14, 14), 8));
+            Assert.AreEqual(target, hit.Source == _a);
+        }
+
         [TestCase(8, 7, 0, 0, 0)]
         [TestCase(12, 8, 0, 8, 0)]
         [TestCase(26, 22, 0, 14, 14)]
