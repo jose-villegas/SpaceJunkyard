@@ -141,6 +141,34 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // Another text of the same size changes nothing for the search, but showing it makes the name transparent.
+        [UnityTest]
+        public IEnumerator ANameShownAgainInTheSamePlaceComesBackIntoSight()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return RoomMade();
+            Select(3);
+            yield return TagAtRest();
+            var place = Hidden<PartLabelPlace>("_tag");
+            var searches = -1;
+            yield return Within(3, () =>
+            {
+                var rests = searches == place.Searches;
+                searches = place.Searches;
+                return rests;
+            });
+            var tagged = typeof(ShipyardHud).GetField("_tagged", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(tagged);
+            tagged.SetValue(Hidden<ShipyardHud>("_hud"), null);
+            Hands("ShowTag", 0f);
+            var body = _root.Q<Label>("tag").parent;
+            Assert.AreEqual(0, body.style.opacity.value, "Not measured in the frame it is shown");
+            yield return Within(3, () => body.style.opacity.value > 0);
+            Assert.AreEqual(searches, place.Searches, "Its place was not searched again");
+        }
+
         private IEnumerator TagAtRest()
         {
             var text = _root.Q<Label>("tag");

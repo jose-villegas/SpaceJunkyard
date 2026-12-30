@@ -153,6 +153,7 @@ namespace SpaceJunkyard.Presentation
 
         internal VisualElement Space { get; }
         internal float TagHead => _partLabel.Head;
+        internal bool TagPlaced => _partLabel.Placed;
         internal bool Compact => _compact;
         // Changes whenever the screen or a panel changes size or place, so the free space needs measuring again.
         internal int Layout { get; private set; }

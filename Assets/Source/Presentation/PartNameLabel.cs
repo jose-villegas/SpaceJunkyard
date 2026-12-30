@@ -24,6 +24,8 @@ namespace SpaceJunkyard.Presentation
         internal Label Text { get; }
         internal float Head => _bead.layout.width;
         internal Vector2 Size => new(Head + Text.layout.width, Body.layout.height);
+        // Showing makes it transparent until it is placed, even if its place stays the same.
+        internal bool Placed { get; private set; }
         internal bool Measured => Time.frameCount != _shownFrame && Size.x > 0 && Size.y > 0;
 
         internal PartNameLabel(VisualElement root, Label text)
@@ -74,6 +76,7 @@ namespace SpaceJunkyard.Presentation
             Text.AddToClassList("shown");
             _shownFrame = Time.frameCount;
             Body.style.opacity = _opacity = 0;
+            Placed = false;
             _layer.MarkDirtyRepaint();
         }
 
@@ -100,6 +103,7 @@ namespace SpaceJunkyard.Presentation
                     _bead.SendToBack();
                 }
             }
+            Placed = true;
             var start = _layer.WorldToLocal(bead);
             Body.style.opacity = opacity;
             Text.style.opacity = fold;

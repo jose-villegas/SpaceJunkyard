@@ -909,7 +909,7 @@ namespace SpaceJunkyard.Presentation
                     };
                     var mark = _tagPoint;
                     var placed = _tag.Follow(_selected, mark, size, _hud.TagHead, around, seconds, out _);
-                    if (_tag.Changed)
+                    if (_tag.Changed || !_hud.TagPlaced)
                     {
                         _hud.PlaceTag(_tag.Bead, mark, _tag.Left, placed ? _tag.Opacity : 0, _tag.Fold);
                     }
