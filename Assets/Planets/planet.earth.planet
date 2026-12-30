@@ -3,6 +3,21 @@
   "Id": "planet.earth",
   "Ball": 34,
   "Look": {"Wobble": 0.75, "WobbleScale": 0.4, "LandHigh": 0.7, "LandRound": 0.7, "LandRise": 0.22, "LandDents": 0.1, "Beach": 0.42, "WoodHigh": 0.2, "DryHigh": 0.16, "IceHigh": 1.15, "Peak": 0.5},
+  "Colors": {
+    "Sea": [0.02, 0.13, 0.42],
+    "Shallow": [0.03, 0.36, 0.5],
+    "Sand": [0.86, 0.62, 0.3],
+    "Land": [0.2, 0.47, 0.12],
+    "Wood": [0.05, 0.26, 0.09],
+    "Dry": [0.72, 0.4, 0.13],
+    "Rock": [0.4, 0.2, 0.11],
+    "Snow": [0.9, 0.88, 0.82],
+    "Ice": [0.82, 0.88, 0.93],
+    "Cloud": [0.45, 0.465, 0.435],
+    "Air": [0.067, 0.2144, 0.5695],
+    "DayLine": [1, 0.3, 0.05],
+    "AirThick": 0.035
+  },
   "Shapes": [
     {"Tag": "ice", "Place": [90, 0], "Size": 9, "Soft": 1.2},
     {"Tag": "ice", "Place": [-90, 0], "Size": 13.5, "Soft": 1.2},

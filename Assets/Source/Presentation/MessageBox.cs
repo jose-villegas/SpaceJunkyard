@@ -30,11 +30,14 @@ namespace SpaceJunkyard.Presentation
             {
                 if (i < messages.Count)
                 {
-                    _rows[i].Show(messages[i].Level, messages[i].Text);
+                    var message = messages[i];
+                    _rows[i].Show(message.Level, message.Text);
+                    _rows[i].FocusOnTap(message.Focus);
                 }
                 else
                 {
                     _rows[i].Show(null);
+                    _rows[i].FocusOnTap(null);
                 }
             }
             var shown = Math.Min(messages.Count, _rows.Count);

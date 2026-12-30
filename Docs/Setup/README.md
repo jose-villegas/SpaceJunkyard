@@ -14,7 +14,7 @@ flowchart LR
 
 Install the [pinned Unity editor](../../ProjectSettings/ProjectVersion.txt) in Hub. Allow network access for the first package import. Open [Launcher](../../Assets/Scenes/Launcher.unity) and enter Play Mode.
 
-The **Baiyuandian** intro plays once per launch, centered at half size in landscape. For an editor preview, run **Tools → Baiyuandian → Bake preview**. Without a cached video the editor opens the menu directly.
+The standalone **Baiyuandian** studio scene is first in the build. It picks a 60, 90 or 120 fps video to suit the display and decoder, then restores game pacing and lets SpaceJunkyard launch its menu. The last picture stays through the first frame drawn by Launcher. For the 60 fps Editor preview, see the [studio package instructions](https://github.com/jose-villegas/unity-shared/tree/baiyuandian/v0.2.0/Packages/com.sharedkit.baiyuandian). Press Play from Launcher, Shipyard or a flight scene to open that scene directly.
 
 **Play** opens the yard: build a ship, then **Launch**. Once a game has been saved, **Continue** stands above it and Play becomes **New game**. What is saved and when is told in [Saved games](../Salvage/Saves.md).
 
@@ -31,15 +31,15 @@ For direct gameplay, open [SampleScene](../../Assets/Scenes/SampleScene.unity). 
 
 ## Build a player
 
-In **File → Build Profiles**, keep `Launcher` first, followed by `Shipyard` and `SampleScene`. For construction, build a single [clay preview](../Clay/).
+In **File → Build Profiles**, keep the studio package's `Studio.unity` first, followed by `Launcher`, `Shipyard`, and `SampleScene`. For construction, build a single [clay preview](../Clay/).
 
-The first launcher build needs Node 22+, Chrome and ffmpeg with H.264 and AAC support. The [studio package](https://github.com/jose-villegas/unity-shared/tree/baiyuandian/v0.1.2/Packages/com.sharedkit.baiyuandian) renders the animation and speech, caches the video across projects and includes it in the player. Set `BAIYUANDIAN_CACHE` for a shared CI cache. Keep generated MP4s out of `Assets`.
+A launcher build without cached intro videos needs Node 22+, Chrome and ffmpeg with H.264 and AAC support. The [studio package](https://github.com/jose-villegas/unity-shared/tree/baiyuandian/v0.2.0/Packages/com.sharedkit.baiyuandian) renders three 1080p videos, caches them by source content and frame rate across projects, and includes them in the player. Set `BAIYUANDIAN_CACHE` for a shared CI cache. Keep generated MP4s out of `Assets`.
 
-- **Android** · Install Android Build Support with SDK, NDK and OpenJDK. Build an ARM64 APK with Vulkan or OpenGL ES 3.1+. It runs from Android 8 on.
-- **iOS** · Export an Xcode project. Sign and run the Metal player on a Mac.
+- **Android** · Install Android Build Support with SDK, NDK and OpenJDK. Build an ARM64 APK with Vulkan or OpenGL ES 3.1+. It runs from Android 8 on. Keep Optimized Frame Pacing enabled: Unity uses it to request the intro's higher refresh rate. It applies for the whole game, pacing the 60 fps frames after the intro as it did before; the intro releases its higher rate request when it leaves.
+- **iOS** · Export an Xcode project. Sign and run the Metal player on a Mac. ProMotion support is enabled for the intro on supported devices.
 - **Windows** · Keep the executable and its supporting files together.
 
-The game is played in landscape only and keeps inside the safe area. Phones draw 60 frames a second at most. The [app icon](../../Assets/Art/AppIcon) is a first one.
+The game is played in landscape only and keeps inside the safe area. Phones draw the game at up to 60 frames a second once the intro has ended. The [app icon](../../Assets/Art/AppIcon) is a first one.
 
 ## Picture quality
 
@@ -88,6 +88,7 @@ Saved games are JSON documents. To test an older one, keep a copy of the `Games`
 | The fleet list and buying a ship | `FleetListTests`, `FleetTests` |
 | Launch and refit | `ShipLaunchTests`, `ShipRefitTests`, `ShipyardLaunchTests` |
 | A panel, a text or a language | `PhoneSizeTests`, `PaletteTests`, `LocalizationTests` |
+| Studio startup, build scene order, and Launcher | `GameOpeningTests`, `LauncherTests`, package `StudioTests` |
 | Sound | `ShipyardSoundTests`, `ShipyardPressSoundTests`, `VolumeStepsTests` |
 | Picture quality | `QualityTests` |
 

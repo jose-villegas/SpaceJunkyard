@@ -84,6 +84,7 @@ namespace SpaceJunkyard.Tests
             yield return Within(3, () => tip.worldBound.xMin > tray.xMax);
             Assert.Greater(tip.worldBound.xMin, tray.xMax, "Beside the tray, not under the finger");
             Touch(0, hold, TouchPhase.Ended);
+            _yard.FinishTaps();
             Assert.AreEqual(2, Count());
 
             // A long press only names it, and it stays named while the finger rests.
@@ -203,6 +204,7 @@ namespace SpaceJunkyard.Tests
             AssertParts(start, "tank.standard");
             yield return AssertNameGoes(tip);
             SpaceJunkyardTests.Submit(_root.Q<Button>("hold.standard"));
+            _yard.FinishTaps();
             AssertParts(start, "tank.standard", "hold.standard");
 
             // A long press let go over another card of the tray fits neither, and leaves later presses alone.
@@ -213,6 +215,7 @@ namespace SpaceJunkyard.Tests
             AssertParts(start, "tank.standard", "hold.standard");
             yield return AssertNameGoes(tip);
             SpaceJunkyardTests.Submit(_root.Q<Button>("hold.standard"));
+            _yard.FinishTaps();
             Tap("collector.scoop");
             AssertParts(start, "tank.standard", "hold.standard", "hold.standard", "collector.scoop");
         }
@@ -244,6 +247,14 @@ namespace SpaceJunkyard.Tests
             }
             Assert.Greater(_root.Q<Label>("cost").resolvedStyle.fontSize, _root.Q<Label>("cargo").resolvedStyle.fontSize,
                 "Money reads first");
+            var weight = _root.Q("weight-row");
+            var burn = _root.Q("burn-row");
+            var balance = _root.Q("balance");
+            Assert.AreEqual(weight.worldBound.width, burn.worldBound.width, 0.5f, "Equal travel columns");
+            Assert.AreEqual(_root.Q("weight").worldBound.yMin, _root.Q("burn").worldBound.yMin, 0.5f,
+                "The current weight and burn time line up");
+            Assert.IsTrue(weight.Contains(balance), "Balance belongs to full weight");
+            Assert.IsTrue(Inside(weight.worldBound, balance.worldBound), "Balance fits in its column");
         }
 
         [UnityTest]

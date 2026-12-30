@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Shared.Baiyuandian;
 using Shared.Localization;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -18,7 +17,6 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private Camera _camera;
         [SerializeField] private Transform _ship;
         [SerializeField] private Transform _sky;
-        [SerializeField] private BaiyuandianIntro _intro;
 
         private VisualElement _menu;
         private VisualElement _home;
@@ -51,11 +49,7 @@ namespace SpaceJunkyard.Presentation
         {
             var root = GetComponent<UIDocument>().rootVisualElement;
             _menu = root.Q("menu");
-            ButtonLock.Set(_menu, _intro == null || !_intro.gameObject.activeInHierarchy);
-            if (_intro != null)
-            {
-                _intro.Ended += RevealMenu;
-            }
+            ButtonLock.Set(_menu, true);
             _home = _menu.Q("home");
             _sheet = _menu.Q("sheet");
             _choice = _sheet.Q<Button>("language-choice");
@@ -115,20 +109,12 @@ namespace SpaceJunkyard.Presentation
 
         private void Start()
         {
-            // A skipped intro deactivates in Awake without raising Ended.
-            if (_intro == null || !_intro.isActiveAndEnabled)
-            {
-                RevealMenu();
-            }
+            GameSound.StartAmbience();
         }
 
         private void OnDisable()
         {
             LeaveCheats();
-            if (_intro != null)
-            {
-                _intro.Ended -= RevealMenu;
-            }
             _language.Dispose();
             _touch.Dispose();
             _effects.Dispose();
@@ -165,13 +151,6 @@ namespace SpaceJunkyard.Presentation
         private void OnApplicationQuit()
         {
             GameStore.Flush();
-        }
-
-        private void RevealMenu()
-        {
-            ButtonLock.Set(_menu, true);
-            // Leaves the studio intro its silence. Other scenes carry on with the same ambience.
-            GameSound.StartAmbience();
         }
 
         private void FrameShip(GeometryChangedEvent evt)
