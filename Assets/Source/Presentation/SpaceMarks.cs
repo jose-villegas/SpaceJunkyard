@@ -137,9 +137,11 @@ namespace SpaceJunkyard.Presentation
                     hit.Offer(_labels[key], false, _presence[key].Amount * _seats[key].Opacity > 0);
                 }
             }
-            if ((_shown & (1 << Target)) != 0 && _visible && !_places.Pointer.HasValue && _cornerPresence.Amount > 0)
+            var corners = TargetInk(false);
+            if ((_shown & (1 << Target)) != 0 && _visible && !_places.Pointer.HasValue && corners > 0)
             {
-                hit.Corners(_space, _space.LocalToWorld(_target), _radius, _bridge.Trip.TargetSign, false,
+                var radius = _radius * LabelPresence.Size(corners, UiMotion.Reduced);
+                hit.Corners(_space, _space.LocalToWorld(_target), radius, _bridge.Trip.TargetSign, false,
                     (_space.LocalToWorld(_vessel), _clearance), _targetMark.Visible);
             }
         }
@@ -506,6 +508,8 @@ namespace SpaceJunkyard.Presentation
 
         private float Ink(int key) => _presence[key].Amount * _seats[key].Opacity;
 
+        private float TargetInk(bool arrow) => Mathf.Min(Ink(Target), (arrow ? _arrowPresence : _cornerPresence).Amount);
+
         private float JoinedClock()
         {
             var amount = 0f;
@@ -568,12 +572,12 @@ namespace SpaceJunkyard.Presentation
             var pen = context.painter2D;
             var trip = _bridge.Trip;
             Leaders(pen, colors);
-            var arrow = Mathf.Min(Ink(Target), _arrowPresence.Amount);
+            var arrow = TargetInk(true);
             if (arrow > 0)
             {
                 OrbitMarks.Pointer(pen, colors, _arrow, arrow);
             }
-            var corners = Mathf.Min(Ink(Target), _cornerPresence.Amount);
+            var corners = TargetInk(false);
             if (corners > 0)
             {
                 _targetMark.Draw(context, colors, _target, _radius, _vessel, _clearance,
@@ -598,8 +602,9 @@ namespace SpaceJunkyard.Presentation
                 }
                 var seat = _seats[key];
                 var size = LabelPresence.Size(_presence[key].Amount, UiMotion.Reduced);
+                var markSize = key == Target ? LabelPresence.Size(TargetInk(seat.Arrow), UiMotion.Reduced) : size;
                 var start = seat.Bead;
-                var stop = seat.LeaderEnd(key == Target && !seat.Arrow, size);
+                var stop = seat.LeaderEnd(key == Target && !seat.Arrow, markSize);
                 if (start != stop)
                 {
                     _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale * size, opacity,
