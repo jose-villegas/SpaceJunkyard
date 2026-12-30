@@ -181,6 +181,34 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(first.Box.Same(_places.Place(View(), labels, 4, 0.2)[0].Box));
         }
 
+        [Test]
+        public void ATargetCrossesTheEdgeWithoutPoppingInSizeOrChattering()
+        {
+            const double frame = 1.0 / 60;
+            const float depth = 12;
+            var view = View();
+            var labels = new[] { At(0, LabelSign.Magnet, 300, true) };
+            labels[0].Point.Z = depth;
+            var first = _places.Place(view, labels, 4, 0)[0];
+            Assert.IsFalse(first.Arrow);
+            var time = frame;
+            labels[0].Point.X = 37;
+            var arrow = _places.Place(view, labels, 4, time)[0];
+            Assert.IsTrue(arrow.Arrow);
+            Assert.That(arrow.Scale, Is.InRange(first.Scale, 1));
+            Assert.Less(arrow.Scale, 1);
+            Assert.Less(arrow.Scale - first.Scale, 0.05f);
+            labels[0].Point.X = 35.9f;
+            time += frame;
+            Assert.IsTrue(_places.Place(view, labels, 4, time)[0].Arrow, "Inside the return margin");
+            labels[0].Point.X = 35;
+            time += frame;
+            var back = _places.Place(view, labels, 4, time)[0];
+            Assert.IsFalse(back.Arrow);
+            Assert.Greater(back.Scale, first.Scale);
+            Assert.AreEqual(first.Scale, _places.Place(view, labels, 4, time + 1)[0].Scale);
+        }
+
         [TestCase(400, 10)]
         [TestCase(250, 10)]
         [TestCase(100, -10)]

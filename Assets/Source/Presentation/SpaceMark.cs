@@ -1,4 +1,5 @@
 using System;
+using SpaceJunkyard.Presentation.Labels;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
@@ -10,22 +11,26 @@ namespace SpaceJunkyard.Presentation
     // faces the camera. A roll has a mesh of its own, in points, and takes its light from the picture of the dot.
     internal sealed class SpaceMark : IDisposable
     {
+        private const float EdgeInset = 0.3f;
         private static readonly int Full = Shader.PropertyToID("_Full");
         private static readonly int Covered = Shader.PropertyToID("_Covered");
         private static readonly int FullPlace = Shader.PropertyToID("_FullPlace");
         private static readonly int CoveredPlace = Shader.PropertyToID("_CoveredPlace");
         private static readonly int CoveredTint = Shader.PropertyToID("_CoveredTint");
         private static readonly int Ball = Shader.PropertyToID("_Ball");
+        private static readonly int Opacity = Shader.PropertyToID("_Opacity");
         private readonly VisualElement _owner;
         private readonly MeshRenderer _square;
         private readonly IVisualElementScheduledItem _again;
         private readonly bool _roll;
+        private readonly MaterialPropertyBlock _properties = new();
         private FacePictures.Picture _full;
         private FacePictures.Picture _covered;
         private Color _face;
         private float _size;
         private float _point;
         private float _growth;
+        private float _opacity = 1;
         private bool _shown;
         private bool _dressed;
 
@@ -68,7 +73,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // From the camera, right, up and forward. A point of the screen is this large there.
-        internal void Show(Vector3 place, Quaternion turn, float point, float growth, Color face)
+        internal void Show(Vector3 place, Quaternion turn, float point, float growth, Color face, float opacity = 1)
         {
             _square.transform.SetLocalPositionAndRotation(place, turn);
             _point = point;
@@ -76,6 +81,15 @@ namespace SpaceJunkyard.Presentation
             if (_face != face)
             {
                 (_face, _dressed) = (face, false);
+            }
+            if (_opacity != opacity)
+            {
+                _opacity = opacity;
+                _properties.SetFloat(Opacity, opacity);
+                if (_dressed)
+                {
+                    _square.SetPropertyBlock(_properties);
+                }
             }
             Grow(growth);
             Dress();
@@ -89,7 +103,8 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            _square.transform.localScale = (_roll ? 1 : _size) * _point * _growth * Vector3.one;
+            var size = LabelPresence.Size(_opacity, UiMotion.Reduced);
+            _square.transform.localScale = (_roll ? 1 : _size) * _point * _growth * size * Vector3.one;
         }
 
         private void Undress()
@@ -130,15 +145,14 @@ namespace SpaceJunkyard.Presentation
         {
             var room = _full.Room;
             _size = (_full.Layout.Wide + 2 * Mathf.Max(Mathf.Max(room.Left, room.Right), Mathf.Max(room.Top, room.Bottom))) / _full.Scale;
-            var properties = new MaterialPropertyBlock();
-            properties.SetTexture(Full, _full.Single);
-            properties.SetTexture(Covered, _covered.Single);
-            properties.SetVector(FullPlace, Place(_full));
-            properties.SetVector(CoveredPlace, Place(_covered));
-            properties.SetColor(CoveredTint, OrbitMarks.CoveredTint);
+            _properties.SetTexture(Full, _full.Single);
+            _properties.SetTexture(Covered, _covered.Single);
+            _properties.SetVector(FullPlace, Place(_full));
+            _properties.SetVector(CoveredPlace, Place(_covered));
+            _properties.SetColor(CoveredTint, OrbitMarks.CoveredTint);
             // Up to just inside the edge of the dot, where its picture is still solid.
-            properties.SetFloat(Ball, _roll ? (FaceRows.DotRadius - 0.3f) / _size : 0);
-            _square.SetPropertyBlock(properties);
+            _properties.SetFloat(Ball, _roll ? (FaceRows.DotRadius - EdgeInset) / _size : 0);
+            _square.SetPropertyBlock(_properties);
             _dressed = true;
             Grow(_growth);
         }

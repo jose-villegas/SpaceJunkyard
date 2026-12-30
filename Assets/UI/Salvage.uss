@@ -19,6 +19,9 @@
 #space .floating-label.shown {
     visibility: visible;
 }
+#space .floating-label.leans-left {
+    justify-content: flex-end;
+}
 #space .floating-label > .tail {
     position: absolute;
     top: 1.5px;

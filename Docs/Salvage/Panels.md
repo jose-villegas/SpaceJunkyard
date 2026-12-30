@@ -78,6 +78,8 @@ The same signs stand in space and on the small map:
 
 Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`, `LabelCircle`). A label follows its point, with a straight piece of line after the tip. It turns and changes distance in real time, including in a pause. The yard points to the selected part or to a card that was held.
 
+Flight labels and numbers on the map plot shrink evenly toward their beads and fade with their marks over 0.15 seconds (`LabelPresence`). In flight a departing label still follows its point while it can be projected, but frees its seat and stops accepting taps immediately. At the edge the target keeps its label while the corners and arrow trade places; a four-point return margin prevents flicker. With reduced motion, only opacity changes as a label comes or goes.
+
 ## The view
 
 - **It never touches the simulation** and runs in real time, so it works the same in a pause and at 120×.

@@ -25,6 +25,7 @@ namespace SpaceJunkyard.Presentation
 
     internal struct LabelSeat
     {
+        internal const float CornerStroke = 4;
         internal int Key;
         internal LabelSign First;
         internal LabelSign Second;
@@ -48,6 +49,12 @@ namespace SpaceJunkyard.Presentation
         internal float Fold;
         internal readonly Vector2 Bead => Box.Center - BeadOffset(Box.Half);
 
+        internal void FollowMark(Vector2 mark)
+        {
+            Box = new LabelBox(Box.Center + mark - Mark, Box.Half * 2);
+            Mark = mark;
+        }
+
         // To the bead that stands above or below the point: the clock on its pin, otherwise the first one.
         internal readonly Vector2 BeadOffset(Vector2 half)
         {
@@ -55,7 +62,7 @@ namespace SpaceJunkyard.Presentation
             return new Vector2(Left ? head - half.X : half.X - head, 0);
         }
 
-        internal readonly Vector2 LeaderEnd(bool corners)
+        internal readonly Vector2 LeaderEnd(bool corners, float markScale = 1)
         {
             if (Pin)
             {
@@ -64,7 +71,7 @@ namespace SpaceJunkyard.Presentation
             var delta = Bead - Mark;
             // A diagonal hits a square farther out than it would hit a ring. Allow for both strokes.
             var distance = corners ? Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y)) : delta.Length();
-            var stop = corners ? Radius + 4 : Radius;
+            var stop = (corners ? Radius + CornerStroke : Radius) * markScale;
             return distance <= stop ? Bead : Mark + delta * (stop / distance);
         }
 
@@ -114,8 +121,8 @@ namespace SpaceJunkyard.Presentation
         private const float LeastOutward = 0.1f;
         private const float NearbyReach = 56;
         private const float FoldCost = 0.35f;
-        private const float CornerStroke = 4;
         private const float DirectionRoom = 18;
+        private const float ScaleTravel = 5f / 13;
         private static readonly float[] Steps = { 0, 15, 34, 56, 84, 112, 144, 165 };
         private readonly Mark[] _marks;
         private readonly LabelSeat[] _seats;
@@ -123,7 +130,9 @@ namespace SpaceJunkyard.Presentation
         private readonly LabelCircle[] _circles;
         private readonly bool[] _placed;
         private readonly LabelFold[] _folds;
+        private readonly float[] _scales;
         private readonly (Vector2 Point, bool Arrow)[] _anchors;
+        private readonly bool?[] _inView;
         private readonly int[] _keys;
         private int _count;
         private int _total;
@@ -142,7 +151,9 @@ namespace SpaceJunkyard.Presentation
             _circles = new LabelCircle[capacity];
             _placed = new bool[capacity];
             _folds = new LabelFold[capacity];
+            _scales = new float[capacity];
             _anchors = new (Vector2, bool)[capacity];
+            _inView = new bool?[capacity];
             _keys = new int[capacity];
             Array.Fill(_keys, -1);
         }
@@ -152,6 +163,8 @@ namespace SpaceJunkyard.Presentation
             Array.Clear(_circles, 0, _circles.Length);
             Array.Clear(_placed, 0, _placed.Length);
             Array.Clear(_folds, 0, _folds.Length);
+            Array.Clear(_scales, 0, _scales.Length);
+            Array.Clear(_inView, 0, _inView.Length);
             Array.Fill(_keys, -1);
             Pointer = null;
             Moving = false;
@@ -216,7 +229,9 @@ namespace SpaceJunkyard.Presentation
                 var item = mark.Candidate;
                 var mayPoint = item.MayPoint && !claimed;
                 claimed |= item.MayPoint;
-                mark.Visible = view.Visible(item.Point, out var point);
+                var slot = Slot(item.Key);
+                mark.Visible = view.Visible(item.Point, out var point, _inView[slot] == false);
+                _inView[slot] = mark.Visible;
                 var seat = new LabelSeat
                 {
                     Key = item.Key, Mark = point, Radius = item.Radius, First = item.Sign, Number = item.Number,
@@ -349,6 +364,7 @@ namespace SpaceJunkyard.Presentation
             mark.Seat.Mark = arrow.Point;
             mark.Seat.Radius = LabelPointer.Radius;
             mark.Seat.Arrow = true;
+            mark.Seat.Scale = 1;
             return Choose(view, ref mark);
         }
 
@@ -370,6 +386,8 @@ namespace SpaceJunkyard.Presentation
             _circles[free] = default;
             _folds[free] = default;
             _placed[free] = false;
+            _scales[free] = 0;
+            _inView[free] = null;
             return free;
         }
 
@@ -461,18 +479,23 @@ namespace SpaceJunkyard.Presentation
                 circle.Rebase(_anchors[slot].Point - seat.Mark);
             }
             _anchors[slot] = (seat.Mark, arrow);
-            var at = circle.Follow(LabelCircle.Direction(offset), offset.Length(), seconds, UiMotion.Reduced, reveal: seconds > 0);
+            var step = ScaleTravel * LabelPresence.Step(seconds);
+            var previous = _scales[slot];
+            var goal = seat.Scale;
+            seat.Scale = _scales[slot] = previous == 0 ? goal : previous + Math.Clamp(goal - previous, -step, step);
+            var at = circle.Follow(LabelCircle.Direction(offset), offset.Length(), seconds, UiMotion.Reduced);
             if (at.LengthSquared() > 0)
             {
                 var ray = Vector2.Normalize(at);
                 at = ray * Math.Max(at.Length(), Reach(seat, ray, IsTarget(seat) && !arrow));
             }
             ref var fold = ref _folds[slot];
-            seat.Fold = fold.Follow(seat.Left, seconds, UiMotion.Reduced || !_placed[slot]);
+            seat.Fold = fold.Follow(seat.Left, seconds, UiMotion.Reduced);
             seat.Left = fold.Left;
-            seat.Box = new LabelBox(seat.Mark + at + seat.BeadOffset(seat.Box.Half), seat.Box.Half * 2);
+            var size = seat.Size();
+            seat.Box = new LabelBox(seat.Mark + at + seat.BeadOffset(size / 2), size);
             seat.Opacity = circle.Opacity;
-            Moving |= circle.Moving || fold.Moving;
+            Moving |= circle.Moving || fold.Moving || seat.Scale != goal;
             return seat;
         }
 
@@ -480,7 +503,7 @@ namespace SpaceJunkyard.Presentation
 
         private static float Reach(LabelSeat seat, Vector2 ray, bool corners)
         {
-            var edge = corners ? LabelCircle.Edge(ray, new Vector2(seat.Radius + CornerStroke)) : seat.Radius;
+            var edge = corners ? LabelCircle.Edge(ray, new Vector2(seat.Radius + LabelSeat.CornerStroke)) : seat.Radius;
             return edge + 1 + ((seat.Pin ? LabelCircle.Pin : LabelCircle.Tip) + LabelCircle.Line) * seat.Scale;
         }
 

@@ -17,7 +17,7 @@ namespace SpaceJunkyard.Presentation
         private const float ShadeSpread = 1.5f;
 
         internal static void Draw(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, Color face,
-            float scale = 1, float opacity = 1, bool strong = false, bool pin = false)
+            float scale = 1, float opacity = 1, bool strong = false, bool pin = false, float inkSize = 1)
         {
             var delta = mark - centre;
             var distance = delta.magnitude;
@@ -35,21 +35,21 @@ namespace SpaceJunkyard.Presentation
             {
                 var shade = colors.BeadShadow;
                 shade.a *= opacity * (ShadeLayers + 1 - layer) / ShadeDivisor;
-                Tip(pen, centre, direction, side, end, scale, shade, layer);
+                Tip(pen, centre, direction, side, end, scale, shade, layer * inkSize);
             }
             if (distance > reach)
             {
                 // Overlap under the opaque tip so its smoothed edge cannot leave a seam.
-                Leader(pen, centre, mark, colors.Rim * tint, face * tint, strong);
+                Leader(pen, centre, mark, colors.Rim * tint, face * tint, strong, inkSize);
             }
             Tip(pen, centre, direction, side, end, scale, colors.BeadTip * tint, 0);
         }
 
-        private static void Leader(Painter2D pen, Vector2 start, Vector2 mark, Color rim, Color face, bool strong)
+        private static void Leader(Painter2D pen, Vector2 start, Vector2 mark, Color rim, Color face, bool strong, float scale)
         {
             for (var pass = 0; pass < 2; pass++)
             {
-                pen.lineWidth = (pass == 0 ? RimWidth : InkWidth) + (strong ? HighlightWidth : 0);
+                pen.lineWidth = ((pass == 0 ? RimWidth : InkWidth) + (strong ? HighlightWidth : 0)) * scale;
                 pen.strokeColor = pass == 0 ? rim : face;
                 pen.BeginPath();
                 pen.MoveTo(start);

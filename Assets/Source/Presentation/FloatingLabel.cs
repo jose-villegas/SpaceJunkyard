@@ -18,6 +18,7 @@ namespace SpaceJunkyard.Presentation
     {
         private const float TailEnd = 100;
         private const float TailMiddle = 50;
+        private const float FlightHeight = 21;
         private readonly VisualElement _tail;
         private readonly OrbitBead _prefix;
         private readonly OrbitBead _bead;
@@ -40,6 +41,8 @@ namespace SpaceJunkyard.Presentation
         private float _fold = 1;
         // Where a beat grows from.
         private Vector2 _root;
+        private Vector2 _mapPosition;
+        private Vector2 _mapBead;
 
         internal OrbitBead First => _second != LabelSign.None ? _prefix : _bead;
         internal LabelSign Second => First == _prefix ? _second : LabelSign.None;
@@ -148,7 +151,7 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        internal void Follow(in LabelSeat seat, string separator, bool snap)
+        internal void Follow(in LabelSeat seat, string separator, bool snap, float presence = 1)
         {
             var changed = _first != seat.First || _second != seat.Second || _numbered != seat.Number.HasValue;
             if (changed)
@@ -165,6 +168,11 @@ namespace SpaceJunkyard.Presentation
             _pin = seat.Pin;
             Arrange(seat);
             FoldTail(seat.Fold);
+            PlaceInSpace(seat, presence);
+        }
+
+        internal void PlaceInSpace(in LabelSeat seat, float presence)
+        {
             var box = seat.Box;
             var width = Mathf.Round(box.Half.X * 2 / seat.Scale);
             var place = parent.style;
@@ -172,8 +180,24 @@ namespace SpaceJunkyard.Presentation
             {
                 place.width = width;
             }
-            place.translate = new Translate(box.Center.X - width / 2, box.Center.Y - 10.5f);
-            place.scale = new Scale(new Vector3(seat.Scale, seat.Scale, 1));
+            const float Middle = FlightHeight / 2;
+            var bead = seat.Bead;
+            var root = width / 2 + (bead.X - box.Center.X) / seat.Scale;
+            var scale = seat.Scale * LabelPresence.Size(presence, UiMotion.Reduced);
+            place.translate = new Translate(bead.X - root, bead.Y - Middle);
+            place.transformOrigin = new TransformOrigin(root, Middle);
+            place.scale = new Scale(Vector2.one * scale);
+            place.opacity = seat.Opacity * presence;
+        }
+
+        internal void PresentOnMap(float presence, float opacity, float beat)
+        {
+            style.visibility = presence > 0 ? Visibility.Visible : Visibility.Hidden;
+            style.opacity = presence * opacity;
+            var size = LabelPresence.Size(presence, UiMotion.Reduced);
+            var offset = _mapPosition + (1 - size) * (_mapBead - _root);
+            style.translate = new Translate(offset.x, offset.y);
+            Beat(beat, size);
         }
 
         private void Arrange(in LabelSeat seat)
@@ -304,16 +328,17 @@ namespace SpaceJunkyard.Presentation
         internal void Seat(Vector2 centre, float belowMiddle)
         {
             var bead = _bead.layout;
-            style.translate = new Translate(centre.x - bead.center.x, centre.y - bead.center.y);
+            _mapPosition = centre - bead.center;
+            _mapBead = bead.center;
             _root = new Vector2(bead.center.x, belowMiddle < -1 ? bead.yMin : belowMiddle > 1 ? bead.yMax : bead.center.y);
             style.transformOrigin = new TransformOrigin(_root.x, _root.y);
         }
 
         // Only the bead beats. Its own size belongs to a press, so all of the label grows and the rest undoes it.
-        internal void Beat(float scale)
+        private void Beat(float scale, float size)
         {
             var still = scale == 1;
-            style.scale = still ? StyleKeyword.Null : new Scale(Vector2.one * scale);
+            style.scale = new Scale(Vector2.one * (scale * size));
             for (var i = 0; i < childCount; i++)
             {
                 var part = this[i];
@@ -328,20 +353,22 @@ namespace SpaceJunkyard.Presentation
 
         internal void Move(Vector2 centre)
         {
-            var offset = centre - layout.size * 0.5f;
-            style.translate = new Translate(offset.x, offset.y);
+            _mapBead = layout.size * 0.5f;
+            _root = _mapBead;
+            _mapPosition = centre - _mapBead;
+            style.transformOrigin = new TransformOrigin(_root.x, _root.y);
         }
 
         // The caller paints this behind the objects the line might cross. A pin is one long tip as far as that will reach.
         internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1,
-            float opacity = 1, bool strong = false, bool pin = false)
+            float opacity = 1, bool strong = false, bool pin = false, float inkSize = 1)
         {
             if (_tail == null)
             {
                 var size = _bead.layout.size;
-                scale = size.y / 21;
+                scale *= size.y / FlightHeight;
             }
-            LabelPointerInk.Draw(pen, centre, mark, colors, ClayFaces.Colour(_bead) ?? colors.Target, scale, opacity, strong, pin);
+            LabelPointerInk.Draw(pen, centre, mark, colors, ClayFaces.Colour(_bead) ?? colors.Target, scale, opacity, strong, pin, inkSize);
         }
 
         private Label Part(string kind)

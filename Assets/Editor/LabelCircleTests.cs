@@ -61,6 +61,37 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(motion.Moving);
         }
 
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void ALabelCanReturnHalfwayThroughItsExit(int hz)
+        {
+            const float tolerance = 0.0001f;
+            var motion = new LabelPresence();
+            var frame = 1f / hz;
+            var step = LabelPresence.Step(frame);
+            motion.Follow(true, 0, snap: true);
+            while (motion.Amount > 0.5f)
+            {
+                var previous = motion.Amount;
+                motion.Follow(false, frame);
+                Assert.That(motion.Amount, Is.EqualTo(previous - step).Within(tolerance));
+            }
+            Assert.IsTrue(motion.Moving);
+            var halfway = motion.Amount;
+            motion.Follow(true, 0);
+            Assert.AreEqual(halfway, motion.Amount);
+            while (motion.Moving)
+            {
+                var previous = motion.Amount;
+                motion.Follow(true, frame);
+                Assert.That(motion.Amount, Is.EqualTo(Math.Min(1, previous + step)).Within(tolerance));
+                Assert.AreEqual(motion.Amount, LabelPresence.Size(motion.Amount, false));
+                Assert.AreEqual(1, LabelPresence.Size(motion.Amount, true));
+            }
+            Assert.AreEqual(1, motion.Amount);
+        }
+
         [Test]
         public void TheTailChangesSideOnlyWhileClosed()
         {

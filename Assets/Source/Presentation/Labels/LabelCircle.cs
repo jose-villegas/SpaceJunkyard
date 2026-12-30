@@ -141,6 +141,29 @@ namespace SpaceJunkyard.Presentation.Labels
         }
     }
 
+    // The face and its ink share one reversible amount. The caller decides when the subject changes.
+    internal struct LabelPresence
+    {
+        private const float Duration = 0.15f;
+        private const float MaxFrame = 0.05f;
+
+        internal float Amount { get; private set; }
+        internal bool Moving { get; private set; }
+
+        internal static float Step(float seconds) => Math.Clamp(seconds, 0, MaxFrame) / Duration;
+
+        internal void Follow(bool visible, float seconds, bool snap = false)
+        {
+            var goal = visible ? 1f : 0f;
+            var step = Step(seconds);
+            Amount = snap || MathF.Abs(goal - Amount) <= step
+                ? goal : Amount + (visible ? step : -step);
+            Moving = Amount != goal;
+        }
+
+        internal static float Size(float amount, bool reduced) => reduced ? 1 : amount;
+    }
+
     // Close the tail towards its bead before laying it out on the other side.
     internal struct LabelFold
     {
