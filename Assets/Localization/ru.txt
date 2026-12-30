@@ -178,7 +178,6 @@ fleet.buy = Купить ${n}
 tip.paid = Продано ячеек: {n}
 yard.refitCost = Цена доработки
 yard.cancel = Назад
-yard.dismiss = Назад
 yard.refitHint = Добавьте или замените детали. Снятые засчитываются в цену.
 yard.reserve = Не хватит топлива до заправки
 yard.refused = Не удалось доработать корабль

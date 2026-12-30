@@ -178,7 +178,6 @@ fleet.buy = 建造 ${n}
 tip.paid = 売却数：{n}
 yard.refitCost = 改装費用
 yard.cancel = 中止
-yard.dismiss = 中止
 yard.refitHint = パーツを追加または交換。外したパーツの価格は差し引かれます。
 yard.reserve = 補給所までの燃料が足りません
 yard.refused = この機体を改装できませんでした

@@ -794,63 +794,6 @@ Button.glyph.active {
     border-bottom-right-radius: 0;
     background-image: url("Lucide/x.png");
 }
-/* Reset and Delete ask first, over a dimmed yard. */
-#ask {
-    display: none;
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    align-items: center;
-    justify-content: center;
-    background-color: var(--dim);
-}
-#ask.shown {
-    display: flex;
-}
-#ask-box {
-    position: relative;
-    width: 320px;
-    padding: 18px;
-}
-#ask-question {
-    font-size: 19px;
-    white-space: normal;
-}
-#ask-note {
-    margin: 4px 0 14px;
-    font-size: 14px;
-    white-space: normal;
-    color: var(--text-quiet);
-}
-#ask-cancel, #ask-yes {
-    flex-grow: 1;
-    flex-basis: 0;
-    height: 52px;
-    font-size: 16px;
-    -unity-text-auto-size: best-fit 11px 16px;
-    white-space: nowrap;
-}
-#ask-cancel {
-    --kind: "button-words";
-}
-#ask-cancel.locked {
-    --kind: "none";
-}
-#ask-yes {
-    margin-left: 8px;
-    padding: 0 8px 0 36px;
-    background-size: 20px 20px;
-    background-position-x: left 12px;
-    background-repeat: no-repeat;
-}
-#ask-yes.sign-take {
-    background-image: url("Lucide/eraser.png");
-}
-#ask-yes.does-take {
-    background-image: url("Lucide/trash-2.png");
-}
 /* Thinner over the few lines a phone has room for, so that the reasons stay clear of it. */
 .compact #details .fade, .compact #choices .fade {
     height: 8px;
@@ -1020,9 +963,6 @@ Button.glyph.active {
 }
 .compact .design-line .mark {
     margin-right: 6px;
-}
-.compact #ask-cancel, .compact #ask-yes {
-    height: 48px;
 }
 .compact.tray-shut #tray, .compact.tray-shut #parts-filter, .compact.tray-shut #parts-count, .compact.design-shut #design {
     display: none;

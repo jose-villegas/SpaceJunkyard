@@ -1,6 +1,6 @@
 // Draws a sign, white on clear, from a Lucide icon beside this file.
 //
-//   npm install @resvg/resvg-js@2.6.2      in any folder outside the project, named by NODE_PATH
+//   Install the pinned tools and set NODE_PATH as described in Docs/Setup/Generated.md.
 //   node badge.cjs coins-off.svg ../badge-money.png 2
 //
 // The numbers are the width of the lines and the size of the picture, 40 for a badge. Lucide's own lines are 2. Simpler

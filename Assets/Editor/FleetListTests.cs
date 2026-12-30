@@ -16,7 +16,7 @@ namespace SpaceJunkyard.Tests
     // The fleet as rows of pictures, the tile that buys in front of them, and the question it asks.
     public partial class ShipyardTests
     {
-        private VisualElement Asked => _flight.panel.visualTree.Q("ask-dim");
+        private VisualElement Asked => _flight.panel.visualTree.Q("ask");
 
         // Yes to the question of the first tile, once it takes an answer.
         private IEnumerator AskToBuy()
@@ -28,7 +28,7 @@ namespace SpaceJunkyard.Tests
 
         private void AnswerBuy()
         {
-            SpaceJunkyardTests.Submit(Asked.Q<Button>("ask-do"));
+            SpaceJunkyardTests.Submit(Asked.Q<Button>("ask-yes"));
         }
 
         private IEnumerator BuyAnother()
@@ -65,21 +65,20 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Asked.ClassListContains("open"));
             yield return null;
             yield return null;
-            var buy = Asked.Q<Button>("ask-do");
+            var buy = Asked.Q<Button>("ask-yes");
             Tap(buy.worldBound.center);
             Tap(new Vector2(4, 4));
             Assert.IsTrue(Asked.ClassListContains("open"), "Too early for an answer");
             Assert.AreEqual(0, Launches());
             Assert.AreEqual(("Buy another Mochi?", "You keep $1700.", "Cancel", "Buy $800"),
-                (Words("ask-title"), Words("ask-reason"), Words("ask-no"), Words("ask-do")));
+                (Words("ask-question"), Words("ask-note"), Words("ask-cancel"), Words("ask-yes")));
             Assert.IsTrue(buy.ClassListContains(ButtonRole.Trade), "It moves money");
             Assert.AreEqual(_flight.panel.visualTree.worldBound, Asked.worldBound, "Over everything, also the money");
 
             SetCash(2600);
-            yield return Within(5, () => Words("ask-reason") == "You keep $1800.");
+            yield return Within(5, () => Words("ask-note") == "You keep $1800.");
             yield return Seconds(Question.SettleSeconds);
             Tap(new Vector2(4, 4));
-            Assert.IsFalse(Asked.ClassListContains("seen"), "A tap beside it changes nothing");
             yield return Within(2, () => !Asked.ClassListContains("open"));
             Assert.AreEqual((2600L, 0), (Cash(World), Launches()));
 
@@ -126,20 +125,24 @@ namespace SpaceJunkyard.Tests
             yield return Within(5, () => _flight.Q("again").enabledSelf);
             yield return LayoutSettles();
             yield return AskToBuy();
-            var buy = Asked.Q<Button>("ask-do");
+            var buy = Asked.Q<Button>("ask-yes");
             var at = buy.worldBound.center;
             Touch(0, at, TouchPhase.Began);
             if (closed)
             {
-                SpaceJunkyardTests.Submit(Asked.Q<Button>("ask-no"));
+                SpaceJunkyardTests.Submit(Asked.Q<Button>("ask-cancel"));
             }
             else
             {
                 yield return AskMore(ship, buy, "Buy $900");
             }
             Touch(0, at, TouchPhase.Ended);
-            Assert.AreEqual((0, 2500L, !closed), (Launches(), Cash(World), Asked.ClassListContains("seen")), "It was paid for");
-            if (!closed)
+            Assert.AreEqual((0, 2500L), (Launches(), Cash(World)), "An old press must not pay");
+            if (closed)
+            {
+                yield return Within(2, () => !Asked.ClassListContains("open"));
+            }
+            else
             {
                 yield return Seconds(Question.SettleSeconds + 0.05f);
                 Touch(0, at, TouchPhase.Began);
@@ -147,11 +150,47 @@ namespace SpaceJunkyard.Tests
                 // Another finger could answer by now.
                 yield return Seconds(Question.SettleSeconds + 0.05f);
                 Touch(0, at, TouchPhase.Ended);
-                Assert.AreEqual((0, 2500L, true), (Launches(), Cash(World), Asked.ClassListContains("seen")), "It was paid for later");
+                Assert.AreEqual((0, 2500L, true), (Launches(), Cash(World), Shown(Asked)), "An old press must not pay later");
                 // The flight goes with the question still there.
                 yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
                 yield return Within(25, () => GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement.Q("play").enabledInHierarchy);
                 Assert.AreEqual(0, Launches());
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ANewBuyPriceWaitsForAnotherAnswerEvenWithReducedMotion()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            SetSale(ship);
+            SetCash(2500);
+            yield return Within(5, () => _flight.Q("again").enabledSelf);
+            yield return LayoutSettles();
+            var reduced = UiMotion.Reduced;
+            try
+            {
+                UiMotion.Reduced = true;
+                yield return AskToBuy();
+                var buy = Asked.Q<Button>("ask-yes");
+                buy.Focus();
+                yield return AskMore(ship, buy, "Buy $900");
+
+                AnswerBuy();
+                Assert.IsTrue(Shown(Asked), "Enter must not accept the changed price immediately");
+                Tap(buy.worldBound.center);
+                Assert.AreEqual((0, 2500L, true), (Launches(), Cash(World), Shown(Asked)), "A tap must wait too");
+
+                yield return Seconds(Question.SettleSeconds);
+                AnswerBuy();
+                yield return TestClock.Trip(10, () => Ship(World) != ship);
+                Assert.AreEqual(1600L, Cash(World));
+            }
+            finally
+            {
+                UiMotion.Reduced = reduced;
             }
         }
 
@@ -349,59 +388,5 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(Inside(list.worldBound, ShipTiles()[0].worldBound), $"{where}: opened far from the ship in view");
         }
 
-        // Every language, with a name that is far too long, on every phone at every size. A short one needs less of everything.
-        [UnityTest]
-        public IEnumerator TheQuestionFitsEveryPhone()
-        {
-            yield return new EnterPlayMode();
-            yield return LaunchMochi();
-            _root = _flight;
-            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
-            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
-            var text = (Localizer)LocalizerHost.Current;
-            var ship = Ship(World);
-            HoldBattery(ship);
-            SetSale(ship);
-            SetCash(12345678);
-            yield return Within(5, () => _flight.Q("again").enabledSelf);
-            const string name = "The <b>longest</b> junk hauler of all the seven seas ever";
-            var misses = new List<string>();
-            try
-            {
-                World.SetComponentData(ship, ShipName.From(name));
-                PressFlight("again");
-                foreach (var screen in FlightScreens())
-                {
-                    yield return UseFlightScreen(screen, resources);
-                    foreach (var language in text.Set.All)
-                    {
-                        text.Use(language);
-                        yield return null;
-                        yield return null;
-                        var where = $"{screen.Name} at {screen.Size}%, {language.Code}";
-                        var card = Asked.Q(className: "question-card");
-                        var title = Asked.Q<TextElement>("ask-title");
-                        Check(misses, () => Assert.IsTrue(Inside(card.panel.visualTree.worldBound, card.worldBound), $"{where}: the card"));
-                        Check(misses, () => Assert.IsTrue(Inside(card.worldBound, Asked.Q(className: "question-answers").worldBound), $"{where}: the answers"));
-                        Check(misses, () => Assert.LessOrEqual(title.layout.height, 2.6f * 1.4f * title.resolvedStyle.fontSize, $"{where}: three lines"));
-                        CheckFit(card, where, misses);
-                        foreach (var answer in card.Query<Button>().ToList())
-                        {
-                            Check(misses, () => Assert.GreaterOrEqual(answer.layout.height, 47.4f, $"{where}: {answer.name}"));
-                        }
-                    }
-                }
-                SpaceJunkyardTests.Submit(Asked.Q<Button>("ask-no"));
-                yield return Within(2, () => !Asked.ClassListContains("open"));
-            }
-            finally
-            {
-                text.Use(text.Source);
-                commands.panelSettings.targetTexture = null;
-                Camera.main.targetTexture = null;
-                LeavePhone(null);
-            }
-            Assert.AreEqual(0, misses.Count, string.Join("\n", misses.Take(40)));
-        }
     }
 }

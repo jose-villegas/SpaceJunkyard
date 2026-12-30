@@ -178,7 +178,6 @@ fleet.buy = Comprar ${n}
 tip.paid = Células vendidas: {n}
 yard.refitCost = Custo da mudança
 yard.cancel = Cancelar
-yard.dismiss = Cancelar
 yard.refitHint = Adicione ou troque peças. As trocadas são descontadas do preço.
 yard.reserve = Falta combustível para chegar ao posto
 yard.refused = O habitat não conseguiu modificar a nave

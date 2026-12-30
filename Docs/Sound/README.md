@@ -55,7 +55,7 @@ On phones with a motor, a press on a button gives a light tick and a refusal a d
 
 **To add a sound:** a field in `SoundBook`, a function in the script, and the clip in `GameSounds`. Field and clip have the same name, the clip is mono and loaded in advance, and only `Burn` and `Ambience` loop. The test `EverySoundHasAClipThatSuitsPhones` checks all of it for every field.
 
-Tune volume, spacing and priority in [GameSounds](../../Assets/Audio/Resources/GameSounds.asset). Unity plays a mono clip 3 dB quieter than a browser or an audio editor does, and the volumes there make up for it. To change a clip, edit the [script](../../Assets/Audio/Source~/clay_sounds.py) and run it from the project root. It needs Python with numpy and scipy, and always writes the same files. Unity ignores its folder.
+Tune volume, spacing and priority in [GameSounds](../../Assets/Audio/Resources/GameSounds.asset). Unity plays a mono clip 3 dB quieter than a browser or an audio editor does, and the volumes there make up for it. To change a clip, edit the [script](../../Assets/Audio/Source~/clay_sounds.py) and run it from the project root with the [local Python environment](../Setup/Generated.md). It always writes the same files. Unity ignores its folder.
 
 ```powershell
 python Assets/Audio/Source~/clay_sounds.py Assets/Audio
