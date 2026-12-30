@@ -340,8 +340,9 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(Drawn(fresh.Clouds), Drawn(earth.Clouds));
             for (var side = 0; side < 6; side++)
             {
-                // Compressed, so nearly the same. One bad block would hide in the average.
-                foreach (var (mip, average, most) in new[] { (0, 2, 64), (4, 3, 64) })
+                // Compressed, so nearly the same. One bad block would hide in the average. The limits are a little above what BC7
+                // makes of the pale line along a coast, where three colours meet in a block.
+                foreach (var (mip, average, most) in new[] { (0, 0.5f, 72), (4, 6, 110) })
                 {
                     var apart = Apart(fresh.Map.GetPixelData<Color32>(mip, (CubemapFace)side).ToArray(), Read(earth.Map, side, mip));
                     TestContext.WriteLine($"Side {side}, level {mip}: {apart.Average():0.00}, at most {apart.Max()}");
@@ -487,7 +488,7 @@ namespace SpaceJunkyard.Tests
             var (here, there) = (Read(map, side), Read(map, other));
             var apart = Along(map.width, (one, two) => Apart(here[one.Row * map.width + one.Column], there[two.Row * map.width + two.Column])).ToArray();
             TestContext.WriteLine($"{apart.Average():0.00}, at most {apart.Max()}");
-            Assert.Less(apart.Average(), 6);
+            Assert.Less(apart.Average(), 4);
 
             IEnumerable<float> Along(int size, Func<(int Side, int Column, int Row), (int Side, int Column, int Row), float> compare)
             {
