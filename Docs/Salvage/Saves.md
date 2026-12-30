@@ -33,13 +33,13 @@ flowchart TB
 | Written over | By the next save | By the same game. One that is damaged or of an earlier version makes way once its place is needed |
 | Opened | **Continue** in the launcher | No screen for it yet |
 
-**New game** asks first if the automatic save holds something that no save of the player has. Time alone does not count, only deals, orders, cargo and fuel (`OwnSaves.HoldsAsync`).
+**New game** asks first if the automatic save holds something that no save of the player has. Time alone does not count, only deals, orders, cargo and fuel (`OwnSaves.HoldsAsync`). It also asks if the automatic save cannot be read, after one more try (`Launcher.Play`).
 
 The files are in the folder `Games` of Unity's persistent data path (`GameStore`).
 
 ## A save that does not open
 
-**A save is only written over once the player was offered it or gave it up by starting a new game.** Nothing is copied or set aside: until the game is out, a save need not survive an update. But one that cannot be read at the moment may be fine, so that one stays.
+**The automatic save is only written over once the player was offered it or gave it up by starting a new game.** Nothing is copied or set aside: until the game is out, a save need not survive an update. But one that cannot be read at the moment may be fine, so that one stays.
 
 | Found (`StoredState`) | Offered | What becomes of it |
 |---|---|---|
@@ -54,7 +54,7 @@ The files are in the folder `Games` of Unity's persistent data path (`GameStore`
 - **A state that can be read stays until the new one is on the disk,** so a full disk costs nobody a game (`WhatIsStoredStaysUntilTheNextGameIs`).
 - **A slot that is not free is read again before each save** (`AutoSlot.PrepareAsync`). It is free once nothing is stored there. A game that shows up there was never offered, so it stays (`AGameNobodyCouldReadAtTheStartStays`).
 - **A game that the flight could not take** leads back to the launcher, which says so and offers only a new one. The refusal belongs to that one state, by its revision (`GameLoadSystem.Refused`, `AGameThatFailsInTheFlightComesBackWithTheReason`).
-- **The player's own saves** make way only when all ten places are taken, and only if they are damaged or of an earlier version with no state before that loads. One of a later version, or one that cannot be read now, keeps its place (`OwnSaves.GiveUpUnreadableAsync`, `OnlyAnUnreadableSaveMakesWayOnceItsPlaceIsNeeded`).
+- **One of the player's own saves** makes way for another game only when all ten places are taken, the store calls it `Unreadable`, that is damaged or of an earlier version, and no previous state is returned (`OwnSaves.GiveUpUnreadableAsync`, `OnlyAnUnreadableSaveMakesWayOnceItsPlaceIsNeeded`). A previous state that is returned protects its save, even if the game cannot build its ships. So does one that is of a later version or cannot be read now (`ADamagedSaveKeepsItsPlaceWhileTheOneBeforeItMayBeGood`).
 
 ## What is stored
 

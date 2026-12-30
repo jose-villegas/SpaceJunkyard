@@ -114,9 +114,9 @@ A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for n
 | Name | 61 bytes in UTF-8 | The flight keeps it in a `FixedString64Bytes` |
 | File | 128 KB, 64 levels deep | A damaged file must not use up the memory |
 
-**Versions.** The number is 2, and a design of any other version does not open. Raise it with every change of what is stored and with every higher limit. Designs need not survive an update until the game is out.
+**Versions.** The number is 2, and a design of any other version does not open. Raise it with every change of what is stored and with every higher limit, except for a new field whose zero means the same as before. Designs need not survive an update until the game is out.
 
-- Copies did not raise it: without their numbers every part stands alone, as it did before. Numbers that make no sense count as a full ring.
+- Copies are such an exception: a `Group` of 0 is a part that stands alone, as all did before. Numbers that make no sense count as a full ring.
 - Designs with the old pair of wings, `solar.wings`, no longer open, whatever their version.
 
 **Saving** writes one design to `Ships/draft.json` in the game's data folder. It may be unfinished or too expensive.
