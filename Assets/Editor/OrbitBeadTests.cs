@@ -42,16 +42,26 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
-        public void ARoundOrbitKeepsTheLastPlacesOfItsNumbers()
+        public void ARoundOrbitKeepsTheDirectionButRefitsItsNumbers()
         {
-            var half = new float2(12, 9);
             var pe = new MapApsis();
-            pe.Stay(new float2(-1, 0), 22, 15, half);
+            pe.Stay(new float2(-1, 0), 76, 53, new float2(14, 10.5f));
             Assert.Less(pe.Seat.x, 0, "Pe at the left if there was none before");
-            pe.Place(new float2(6, -9), 22, 15, half);
+            pe.Place(new float2(23, -35), 76, 53, new float2(14, 10.5f), seconds: 1);
+            for (var i = 0; i < 120; i++)
+            {
+                pe.Stay(new float2(-1, 0), 76, 53, new float2(14, 10.5f), seconds: 1 / 60f);
+            }
             var last = pe.Seat;
-            pe.Stay(new float2(-1, 0), 22, 15, half);
-            Assert.AreEqual(last, pe.Seat);
+            var half = new float2(12, 9);
+            for (var i = 0; i < 120; i++)
+            {
+                pe.Stay(new float2(-1, 0), 22, 15, half, seconds: 1 / 60f, halfWidth: 103, tail: 40);
+            }
+            Assert.Greater(pe.Seat.x, 0, "The last end lay to the right");
+            Assert.Greater(math.distance(last, pe.Seat), 1);
+            Assert.LessOrEqual(math.abs(pe.Seat.y) + half.y, 22.01f);
+            Assert.LessOrEqual(math.abs(pe.Seat.x) + half.x + 40, 103.01f);
         }
 
         [TestCase(26, 44)]

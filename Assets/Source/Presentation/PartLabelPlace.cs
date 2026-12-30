@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using SpaceJunkyard.Presentation.Labels;
 using UnityEngine;
+using V2 = System.Numerics.Vector2;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -47,8 +48,7 @@ namespace SpaceJunkyard.Presentation
             {
                 return Mark;
             }
-            return Mark + ray * LabelCircle.Edge(new System.Numerics.Vector2(ray.x, ray.y),
-                new System.Numerics.Vector2(box.width / 2, box.height / 2));
+            return Mark + ray * LabelCircle.Edge(new V2(ray.x, ray.y), new V2(box.width / 2, box.height / 2));
         }
 
         internal void Leave()
@@ -76,7 +76,7 @@ namespace SpaceJunkyard.Presentation
             }
             Mark = mark;
             var wish = -Mathf.PI / 2;
-            var half = new System.Numerics.Vector2(Mathf.Max(mark.x - around.Part.xMin, around.Part.xMax - mark.x),
+            var half = new V2(Mathf.Max(mark.x - around.Part.xMin, around.Part.xMax - mark.x),
                 Mathf.Max(mark.y - around.Part.yMin, around.Part.yMax - mark.y));
             var best = float.PositiveInfinity;
             var picked = default((float Angle, float Distance, bool Left));
@@ -87,8 +87,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     var angle = LabelCircle.At(wish, i);
                     var ray = LabelCircle.Ray(angle);
-                    var edge = LabelCircle.Edge(ray, half);
-                    var distance = edge + LabelCircle.Tip + LabelCircle.Line + 1 + reach * SearchStep;
+                    var distance = LeastDistance(ray, half) + reach * SearchStep;
                     var at = mark + new Vector2(ray.X, ray.Y) * distance;
                     var left = ray.X < 0;
                     var turn = _circle.Cost(angle, wish, 1) + reach * Farther;
@@ -112,12 +111,19 @@ namespace SpaceJunkyard.Presentation
             }
             _goal = goal;
             var offset = _circle.Follow(picked.Angle, picked.Distance, seconds, UiMotion.Reduced);
-            Bead = Mark + new Vector2(offset.X, offset.Y);
+            var direction = V2.Normalize(offset);
+            var distanceShown = Mathf.Max(offset.Length(), LeastDistance(direction, half));
+            Bead = Mark + new Vector2(direction.X, direction.Y) * distanceShown;
             Fold = _fold.Follow(picked.Left, seconds, UiMotion.Reduced);
             position = Box(Bead, size, head, Left).min;
             return true;
 
             float Bias(int reach, int angle, bool left) => _goal == (reach, angle, left) ? KeepGoal : 0;
+        }
+
+        private static float LeastDistance(V2 direction, V2 half)
+        {
+            return LabelCircle.Edge(direction, half) + LabelCircle.Tip + LabelCircle.Line + 1;
         }
 
         private static float Cost(Rect box, in Surroundings around, float turn, float best)

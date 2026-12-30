@@ -16,6 +16,52 @@ namespace SpaceJunkyard.Tests
     public partial class ShipyardTests
     {
         [UnityTest]
+        public IEnumerator TheOpenMapRefitsTheNumbersOfARoundOrbitWhenResized()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit(false);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var panel = commands.visualTreeAsset.Instantiate().Q("orbit-panel");
+            panel.style.display = DisplayStyle.Flex;
+            panel.AddToClassList("open");
+            _root.Q<SafeArea>().Add(panel);
+            ClayFaces.Dress(panel);
+            using var map = new OrbitMap(panel);
+            try
+            {
+                yield return UseFlightScreen(("Desktop", 1600, 900, 96, 0, 100), resources);
+                map.Paint(OrbitColors.Read(_root.customStyle));
+                map.Translate(LocalizerHost.Current);
+                var trip = MapTrip(7924.2);
+                var prediction = new TripPrediction();
+                var exposure = new OrbitExposure();
+                prediction.Update(trip);
+                exposure.Begin(new OrbitShape(144, 0.0001), default, 0);
+                map.Show(trip.Orbit, trip.Flight, prediction, exposure, true);
+                var tracks = panel.Q("tracks");
+                yield return Within(3, () => tracks.ClassListContains("round") && panel.Q("pe").resolvedStyle.opacity == 1);
+                var desktop = Field<MapApsis>(map, "_near").Seat;
+                yield return UseFlightScreen(("Small Android", 1280, 720, 320, 0, 130), resources);
+                yield return Within(3, () =>
+                    !Field<MapApsis>(map, "_near").Moving && !Field<MapApsis>(map, "_far").Moving);
+                Assert.IsTrue(panel.ClassListContains("open") && tracks.ClassListContains("round"));
+                Assert.AreNotEqual(desktop, Field<MapApsis>(map, "_near").Seat);
+                foreach (var name in new[] { "pe", "ap" })
+                {
+                    var end = panel.Q(name);
+                    Assert.IsTrue(Inside(tracks.worldBound, end.worldBound), $"{name}: {end.worldBound} outside {tracks.worldBound}");
+                    Assert.AreEqual(0, end.Q(className: "bead").resolvedStyle.opacity);
+                }
+            }
+            finally
+            {
+                panel.RemoveFromHierarchy();
+                LeaveFlightScreen(commands.panelSettings, null);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator TheSmallestMapKeepsThreeDigitsAndSpeaksTheFullNames()
         {
             yield return new EnterPlayMode();

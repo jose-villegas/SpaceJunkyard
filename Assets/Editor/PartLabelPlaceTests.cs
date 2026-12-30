@@ -53,6 +53,32 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(Vector2.Distance(first, last), 20);
         }
 
+        [Test]
+        public void ALongPartKeepsItsLineAsTheBeadTurnsAndTheViewZooms()
+        {
+            var tag = new PartLabelPlace();
+            var mark = new Vector2(280, 220);
+            var around = new PartLabelPlace.Surroundings
+            {
+                Bench = new Rect(0, 0, 560, 440),
+                Part = new Rect(mark - new Vector2(100, 12), new Vector2(200, 24))
+            };
+            Assert.IsTrue(tag.Follow(0, mark, Size, 21, around, Frame, out _));
+            var first = tag.Bead;
+            around.Actions = new Rect(82, 0, 396, 208);
+            for (var i = 0; i < 80; i++)
+            {
+                if (i == 3)
+                {
+                    around.Part = new Rect(mark - new Vector2(135, 37), new Vector2(270, 74));
+                }
+                Assert.IsTrue(tag.Follow(0, mark, Size, 21, around, Frame, out _));
+                var line = Vector2.Distance(tag.Bead, tag.End(around.Part));
+                Assert.GreaterOrEqual(line, LabelCircle.Tip + LabelCircle.Line, $"frame {i}");
+            }
+            Assert.Greater(Vector2.Distance(first, tag.Bead), 40, "The obstacle made the bead turn");
+        }
+
         // As YardGizmo does it, the handles shrink and stay inside.
         private static PartLabelPlace.Surroundings Around(string tool, Vector2 part, Vector2 spot)
         {

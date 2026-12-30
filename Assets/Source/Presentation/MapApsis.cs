@@ -37,6 +37,7 @@ namespace SpaceJunkyard.Presentation
         private LabelCircle _circle;
         private float2 _direction;
         private LabelFold _fold;
+        private bool _round;
 
         internal int Side => _fold.Left ? -1 : 1;
         internal float Fold { get; private set; }
@@ -58,24 +59,40 @@ namespace SpaceJunkyard.Presentation
             return math.lengthsq(first) < math.lengthsq(second) ? (first, second) : (second, first);
         }
 
-        // A round orbit has no ends. Its numbers keep the direction of their last ends.
-        internal void Stay(float2 level, float halfHeight, float extent, float2 halfBead, float seconds = 0)
+        // A round orbit has no ends. Remember their direction, but fit the numbers to the current panel.
+        internal void Stay(float2 level, float halfHeight, float extent, float2 halfBead, float seconds = 0,
+            float halfWidth = float.PositiveInfinity, float tail = 0)
         {
-            if (math.lengthsq(_direction) == 0)
-            {
-                Place(level * extent, halfHeight, extent, halfBead, seconds: seconds);
-            }
+            var wish = math.normalizesafe(_direction, level);
+            Anchor(default, round: true);
+            Fit(default, wish, halfHeight, extent, halfBead, seconds, halfWidth, tail);
         }
 
         internal void Place(float2 mark, float halfHeight, float extent, float2 halfBead, int other = 0,
             float seconds = 0, float halfWidth = float.PositiveInfinity, float tail = 0)
         {
-            Mark = mark;
+            Anchor(mark, round: false);
             _direction = math.normalizesafe(mark, new float2(other == 1 ? -1 : 1, 0));
-            var wish = LabelCircle.Direction(new Vector2(_direction.x, _direction.y));
+            Fit(mark, _direction, halfHeight, extent, halfBead, seconds, halfWidth, tail);
+        }
+
+        private void Anchor(float2 mark, bool round)
+        {
+            if (_round != round)
+            {
+                var shift = Mark - mark;
+                _circle.Rebase(new Vector2(shift.x, shift.y));
+            }
+            (_round, Mark) = (round, mark);
+        }
+
+        private void Fit(float2 mark, float2 direction, float halfHeight, float extent, float2 halfBead,
+            float seconds, float halfWidth, float tail)
+        {
+            var wish = LabelCircle.Direction(new Vector2(direction.x, direction.y));
             var scale = halfBead.y * 2 / BeadHeight;
             var reach = (LabelCircle.Tip + LabelCircle.Line) * scale + 1;
-            var ray = _direction;
+            var ray = direction;
             var distance = reach;
             var score = float.PositiveInfinity;
             for (var i = 0; i < LabelCircle.Angles; i++)
@@ -96,7 +113,8 @@ namespace SpaceJunkyard.Presentation
             if (float.IsPositiveInfinity(score))
             {
                 // The compact map has more horizontal room than vertical room.
-                ray = new float2(_direction.x < 0 || _direction.x == 0 && other > 0 ? -1 : 1, 0);
+                var left = direction.x < 0 || direction.x == 0 && Side < 0;
+                ray = new float2(left ? -1 : 1, 0);
                 distance = math.max(reach, extent + halfBead.x + LabelCircle.Gap - ray.x * mark.x);
             }
             var offset = _circle.Follow(LabelCircle.Direction(new Vector2(ray.x, ray.y)), distance, seconds, UiMotion.Reduced);

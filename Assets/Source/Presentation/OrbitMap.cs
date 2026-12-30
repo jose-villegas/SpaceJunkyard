@@ -424,7 +424,7 @@ namespace SpaceJunkyard.Presentation
             var (low, high) = MapApsis.Ends(_shape);
             PlaceEnd(_pe, ref _near, low, new float2(-1, 0), _far.Side, seconds);
             PlaceEnd(_ap, ref _far, high, new float2(1, 0), _near.Side, seconds);
-            if (!_ends.Round && (_ends.Low.HasValue && _near.Moving || _ends.High.HasValue && _far.Moving) && !_aside)
+            if ((_ends.Low.HasValue && _near.Moving || _ends.High.HasValue && _far.Moving) && !_aside)
             {
                 _turnLabels.Resume();
             }
@@ -454,14 +454,15 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var half = _tracks.layout.height / 2;
+            var halfWidth = _tracks.layout.width / 2;
+            var tail = Mathf.Max(0, end.layout.width - 2 * bead.x);
             if (_ends.Round)
             {
-                seat.Stay(level, half, _extent, bead, seconds);
+                seat.Stay(level, half, _extent, bead, seconds, halfWidth, tail);
             }
             else
             {
-                seat.Place(point * _scale, half, _extent, bead, other, seconds, _tracks.layout.width / 2,
-                    Mathf.Max(0, end.layout.width - 2 * bead.x));
+                seat.Place(point * _scale, half, _extent, bead, other, seconds, halfWidth, tail);
             }
             end.style.opacity = seat.Opacity;
             end.Lean(seat.Side < 0);
