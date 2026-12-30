@@ -592,13 +592,21 @@ namespace SpaceJunkyard.Presentation
                 }
                 var seat = _seats[key];
                 var size = LabelPresence.Size(_presence[key].Amount, UiMotion.Reduced);
+                // Pe and Ap have a dot of their own. The line of a flame that has taken their letters ends there too.
+                var dotted = !seat.IsClock && seat.First is LabelSign.Pe or LabelSign.Ap;
+                if (dotted && key == Burn)
+                {
+                    var end = _points[seat.First == LabelSign.Pe ? Low : High];
+                    seat.Mark = _middle + new V2(end.x, -end.y) * (_focal / end.z);
+                    seat.Radius = DotEdge;
+                }
                 var markSize = key == Target ? LabelPresence.Size(TargetInk(seat.Arrow), UiMotion.Reduced) : size;
                 var start = seat.Bead;
                 var stop = seat.LeaderEnd(key == Target && !seat.Arrow, markSize);
                 if (start != stop)
                 {
                     _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale * size, opacity,
-                        _beat.Still && seat.First == _beat.Sign, seat.Pin, inkSize: size);
+                        _beat.Still && seat.First == _beat.Sign, seat.Pin, inkSize: size, dot: !dotted);
                 }
             }
         }

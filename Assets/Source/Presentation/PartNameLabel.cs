@@ -142,7 +142,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var pen = context.painter2D;
-            LabelPointerInk.Draw(pen, _start, _mark, _colors, _colors.Target, opacity: _opacity);
+            LabelPointerInk.Draw(pen, _start, _mark, _colors, _colors.Target, opacity: _opacity, dot: !_dot);
             if (_dot)
             {
                 OrbitMarks.Dot(pen, _mark, 2, _colors.BeadTip * OrbitColors.Tint(_opacity));

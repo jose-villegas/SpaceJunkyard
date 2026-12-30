@@ -618,7 +618,7 @@ namespace SpaceJunkyard.Presentation
             var size = LabelPresence.Size(presence, UiMotion.Reduced);
             var mark = _center + (Vector2)point.Mark;
             label.Point(pen, _center + (Vector2)point.Seat, mark, _colors, size, opacity,
-                _beat.Still && label.First.Sign == _beat.Sign, inkSize: size);
+                _beat.Still && label.First.Sign == _beat.Sign, inkSize: size, dot: false);
             Dot(pen, mark, 2 * size * _beat.Scale(label.First.Sign), _colors.Target * OrbitColors.Tint(opacity));
         }
 
