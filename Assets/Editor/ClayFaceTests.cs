@@ -534,12 +534,16 @@ namespace SpaceJunkyard.Tests
             yield return new EnterPlayMode();
             yield return LaunchMochi();
             _root = _flight;
-            SetSale(Ship(World));
+            // Open, it says itself that there is no energy.
+            yield return CloseShip();
+            var ship = Ship(World);
+            HoldBattery(ship);
+            SetSale(ship);
             yield return Within(5, () => Lines().Any(each => Mathf.Abs(each.worldBound.xMin - each.parent.worldBound.xMin) < 0.01f && each.parent.layout.height > 48));
             yield return LayoutSettles();
             var line = Lines().Single();
             var list = _root.Q<ScrollView>("messages");
-            var window = list.contentViewport.worldBound;
+            var window = Seen(list, line);
             Assert.AreEqual(list.worldBound.xMin, line.worldBound.xMin, 0.5f, "It stays in its place");
             Assert.AreEqual(list.worldBound.xMax, line.worldBound.xMax, 0.5f, "and is as wide");
             var clay = new FacePaint(ClayFace.Skin.Find("panel"), null, ClayFaces.Colour(line).Value, Color.clear, line.layout.size, 1);
@@ -548,30 +552,48 @@ namespace SpaceJunkyard.Tests
             Assert.GreaterOrEqual(line.worldBound.yMin - window.yMin, clay.Shadow(Vector2.down), "Above it");
             Assert.GreaterOrEqual(line.worldBound.xMin - window.xMin, clay.Shadow(Vector2.left), "At its left");
 
-            // On its way out and in it ends before its icon, and nothing of it shows above its place.
+            // On its way it ends before its icon and at its own place, also beside one that stays and keeps its shadow.
             line.Leave(MessageEnd.SentAway);
-            yield return AssertCutWhileItMoves(list, line, "Out");
-            SetSale(Ship(World), 2);
+            yield return AssertCutWhileItMoves(list, line, null, "Out alone");
+            SetSale(ship, 2);
+            yield return SetCharge(ship, 0);
+            yield return Within(5, () => Lines().Count == 2);
+            yield return Arrive();
+            var other = Lines()[1];
+            line.Leave(MessageEnd.SentAway);
+            yield return AssertCutWhileItMoves(list, line, other, "Out above another");
+            SetSale(ship, 3);
             yield return Within(5, () => line.Strays);
-            yield return AssertCutWhileItMoves(list, line, "In");
+            yield return AssertCutWhileItMoves(list, line, other, "In above another");
+            other.Leave(MessageEnd.SentAway);
+            yield return AssertCutWhileItMoves(list, other, line, "Out below another");
             Assert.IsTrue(line.Shown);
-            Assert.Less(list.contentViewport.worldBound.xMin, line.worldBound.xMin - 1, "Room again once it stands");
         }
 
-        private static IEnumerator AssertCutWhileItMoves(ScrollView list, PopUp line, string way)
+        private static IEnumerator AssertCutWhileItMoves(ScrollView list, PopUp line, PopUp other, string way)
         {
             var frames = 0;
             yield return null;
             while (line.Strays)
             {
                 frames++;
-                var window = list.contentViewport.worldBound;
-                Assert.GreaterOrEqual(window.xMin, list.worldBound.xMin - 0.5f, $"{way}: under its icon");
-                Assert.IsTrue(line.Stands || window.yMin >= list.worldBound.yMin - 0.5f, $"{way}: above its place");
+                var seen = Seen(list, line);
+                Assert.GreaterOrEqual(seen.xMin, list.worldBound.xMin - 0.5f, $"{way}: under its icon");
+                Assert.GreaterOrEqual(seen.yMin, line.parent.worldBound.yMin - 0.5f, $"{way}: above its place");
+                Assert.IsTrue(other == null || Seen(list, other).xMin < other.worldBound.xMin - 1, $"{way}: the other one lost its shadow");
                 yield return null;
             }
             Assert.Greater(frames, 0, $"{way}: it was never on its way");
             yield return LayoutSettles();
+        }
+
+        // What the list and its own place let through of a line.
+        private static Rect Seen(ScrollView list, PopUp line)
+        {
+            var window = list.contentViewport.worldBound;
+            var place = line.parent.ClassListContains("cut") ? line.parent.worldBound : window;
+            return Rect.MinMaxRect(Mathf.Max(window.xMin, place.xMin), Mathf.Max(window.yMin, place.yMin),
+                Mathf.Min(window.xMax, place.xMax), Mathf.Min(window.yMax, place.yMax));
         }
 
         // A list that scrolls ends at the round corners of its panel, and so does its soft end, which has the shadow of the panel in it.

@@ -326,18 +326,16 @@ namespace SpaceJunkyard.Presentation
             _scroll.ExecuteLater(0);
         }
 
-        // Around the lines, which stay where they are. While they scroll the next one would show there. One on its way ends before
-        // the icon, or it would show at its round corners, and the last one goes with its place.
+        // Around the lines, which stay where they are. While they scroll the next one would show there.
         private void GiveShadows()
         {
             var style = _rows.contentViewport.style;
-            var share = !_scrolls && _lines.Exists(line => line.View.Stands) ? 1 : 0;
-            var left = _lines.Exists(line => line.View.Strays) ? 0 : share;
-            style.marginLeft = -(left * ShadowLeft);
+            var share = _scrolls ? 0 : 1;
+            style.marginLeft = -(share * ShadowLeft);
             style.marginTop = -(share * ShadowTop);
             style.marginRight = -(share * ShadowRight);
             style.marginBottom = -(share * ShadowBottom);
-            style.paddingLeft = left * ShadowLeft;
+            style.paddingLeft = share * ShadowLeft;
             style.paddingTop = share * ShadowTop;
             style.paddingRight = share * ShadowRight;
             style.paddingBottom = share * ShadowBottom;
@@ -436,7 +434,7 @@ namespace SpaceJunkyard.Presentation
                     _popUp.RegisterCallback<GeometryChangedEvent>(MeasureReceipt);
                 }
                 _popUp.Left += Leave;
-                _popUp.Moved += list.GiveShadows;
+                _popUp.Moved += Cut;
                 _over = list._panel.schedule.Execute(Expire);
                 _over.Pause();
             }
@@ -449,6 +447,13 @@ namespace SpaceJunkyard.Presentation
                     _moves = moves;
                     _list._scroll.ExecuteLater(0);
                 }
+            }
+
+            // Until it stands it ends at its place: before the icon, whose round corners would show it, and below the line above it.
+            // Its place is open before it arrives. Later that only follows the pixels, and the line keeps its shadow.
+            private void Cut()
+            {
+                Place.EnableInClassList("cut", _popUp.Strays || !_popUp.Stands);
             }
 
             // It did not come for this reason, because something else said it.
