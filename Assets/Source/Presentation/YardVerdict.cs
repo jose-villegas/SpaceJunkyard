@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Shared.Localization;
 using SpaceJunkyard.World.Ships;
@@ -30,7 +31,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Everything between this design and a launch, errors first.
-        internal readonly List<YardMessage> Problems(ILocalizer text, ShipCatalog catalog, bool refit)
+        internal readonly List<YardMessage> Problems(ILocalizer text, ShipCatalog catalog, bool refit, Action focusBalance)
         {
             var messages = new List<YardMessage>();
             if (Loose.Count > 0)
@@ -43,7 +44,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (Inspection.Unbalanced)
             {
-                Add(MessageLevel.Error, text.Get("yard.unbalanced"));
+                messages.Add(new YardMessage(MessageLevel.Error, text.Get("yard.unbalanced"), focusBalance));
             }
             if (Inspection.Over > 0)
             {

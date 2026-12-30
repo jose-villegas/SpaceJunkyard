@@ -59,6 +59,7 @@ namespace SpaceJunkyard.Presentation
         // The view that the yard opens with, from how far above and around: the dock's own, so that the ship stands level.
         // And the way the camera always looks.
         private Vector2 _opening;
+        private Vector2 _returnTo;
         private Quaternion _usual;
         // On the way back to it.
         private bool _returning;
@@ -151,6 +152,7 @@ namespace SpaceJunkyard.Presentation
             _hud.Opened += Open;
             _hud.Deleting += AskDelete;
             _hud.On("launch", Launch);
+            _hud.BalanceAsked += RevealBalance;
             _hud.On("cancel", Leave);
             _gizmo = new YardGizmo(_handleClay, _ship);
             MoveToYard(_gizmo.Root);

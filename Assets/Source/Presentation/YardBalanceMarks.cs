@@ -20,7 +20,7 @@ namespace SpaceJunkyard.Presentation
         private const string Art = "YardBalance/";
         private const string MarkerShader = Art + "Marks";
         private static readonly int Picture = Shader.PropertyToID("_MainTex");
-        private static readonly int Opacity = Shader.PropertyToID("_Opacity");
+        internal static readonly int Opacity = Shader.PropertyToID("_Opacity");
 
         private readonly GameObject _root;
         private readonly Mesh _quad;
@@ -31,12 +31,14 @@ namespace SpaceJunkyard.Presentation
         private readonly MeshRenderer _tip;
         private readonly MeshRenderer _toward;
         private readonly MeshRenderer _away;
+        private readonly YardThrustMarks _repair;
         private readonly MaterialPropertyBlock _properties = new();
         private GlideValue _visibility;
         private GlideValue _thrust;
+        private GlideValue _faultBlend;
         private Vector3 _from;
         private Vector3 _force;
-        private (Vector3 Centre, Vector3 Empty, Quaternion View, float Point, Vector3 Push, float Opacity) _shown;
+        private (Vector3 Centre, Vector3 Empty, Quaternion View, float Point, Vector3 Push, float Opacity, float Fault) _shown;
         private bool _seen;
 
         internal GameObject Root => _root;
@@ -64,12 +66,14 @@ namespace SpaceJunkyard.Presentation
             _ball = Make(image: "ball", order: 1);
             _toward = Make(image: "toward", order: 2);
             _away = Make(image: "away", order: 2);
+            _repair = new YardThrustMarks(_root.transform, _materials[0]);
         }
 
         public void Dispose()
         {
             UnityEngine.Object.Destroy(_root);
             UnityEngine.Object.Destroy(_quad);
+            _repair.Dispose();
             foreach (var material in _materials)
             {
                 UnityEngine.Object.Destroy(material);
@@ -82,13 +86,18 @@ namespace SpaceJunkyard.Presentation
             {
                 return;
             }
-            var (centre, empty, view, point, push, _) = _shown;
+            var (centre, empty, view, point, push, _, _) = _shown;
             Paint(false, centre, empty, view, point, push, seconds);
+            _repair.Fade(_visibility.At * _faultBlend.At);
         }
 
-        internal void Show(Vector3 centre, Vector3 empty, in ShipBalance balance, Quaternion view, float point, float seconds)
+        internal void Show(YardBalancePreview preview, Quaternion view, float point, float seconds)
         {
             var change = _seen && !UiMotion.Reduced;
+            var balance = preview.Balance;
+            var report = preview.HasAnswer && !balance.Flies && !preview.Engines.IsEmpty;
+            _faultBlend.Go(report ? 1 : 0, change && _root.activeSelf ? UiMotion.Short : 0);
+            _faultBlend.Pass(seconds);
             var force = Vector3.ClampMagnitude((Vector3)(float3)(balance.Forward * balance.Push) * OneEngine, MaxReach);
             if (!_force.Equals(force) || !_root.activeSelf || !change)
             {
@@ -98,7 +107,9 @@ namespace SpaceJunkyard.Presentation
                 _thrust.Go(1, change && _root.activeSelf ? UiMotion.Middle : 0);
             }
             _thrust.Pass(seconds);
-            Paint(true, centre, empty, view, point, Vector3.Lerp(_from, _force, _thrust.At), seconds);
+            Paint(true, preview.Fault.Centre, (Vector3)(float3)preview.Mass.Filled(0, 0), view, point,
+                Vector3.Lerp(_from, _force, _thrust.At), seconds);
+            _repair.Show(_visibility.At * _faultBlend.At, preview.Fault, preview.Engines, preview.SampleNumber, view, point);
         }
 
         private void Paint(bool visible, Vector3 centre, Vector3 empty, Quaternion view, float point, Vector3 push, float seconds)
@@ -114,7 +125,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 return;
             }
-            var key = (centre, empty, view, point, push, opacity);
+            var key = (centre, empty, view, point, push, opacity, _faultBlend.At);
             if (_root.activeSelf && _shown.Equals(key))
             {
                 return;
@@ -131,22 +142,23 @@ namespace SpaceJunkyard.Presentation
             Vector2 shift = inverse * (empty - centre) / point;
             Place(_load, shift.sqrMagnitude > BallSize * BallSize / (2 * 2), shift / 2,
                 new Vector2(shift.magnitude, LoadLineWidth), Vector2.SignedAngle(Vector2.right, shift), opacity);
-            Draw(inverse * push, opacity);
+            Place(_ball, true, Vector2.zero, Vector2.one * BallSize, 0, opacity);
+            Draw(inverse * push, opacity * (1 - _faultBlend.At));
         }
 
         private void Draw(Vector3 push, float opacity)
         {
             var strength = push.magnitude;
-            var toward = strength > 0 && push.z <= -EndOn * strength;
-            var away = strength > 0 && push.z >= EndOn * strength;
+            var powered = strength > 0 && opacity > 0;
+            var toward = powered && push.z <= -EndOn * strength;
+            var away = powered && push.z >= EndOn * strength;
             var ring = RingSize + RingGrowth * strength / OneEngine;
             Place(_toward, toward, Vector2.zero, Vector2.one * ring, 0, opacity);
             Place(_away, away, Vector2.zero, Vector2.one * ring, 0, opacity);
-            Place(_ball, true, Vector2.zero, Vector2.one * BallSize, 0, opacity);
             var flat = (Vector2)push;
             var reach = BallSize / 2 + flat.magnitude;
             var angle = Vector2.SignedAngle(Vector2.right, flat);
-            var arrow = strength > 0 && !toward && !away;
+            var arrow = powered && !toward && !away;
             var head = Mathf.Min(TipSize, flat.magnitude);
             var stem = reach - head * 0.5f;
             Place(_shaft, arrow, flat.normalized * (stem / 2), new Vector2(stem, ShaftWidth), angle, opacity);

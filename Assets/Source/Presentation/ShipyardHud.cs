@@ -103,6 +103,7 @@ namespace SpaceJunkyard.Presentation
         private readonly NumberDrum _flights;
         private readonly Button _balanceButton;
         private readonly StateSign _balanceSign;
+        private readonly Action _askBalance;
         private readonly List<(ShipModule Module, Button Card)> _cards = new();
         // The latest press of each finger or mouse on a card or an icon, kept until that pointer presses again.
         private readonly Dictionary<int, ButtonPress> _presses = new();
@@ -193,12 +194,15 @@ namespace SpaceJunkyard.Presentation
             }
         }
         internal bool Asking => _ask.ClassListContains("shown");
+        internal YardBalanceMode.Visibility BalanceVisibility { get; private set; }
+        internal bool BalanceError => _shown is { Inspection: { Unbalanced: true } };
 
         internal event Action TagMeasured;
         internal event Action<string> Tapped;
         // How many of a part the list gives from now on, and that the chosen part shall have as many.
         internal event Action<int> Counted;
         internal event Action Linked;
+        internal event Action BalanceAsked;
         internal event Action<string, int, Vector2> DraggedOut;
         internal event Action<string> Renamed;
         internal event Action<ShipFile> Opened
@@ -257,6 +261,7 @@ namespace SpaceJunkyard.Presentation
             _edge = _details.Q(className: "fade-bottom");
             _status = root.Q("status");
             _messages = new MessageBox(_status);
+            _askBalance = () => BalanceAsked?.Invoke();
             _revealEnd = _status.schedule.Execute(EndReveal).Every(0);
             _revealEnd.Pause();
             _keepEnd = _launch.schedule.Execute(ShowLatest);
@@ -381,8 +386,6 @@ namespace SpaceJunkyard.Presentation
             _flights.Dispose();
             _balanceSign.Dispose();
         }
-
-        internal YardBalanceMode.Visibility BalanceVisibility { get; private set; }
 
         // The bench now holds a ship in service. Compare every change with it.
         internal void ShowRefit(in ShipSpecs aboard)
@@ -1219,12 +1222,29 @@ namespace SpaceJunkyard.Presentation
         // Under the button, toward the middle: from its left edge on the left, back from its right edge on the right.
         private void ShowGlyphName(Button button)
         {
+            if (button == _balanceButton)
+            {
+                NameBalanceInBench(button);
+                return;
+            }
             if (_actions.Contains(button))
             {
                 NameAction(button);
                 return;
             }
             ShowNameUnder(button, button.worldBound.yMax, button.worldBound.center.x < _yard.worldBound.center.x);
+        }
+
+        private void NameBalanceInBench(Button button)
+        {
+            const float gap = 8;
+            var bench = Bench;
+            var width = Mathf.Max(1, bench.width - 2 * gap);
+            var line = _nameTip.MeasureTextSize(button.tooltip, width, VisualElement.MeasureMode.AtMost, 0,
+                VisualElement.MeasureMode.Undefined);
+            var height = line.y + _nameTip.resolvedStyle.paddingTop + _nameTip.resolvedStyle.paddingBottom;
+            var top = Mathf.Clamp(button.worldBound.yMax + gap, bench.yMin, Mathf.Max(bench.yMin, bench.yMax - height));
+            ShowNameUnder(button.tooltip, new Vector2(bench.xMax - gap, top), false, width);
         }
 
         // Beside those of the chosen part, where it covers neither. Where the other panel or its icons leave it no room, under
@@ -1248,8 +1268,15 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowNameUnder(Button button, float bottom, bool left)
         {
-            var at = _nameTip.parent.WorldToLocal(new Vector2(left ? button.worldBound.xMin : button.worldBound.xMax, bottom + 8));
-            _nameTip.text = button.tooltip;
+            const float nameGap = 8;
+            ShowNameUnder(button.tooltip, new Vector2(left ? button.worldBound.xMin : button.worldBound.xMax, bottom + nameGap), left);
+        }
+
+        private void ShowNameUnder(string name, Vector2 place, bool left, float width = 0)
+        {
+            var at = _nameTip.parent.WorldToLocal(place);
+            _nameTip.text = name;
+            NameWidth(width);
             _nameTip.style.left = at.x;
             _nameTip.style.top = at.y;
             _nameTip.EnableInClassList("under", left);
@@ -1311,11 +1338,18 @@ namespace SpaceJunkyard.Presentation
         {
             var at = _nameTip.parent.WorldToLocal(place);
             _nameTip.text = name;
+            NameWidth(0);
             _nameTip.style.left = at.x;
             _nameTip.style.top = at.y;
             _nameTip.RemoveFromClassList("under");
             _nameTip.RemoveFromClassList("under-end");
             _nameTip.AddToClassList("shown");
+        }
+
+        private void NameWidth(float width)
+        {
+            _nameTip.style.maxWidth = width > 0 ? new StyleLength(width) : StyleKeyword.Null;
+            _nameTip.style.whiteSpace = width > 0 ? new StyleEnum<WhiteSpace>(WhiteSpace.Normal) : StyleKeyword.Null;
         }
 
         // Written beside the icon of a figure, and its name for whoever asks for it.
@@ -1414,7 +1448,9 @@ namespace SpaceJunkyard.Presentation
             _root.Q<Label>("weight").text = weight;
             if (_aboard is { } aboard)
             {
-                Compare(label: "weight-was", before: Weight(aboard), after: weight);
+                var previous = _root.Q<Label>("weight-was");
+                previous.text = Weight(aboard);
+                previous.style.visibility = previous.text == weight ? Visibility.Hidden : Visibility.Visible;
             }
             ShowGains();
             _root.Q<Label>("collect").text = _specs.SecondsPerPiece > 0 ? Seconds(_specs.SecondsPerPiece) : "-";
@@ -1435,7 +1471,7 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowMessages()
         {
-            var messages = _shown is { } verdict ? verdict.Problems(_text, _catalog, _aboard != null) : new List<YardMessage>();
+            var messages = _shown is { } verdict ? verdict.Problems(_text, _catalog, _aboard != null, _askBalance) : new List<YardMessage>();
             var left = 0;
             if (_notice is { } notice)
             {

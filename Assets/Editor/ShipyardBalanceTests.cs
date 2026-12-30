@@ -10,6 +10,52 @@ namespace SpaceJunkyard.Tests
     public partial class ShipyardTests
     {
         [UnityTest]
+        public IEnumerator TappingTheBalanceErrorRevealsAndHidesMarksInOff()
+        {
+            yield return new EnterPlayMode();
+            var old = YardBalanceMode.Read();
+            var reduced = UiMotion.Reduced;
+            try
+            {
+                YardBalanceMode.Store(YardBalanceMode.Visibility.Off);
+                UiMotion.Reduced = true;
+                yield return OpenYard();
+                var design = ShipBlueprintTests.Mochi();
+                design.Parts.RemoveAt(2);
+                OpenDesign(design);
+                yield return Settle();
+                var marks = Hidden<YardBalanceMarks>("_balanceMarks").Root;
+                var error = _root.Q(className: "message-focus");
+                Assert.IsNotNull(error);
+                Assert.IsFalse(marks.activeSelf);
+
+                SubmitBalanceError(error);
+                yield return null;
+                Assert.IsTrue(marks.activeSelf);
+                Assert.AreEqual(YardBalanceMode.Visibility.Off, YardBalanceMode.Read());
+                SubmitBalanceError(error);
+                yield return null;
+                Assert.IsFalse(marks.activeSelf);
+
+                Press("balance");
+                yield return null;
+                Assert.IsTrue(marks.activeSelf, "Tools mode holds the picture while the error stands");
+            }
+            finally
+            {
+                UiMotion.Reduced = reduced;
+                YardBalanceMode.Store(old);
+            }
+        }
+
+        private static void SubmitBalanceError(VisualElement error)
+        {
+            using var submit = NavigationSubmitEvent.GetPooled();
+            submit.target = error;
+            error.SendEvent(submit);
+        }
+
+        [UnityTest]
         public IEnumerator BalanceButtonCyclesAndDoesNotCatchTheBench()
         {
             yield return new EnterPlayMode();

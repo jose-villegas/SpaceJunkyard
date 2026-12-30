@@ -82,6 +82,7 @@ if (process.argv[3] === 'balance') {
 }
 if (process.argv[3] === 'marks') {
   for (const name of ['ball', 'shaft', 'tip', 'toward', 'away', 'load']) draw(name, [inside(`mark-${name}`)])
+  draw('thrust-fault', ['shaft', 'tip', 'gap', 'towards', 'away'].map(name => inside(`mark-thrust-${name}`)))
   process.exit(0)
 }
 

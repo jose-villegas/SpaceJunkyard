@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using SpaceJunkyard.World.Ships;
 using Unity.Jobs;
-using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
@@ -12,19 +11,23 @@ namespace SpaceJunkyard.Presentation
 
         private readonly ShipCatalog _catalog;
         private readonly ShipBlueprint _sample = new();
-        private readonly List<(string Id, Vector3 Position, Quaternion Rotation)> _engines = new();
-        private readonly List<(string Id, Vector3 Position, Quaternion Rotation)> _searchedEngines = new();
+        private readonly Engine[] _engines = new Engine[ShipBlueprint.MaxParts];
+        private readonly List<Engine> _searchedEngines = new();
+        private int _engineCount;
         private CentreOfMass _mass;
         private CentreOfMass _searchedMass;
         private (int Revision, PartSet Excluded) _sampled = (-1, default);
         private bool _baseline;
         private bool _running;
-        private bool _stopped;
         private ShipBalanceJob _search;
         private JobHandle _worker;
 
         internal CentreOfMass Mass => _mass;
         internal ShipBalance Balance { get; private set; }
+        internal bool HasAnswer { get; private set; }
+        internal int SampleNumber { get; private set; }
+        internal YardThrustFault Fault { get; private set; }
+        internal ReadOnlySpan<Engine> Engines => _engines.AsSpan(0, _engineCount);
 
         internal YardBalancePreview(ShipCatalog catalog)
         {
@@ -34,19 +37,15 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             Stop();
-            if (_running)
-            {
-                _search.Dispose(_worker);
-                _running = false;
-            }
         }
 
         internal JobHandle Stop()
         {
-            if (_running && !_stopped)
+            if (_running)
             {
                 _search.Stop();
-                _stopped = true;
+                _search.Dispose(_worker);
+                _running = false;
             }
             _baseline = false;
             return _worker;
@@ -55,22 +54,30 @@ namespace SpaceJunkyard.Presentation
         internal void Show(ShipDraft draft, in PartSet excluded, bool live, bool canSearch, ShipBalance? settled)
         {
             Sample(draft, excluded);
-            if (!live || settled.HasValue)
+            if (settled.HasValue)
             {
-                if (_running && !_stopped)
+                if (_running)
                 {
                     Stop();
                 }
-                Finish();
-                Balance = settled.GetValueOrDefault();
-                if (settled.HasValue && !_baseline)
+                Balance = settled.Value;
+                HasAnswer = true;
+                if (!_baseline)
                 {
                     Remember();
                 }
                 return;
             }
+            if (!live)
+            {
+                if (_running)
+                {
+                    Stop();
+                }
+                return;
+            }
             Finish();
-            if (!_running && canSearch && Changed())
+            if (!_running && _worker.IsCompleted && canSearch && Changed())
             {
                 Search();
             }
@@ -84,8 +91,9 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _sampled = key;
+            SampleNumber++;
             _sample.Parts.Clear();
-            _engines.Clear();
+            _engineCount = 0;
             for (var i = 0; i < draft.Blueprint.Parts.Count; i++)
             {
                 if (excluded.Contains(i))
@@ -96,21 +104,23 @@ namespace SpaceJunkyard.Presentation
                 _sample.Parts.Add(part);
                 if (_catalog.TryFind(part.Id, out var module) && module.BurnSeconds > 0)
                 {
-                    _engines.Add((part.Id, part.Position, part.Rotation));
+                    _engines[_engineCount++] = ShipBalanceJob.FullThrust(part, module.BurnSeconds);
                 }
             }
             _mass = CentreOfMass.Of(_sample, _catalog);
+            Fault = YardThrustFault.Of(_mass.Filled(1, 1), Engines);
         }
 
         private bool Changed()
         {
-            if (!_baseline || _mass.ShiftedFrom(_searchedMass, SearchDistance) || _engines.Count != _searchedEngines.Count)
+            if (!_baseline || _mass.ShiftedFrom(_searchedMass, SearchDistance) || _engineCount != _searchedEngines.Count)
             {
                 return true;
             }
-            for (var i = 0; i < _engines.Count; i++)
+            for (var i = 0; i < _engineCount; i++)
             {
-                if (!_engines[i].Equals(_searchedEngines[i]))
+                var previous = _searchedEngines[i];
+                if (!_engines[i].Place.Equals(previous.Place) || !_engines[i].Push.Equals(previous.Push))
                 {
                     return true;
                 }
@@ -123,7 +133,10 @@ namespace SpaceJunkyard.Presentation
             _baseline = true;
             _searchedMass = _mass;
             _searchedEngines.Clear();
-            _searchedEngines.AddRange(_engines);
+            foreach (ref readonly var engine in Engines)
+            {
+                _searchedEngines.Add(engine);
+            }
         }
 
         private void Search()
@@ -132,7 +145,6 @@ namespace SpaceJunkyard.Presentation
             _search = new ShipBalanceJob(_sample, _catalog, _mass);
             _worker = _search.Schedule();
             _running = true;
-            _stopped = false;
             JobHandle.ScheduleBatchedJobs();
         }
 
@@ -144,10 +156,8 @@ namespace SpaceJunkyard.Presentation
             }
             // Return ownership of the result to the main thread once the worker has already finished.
             _worker.Complete();
-            if (!_stopped)
-            {
-                Balance = _search.Result;
-            }
+            Balance = _search.Result;
+            HasAnswer = true;
             _search.Dispose(default);
             _worker = default;
             _running = false;

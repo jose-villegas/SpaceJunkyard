@@ -441,6 +441,21 @@ Button.glyph.active {
 .refit .balance-row {
     min-height: 53px;
 }
+.refit #weight-was {
+    display: flex;
+}
+.message-focus-sign {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    align-self: center;
+    margin-left: 4px;
+    background-image: url("Lucide/arrow-right.png");
+    -unity-background-image-tint-color: var(--error-text);
+}
+.message-focus:focus .message-focus-sign, .with-mouse .message-focus:hover .message-focus-sign {
+    -unity-background-image-tint-color: var(--text);
+}
 #weight-was {
     align-self: flex-start;
     margin-left: 25px;

@@ -9,6 +9,34 @@ namespace SpaceJunkyard.Tests
     public class YardBalanceTests
     {
         [Test]
+        public void MissLinksTheMassToTheLineAtRightAngles()
+        {
+            var engines = new[]
+            {
+                new Engine { Place = new double3(2, 0, 3), Push = new double3(-1, 0, 0) },
+                new Engine { Place = new double3(4, 0, 1), Push = new double3(-3, 0, 0) }
+            };
+            var fault = YardThrustFault.Of(new double3(3, 0, -0.5), engines);
+            Assert.IsFalse(fault.Individual);
+            Assert.AreEqual(Vector3.left, fault.Way);
+            Assert.AreEqual(new Vector3(0, 0, 2), fault.Miss);
+            Assert.AreEqual(0, Vector3.Dot(fault.Way, fault.Miss));
+        }
+
+        [Test]
+        public void OpposingEnginesUseTheirOwnArrows()
+        {
+            var engines = new[]
+            {
+                new Engine { Place = new double3(0, 0, 2), Push = new double3(-1, 0, 0) },
+                new Engine { Place = new double3(0, 0, -2), Push = new double3(1, 0, 0) }
+            };
+            var fault = YardThrustFault.Of(double3.zero, engines);
+            Assert.IsTrue(fault.Individual);
+            Assert.AreEqual(Vector3.zero, fault.Miss);
+        }
+
+        [Test]
         public void PreviewFollowsTankButSkipsSmallShifts()
         {
             var catalog = ShipBlueprintTests.Catalog();

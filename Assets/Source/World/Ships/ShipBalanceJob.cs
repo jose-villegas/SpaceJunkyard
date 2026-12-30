@@ -80,8 +80,7 @@ namespace SpaceJunkyard.World.Ships
                 {
                     _fastest = math.min(_fastest, module.BurnSeconds);
                     // The flame leaves along the part's own x, so the push goes the other way.
-                    var way = -math.mul((quaternion)part.Rotation, math.right());
-                    _engines[Engines++] = new Engine { Place = (float3)part.Position, Push = math.normalize((double3)way) / module.BurnSeconds };
+                    _engines[Engines++] = FullThrust(part, module.BurnSeconds);
                 }
             }
             for (var i = 0; i < Engines; i++)
@@ -90,6 +89,12 @@ namespace SpaceJunkyard.World.Ships
                 engine.Push *= _fastest;
                 _engines[i] = engine;
             }
+        }
+
+        internal static Engine FullThrust(ShipPart part, float burnSeconds)
+        {
+            var way = -math.mul((quaternion)part.Rotation, math.right());
+            return new Engine { Place = (float3)part.Position, Push = math.normalize((double3)way) / burnSeconds };
         }
     }
 }
