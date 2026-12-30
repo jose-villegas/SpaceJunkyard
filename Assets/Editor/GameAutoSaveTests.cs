@@ -603,8 +603,9 @@ namespace SpaceJunkyard.Tests
             GameStore.Use(_disk = new StubbornBackend());
             var save = Take(Flying());
             var design = save.Designs[0];
-            design.Blueprint.Parts.RemoveAt(2);
+            design.Blueprint.Parts[2].Rotation = Quaternion.Euler(0, 180, 0);
             design.BurnSeconds = 16;
+            save.Ships[0].Cells = 1;
             save.Cash = 10000;
             Store(save, GameSaves.Version);
             yield return OpenMenu();
@@ -616,23 +617,30 @@ namespace SpaceJunkyard.Tests
             var ship = GameWorld.Get<ShipSelection>(manager).Ship;
             Assert.IsTrue(manager.HasComponent<Grounded>(ship));
             Assert.AreEqual(16, manager.GetComponentData<ShipDesign>(ship).BurnSeconds);
-            Assert.Zero(manager.GetBuffer<ShipEngine>(ship, true)[0].Throttle);
+            yield return FlyToRefit(manager, ship);
             yield return Repair(manager, ship);
+        }
+
+        private static IEnumerator FlyToRefit(EntityManager manager, Entity ship)
+        {
+            var clock = GameWorld.Get<GameDynamics>(manager);
+            clock.RequestedSpeed = 120;
+            GameWorld.Set(manager, clock);
+            yield return TestClock.Trip(65, () => manager.GetComponentData<OrbitTransfer>(ship).Burning &&
+                manager.GetComponentData<EngineExhaust>(ship).Visible);
+            var engines = manager.GetBuffer<ShipEngine>(ship, true);
+            var nozzles = manager.GetBuffer<EngineNozzle>(ship, true);
+            Assert.AreEqual(2, nozzles.Length);
+            var first = EngineNozzle.Length(engines[nozzles[0].Engine].Throttle);
+            var second = EngineNozzle.Length(engines[nozzles[1].Engine].Throttle);
+            Assert.Greater(first, 0);
+            Assert.AreEqual(first, second, "The borrowed burn lights both existing nozzles equally");
+            yield return TestClock.Trip(65, () => RefitBay.Admits(manager, ship), 0.1f);
+            Assert.IsFalse(manager.GetComponentData<EngineExhaust>(ship).Visible);
         }
 
         private static IEnumerator Repair(EntityManager manager, Entity ship)
         {
-            using (var stations = manager.CreateEntityQuery(typeof(StationId), typeof(GarbageSpawnControl)))
-            using (var anchors = stations.ToEntityArray(Allocator.Temp))
-            {
-                var buyer = anchors.First(anchor => StationBerth.TryBuyer(manager, anchor, StationBerth.Reach(manager, ship), out _, out _));
-                var collector = manager.GetComponentData<Collector>(ship);
-                collector.Finish();
-                collector.LastSale.Buyer = buyer;
-                manager.SetComponentData(ship, collector);
-                manager.SetComponentData(ship, default(OrbitTransfer));
-                StationBerth.Moor(manager, ship);
-            }
             Assert.IsTrue(RefitBay.TryOpen(manager, ship));
             var blueprint = ShipBlueprintTests.Mochi();
             var catalog = ShipBlueprintTests.Catalog();

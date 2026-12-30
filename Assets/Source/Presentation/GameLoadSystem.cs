@@ -86,7 +86,13 @@ namespace SpaceJunkyard.Presentation
             foreach (var ship in ships)
             {
                 var design = EntityManager.GetComponentData<ShipDesign>(ship).Number;
-                ClayShipSystem.Fit(EntityManager, ship, clay.Copy(design), clay.TakePicture(design), clay.Drive(design));
+                var drive = clay.Drive(design);
+                // During a borrowed burn, show the existing engines evenly until the design is refitted.
+                for (var i = 0; !drive.Balance.Flies && i < drive.Engines.Length; i++)
+                {
+                    drive.Engines[i].Throttle = 1;
+                }
+                ClayShipSystem.Fit(EntityManager, ship, clay.Copy(design), clay.TakePicture(design), drive);
                 if (EntityManager.HasComponent<EngineExhaust>(ship))
                 {
                     var exhaust = EntityManager.GetComponentData<EngineExhaust>(ship);
