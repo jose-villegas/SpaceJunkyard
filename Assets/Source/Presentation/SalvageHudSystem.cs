@@ -314,6 +314,7 @@ namespace SpaceJunkyard.Presentation
         // Around all of a station that is there: its middle in the world, and its radius.
         private bool TryBall(Entity station, out float4 ball)
         {
+            // Not &&, as both have to be read for the sum below.
             var there = !SystemAPI.HasComponent<Disabled>(station) & SystemAPI.TryGetComponent<RenderBounds>(station, out var bounds) &
                 SystemAPI.TryGetComponent<LocalToWorld>(station, out var world);
             ball = new float4(math.transform(world.Value, bounds.Value.Center), math.length(bounds.Value.Extents) * math.length(world.Value.c0.xyz));
@@ -415,10 +416,12 @@ namespace SpaceJunkyard.Presentation
 
         private float ReachOfStation(in TripSnapshot trip)
         {
-            var station = SystemAPI.GetComponent<Orbiter>(trip.Anchor).CalculateCurrentEllipticalPosition(default);
-            var away = math.distance(trip.Destination.CalculateCurrentEllipticalPosition(default), station);
-            return SystemAPI.TryGetComponent<GarbageSpawnControl>(trip.Anchor, out var source) &&
-                TryBall(source.Station, out var ball) ? away + ball.w : 0;
+            if (!SystemAPI.TryGetComponent<GarbageSpawnControl>(trip.Anchor, out var source) || !TryBall(source.Station, out var ball))
+            {
+                return 0;
+            }
+            var center = SystemAPI.GetComponent<LocalToWorld>(trip.Ship).Position - trip.Orbit.CalculateCurrentEllipticalPosition(default);
+            return math.distance(center + trip.Destination.CalculateCurrentEllipticalPosition(default), ball.xyz) + ball.w;
         }
 
         private Orbiter ReadDestination(TripGoal goal, Entity target, Entity entity)

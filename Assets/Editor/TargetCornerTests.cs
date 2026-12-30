@@ -1,7 +1,10 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Spacing;
@@ -158,7 +161,7 @@ namespace SpaceJunkyard.Tests
                 for (var i = 0; i < 8; i++)
                 {
                     var way = new float3((i & 1) - 0.5f, (i >> 1 & 1) - 0.5f, (i >> 2) - 0.5f) * 2;
-                    Assert.LessOrEqual(math.distance(berth, math.transform(place, box.Center + way * box.Extents)), bridge.Trip.TargetReach + 0.3f);
+                    Assert.LessOrEqual(math.distance(berth, math.transform(place, box.Center + way * box.Extents)), bridge.Trip.TargetReach + 0.02f);
                 }
                 Assert.Less(bridge.Trip.TargetReach, 9, "And not much farther");
                 yield return ZoomOutToMeeting();
@@ -170,6 +173,144 @@ namespace SpaceJunkyard.Tests
                 bridge.ShowWay(OrderAction.None, Entity.Null);
                 bridge.RequestPause(false);
             }
+        }
+
+        // Seen past the station, which hides the ship too, and from beside it, where the ship comes in before the berth.
+        [UnityTest]
+        public IEnumerator TheTargetCornersOpenAroundAShipThatArrivesAtAStation([Values] bool pastTheStation)
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit(false);
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var bridge = FlightBridge;
+            var marks = Field<SpaceMarks>(Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight"), "_marks");
+            try
+            {
+                yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 0, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
+                yield return ShortlyBeforeADepot(bridge, pastTheStation ? 30 : 60, pastTheStation);
+                var corners = GameObject.Find("Target corners");
+                yield return Within(5, () => corners.GetComponent<MeshRenderer>().enabled);
+                var reach = bridge.Trip.TargetReach;
+                Assert.Greater(reach, 3);
+                if (pastTheStation)
+                {
+                    Assert.AreEqual(reach, Before(), 0.05f, "In front of the station");
+                    CheckLight("Before it arrives");
+                }
+                else
+                {
+                    Assert.Less(Before(), 0.2f * reach, $"Behind the ship, {Field<Vector2>(marks, "_vessel")} and {Field<Vector2>(marks, "_target")}");
+                }
+
+                bridge.RequestPause(false);
+                var flight = World.GetComponentData<OrbitTransfer>(bridge.Selected);
+                AdvanceToMeeting(bridge, flight, 1);
+                yield return null;
+                yield return null;
+                Assert.IsTrue(bridge.Trip.Approaching, "Just before they meet");
+                var (depth, radius, open) = (Before(), Field<float>(marks, "_radius"), 0f);
+                yield return TestClock.Trip(10, () =>
+                {
+                    var (now, wide) = (Before(), Field<float>(marks, "_radius"));
+                    Assert.IsTrue(corners.GetComponent<MeshRenderer>().enabled, "There all the time");
+                    Assert.LessOrEqual(Mathf.Abs(now - depth), 0.3f * reach, "No step in one frame");
+                    if (pastTheStation)
+                    {
+                        Face(PastTheStation(bridge));
+                        Assert.AreEqual(reach, now, 0.05f, "In front of the station all the time");
+                    }
+                    open = Mathf.Max(open, Mathf.Abs(wide - radius));
+                    (depth, radius) = (now, wide);
+                    return bridge.Trip.Phase == TripPhase.Arrived && !Field<bool>(marks, "_revealing") && Mathf.Abs(now - reach) < 0.05f;
+                });
+                var clearance = Field<float>(marks, "_clearance");
+                Assert.AreEqual(Mathf.Max(12, clearance + 4), radius, 0.1f, "Outside the ship");
+                Assert.LessOrEqual(open, 0.3f * Mathf.Abs(radius - 14) + 1, "It opens little by little");
+                yield return Seconds(0.5f);
+                CheckLight("Around the ship");
+
+                var space = _root.Q("space");
+                Tap(Enumerable.Range(0, 4).Select(i => space.LocalToWorld(Field<Vector2>(marks, "_target") +
+                    OrbitMarks.TargetMark.Side(i) * (Field<float>(marks, "_radius") - 2))).First(at =>
+                {
+                    var found = new LabelHit(at);
+                    marks.Offer(ref found);
+                    return found.Source == space;
+                }));
+                yield return Within(3, () => Field<LabelBeat>(marks, "_beat").Scale(bridge.Trip.TargetSign) > 1.1f);
+                yield return null;
+                CheckLight("While they beat");
+
+                // How far in front of the middle of the target they are drawn.
+                float Before() => Field<Vector3[]>(marks, "_points")[0].z - corners.transform.localPosition.z;
+
+                void CheckLight(string when)
+                {
+                    var light = CornerLight(marks);
+                    for (var i = 0; i < 4; i++)
+                    {
+                        Assert.Greater(Mathf.Max(light[i]), 120, $"{when}: corner {i}, {string.Join(" ", light[i])}");
+                    }
+                }
+            }
+            finally
+            {
+                bridge.RequestPause(false);
+                LeaveFlightScreen(settings, null);
+            }
+        }
+
+        // In a pause so many seconds before the end of a trip, in a low view past the station or past the ship to the berth.
+        private IEnumerator ShortlyBeforeADepot(SalvageHudSystem bridge, float left, bool pastTheStation)
+        {
+            var ship = bridge.Selected;
+            var fuel = World.GetComponentData<ShipFuel>(ship);
+            fuel.Remaining = 0.6 * fuel.Capacity;
+            World.SetComponentData(ship, fuel);
+            yield return TestClock.Trip(60, () => bridge.Can(OrderAction.Refuel));
+            Assert.IsTrue(bridge.Request(OrderAction.Refuel));
+            yield return TestClock.Trip(10, () => bridge.Trip.Approaching && bridge.Trip.Goal == TripGoal.Depot);
+            bridge.RequestPause(true);
+            yield return Within(5, () => bridge.Paused);
+            AdvanceToMeeting(bridge, World.GetComponentData<OrbitTransfer>(ship), left);
+            yield return Seconds(0.5f);
+            var way = PastTheStation(bridge);
+            if (!pastTheStation)
+            {
+                // Where the ship is farthest in front of both the berth and the station.
+                var (station, from) = (-way, (Vector3)(bridge.Trip.Ship.Local - bridge.Trip.Target.Local));
+                way = Enumerable.Range(0, 360).Select(turn => Quaternion.Euler(0, turn, 0) * Vector3.forward)
+                    .OrderByDescending(look => Mathf.Min(0, Vector3.Dot(look, station)) - Vector3.Dot(look, from)).First();
+                Assert.Less(Vector3.Dot(way, from), Mathf.Min(0, Vector3.Dot(way, station)) - 0.05f, $"Ship at {from}, station at {station}");
+            }
+            yield return Stand(way, 12, MeetingView.Usual);
+        }
+
+        // The way from its middle to the berth.
+        private static Vector3 PastTheStation(SalvageHudSystem bridge)
+        {
+            var station = World.GetComponentData<GarbageSpawnControl>(bridge.Trip.Anchor).Station;
+            var way = World.GetComponentData<LocalToWorld>(bridge.Selected).Position + bridge.Trip.Target.Local - bridge.Trip.Ship.Local -
+                World.GetComponentData<LocalToWorld>(station).Position;
+            return new Vector3(way.x, 0, way.z);
+        }
+
+        // At once, as no hand could turn past the planet.
+        private static IEnumerator Stand(Vector3 way, float tilt, float distance)
+        {
+            var look = MeetingView;
+            look.Turn(Vector2.right * 0.01f);
+            yield return null;
+            yield return null;
+            look.Frame(distance, tilt, Vector3.zero);
+            Face(way);
+            yield return Seconds(1);
+        }
+
+        private static void Face(Vector3 way)
+        {
+            typeof(FlightLook).GetField("_yaw", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(MeetingView, Quaternion.LookRotation(way).eulerAngles.y - Camera.main.transform.parent.eulerAngles.y);
         }
 
         private static Entity AnyDepot()
@@ -232,13 +373,14 @@ namespace SpaceJunkyard.Tests
             var seen = Pixels(_root.panel.visualTree.worldBound);
             var scale = _screen.height / _root.panel.visualTree.layout.height;
             var space = _root.Q("space");
-            var (target, size) = (Field<Vector2>(marks, "_target"), Field<float>(marks, "_radius") / 14);
+            var (target, radius) = (Field<Vector2>(marks, "_target"), Field<float>(marks, "_radius"));
+            var size = Mathf.Min(radius, 17.5f) / 14;
             var corners = new List<float[]>();
             for (var i = 0; i < 4; i++)
             {
                 corners.Add(System.Array.ConvertAll(AlongACorner, place =>
                 {
-                    var at = space.LocalToWorld(target + size * place * OrbitMarks.TargetMark.Side(i)) * scale;
+                    var at = space.LocalToWorld(target + (size * place + (radius - 14 * size) * Vector2.one) * OrbitMarks.TargetMark.Side(i)) * scale;
                     var pixel = seen[(int)at.x, (int)at.y];
                     return Mathf.Max(pixel.r, Mathf.Max(pixel.g, (float)pixel.b));
                 }));

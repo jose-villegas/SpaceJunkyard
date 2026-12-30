@@ -227,11 +227,10 @@ namespace SpaceJunkyard.Tests
         }
 
         // Whole, and open around a ship. Only what lies behind the solid at the upper left is dark.
-        [TestCase(0)]
-        [TestCase(0.25f)]
-        public void TheCornersOfTheTargetAreCoveredOnlyWhereSomethingIsInFront(float apart)
+        [Test]
+        public void TheCornersOfTheTargetAreCoveredOnlyWhereSomethingIsInFront([Values("Mobile", "PC")] string quality, [Values(0, 0.25f)] float apart)
         {
-            using var stage = new Stage("Mobile");
+            using var stage = new Stage(quality);
             // Half as wide as the picture.
             var pixel = 2 * Mathf.Tan(30 * Mathf.Deg2Rad) * 10 / 64;
             var mark = stage.Add(PrimitiveType.Quad, new Vector3(0, 0, 10), 32 * pixel * Vector3.one, Art("Look/SpaceMark"));
@@ -269,10 +268,13 @@ namespace SpaceJunkyard.Tests
             const float ship = 1.5f;
             foreach (var reach in new[] { 3.84f, 7 })
             {
-                Assert.AreEqual(middle - reach, TargetCorners.Depth(middle, reach, 100), "At the front of the target, whatever the side");
-                for (var before = 0f; before < 20; before += 0.1f)
+                for (var before = -20f; before < 20; before += 0.1f)
                 {
-                    Assert.GreaterOrEqual(TargetCorners.Depth(middle, reach, before - ship), middle - before - 1e-4f, "The near half of the ship is in front");
+                    var hull = middle - before + ship;
+                    Assert.AreEqual(middle - reach, TargetCorners.Depth(middle, reach, hull, 0), "At the front of the target, wherever the ship is");
+                    var depth = TargetCorners.Depth(middle, reach, hull, 1);
+                    Assert.That(depth, Is.InRange(middle - reach, middle));
+                    Assert.GreaterOrEqual(depth, Mathf.Min(middle, hull) - 1e-4f, "The ship is in front");
                 }
             }
         }

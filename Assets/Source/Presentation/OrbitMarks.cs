@@ -44,8 +44,8 @@ namespace SpaceJunkyard.Presentation
             private const float Size = 5;
             private const float DotRadius = 1.4f;
             // A little more than the root of 2, from the middle of a square to its corner.
-            private const float Diagonal = 1.415f;
-            private const string Picture = "corner";
+            internal const float Diagonal = 1.415f;
+            internal const string Picture = "corner";
             private readonly VisualElement _owner;
             private FacePictures.Picture _picture;
             private IVisualElementScheduledItem _again;

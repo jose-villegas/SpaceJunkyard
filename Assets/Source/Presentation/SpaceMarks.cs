@@ -188,6 +188,7 @@ namespace SpaceJunkyard.Presentation
             var now = Time.unscaledTimeAsDouble;
             var snap = !_drawn || trip.Changed;
             _drawn = true;
+            var opening = _corners.OpenUp(trip.Phase == TripPhase.Arrived, seconds, snap);
             Candidates(view, trip);
             var seats = _places.Place(view, _candidates.AsSpan(0, _count), 4, now,
                 _pair ? (Pair(_here), Pair(_there)) : null, seconds);
@@ -197,6 +198,7 @@ namespace SpaceJunkyard.Presentation
             }
             Show(view, seats, seconds, snap);
             ShowTarget(seconds, snap);
+            _revealing |= opening;
             PlaceMarks(view, seconds, snap);
             _space.MarkDirtyRepaint();
         }
@@ -294,8 +296,8 @@ namespace SpaceJunkyard.Presentation
             if (view.CanProject(target))
             {
                 _target = Point(point);
-                _radius = trip.Phase == TripPhase.Arrived
-                    ? Mathf.Max(SmallestJoinedRadius, _clearance + JoinedClearance) : TargetRadius * view.Scale(target.Z);
+                _radius = Mathf.Lerp(TargetRadius * view.Scale(target.Z), Mathf.Max(SmallestJoinedRadius, _clearance + JoinedClearance),
+                    _corners.Open);
             }
             Add(view, Target, trip.TargetSign, target, _radius);
             if (trip.Approaching)
@@ -470,7 +472,7 @@ namespace SpaceJunkyard.Presentation
         {
             Place(_low, Low, LabelSign.Pe);
             Place(_high, High, LabelSign.Ap);
-            PlaceCorners();
+            PlaceCorners(view, seconds, snap);
             var meeting = _points[Clock];
             // The ring belongs to the paths when its clock joins another label. Panels cover it naturally.
             var inFrame = (_projected & (1 << Clock)) != 0 &&
@@ -502,8 +504,10 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private void PlaceCorners()
+        private void PlaceCorners(LabelView view, float seconds, bool snap)
         {
+            var ship = Local(_bridge.Trip.Ship.Local).Z;
+            _revealing |= _corners.MakeRoom(ShipBefore(view, ship), seconds, snap);
             var opacity = TargetInk(false);
             var point = _points[Target];
             if (opacity <= 0 || point.z <= 0)
@@ -512,10 +516,29 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var trip = _bridge.Trip;
-            var joined = trip.Phase == TripPhase.Arrived;
-            var room = joined ? trip.TargetReach : math.distance(trip.Ship.Local, trip.Target.Local) - _shipRadius;
-            var depth = Mathf.Max(PastNear * _camera.nearClipPlane, TargetCorners.Depth(point.z, trip.TargetReach, room));
-            _corners.Show(point, depth, _focal, _radius, joined, trip.Goal != TripGoal.Pocket, _beat.Scale(trip.TargetSign), _colors, opacity);
+            var depth = Mathf.Max(PastNear * _camera.nearClipPlane, _corners.Depth(point.z, trip.TargetReach, ship + _shipRadius));
+            _corners.Show(point, depth, _focal, _radius, trip.Goal != TripGoal.Pocket, _beat.Scale(trip.TargetSign), _colors, opacity);
+        }
+
+        // Whether the ship is seen flying in before the corners. Behind the target, or behind the station beside it, it has
+        // nothing to cover. Any other station is nearer than the corners or farther than the ship.
+        private bool ShipBefore(LabelView view, float ship)
+        {
+            var trip = _bridge.Trip;
+            if (!trip.Approaching || ship >= _points[Target].z ||
+                Vector2.Distance(_vessel, _target) > _clearance + JoinedClearance + OrbitMarks.TargetMark.Diagonal * _radius)
+            {
+                return false;
+            }
+            foreach (var station in _stations)
+            {
+                var center = Local(station.xyz);
+                if (math.distance(station.xyz, trip.Target.Local) < trip.TargetReach && center.Z < ship && view.Covers(center, station.w, Pair(_vessel), 0))
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private float Ink(int key) => _presence[key].Amount * _seats[key].Opacity;

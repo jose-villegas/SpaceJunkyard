@@ -28,7 +28,7 @@ namespace SpaceJunkyard.Presentation
         private readonly MeshRenderer _square;
         private readonly IVisualElementScheduledItem _again;
         private readonly bool _roll;
-        private readonly string _picture;
+        private readonly string _picture, _ghost;
         private readonly MaterialPropertyBlock _properties = new();
         private FacePictures.Picture _full;
         private FacePictures.Picture _covered;
@@ -42,9 +42,9 @@ namespace SpaceJunkyard.Presentation
         private bool _dressed;
 
         internal SpaceMark(string name, VisualElement owner, Transform camera, Material material, int order, Mesh mesh = null,
-            string picture = Dot)
+            bool roll = false, string picture = Dot)
         {
-            (_owner, _picture, _roll) = (owner, picture, mesh != null && picture == Dot);
+            (_owner, _picture, _ghost, _roll) = (owner, picture, picture + Ghost, roll);
             var square = new GameObject(name);
             square.transform.SetParent(camera, false);
             square.AddComponent<MeshFilter>().sharedMesh = mesh != null ? mesh : Resources.GetBuiltinResource<Mesh>(WholeSquare);
@@ -151,7 +151,7 @@ namespace SpaceJunkyard.Presentation
             {
                 // Ask for both at once.
                 var full = OrbitMarks.Find(_owner, ref _full, _picture, _face);
-                if (!OrbitMarks.Find(_owner, ref _covered, _picture + Ghost, _face) || !full)
+                if (!OrbitMarks.Find(_owner, ref _covered, _ghost, _face) || !full)
                 {
                     _square.enabled = false;
                     _again.Resume();
