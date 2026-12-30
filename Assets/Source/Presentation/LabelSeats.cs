@@ -205,7 +205,7 @@ namespace SpaceJunkyard.Presentation
             }
             for (var i = 0; i < _placed.Length; i++)
             {
-                // A joined clock keeps its previous angle for when it stands on its own again.
+                // A joined clock gives up its seat. Its angle is forgotten once it is gone from view, see ForgetSeat.
                 _placed[i] = false;
             }
             var shown = _seats.AsSpan(0, _count);
