@@ -282,7 +282,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             Shape = Burning ? InstantOrbit(state, radius, mass) : new OrbitShape(_axis, _eccentricity, _departure);
         }
 
-        private readonly double TripTrim()
+        private double TripTrim()
         {
             var departure = ShipTurn.ForImpulse(_impulses.x);
             var arrival = ShipTurn.ForImpulse(_impulses.y);

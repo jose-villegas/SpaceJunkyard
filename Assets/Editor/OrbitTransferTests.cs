@@ -30,6 +30,24 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(ready.Remaining, parallel.Remaining);
         }
 
+        [Test]
+        public void ADescendingLegMissesAWindowTooSoonForTheTurnWithoutChangingItsFuel()
+        {
+            var start = new Orbiter(44);
+            var end = new Orbiter(26);
+            var sweep = math.PI_DBL;
+            var duration = new Orbiter((start.Radius + end.Radius) / 2).Period(Mass) / 2;
+            var relative = 2 * sweep * (1 / start.Period(Mass) - 1 / end.Period(Mass));
+            const double WindowCenter = 14;
+            var phase = sweep - 2 * sweep * duration / end.Period(Mass) + relative * WindowCenter;
+            var goal = new Orbiter(end.Radius, phase);
+            var old = OrbitTransfer.Plan(start, goal, Mass, 8, 8);
+            var next = OrbitTransfer.PlanWithTurn(start, goal, Mass, 8, 8, 0);
+            Assert.AreEqual(10, old.UntilBurn, 1e-8);
+            Assert.AreEqual(2 * sweep / math.abs(relative), next.Remaining - old.Remaining, 1e-7);
+            Assert.AreEqual(old.TotalDeltaV, next.TotalDeltaV, 1e-10);
+        }
+
         [TestCase(0.6)]
         [TestCase(4.5)]
         public void BothBurnsAlignBeforeIgnitionAtFineAndFastStepsAndAfterRestore(double phase)
@@ -43,7 +61,9 @@ namespace SpaceJunkyard.Tests
             {
                 var fine = After(plan, ship, elapsed, 1.0 / 60);
                 var fast = After(plan, ship, elapsed, 2);
+                var longFrame = After(plan, ship, elapsed, 40);
                 Assert.AreEqual(fine.Trim, fast.Trim, 1e-8);
+                Assert.AreEqual(fine.Trim, longFrame.Trim, 1e-8);
                 var restored = new OrbitTransfer(fast.Store());
                 Assert.AreEqual(fast.Attitude, restored.Attitude, 1e-8);
                 if (fast.Burning)
