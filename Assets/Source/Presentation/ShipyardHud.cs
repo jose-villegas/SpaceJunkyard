@@ -272,7 +272,7 @@ namespace SpaceJunkyard.Presentation
             _cardLabel = new PartNameLabel(root, new Label { name = "card-name", pickingMode = PickingMode.Ignore });
             _cardTurn = root.schedule.Execute(PlaceCardName).Every(0);
             _cardTurn.Pause();
-            _partLabel.Body.RegisterCallback<GeometryChangedEvent>(MeasureTag);
+            _tag.RegisterCallback<GeometryChangedEvent>(MeasureTag);
             _tip = root.Q<Label>("tool-tip");
             _tipEnd = _tip.schedule.Execute(() => _tip.RemoveFromClassList("shown"));
             _tipEnd.Pause();
@@ -619,16 +619,17 @@ namespace SpaceJunkyard.Presentation
                     }
                 }
             }
-            size = _tagSize;
-            return size != Vector2.zero;
+            size = _partLabel.Size;
+            return _partLabel.Measured;
         }
 
         private void MeasureTag(GeometryChangedEvent evt)
         {
             // On a screen with few pixels one of them is more than half a point. Each new place would ask for the next.
-            if (evt.newRect.width > 0 && !PartLabelPlace.SameSize(evt.newRect.size, _tagSize, 1 / _tag.scaledPixelsPerPoint))
+            var size = _partLabel.Size;
+            if (size.x > 0 && !PartLabelPlace.SameSize(size, _tagSize, 1 / _tag.scaledPixelsPerPoint))
             {
-                _tagSize = evt.newRect.size;
+                _tagSize = size;
                 TagMeasured?.Invoke();
             }
         }
@@ -1335,11 +1336,11 @@ namespace SpaceJunkyard.Presentation
                 HideName();
                 return;
             }
-            var size = _cardLabel.Body.layout.size;
-            if (!(size.x > 0 && size.y > 0))
+            if (!_cardLabel.Measured)
             {
                 return;
             }
+            var size = _cardLabel.Size;
             var anchor = _namedCard.worldBound;
             var around = new PartLabelPlace.Surroundings { Part = anchor, Bench = Bench, Actions = Actions };
             var marked = _cardPlace.Follow(0, anchor.center, size, _cardLabel.Head, around, Time.unscaledDeltaTime, out _);

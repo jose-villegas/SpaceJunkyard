@@ -46,9 +46,7 @@ namespace SpaceJunkyard.Tests
                             Select(-1);
                             yield return null;
                             Select(part);
-                            yield return null;
-                            yield return null;
-                            yield return null;
+                            yield return TagAtRest();
                             var fault = TagFault(part, tool);
                             if (fault != null)
                             {
@@ -128,7 +126,7 @@ namespace SpaceJunkyard.Tests
                 }
                 var tag = _root.Q<Label>("tag");
                 var name = _root.Q(Part(part).Id).tooltip;
-                yield return Within(3, () => Named() && tag.text == name && tag.layout.width > 0);
+                yield return Within(3, () => tag.parent.style.opacity.value > 0 && tag.text == name);
                 var first = tag.worldBound;
                 for (var i = 0; i < 5; i++)
                 {
@@ -141,11 +139,9 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator TagAtRest()
         {
-            var until = Time.realtimeSinceStartup + 0.3f;
-            while (Time.realtimeSinceStartup < until)
-            {
-                yield return null;
-            }
+            var text = _root.Q<Label>("tag");
+            var place = Hidden<PartLabelPlace>("_tag");
+            yield return Within(3, () => text.parent.style.opacity.value > 0 && !place.Moving);
         }
 
         [UnityTest]

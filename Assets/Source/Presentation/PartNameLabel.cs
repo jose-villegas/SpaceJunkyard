@@ -20,10 +20,13 @@ namespace SpaceJunkyard.Presentation
         private float _opacity;
         private bool _dot;
         private bool _left;
+        private int _shownFrame;
 
         internal VisualElement Body { get; }
         internal Label Text { get; }
         internal float Head => _bead.layout.width;
+        internal Vector2 Size => new(Head + Text.layout.width, Body.layout.height);
+        internal bool Measured => Time.frameCount != _shownFrame && Size.x > 0 && Size.y > 0;
 
         internal PartNameLabel(VisualElement root, Label text)
         {
@@ -69,6 +72,9 @@ namespace SpaceJunkyard.Presentation
             _layer.style.display = DisplayStyle.Flex;
             Text.style.display = DisplayStyle.Flex;
             Text.AddToClassList("shown");
+            _shownFrame = Time.frameCount;
+            Body.style.opacity = _opacity = 0;
+            _layer.MarkDirtyRepaint();
         }
 
         internal void Hide()

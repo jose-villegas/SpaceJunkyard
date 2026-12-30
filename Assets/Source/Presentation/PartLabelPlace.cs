@@ -19,11 +19,12 @@ namespace SpaceJunkyard.Presentation
             internal IReadOnlyList<YardGizmo.LabelStroke> Handles;
         }
 
-        private const float Farther = 0.25f;
+        private const float Farther = 0.125f;
         private const float HandleCost = 25;
         private const float ForeignWeight = 0.2f;
-        private const float SearchStep = 15;
-        private const int Reaches = 12;
+        private const float SearchStep = 7.5f;
+        private const int Reaches = 23;
+        private const float OtherSide = 0.35f;
         private const float PixelSlack = 1.5f;
         private LabelCircle _circle;
         private LabelFold _fold;
@@ -33,6 +34,7 @@ namespace SpaceJunkyard.Presentation
         internal Vector2 Mark { get; private set; }
         internal float Opacity => _circle.Opacity;
         internal bool Left => _fold.Left;
+        internal bool Moving => _circle.Moving || _fold.Moving;
         internal float Fold { get; private set; }
 
         internal Vector2 End(Rect box)
@@ -84,16 +86,12 @@ namespace SpaceJunkyard.Presentation
                     var distance = edge + LabelCircle.Tip + LabelCircle.Line + 1 + reach * SearchStep;
                     var at = mark + new Vector2(ray.X, ray.Y) * distance;
                     var left = ray.X < 0;
-                    var box = Box(at, size, head, left);
-                    if (!around.Bench.Contains(box.min) || !around.Bench.Contains(box.max) || SafeArea.Overlap(box, around.Actions) > 0 || SafeArea.Overlap(box, around.Part) > 0)
+                    var turn = _circle.Cost(angle, wish, 1) + reach * Farther;
+                    var cost = Cost(Box(at, size, head, left), around, turn, best);
+                    var mirror = Cost(Box(at, size, head, !left), around, turn + OtherSide, Mathf.Min(best, cost));
+                    if (mirror < cost)
                     {
-                        continue;
-                    }
-                    var cost = _circle.Cost(angle, wish, 1) + reach * Farther +
-                        ForeignWeight * Foreign(box, around.Others) / (size.x * size.y);
-                    if (cost < best)
-                    {
-                        cost += HandleCost * Covered(box, around.Handles);
+                        (cost, left) = (mirror, !left);
                     }
                     if (cost < best)
                     {
@@ -111,6 +109,17 @@ namespace SpaceJunkyard.Presentation
             Fold = _fold.Follow(picked.Left, seconds, UiMotion.Reduced);
             position = Box(Bead, size, head, Left).min;
             return true;
+        }
+
+        private static float Cost(Rect box, in Surroundings around, float turn, float best)
+        {
+            if (turn >= best || !around.Bench.Contains(box.min) || !around.Bench.Contains(box.max) ||
+                SafeArea.Overlap(box, around.Actions) > 0 || SafeArea.Overlap(box, around.Part) > 0)
+            {
+                return float.PositiveInfinity;
+            }
+            return turn + ForeignWeight * Foreign(box, around.Others) / (box.width * box.height) +
+                HandleCost * Covered(box, around.Handles);
         }
 
         private static Rect Box(Vector2 bead, Vector2 size, float head, bool left)
