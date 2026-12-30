@@ -66,7 +66,8 @@ namespace SpaceJunkyard.Presentation.Labels
             return MathF.Min(x, y);
         }
 
-        internal Vector2 Follow(float angle, float distance, float seconds, bool reduced, bool reveal = false)
+        internal Vector2 Follow(float angle, float distance, float seconds, bool reduced, bool reveal = false,
+            bool stayVisible = false)
         {
             seconds = Math.Clamp(seconds, 0, MaxFrame);
             if (!_ready)
@@ -76,14 +77,18 @@ namespace SpaceJunkyard.Presentation.Labels
                 Opacity = reveal && !reduced ? 0 : 1;
             }
             _goal = new Vector2(_shown.X + Difference(angle, _shown.X), distance);
-            if (reduced)
+            if (reduced && !stayVisible)
             {
                 FadeOrSnap(seconds);
             }
             else
             {
-                _shown = Spring(seconds);
-                Opacity = Math.Min(1, Opacity + seconds / FadeSeconds);
+                _shown = reduced ? _goal : Spring(seconds);
+                if (reduced)
+                {
+                    _speed = default;
+                }
+                Opacity = stayVisible ? 1 : Math.Min(1, Opacity + seconds / FadeSeconds);
                 _fadingOut = false;
             }
             return Ray(_shown.X) * _shown.Y;

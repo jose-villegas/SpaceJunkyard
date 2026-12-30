@@ -87,8 +87,10 @@ namespace SpaceJunkyard.Presentation
         private HandStop _stop;
         private readonly PartLabelPlace _tag = new();
         private readonly List<Rect> _neighbours = new();
-        private (int Part, int Revision, Matrix4x4 Camera, Matrix4x4 Ship, Vector2 Size) _tagPointKey;
+        private (int Part, int Revision, Matrix4x4 Camera, Matrix4x4 Projection, Matrix4x4 Ship, Vector2 Size) _tagPointKey;
         private Vector2 _tagPoint;
+        private (int Part, int Revision) _tagCopiesKey = (-1, -1);
+        private int _tagCopies;
 
         private YardHand First => _hands[0];
 
@@ -865,14 +867,21 @@ namespace SpaceJunkyard.Presentation
             if (_selected >= 0 && !_ghost.MarkVisible && !(_holding && _carried && _handle < 0))
             {
                 var part = _draft.Blueprint.Parts[_selected];
-                if (_hud.ShowTag(part.Id, _draft.Blueprint.Copies(_selected).Count, out var size))
+                var copiesKey = (_selected, _draft.Revision);
+                if (_tagCopiesKey != copiesKey)
+                {
+                    _tagCopies = _draft.Blueprint.Copies(_selected).Count;
+                    _tagCopiesKey = copiesKey;
+                }
+                if (_hud.ShowTag(part.Id, _tagCopies, out var size))
                 {
                     var around = new PartLabelPlace.Surroundings
                     {
                         Part = OutlineOf(part), Others = Neighbours(), Bench = _hud.Bench, Actions = _hud.Actions,
                         Handles = _gizmo.LabelStrokes()
                     };
-                    var key = (_selected, _draft.Revision, _camera.worldToCameraMatrix, _ship.localToWorldMatrix, PanelSize());
+                    var key = (_selected, _draft.Revision, _camera.worldToCameraMatrix, _camera.projectionMatrix,
+                        _ship.localToWorldMatrix, PanelSize());
                     if (!_tagPointKey.Equals(key))
                     {
                         _tagPoint = PartLabelPoint(part, around.Part);

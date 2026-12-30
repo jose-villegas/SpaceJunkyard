@@ -149,6 +149,34 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator ThePartPointerFollowsAnOffCentrePartThroughAnOrthographicZoom()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return RoomMade();
+            Select(3);
+            yield return TagAtRest();
+            var place = Hidden<PartLabelPlace>("_tag");
+            var middle = _root.panel.visualTree.layout.center;
+            var anchor = place.Mark - middle;
+            var size = _camera.orthographicSize;
+            Assert.Greater(anchor.magnitude, 10, "The part must not be in the middle");
+            try
+            {
+                // Change only the projection, and place the tag before another frame can move the camera.
+                _camera.orthographicSize = size * 0.75f;
+                Hands("ShowTag", 0f);
+                var expected = middle + anchor * (size / _camera.orthographicSize);
+                Assert.Less(Vector2.Distance(expected, place.Mark), 0.1f);
+            }
+            finally
+            {
+                _camera.orthographicSize = size;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator APartInHandHasNoName()
         {
             yield return new EnterPlayMode();

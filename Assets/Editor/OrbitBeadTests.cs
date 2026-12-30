@@ -64,6 +64,32 @@ namespace SpaceJunkyard.Tests
             Assert.LessOrEqual(math.abs(pe.Seat.x) + half.x + 40, 103.01f);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ARoundOrbitRestoresItsNumbersDuringAFoldOrFade(bool reduced)
+        {
+            var wasReduced = UiMotion.Reduced;
+            try
+            {
+                UiMotion.Reduced = reduced;
+                var point = new MapApsis();
+                var half = new float2(12, 9);
+                point.Place(new float2(65, 0), 35, 65, half);
+                for (var i = 0; i < 120 && point.Opacity == 1 && point.Fold == 1; i++)
+                {
+                    point.Place(new float2(-65, 0), 35, 65, half, seconds: 1 / 60f);
+                }
+                Assert.Less(reduced ? point.Opacity : point.Fold, 1, "The number was on its way");
+                point.Stay(new float2(1, 0), 35, 65, half);
+                Assert.AreEqual(1, point.Opacity);
+                Assert.AreEqual(1, point.Fold);
+            }
+            finally
+            {
+                UiMotion.Reduced = wasReduced;
+            }
+        }
+
         [TestCase(26, 44)]
         [TestCase(44, 26)]
         [TestCase(44, 44)]

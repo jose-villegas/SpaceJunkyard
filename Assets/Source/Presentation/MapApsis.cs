@@ -117,9 +117,10 @@ namespace SpaceJunkyard.Presentation
                 ray = new float2(left ? -1 : 1, 0);
                 distance = math.max(reach, extent + halfBead.x + LabelCircle.Gap - ray.x * mark.x);
             }
-            var offset = _circle.Follow(LabelCircle.Direction(new Vector2(ray.x, ray.y)), distance, seconds, UiMotion.Reduced);
+            var offset = _circle.Follow(LabelCircle.Direction(new Vector2(ray.x, ray.y)), distance, seconds, UiMotion.Reduced,
+                stayVisible: _round);
             Seat = mark + new float2(offset.X, offset.Y);
-            Fold = _fold.Follow(Seat.x < 0, seconds, UiMotion.Reduced);
+            Fold = _fold.Follow(Seat.x < 0, seconds, _round || UiMotion.Reduced);
         }
     }
 }
