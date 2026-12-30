@@ -32,6 +32,7 @@ namespace SpaceJunkyard.Presentation
         private readonly MeshRenderer _toward;
         private readonly MeshRenderer _away;
         private readonly YardThrustMarks _repair;
+        private readonly YardThrustMarks _engines;
         private readonly MaterialPropertyBlock _properties = new();
         private GlideValue _visibility;
         private GlideValue _thrust;
@@ -66,7 +67,8 @@ namespace SpaceJunkyard.Presentation
             _ball = Make(image: "ball", order: 1);
             _toward = Make(image: "toward", order: 2);
             _away = Make(image: "away", order: 2);
-            _repair = new YardThrustMarks(_root.transform, _materials[0]);
+            _repair = new YardThrustMarks(_root.transform, _materials[0], name: "Unbalanced thrust");
+            _engines = new YardThrustMarks(_root.transform, _materials[0], name: "Engine shares");
         }
 
         public void Dispose()
@@ -74,6 +76,7 @@ namespace SpaceJunkyard.Presentation
             UnityEngine.Object.Destroy(_root);
             UnityEngine.Object.Destroy(_quad);
             _repair.Dispose();
+            _engines.Dispose();
             foreach (var material in _materials)
             {
                 UnityEngine.Object.Destroy(material);
@@ -89,6 +92,7 @@ namespace SpaceJunkyard.Presentation
             var (centre, empty, view, point, push, _, _) = _shown;
             Paint(false, centre, empty, view, point, push, seconds);
             _repair.Fade(_visibility.At * _faultBlend.At);
+            _engines.Fade(_visibility.At * (1 - _faultBlend.At));
         }
 
         internal void Show(YardBalancePreview preview, Quaternion view, float point, float seconds)
@@ -109,7 +113,9 @@ namespace SpaceJunkyard.Presentation
             _thrust.Pass(seconds);
             Paint(true, preview.Fault.Centre, (Vector3)(float3)preview.Mass.Filled(0, 0), view, point,
                 Vector3.Lerp(_from, _force, _thrust.At), seconds);
-            _repair.Show(_visibility.At * _faultBlend.At, preview.Fault, preview.Engines, preview.SampleNumber, view, point);
+            _repair.Show(_visibility.At * _faultBlend.At, preview, view, point, repair: true);
+            var engineOpacity = balance.Flies ? _visibility.At * (1 - _faultBlend.At) : 0;
+            _engines.Show(engineOpacity, preview, view, point, repair: false);
         }
 
         private void Paint(bool visible, Vector3 centre, Vector3 empty, Quaternion view, float point, Vector3 push, float seconds)

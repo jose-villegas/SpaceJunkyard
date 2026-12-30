@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Ships;
+using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -8,6 +9,28 @@ namespace SpaceJunkyard.Tests
 {
     public class YardBalanceTests
     {
+        [Test]
+        public void BalanceJobKeepsSharesByPartForThePairAndIdleBooster()
+        {
+            var design = ShipBlueprintTests.Mochi();
+            design.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(-1.35f, -1.9f, 0), Quaternion.Euler(0, 0, -90)));
+            var job = new ShipBalanceJob(design, ShipBlueprintTests.Catalog());
+            try
+            {
+                job.Schedule().Complete();
+                Assert.IsTrue(job.Result.Flies);
+                var shares = job.ThrottlesByPart();
+                Assert.AreEqual(design.Parts.Count, shares.Length);
+                Assert.AreEqual(1, shares[1], 0.001);
+                Assert.AreEqual(1, shares[2], 0.001);
+                Assert.AreEqual(0, shares[^1], 0.001);
+            }
+            finally
+            {
+                job.Dispose(default);
+            }
+        }
+
         [Test]
         public void MissLinksTheMassToTheLineAtRightAngles()
         {
@@ -18,6 +41,7 @@ namespace SpaceJunkyard.Tests
             };
             var fault = YardThrustFault.Of(new double3(3, 0, -0.5), engines);
             Assert.IsFalse(fault.Individual);
+            Assert.AreEqual(YardThrustFault.Reason.Miss, fault.Diagnosis);
             Assert.AreEqual(Vector3.left, fault.Way);
             Assert.AreEqual(new Vector3(0, 0, 2), fault.Miss);
             Assert.AreEqual(0, Vector3.Dot(fault.Way, fault.Miss));
@@ -33,6 +57,7 @@ namespace SpaceJunkyard.Tests
             };
             var fault = YardThrustFault.Of(double3.zero, engines);
             Assert.IsTrue(fault.Individual);
+            Assert.AreEqual(YardThrustFault.Reason.Opposed, fault.Diagnosis);
             Assert.AreEqual(Vector3.zero, fault.Miss);
         }
 

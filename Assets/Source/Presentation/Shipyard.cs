@@ -422,6 +422,10 @@ namespace SpaceJunkyard.Presentation
             _verifiedBalance = _inspection.Balance;
             _draft.Balance(_inspection.Balance);
             _inspection.Judge(_draft.Specs, Refitting ? _tank : null, _cells, ShipClay.FlightReach(_field));
+            if (_inspection.Unbalanced)
+            {
+                _inspection.BalanceFault = YardThrustFault.Diagnose(_draft.Blueprint, _catalog);
+            }
             _hud.Judge(_draft, _inspection);
             if (_launching)
             {

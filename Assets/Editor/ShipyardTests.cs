@@ -521,7 +521,7 @@ namespace SpaceJunkyard.Tests
             var turning = JsonUtility.FromJson<ShipBlueprint>(design);
             (turning.Parts[1].Position, turning.Parts[1].Rotation) = (Boosters(1).Parts[1].Position, Boosters(1).Parts[1].Rotation);
             OpenDesign(turning);
-            yield return AssertRejected("No balanced push");
+            yield return AssertRejected("Push misses the centre of mass");
             Assert.AreEqual(0, Launches());
             OpenDesign(JsonUtility.FromJson<ShipBlueprint>(design));
             yield return Settle();
@@ -966,7 +966,7 @@ namespace SpaceJunkyard.Tests
             var design = $"{boosters} boosters, {tanks} tanks, {string.Join(" + ", holds)}";
             // A single booster pushes from the tail. A large hold beside the hull is too heavy for that.
             var flies = boosters > 1 || !holds.Contains("hold.large");
-            Assert.AreEqual(flies ? "All systems fitted" : "No balanced push", Status(), design);
+            Assert.AreEqual(flies ? "All systems fitted" : "Push misses the centre of mass", Status(), design);
             Assert.AreEqual(flies ? "ready" : "wrong", Look(), design);
             Assert.AreEqual(cost, _root.Q<Label>("cost").text, design);
             Assert.AreEqual(cargo, _root.Q<Label>("cargo").text, design);

@@ -12,6 +12,8 @@ namespace SpaceJunkyard.Presentation
         private readonly ShipCatalog _catalog;
         private readonly ShipBlueprint _sample = new();
         private readonly Engine[] _engines = new Engine[ShipBlueprint.MaxParts];
+        private readonly int[] _engineParts = new int[ShipBlueprint.MaxParts];
+        private readonly float[] _throttles = new float[ShipBlueprint.MaxParts];
         private readonly List<Engine> _searchedEngines = new();
         private int _engineCount;
         private CentreOfMass _mass;
@@ -19,6 +21,9 @@ namespace SpaceJunkyard.Presentation
         private (int Revision, PartSet Excluded) _sampled = (-1, default);
         private bool _baseline;
         private bool _running;
+        private int _searchSample;
+        private int _throttleSample = -1;
+        private int _settledSample = -1;
         private ShipBalanceJob _search;
         private JobHandle _worker;
 
@@ -26,8 +31,10 @@ namespace SpaceJunkyard.Presentation
         internal ShipBalance Balance { get; private set; }
         internal bool HasAnswer { get; private set; }
         internal int SampleNumber { get; private set; }
+        internal int ThrottleVersion { get; private set; }
         internal YardThrustFault Fault { get; private set; }
         internal ReadOnlySpan<Engine> Engines => _engines.AsSpan(0, _engineCount);
+        internal ReadOnlySpan<float> Throttles => _throttleSample == SampleNumber ? _throttles.AsSpan(0, _engineCount) : default;
 
         internal YardBalancePreview(ShipCatalog catalog)
         {
@@ -51,7 +58,8 @@ namespace SpaceJunkyard.Presentation
             return _worker;
         }
 
-        internal void Show(ShipDraft draft, in PartSet excluded, bool live, bool canSearch, ShipBalance? settled)
+        internal void Show(ShipDraft draft, in PartSet excluded, bool live, bool canSearch, ShipBalance? settled,
+            ReadOnlySpan<float> settledThrottles = default)
         {
             Sample(draft, excluded);
             if (settled.HasValue)
@@ -62,6 +70,11 @@ namespace SpaceJunkyard.Presentation
                 }
                 Balance = settled.Value;
                 HasAnswer = true;
+                if (_settledSample != SampleNumber)
+                {
+                    ReadThrottles(settledThrottles);
+                    _settledSample = SampleNumber;
+                }
                 if (!_baseline)
                 {
                     Remember();
@@ -91,6 +104,7 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _sampled = key;
+            var before = SampleNumber;
             SampleNumber++;
             _sample.Parts.Clear();
             _engineCount = 0;
@@ -105,27 +119,51 @@ namespace SpaceJunkyard.Presentation
                 if (_catalog.TryFind(part.Id, out var module) && module.BurnSeconds > 0)
                 {
                     _engines[_engineCount++] = ShipBalanceJob.FullThrust(part, module.BurnSeconds);
+                    _engineParts[_engineCount - 1] = _sample.Parts.Count - 1;
                 }
             }
             _mass = CentreOfMass.Of(_sample, _catalog);
             Fault = YardThrustFault.Of(_mass.Filled(1, 1), Engines);
+            if (_baseline && _throttleSample == before && SameEngines())
+            {
+                _throttleSample = SampleNumber;
+            }
+        }
+
+        private void ReadThrottles(ReadOnlySpan<float> byPart)
+        {
+            if (byPart.IsEmpty)
+            {
+                return;
+            }
+            for (var i = 0; i < _engineCount; i++)
+            {
+                _throttles[i] = byPart[_engineParts[i]];
+            }
+            _throttleSample = SampleNumber;
+            ThrottleVersion++;
         }
 
         private bool Changed()
         {
-            if (!_baseline || _mass.ShiftedFrom(_searchedMass, SearchDistance) || _engineCount != _searchedEngines.Count)
+            return !_baseline || _mass.ShiftedFrom(_searchedMass, SearchDistance) || !SameEngines();
+        }
+
+        private bool SameEngines()
+        {
+            if (_engineCount != _searchedEngines.Count)
             {
-                return true;
+                return false;
             }
             for (var i = 0; i < _engineCount; i++)
             {
                 var previous = _searchedEngines[i];
                 if (!_engines[i].Place.Equals(previous.Place) || !_engines[i].Push.Equals(previous.Push))
                 {
-                    return true;
+                    return false;
                 }
             }
-            return false;
+            return true;
         }
 
         private void Remember()
@@ -145,6 +183,8 @@ namespace SpaceJunkyard.Presentation
             _search = new ShipBalanceJob(_sample, _catalog, _mass);
             _worker = _search.Schedule();
             _running = true;
+            _throttleSample = -1;
+            _searchSample = SampleNumber;
             JobHandle.ScheduleBatchedJobs();
         }
 
@@ -158,6 +198,12 @@ namespace SpaceJunkyard.Presentation
             _worker.Complete();
             Balance = _search.Result;
             HasAnswer = true;
+            if (_searchSample == SampleNumber || SameEngines())
+            {
+                _search.CopyEngineThrottles(_throttles);
+                _throttleSample = SampleNumber;
+                ThrottleVersion++;
+            }
             _search.Dispose(default);
             _worker = default;
             _running = false;

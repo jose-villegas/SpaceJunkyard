@@ -29,7 +29,13 @@ namespace SpaceJunkyard.Tests
                 Assert.IsNotNull(error);
                 Assert.IsFalse(marks.activeSelf);
 
-                SubmitBalanceError(error);
+                Press("launch");
+                yield return null;
+                yield return null;
+                var at = error.worldBound.center;
+                Assert.IsTrue(error.Contains(_root.panel.Pick(at)));
+                Touch(0, at, TouchPhase.Began);
+                Touch(0, at, TouchPhase.Ended);
                 yield return null;
                 Assert.IsTrue(marks.activeSelf);
                 Assert.AreEqual(YardBalanceMode.Visibility.Off, YardBalanceMode.Read());

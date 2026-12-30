@@ -17,7 +17,9 @@ namespace SpaceJunkyard.World.Ships
 
         [ReadOnly] private NativeArray<Engine> _engines;
         [ReadOnly] private NativeArray<double3> _centres;
+        [ReadOnly] private NativeArray<int> _partIndices;
         private NativeReference<ShipBalance> _result;
+        private NativeArray<double> _throttles;
         // The main thread writes it while the job runs.
         [NativeDisableContainerSafetyRestriction] private NativeArray<int> _stop;
         // The burn of the strongest engine alone.
@@ -36,6 +38,8 @@ namespace SpaceJunkyard.World.Ships
         {
             _engines = new NativeArray<Engine>(ShipBlueprint.MaxParts, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             _centres = new NativeArray<double3>(Loads, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _partIndices = new NativeArray<int>(blueprint.Parts.Count, Allocator.Persistent);
+            _throttles = default;
             _result = new NativeReference<ShipBalance>(Allocator.Persistent);
             _stop = new NativeArray<int>(1, Allocator.Persistent);
             _fastest = double.MaxValue;
@@ -45,6 +49,7 @@ namespace SpaceJunkyard.World.Ships
                 _centres[i] = mass.Filled(i / 2, i % 2);
             }
             Collect(blueprint, catalog);
+            _throttles = new NativeArray<double>(Engines, Allocator.Persistent);
         }
 
         // The result is worth nothing after this.
@@ -58,12 +63,37 @@ namespace SpaceJunkyard.World.Ships
             _engines.Dispose(after);
             _centres.Dispose(after);
             _result.Dispose(after);
+            _partIndices.Dispose(after);
+            _throttles.Dispose(after);
             _stop.Dispose(after);
         }
 
         public void Execute()
         {
-            _result.Value = Find(stackalloc double[Engines]);
+            _result.Value = Find(_throttles.AsSpan());
+        }
+
+        internal readonly float[] ThrottlesByPart()
+        {
+            var parts = new float[_partIndices.Length];
+            CopyThrottles(parts);
+            return parts;
+        }
+
+        internal readonly void CopyThrottles(Span<float> parts)
+        {
+            for (var i = 0; i < Engines; i++)
+            {
+                parts[_partIndices[i]] = (float)_throttles[i];
+            }
+        }
+
+        internal readonly void CopyEngineThrottles(Span<float> engines)
+        {
+            for (var i = 0; i < Engines; i++)
+            {
+                engines[i] = (float)_throttles[i];
+            }
         }
 
         // Fills the throttles of all engines.
@@ -74,11 +104,13 @@ namespace SpaceJunkyard.World.Ships
 
         private void Collect(ShipBlueprint blueprint, ShipCatalog catalog)
         {
-            foreach (var part in blueprint.Parts)
+            for (var i = 0; i < blueprint.Parts.Count; i++)
             {
+                var part = blueprint.Parts[i];
                 if (catalog.TryFind(part.Id, out var module) && module.BurnSeconds > 0)
                 {
                     _fastest = math.min(_fastest, module.BurnSeconds);
+                    _partIndices[Engines] = i;
                     // The flame leaves along the part's own x, so the push goes the other way.
                     _engines[Engines++] = FullThrust(part, module.BurnSeconds);
                 }

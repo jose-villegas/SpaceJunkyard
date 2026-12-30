@@ -11,15 +11,18 @@ namespace SpaceJunkyard.Presentation
         private const double CancelledShare = 0.1;
         private const double UsefulGap = 0.04;
         private const double TwistShare = 0.5;
+        private const double ClearMiss = 0.4;
 
+        internal enum Reason { None, Miss, Opposed }
         internal readonly Vector3 Centre;
         internal readonly Vector3 Way;
         internal readonly Vector3 Miss;
         internal readonly bool Individual;
+        internal readonly Reason Diagnosis;
 
-        private YardThrustFault(Vector3 centre, Vector3 way, Vector3 miss, bool individual)
+        private YardThrustFault(Vector3 centre, Vector3 way, Vector3 miss, bool individual, Reason diagnosis)
         {
-            (Centre, Way, Miss, Individual) = (centre, way, miss, individual);
+            (Centre, Way, Miss, Individual, Diagnosis) = (centre, way, miss, individual, diagnosis);
         }
 
         internal static YardThrustFault Of(double3 centre, ReadOnlySpan<Engine> engines)
@@ -35,7 +38,8 @@ namespace SpaceJunkyard.Presentation
             }
             if (math.length(force) <= CancelledShare * total)
             {
-                return new YardThrustFault((float3)centre, engines.IsEmpty ? default : (float3)math.normalizesafe(engines[0].Push), default, true);
+                var oneWay = engines.IsEmpty ? default : (float3)math.normalizesafe(engines[0].Push);
+                return new YardThrustFault((float3)centre, oneWay, default, true, engines.IsEmpty ? Reason.None : Reason.Opposed);
             }
 
             var way = math.normalize(force);
@@ -44,7 +48,22 @@ namespace SpaceJunkyard.Presentation
             var offset = math.cross(force, torque) / math.lengthsq(force);
             var twist = math.abs(math.dot(way, torque));
             var individual = math.lengthsq(offset) < UsefulGap * UsefulGap || twist > TwistShare * math.length(torque);
-            return new YardThrustFault((float3)centre, (float3)way, (float3)offset, individual);
+            var diagnosis = individual || math.cmax(math.abs(offset)) <= ClearMiss ? Reason.None : Reason.Miss;
+            return new YardThrustFault((float3)centre, (float3)way, (float3)offset, individual, diagnosis);
+        }
+
+        internal static Reason Diagnose(ShipBlueprint ship, ShipCatalog catalog)
+        {
+            Span<Engine> engines = stackalloc Engine[ship.Parts.Count];
+            var count = 0;
+            foreach (var part in ship.Parts)
+            {
+                if (catalog.TryFind(part.Id, out var module) && module.BurnSeconds > 0)
+                {
+                    engines[count++] = ShipBalanceJob.FullThrust(part, module.BurnSeconds);
+                }
+            }
+            return Of(CentreOfMass.Of(ship, catalog).Filled(1, 1), engines[..count]).Diagnosis;
         }
     }
 }
