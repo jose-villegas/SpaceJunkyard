@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SpaceJunkyard.World.Ships;
 using Unity.Mathematics;
 using UnityEngine;
@@ -19,12 +20,12 @@ namespace SpaceJunkyard.Presentation
         private const float LoadLineWidth = 3;
         private const string Art = "YardBalance/";
         private const string MarkerShader = Art + "Marks";
-        private static readonly int Picture = Shader.PropertyToID("_MainTex");
         internal static readonly int Opacity = Shader.PropertyToID("_Opacity");
 
         private readonly GameObject _root;
         private readonly Mesh _quad;
-        private readonly Material[] _materials = new Material[3];
+        private readonly Shader _shader;
+        private readonly List<Material> _materials = new();
         private readonly MeshRenderer _ball;
         private readonly MeshRenderer _load;
         private readonly MeshRenderer _shaft;
@@ -49,11 +50,7 @@ namespace SpaceJunkyard.Presentation
             _root = new GameObject(name: "Balance marks");
             _root.transform.SetParent(ship, false);
             _root.SetActive(false);
-            var shader = Resources.Load<Shader>(MarkerShader);
-            for (var i = 0; i < _materials.Length; i++)
-            {
-                _materials[i] = new Material(shader) { renderQueue = shader.renderQueue + i };
-            }
+            _shader = Resources.Load<Shader>(MarkerShader);
             _quad = new Mesh
             {
                 name = "Balance mark quad",
@@ -67,8 +64,8 @@ namespace SpaceJunkyard.Presentation
             _ball = Make(image: "ball", order: 1);
             _toward = Make(image: "toward", order: 2);
             _away = Make(image: "away", order: 2);
-            _repair = new YardThrustMarks(_root.transform, _materials[0], name: "Unbalanced thrust");
-            _engines = new YardThrustMarks(_root.transform, _materials[0], name: "Engine shares");
+            _repair = new YardThrustMarks(_root.transform, _shader, name: "Unbalanced thrust");
+            _engines = new YardThrustMarks(_root.transform, _shader, name: "Engine shares");
         }
 
         public void Dispose()
@@ -177,13 +174,17 @@ namespace SpaceJunkyard.Presentation
             item.transform.SetParent(_root.transform, false);
             item.AddComponent<MeshFilter>().sharedMesh = _quad;
             var renderer = item.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = _materials[order];
+            // A texture in a property block alone does not survive the unused-asset sweep after a single-scene load.
+            var material = new Material(_shader)
+            {
+                renderQueue = _shader.renderQueue + order,
+                mainTexture = Resources.Load<Texture2D>(Art + image)
+            };
+            _materials.Add(material);
+            renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             renderer.allowOcclusionWhenDynamic = false;
-            _properties.Clear();
-            _properties.SetTexture(Picture, Resources.Load<Texture2D>(Art + image));
-            renderer.SetPropertyBlock(_properties);
             return renderer;
         }
 
@@ -194,7 +195,6 @@ namespace SpaceJunkyard.Presentation
             {
                 mark.transform.SetLocalPositionAndRotation(where, Quaternion.Euler(0, 0, angle));
                 mark.transform.localScale = new Vector3(size.x, size.y, 1);
-                mark.GetPropertyBlock(_properties);
                 _properties.SetFloat(Opacity, opacity);
                 mark.SetPropertyBlock(_properties);
             }

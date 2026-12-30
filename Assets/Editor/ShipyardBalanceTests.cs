@@ -26,6 +26,7 @@ namespace SpaceJunkyard.Tests
                 var preview = Hidden<YardBalancePreview>("_balancePreview");
                 Assert.AreEqual(-1, Hidden<int>("_selected"));
                 Assert.IsTrue(preview.HasAnswer && preview.Balance.Flies);
+                Assert.IsNotNull(BalanceMark("ball").GetComponent<Renderer>().sharedMaterial.mainTexture);
                 yield return Within(3, () => HasBalancePixels(screen, image));
                 Assert.IsTrue(BalanceMark("shaft").GetComponent<Renderer>().enabled);
                 var reach = BalanceMark("tip").localPosition.magnitude + BalanceMark("tip").localScale.x / 2;

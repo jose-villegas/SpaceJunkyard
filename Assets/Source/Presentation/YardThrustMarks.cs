@@ -36,7 +36,7 @@ namespace SpaceJunkyard.Presentation
         private (int Sample, int Answers, Quaternion View, float Point) _shown = (-1, -1, default, 0);
         private float _opacity;
 
-        internal YardThrustMarks(Transform view, Material material, string name)
+        internal YardThrustMarks(Transform view, Shader shader, string name)
         {
             _item = new GameObject(name);
             _item.transform.SetParent(view, false);
@@ -44,7 +44,7 @@ namespace SpaceJunkyard.Presentation
             _mesh = new Mesh { name = name };
             _mesh.MarkDynamic();
             _item.AddComponent<MeshFilter>().sharedMesh = _mesh;
-            _material = new Material(material) { mainTexture = Resources.Load<Texture2D>(Artwork) };
+            _material = new Material(shader) { mainTexture = Resources.Load<Texture2D>(Artwork) };
             var renderer = _item.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = _material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
