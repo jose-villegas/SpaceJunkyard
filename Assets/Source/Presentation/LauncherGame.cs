@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Presentation
                 _continuing = false;
                 Loading.Await(_fleet, _catalog);
                 _fleet = null;
-                SceneManager.LoadSceneAsync("SampleScene");
+                SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             }
         }
 

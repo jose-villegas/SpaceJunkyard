@@ -189,7 +189,7 @@ namespace SpaceJunkyard.Tests
             SelectPart("tank.standard");
             Press("blend");
             yield return AssertRejected("Not attached: Fuel tank");
-            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+            Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
             Press("blend");
             yield return Settle();
             Assert.IsTrue(_root.Q("launch").ClassListContains("ready"));

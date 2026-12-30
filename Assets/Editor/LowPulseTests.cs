@@ -315,7 +315,7 @@ namespace SpaceJunkyard.Tests
             yield return SetCharge(ship, 0.1);
             var remembered = (HashSet<Entity>)typeof(SalvageHudSystem).GetField("_short", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(flight);
             Assert.AreEqual(1, remembered.Count);
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return Within(30, () => !World.Exists(ship));
             yield return Within(5, () => remembered.Count == 0);
         }

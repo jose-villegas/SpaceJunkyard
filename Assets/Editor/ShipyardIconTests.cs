@@ -721,7 +721,7 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.IsFalse(Shown(ask), "Submit answered the question");
             Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint));
-            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+            Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
 
             // A part on the move when a second finger asks to start over.
             var from = At(Part(1).Position);

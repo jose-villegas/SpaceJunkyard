@@ -278,7 +278,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator NothingIsSaidWhileOnlyTheEnergyForBrakingIsLeft()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             var ship = Ship(World);
             HoldBattery(ship);
@@ -331,7 +331,7 @@ namespace SpaceJunkyard.Tests
 
             // Leaving the game from the bay must not freeze the next one.
             yield return OpenBay();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             AssertSpecs("$0", "$1000", "0", "0");
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
@@ -435,7 +435,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(1 << LayerMask.NameToLayer("Yard"), _camera.cullingMask);
             foreach (var part in Object.FindObjectsByType<MeshRenderer>())
             {
-                if (part.gameObject.scene.name == "Shipyard")
+                if (part.gameObject.scene.name == SceneNames.Shipyard)
                 {
                     Assert.AreEqual("Yard", LayerMask.LayerToName(part.gameObject.layer), part.name);
                 }
@@ -447,7 +447,7 @@ namespace SpaceJunkyard.Tests
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
             yield return Within(30, () => bays.IsEmpty && SceneManager.sceneCount == 1);
             yield return Within(5, () => _flight.resolvedStyle.display == DisplayStyle.Flex && _flight.enabledSelf);
-            Assert.AreEqual("SampleScene", SceneManager.GetActiveScene().name);
+            Assert.AreEqual(SceneNames.SampleScene, SceneManager.GetActiveScene().name);
             Assert.IsTrue(Camera.main.isActiveAndEnabled);
             using var requests = World.CreateEntityQuery(typeof(ShipRefit));
             Assert.IsTrue(requests.IsEmpty);

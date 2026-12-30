@@ -634,7 +634,7 @@ namespace SpaceJunkyard.Presentation
                 Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Funds = _budget.Left(0)
             };
             ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh, Photograph());
-            SceneManager.LoadSceneAsync("SampleScene");
+            SceneManager.LoadSceneAsync(SceneNames.SampleScene);
         }
 
         // Whatever the player last looked at, every design is seen the same way.

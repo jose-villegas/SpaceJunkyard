@@ -136,7 +136,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(48, _flight.Q("fleet-panel").layout.width, 1);
             Assert.IsTrue(Shown(state));
 
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             using var clay = World.CreateEntityQuery(typeof(OwnedClay));
             using var ships = World.CreateEntityQuery(typeof(ShipNumber));
             yield return Within(30, () => clay.IsEmpty && ships.IsEmpty);
@@ -743,7 +743,7 @@ namespace SpaceJunkyard.Tests
             yield return LaunchMochi();
             var old = Photo(Ship(World));
             Assert.IsTrue(old != null);
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return EnterYard();
             LoadMochi();
             yield return Settle();
@@ -814,7 +814,7 @@ namespace SpaceJunkyard.Tests
             var design = _yard.Draft.Blueprint;
             var clay = Object.Instantiate(Hidden<Mesh>("_mesh"));
             clay.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return null;
             var launcher = Object.FindAnyObjectByType<Launcher>();
             var picture = (Texture2D)typeof(Launcher).GetMethod("Photograph", System.Reflection.BindingFlags.Instance |
@@ -952,7 +952,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator AShipWithoutAPictureShowsItsNumber()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return EnterFlight();
             SetSale(Ship(World));
             yield return Within(5, () => ShipTiles().Count == 1 && Shown(ShipTiles()[0]));

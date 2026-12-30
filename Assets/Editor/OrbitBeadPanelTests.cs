@@ -213,7 +213,7 @@ namespace SpaceJunkyard.Tests
             var capture = Time.captureDeltaTime;
             var failures = new List<string>();
             // Hold the scene switch until both animations are running, even on a slow first load.
-            var load = SceneManager.LoadSceneAsync("Shipyard", LoadSceneMode.Single);
+            var load = SceneManager.LoadSceneAsync(SceneNames.Shipyard, LoadSceneMode.Single);
             load.allowSceneActivation = false;
             try
             {

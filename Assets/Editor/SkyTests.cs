@@ -16,8 +16,8 @@ namespace SpaceJunkyard.Tests
 
         private MeshRenderer _sky;
 
-        [TestCase("Launcher", 10, 14)]
-        [TestCase("Shipyard", 2.5f, 4)]
+        [TestCase(SceneNames.Launcher, 10, 14)]
+        [TestCase(SceneNames.Shipyard, 2.5f, 4)]
         public void SpaceIsDarkAndItsStarsAreBright(string scene, float least, float most)
         {
             var light = Light(Sky(scene));
@@ -28,8 +28,8 @@ namespace SpaceJunkyard.Tests
         }
 
         // Unity leaves a picture with mip levels raw on the desktop when its sides are not powers of two.
-        [TestCase("Launcher")]
-        [TestCase("Shipyard")]
+        [TestCase(SceneNames.Launcher)]
+        [TestCase(SceneNames.Shipyard)]
         public void TheSkyIsCompressed(string scene)
         {
             var picture = Sky(scene).sharedMaterial.mainTexture;
@@ -46,9 +46,9 @@ namespace SpaceJunkyard.Tests
         }
 
         // Between two dark shades eight bits show a step.
-        [TestCase("Launcher")]
-        [TestCase("SampleScene")]
-        [TestCase("Shipyard")]
+        [TestCase(SceneNames.Launcher)]
+        [TestCase(SceneNames.SampleScene)]
+        [TestCase(SceneNames.Shipyard)]
         public void TheDarkSkyHasNoSteps(string scene)
         {
             var opened = EditorSceneManager.OpenPreviewScene($"Assets/Scenes/{scene}.unity");

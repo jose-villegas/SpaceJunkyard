@@ -91,7 +91,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator ATestRunKeepsOffThePlayersOwnDesign()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync("Shipyard");
+            yield return SceneManager.LoadSceneAsync(SceneNames.Shipyard);
             yield return SpaceJunkyardTests.AwaitChange(() => GameObject.Find("Shipyard") != null);
             var path = GameObject.Find("Shipyard").GetComponent<Shipyard>().DraftPath;
             StringAssert.DoesNotStartWith(Path.GetFullPath(Application.persistentDataPath), Path.GetFullPath(path));

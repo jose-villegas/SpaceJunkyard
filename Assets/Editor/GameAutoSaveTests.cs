@@ -516,7 +516,7 @@ namespace SpaceJunkyard.Tests
         public IEnumerator AFlightIsStillThereAfterItWasLeft()
         {
             yield return new EnterPlayMode();
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return AwaitMenu();
             Assert.AreEqual(("Play", false), (_home.Q<Button>("play").text, _home.ClassListContains("offered")), "A new player");
             var manager = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
@@ -532,7 +532,7 @@ namespace SpaceJunkyard.Tests
             var specs = ShipBlueprintTests.Derive(design);
             specs.Balance(Balanced);
             ClayShipSystem.Send(manager, new ShipLaunch { Name = ShipName.From("Mochi"), Specs = specs, Funds = 1000 }, design, clay, picture);
-            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return SpaceJunkyardTests.AwaitChange(() => GameStore.Auto.IsFree && Load(GameStore.Auto).State == StoredState.Ready);
             // The system may end a paused app without another word.
             yield return SpaceJunkyardTests.AwaitChange(() => Elapsed() > Load(GameStore.Auto).Save.Elapsed + 0.5);
@@ -543,7 +543,7 @@ namespace SpaceJunkyard.Tests
             var pictures = manager.World.GetExistingSystemManaged<ClayShipSystem>();
             Assert.AreEqual(picture, pictures.Picture(1));
 
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return SpaceJunkyardTests.AwaitChange(() => !GameWorld.Has<ShipSlip>(manager));
             var stored = Load(GameStore.Auto);
             Assert.AreEqual((StoredState.Ready, game), (stored.State, stored.Save.Game));
@@ -642,12 +642,12 @@ namespace SpaceJunkyard.Tests
             clay.Save.Designs[0].Blueprint.Parts[1].Id = "drive.warp";
             LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("cannot be loaded"));
             manager.World.GetExistingSystemManaged<GameLoadSystem>().Await(clay, ShipBlueprintTests.Catalog());
-            var flight = SceneManager.LoadSceneAsync("SampleScene");
+            var flight = SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             yield return SpaceJunkyardTests.AwaitChange(() => flight.isDone);
             yield return SpaceJunkyardTests.AwaitChange(() =>
             {
                 Assert.IsFalse(GameWorld.Has<ShipNumber>(manager), "A ship in its place");
-                return SceneManager.GetActiveScene().name == "Launcher";
+                return SceneManager.GetActiveScene().name == SceneNames.Launcher;
             });
             yield return AwaitMenu();
             yield return SpaceJunkyardTests.AwaitChange(() => _home.ClassListContains("offered"));
@@ -655,7 +655,7 @@ namespace SpaceJunkyard.Tests
             CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name));
             CheckStays(GameStore.Auto, bytes);
             SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
-            yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == "Shipyard");
+            yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
             CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name));
             CheckTakesANewGame(GameStore.Auto);
 
@@ -671,7 +671,7 @@ namespace SpaceJunkyard.Tests
             save.Designs[0].Blueprint.Parts[1].Id = earlier ? "drive.booster" : "drive.warp";
             GameStore.Use(_disk = new StubbornBackend());
             Store(save, earlier ? GameSaves.Version - 1 : GameSaves.Version);
-            yield return SceneManager.LoadSceneAsync(0);
+            yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
             yield return AwaitMenu();
             yield return SpaceJunkyardTests.AwaitChange(() => _home.ClassListContains("offered"));
             Assert.IsFalse(_home.Q("continue").enabledSelf);

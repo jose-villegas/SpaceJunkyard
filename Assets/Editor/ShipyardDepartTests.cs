@@ -26,7 +26,7 @@ namespace SpaceJunkyard.Tests
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return MoveWingWhileLeaving(handle, Back, () => Assert.AreEqual(0, Launches(), "Launched as held"));
             Assert.AreEqual(0, Launches(), "Launched with the wings as they were judged before");
-            Assert.AreEqual("Shipyard", SceneManager.GetActiveScene().name);
+            Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
             StringAssert.Contains("The solar wings need room to unfold", Status());
         }
 
@@ -63,7 +63,7 @@ namespace SpaceJunkyard.Tests
             yield return EnterYard();
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return MoveWingWhileLeaving(false, Vector3.zero, () => Assert.AreEqual(0, Launches(), "Launched as held"));
-            yield return Within(10, () => Launches() == 1 || SceneManager.GetActiveScene().name == "SampleScene");
+            yield return Within(10, () => Launches() == 1 || SceneManager.GetActiveScene().name == SceneNames.SampleScene);
             yield return EnterOrbit();
         }
 

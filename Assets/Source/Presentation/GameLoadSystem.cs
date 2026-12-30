@@ -47,7 +47,7 @@ namespace SpaceJunkyard.Presentation
                 // Still on its way as far as the others know: no ship comes in its place, and nothing is saved over it.
                 Debug.LogException(problem);
                 Refused = coming.Revision;
-                SceneManager.LoadSceneAsync(0);
+                SceneManager.LoadSceneAsync(SceneNames.Launcher);
             }
             finally
             {
