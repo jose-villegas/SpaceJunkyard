@@ -355,6 +355,45 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        // One of them was moved and turned by itself. They were let go behind the ship, and hold on to nothing.
+        [Test]
+        public void PickedUpInTheAirAnUnevenRingStaysAsItWas()
+        {
+            var (symmetry, sight) = (new Symmetry { Count = 3, Core = CoreLine.Ship }, math.down());
+            var first = new Pose(new Vector3(4.5f, CoreLine.Ship.At(new float3(4.5f, 0, 0)).Point.y, 1.2f), Quaternion.Euler(0, 20, 0));
+            var poses = Ring(symmetry, first, first.position, Uneven);
+            var seats = Taken(ShipClay.Tank, poses, symmetry, true);
+            var held = seats[0].Take(sight);
+            Assert.IsFalse(held.OnClay);
+            HandSeat.TakeUp(seats, held);
+            var from = held.Stance.Place - 20 * sight;
+            var taken = Follow(seats, held, from, sight);
+            AssertSame(poses, taken, 0.001f, "Picked up");
+            var away = Follow(seats, taken[0], from + new float3(-0.3f, 0, 0.2f), sight);
+            Assert.AreEqual(0.36f, Vector3.Distance(first.position, away[0].Pose.position), 0.01f);
+            AssertSame(Ring(symmetry, away[0].Pose, away[0].Stance.Place, Uneven), away, 0.001f, "Carried");
+            AssertSame(poses, Follow(seats, away[0], from, sight), 0.001f, "Back again");
+        }
+
+        // The same from the side of the hull, past the tail.
+        [Test]
+        public void DraggedOffTheHullAnUnevenRingStaysUneven()
+        {
+            var (symmetry, sight) = (new Symmetry { Count = 3, Core = CoreLine.Ship }, math.back());
+            var seats = Taken(ShipClay.Tank, Enumerable.Repeat(Pose.identity, 3).ToArray(), symmetry);
+            var spot = new float3(0.3f, CoreLine.Ship.At(new float3(0.3f, 0, 0)).Point.y, 0) - 20 * sight;
+            var poses = Follow(seats, seats[0].New(float3.zero), spot, sight).Select(copy => copy.Pose).ToArray();
+            poses[1] = Off(poses[1], Uneven);
+            seats = Taken(ShipClay.Tank, poses, symmetry);
+            var held = seats[0].Take(sight);
+            HandSeat.TakeUp(seats, held);
+            var taken = Follow(seats, held, held.Stance.Place - 20 * sight, sight);
+            AssertSame(poses, taken, 0.01f, "Picked up");
+            var away = Follow(seats, taken[0], held.Stance.Place - 20 * sight + 4.2f * math.right(), sight);
+            Assert.IsFalse(away[0].OnClay);
+            AssertSame(Ring(symmetry, away[0].Pose, away[0].Stance.Place, Uneven), away, 0.01f, "In the air");
+        }
+
         // An arrow has put it there. On top it is beside the middle as well.
         [TestCase(0.3f, 1.8f, 0, 0, 0.07f)]
         [TestCase(0.3f, 0, 1.8f, 0.07f, 0)]
@@ -371,8 +410,10 @@ namespace SpaceJunkyard.Tests
             var from = held.Stance.Place - 20 * sight;
             held = seats[0].Follow(held, from, sight, Freed);
             AssertSame(new[] { pose }, new[] { held }, 0.01f, "Picked up");
+            Assert.AreEqual(0, Lit(seats[0].Steps(held)), "On no step");
             held = seats[0].Follow(held, from + 0.2f * math.normalize(new float3(0, up, side)), sight, Freed);
             Assert.AreEqual(0, math.abs(Angle(held) - math.round(Angle(held) / Symmetry.Step) * Symmetry.Step), 2, "On a step from there on");
+            Assert.AreEqual(1, Lit(seats[0].Steps(held)));
         }
 
         // Arrows have pushed them that near. Only the finger makes one of them.
@@ -949,6 +990,36 @@ namespace SpaceJunkyard.Tests
             }).ToArray();
         }
 
+        // How the second one of a ring stands beside its place, seen from there.
+        private static Pose Uneven => new(new Vector3(0.05f, 0.03f, 0.08f), Quaternion.Euler(0, 12, 0));
+
+        private static Pose Off(Pose place, Pose by)
+        {
+            return new Pose(place.position + place.rotation * by.position, place.rotation * by.rotation);
+        }
+
+        // Turned around the line at this spot, and the second one off its place by this.
+        private static Pose[] Ring(Symmetry symmetry, Pose first, float3 spot, Pose second)
+        {
+            var line = CoreLine.Ship.At(spot);
+            return Enumerable.Range(0, symmetry.Count).Select(i =>
+            {
+                Quaternion round = symmetry.Round(line, i);
+                var place = new Pose((Vector3)line.Point + round * (first.position - (Vector3)line.Point), round * first.rotation);
+                return i == 1 ? Off(place, second) : place;
+            }).ToArray();
+        }
+
+        private static int Lit(FixedList512Bytes<float4> dots)
+        {
+            var lit = 0;
+            foreach (var dot in dots)
+            {
+                lit += dot.w > 0 ? 1 : 0;
+            }
+            return lit;
+        }
+
         private static void AssertSame(Pose[] poses, Held[] held, float near, string when)
         {
             for (var i = 0; i < poses.Length; i++)
@@ -959,7 +1030,7 @@ namespace SpaceJunkyard.Tests
         }
 
         // Copies on the bare hull, all in hand.
-        private static HandSeat[] Taken(string id, Pose[] poses, Symmetry symmetry)
+        private static HandSeat[] Taken(string id, Pose[] poses, Symmetry symmetry, bool loose = false)
         {
             var (ship, copies) = (Bare(), new PartSet());
             ship.Parts.AddRange(poses.Select(pose => ShipLaunchTests.Part(id, pose.position, pose.rotation)));
@@ -967,7 +1038,7 @@ namespace SpaceJunkyard.Tests
             {
                 copies.Add(1 + i);
             }
-            var seats = poses.Select((_, i) => HandSeat.Of(ship, new[] { 1 + i }, default, false, copies)).ToArray();
+            var seats = poses.Select((_, i) => HandSeat.Of(ship, new[] { 1 + i }, default, loose, copies)).ToArray();
             for (var i = 0; i < seats.Length; i++)
             {
                 seats[i].Symmetry = symmetry;

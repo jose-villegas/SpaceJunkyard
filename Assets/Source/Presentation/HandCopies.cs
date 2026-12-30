@@ -16,6 +16,8 @@ namespace SpaceJunkyard.Presentation
         // Degrees between the places around the line that a part and its copies can take, counted from the top of the ship, so a step is always
         // the same place. This many divide evenly into every ring. 0 leaves them free, and less than 12 are too many to show.
         internal const float Step = 15;
+        // A part this near to a step is on it. The clay can hold it a little beside.
+        private const float On = 2;
 
         // Places around the ship, with those of copies that were removed. Such a gap is a bit here, counted from the first one.
         internal int Count;
@@ -84,7 +86,7 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < Count; i++)
             {
                 var copy = Count == 2 && i == 1 ? -angle : angle + i * 360f / Count;
-                if (!IsGap(i) && Between(step, copy) < Step / 2)
+                if (!IsGap(i) && Between(step, copy) < On)
                 {
                     return true;
                 }
@@ -129,17 +131,14 @@ namespace SpaceJunkyard.Presentation
         private bool _taken;
         private float3 _from;
         private float _angle;
-        // From where a copy in a ring would go by itself to where it stood as it was picked up, seen from there. It keeps that.
+        // From where a copy in a ring would go by itself to where it stood as it was picked up, seen from there. It keeps that on the
+        // clay and in the air.
         private bool _apart;
         private Pose _own;
 
         // A finger has the first of these here now, so that none moves before that does.
         internal static void TakeUp(HandSeat[] seats, in Held first)
         {
-            if (!first.OnClay)
-            {
-                return;
-            }
             using var hands = new NativeArray<HandSeat>(seats, Allocator.TempJob);
             var job = new TakeUpJob { Seats = hands, First = first };
             job.Run();
@@ -426,8 +425,8 @@ namespace SpaceJunkyard.Presentation
             if (first.OnClay)
             {
                 SetDown(ref copy, line);
-                copy.Pose = _apart ? new Pose(copy.Pose.position + copy.Pose.rotation * _own.position, copy.Pose.rotation * _own.rotation) : copy.Pose;
             }
+            copy.Pose = _apart ? new Pose(copy.Pose.position + copy.Pose.rotation * _own.position, copy.Pose.rotation * _own.rotation) : copy.Pose;
             return copy;
         }
 
@@ -490,7 +489,7 @@ namespace SpaceJunkyard.Presentation
             public void Execute()
             {
                 var first = Seats[0];
-                (first._taken, first._from) = (true, First.Stance.Place);
+                (first._taken, first._from) = (First.OnClay, First.Stance.Place);
                 first._angle = first.OnHull(first._from, false) ? Angle(first.Symmetry.Core.At(first._from), first._from) : float.NaN;
                 Seats[0] = first;
                 // A mirror image is always exact.
