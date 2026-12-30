@@ -1,6 +1,7 @@
 using System.Collections;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Spacing;
@@ -336,6 +337,65 @@ namespace SpaceJunkyard.Tests
             }
             yield return TestClock.Trip(5, () => trip.Approaching && ring.enabled && Shown(_root.Q("map-clock")));
             Assert.IsTrue(targetPath.enabled && shipPath.enabled);
+        }
+
+        [UnityTest]
+        public IEnumerator OneClockIsSeenInEveryFrameWhileItJoinsAndLeavesTheTarget()
+        {
+            const float from = 300;
+            const float until = 6;
+            const int frames = 150;
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit();
+            var bridge = FlightBridge;
+            yield return PauseOnTheWay(bridge);
+            var marks = Field<SpaceMarks>(Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight"), "_marks");
+            var seats = Field<LabelSeat[]>(marks, "_seats");
+            var presence = Field<LabelPresence[]>(marks, "_presence");
+            var ship = bridge.Selected;
+            var anchor = World.GetComponentData<Collector>(ship).Target;
+            try
+            {
+                yield return ZoomOutToMeeting();
+                AdvanceToMeeting(bridge, World.GetComponentData<OrbitTransfer>(ship), from);
+                var start = (World.GetComponentData<Orbiter>(ship), World.GetComponentData<Orbiter>(anchor), World.GetComponentData<OrbitTransfer>(ship));
+                yield return Within(3, () => seats[1].IsClock && presence[1].Amount == 1 && presence[0].Amount == 1);
+                Assert.IsFalse(seats[0].IsClock, "At first it has a label of its own");
+                for (var i = 1; i <= frames; i++)
+                {
+                    AdvanceToMeeting(bridge, World.GetComponentData<OrbitTransfer>(ship), Mathf.Lerp(from, until, (float)i / frames));
+                    yield return null;
+                    CheckOneClock($"frame {i}");
+                }
+                Assert.IsTrue(seats[0].IsClock, "It has joined the target");
+                World.SetComponentData(ship, start.Item1);
+                World.SetComponentData(anchor, start.Item2);
+                World.SetComponentData(ship, start.Item3);
+                for (var i = 0; i < 20; i++)
+                {
+                    yield return null;
+                    CheckOneClock($"frame {i} of the way back");
+                }
+                Assert.IsFalse(seats[0].IsClock, "It has left the target");
+            }
+            finally
+            {
+                bridge.RequestPause(false);
+            }
+
+            void CheckOneClock(string when)
+            {
+                var clocks = 0;
+                for (var key = 0; key < seats.Length; key++)
+                {
+                    if (seats[key].IsClock && presence[key].Amount > 0)
+                    {
+                        clocks++;
+                        Assert.AreEqual(1, presence[key].Amount, $"All of it, {when}");
+                    }
+                }
+                Assert.AreEqual(1, clocks, when);
+            }
         }
 
         [UnityTest]

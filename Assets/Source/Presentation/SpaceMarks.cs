@@ -398,12 +398,14 @@ namespace SpaceJunkyard.Presentation
             var shown = 0;
             FloatingLabel clock = null;
             _revealing = false;
+            var counted = ClockShown();
             foreach (var seat in seats)
             {
                 var bit = 1 << seat.Key;
                 var label = _labels[seat.Key];
                 _seats[seat.Key] = seat;
-                var presence = Reveal(seat.Key, true, seconds, snap);
+                // Its last label drops the clock at once, so the next one has it from the same frame on.
+                var presence = Reveal(seat.Key, true, seconds, snap || seat.IsClock && counted);
                 if (seat.IsClock)
                 {
                     clock = label;
@@ -424,6 +426,18 @@ namespace SpaceJunkyard.Presentation
             }
             _clock.Mirror(clock, snap);
             _shown = shown;
+        }
+
+        private bool ClockShown()
+        {
+            for (var key = 0; key < Capacity; key++)
+            {
+                if ((_shown & (1 << key)) != 0 && _seats[key].IsClock)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void Leave(LabelView view, int key, float seconds, bool snap)

@@ -80,6 +80,12 @@ Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`
 
 **The line closes on a small dot,** 3.2 points wide inside its dark rim. Only where it ends at a mark that is a dot already does it add none: at Pe and Ap, and at the selected part in the yard. Line and dot are one outline, so they fade without a seam.
 
+**In flight no label crosses one that ranks before it** (`LabelSeats`, in the order target, clock, burn, Pe, Ap):
+
+- **It stays or turns where the way is free.** If the short way round is not, it takes the other one, past ships and panels too.
+- **With no way free it first looks up to 56 points farther out,** then fades out, changes its place unseen and fades in, 0.15 seconds each.
+- **One clock is always shown while a trip is counted.** It joins the target as soon as the meeting point is within 6 points of the corners, because no line could end there without crossing them. It leaves again 4 points farther out. The label that takes over has the clock from the same frame on. The one exception is a target squeezed between panels, with no room for its clock; the map still counts.
+
 Flight labels and numbers on the map plot shrink evenly toward their beads and fade with their marks over 0.15 seconds (`LabelPresence`). In flight a departing label still follows its point while it can be projected, but frees its seat and stops accepting taps immediately. At the edge the target keeps its label while the corners and arrow trade places; a four-point return margin prevents flicker. With reduced motion, only opacity changes as a label comes or goes.
 
 ## The view
@@ -115,7 +121,7 @@ Flight labels and numbers on the map plot shrink evenly toward their beads and f
 | Messages, low fuel and energy | `MessageListTests.cs`, `MessageTimeTests.cs`, `LowPulseTests.cs` |
 | Fleet | `FleetListTests.cs`, `ShipyardFleetTests.cs` |
 | Paths and numbers of the map | `TripPredictionTests.cs`, `OrbitBeadTests.cs`, `OrbitBeadPanelTests.cs` |
-| Ring, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `LabelSeatsTests.cs`, `LabelTapTests.cs` |
+| Ring, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `LabelSeatsTests.cs`, `LabelWayTests.cs`, `LabelTapTests.cs` |
 | View and hands | `FlightViewTests.cs`, `FlightTurnTests.cs`, `FlightLookTests.cs`, `FlightZoomLimitTests.cs` |
 | Whether all of it fits | `FlightPanelTests.cs`, `PhoneSizeTests.cs` |
 
