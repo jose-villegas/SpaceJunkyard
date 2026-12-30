@@ -121,12 +121,6 @@ namespace SpaceJunkyard.Presentation
             return glow == GlowSize.Quarter ? 3 : 4;
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void Begin()
-        {
-            Apply();
-        }
-
         private static bool Fits(UniversalRenderPipelineAsset pipeline)
         {
             return Mathf.Approximately(pipeline.renderScale, Quality.Scale.Value) &&
