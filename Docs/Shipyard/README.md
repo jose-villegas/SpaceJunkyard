@@ -51,6 +51,8 @@ flowchart TB
 - Full weight and burn time share a row. In a refit, the previous weight appears above the current figures. The file buttons stay below the scrolling figures and messages, except on the smallest layouts, where they scroll with the figures.
 
 `YardBalancePreview` reads the draft without changing its specs. It updates the centre as a held pose changes and omits loads that are not attached. It schedules at most one `ShipBalanceJob` for the preview and skips a search if the engines are unchanged and all four load centres moved less than 0.02 yard units since the last search. Released designs use the normal `ShipCheck` result.
+
+What the marks show is kept apart from that answer. `YardBalanceTrail` follows it with one damping that covers 95 % of the way in 0.2 s at any frame rate, and stays at the last answer while the next is worked out. So a drag is one motion, and an arrow grows or fades only when it really comes or goes. A drag along the limit changes to the error marks and back only once the reason has held for 0.3 s; a finished check counts at once. Only drawing reads the trail: messages, the launch check and the view turned by a tap on the error use the exact answer. With reduced motion the marks jump to each new answer instead of gliding.
 - **Flights** is the range of a full tank with a full hold, divided by a reference transfer: the change of speed from the parking orbit to the first ring. **< 1** means that the tank falls short of that transfer. It does not say whether the ship may launch: `FirstTrip` works that out on its own.
 
 | Design | Price | Cells | Full weight | Flights |
@@ -143,7 +145,7 @@ Saved games keep designs of their own, apart from this file: see [Saved games](.
 |---|---|
 | Prices, weights, abilities | `ShipDraftTests`, `ShipLaunchTests`, `WeightTests` |
 | Engines and balance | `ShipBalanceTests`, `CentreOfMassTests` |
-| Yard balance marks and repair controls | `YardBalanceTests`, `ShipyardBalanceTests.cs` |
+| Yard balance marks and repair controls | `YardBalanceTests`, `YardBalanceTrailTests`, `ShipyardBalanceTests.cs` |
 | Loose parts, joins | `ShipAttachmentTests`, `PartJoinTests` |
 | Where a part in hand and its copies stop, wait and stay | `HandSeatTests`, `HandStayTests`, `ShipyardSeatTests.cs` |
 | Room for the wings | `ShipLaunchTests`, `PanelSpaceTests` |

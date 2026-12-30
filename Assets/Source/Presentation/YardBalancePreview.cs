@@ -5,6 +5,7 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
+    // The exact answer for the design as it is now, or none while it is worked out. What is drawn trails it in YardBalanceTrail.
     internal sealed class YardBalancePreview : IDisposable
     {
         private const double SearchDistance = 0.02;
@@ -28,6 +29,8 @@ namespace SpaceJunkyard.Presentation
         internal CentreOfMass Mass => _mass;
         internal ShipBalance Balance { get; private set; }
         internal bool HasAnswer { get; private set; }
+        // The answer is that of the finished ship check, not of a part on its way.
+        internal bool Settled { get; private set; }
         internal int SampleNumber { get; private set; }
         internal int ThrottleVersion { get; private set; }
         internal YardThrustFault Fault { get; private set; }
@@ -60,6 +63,7 @@ namespace SpaceJunkyard.Presentation
             ReadOnlySpan<float> settledThrottles = default)
         {
             Sample(draft, excluded);
+            Settled = settled.HasValue;
             if (settled.HasValue)
             {
                 if (_running)
@@ -88,6 +92,11 @@ namespace SpaceJunkyard.Presentation
             {
                 Search();
             }
+        }
+
+        internal ShipPart EnginePart(int engine)
+        {
+            return _sample.Parts[_engineParts[engine]];
         }
 
         private void Sample(ShipDraft draft, in PartSet excluded)

@@ -15,10 +15,18 @@ namespace SpaceJunkyard.Presentation
         internal const float Long = 0.25f;
         // How large a thing is as it starts to grow, and as the last of it goes.
         internal const float Small = 0.4f;
+        // A fifth of a second leaves a twentieth of the way.
+        private const float Pace = 15;
 
         // For players who want less of it: things may fade or change at once, but nothing travels, turns or bounces. No
         // setting offers it yet.
         internal static bool Reduced { get; set; }
+
+        // How much of the way left to go this frame, for what follows a goal that may move at any time. It never goes past it.
+        internal static float Follow(float seconds)
+        {
+            return Reduced ? 1 : 1 - Mathf.Exp(-Pace * Mathf.Clamp(seconds, 0, GlideValue.LongestFrame));
+        }
 
         // The size of something that has grown this far.
         internal static float Size(float share)

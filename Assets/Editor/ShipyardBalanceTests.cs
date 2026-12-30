@@ -210,11 +210,12 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 AssertSameCheck(gate);
                 Assert.IsFalse(preview.HasAnswer, "An old answer cannot draw through the new ball");
-                Assert.IsFalse(BalanceMark("shaft").GetComponent<Renderer>().enabled);
+                yield return Within(3, () => !BalanceMark("shaft").GetComponent<Renderer>().enabled);
                 Press("undo");
                 yield return null;
                 AssertSameCheck(gate);
                 Assert.IsFalse(preview.HasAnswer, "Undo still needs the current draft's check");
+                Assert.IsFalse(BalanceMark("shaft").GetComponent<Renderer>().enabled, "The push went with the last engine");
                 Gate.Set();
                 yield return Settle();
                 Assert.IsTrue(preview.HasAnswer && preview.Balance.Flies);
@@ -222,6 +223,49 @@ namespace SpaceJunkyard.Tests
             finally
             {
                 Gate.Set();
+                YardBalanceMode.Store(old);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DraggingAPartNeverDropsTheArrow()
+        {
+            yield return new EnterPlayMode();
+            var old = YardBalanceMode.Read();
+            var reduced = UiMotion.Reduced;
+            var holding = typeof(Shipyard).GetField("_holding", BindingFlags.Instance | BindingFlags.NonPublic);
+            try
+            {
+                YardBalanceMode.Store(YardBalanceMode.Visibility.Always);
+                yield return OpenYard();
+                LoadMochi();
+                yield return Settle();
+                var draft = _yard.Draft;
+                var tank = draft.Blueprint.Parts.FindIndex(part => part.Id == "tank.standard");
+                var from = draft.Blueprint.Parts[tank].Position;
+                var rotation = draft.Blueprint.Parts[tank].Rotation;
+                holding.SetValue(_yard, true);
+                draft.Begin();
+                foreach (var still in new[] { false, true })
+                {
+                    UiMotion.Reduced = still;
+                    for (var frame = 0; frame < 60; frame++)
+                    {
+                        // Far enough each time for the last answer not to fit any more.
+                        draft.Place(tank, from + Vector3.down * (0.3f * (1 + frame % 2)), rotation);
+                        yield return null;
+                        Assert.IsTrue(BalanceMark("shaft").GetComponent<Renderer>().enabled, $"Gone in frame {frame}, still {still}");
+                        Assert.Greater(BalanceMark("tip").localPosition.magnitude, YardBalanceMarks.BallSize, $"Short in frame {frame}");
+                    }
+                }
+            }
+            finally
+            {
+                if (_yard != null)
+                {
+                    holding.SetValue(_yard, false);
+                }
+                UiMotion.Reduced = reduced;
                 YardBalanceMode.Store(old);
             }
         }

@@ -8,7 +8,7 @@ namespace SpaceJunkyard.Presentation
     internal struct GlideValue
     {
         // A slower frame does not skip the way.
-        private const float LongestFrame = 0.05f;
+        internal const float LongestFrame = 0.05f;
 
         private float _from;
         private float _to;
