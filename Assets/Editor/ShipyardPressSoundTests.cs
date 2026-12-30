@@ -191,6 +191,7 @@ namespace SpaceJunkyard.Tests
                 { ("undo", "Tap"), ("blend", "Tap"), ("offset", "Tap"), ("remove", "Remove"), ("cancel", "Tap") })
             {
                 yield return StartOver();
+                yield return LayoutSettles();
                 Press("place");
                 var part = _yard.Draft.Blueprint.Parts.Find(each => each.Id == "hold.standard").Position;
                 _heard.Clear();

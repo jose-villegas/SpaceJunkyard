@@ -17,6 +17,26 @@ namespace SpaceJunkyard.Tests
     public partial class ShipyardTests
     {
         [UnityTest]
+        public IEnumerator TheNextPartTapCountsWhileResetFades()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            Press("reset");
+            var ask = _root.Q("ask");
+            yield return null;
+            Assert.IsTrue(Shown(ask));
+
+            Press("ask-yes");
+            Assert.IsTrue(Shown(ask), "The picture is still fading");
+            var part = _root.Q("tank.standard").worldBound.center;
+            Touch(0, part, TouchPhase.Began);
+            Touch(0, part, TouchPhase.Ended);
+            Assert.IsTrue(_yard.Placing, "The tap belongs to the new design even before the fade ends");
+            yield return Within(2, () => !_yard.Placing);
+            Assert.AreEqual("tank.standard", Part(1).Id);
+        }
+
+        [UnityTest]
         public IEnumerator TappedPartsWaitInLineAndUndoTakesTheNewestBack()
         {
             yield return new EnterPlayMode();
@@ -171,7 +191,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Reset the design?", _root.Q<Label>("ask-question").text);
             Assert.IsNull(Hidden<System.Action>("_afterTaps"));
             yield return Settle();
-            Assert.IsTrue(_root.Q("ask").ClassListContains("shown"), "The question was left open");
+            Assert.IsTrue(Shown(_root.Q("ask")), "The question was left open");
             Assert.AreEqual(start + 1, Count(), "The part may still be placed");
             Assert.AreEqual(0, Launches());
             Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath));

@@ -41,8 +41,8 @@ namespace SpaceJunkyard.Presentation
 
         private readonly VisualElement _dim = new() { name = "ask" };
         private readonly VisualElement _card = new() { name = "ask-box" };
-        private readonly RoleText _title = new() { name = "ask-question" };
-        private readonly RoleText _reason = new() { name = "ask-note" };
+        private readonly RoleText _title = new() { name = "ask-question", pickingMode = PickingMode.Ignore };
+        private readonly RoleText _reason = new() { name = "ask-note", pickingMode = PickingMode.Ignore };
         private readonly Button _save = new() { name = "ask-save" };
         private readonly Button _cancel = new() { name = "ask-cancel" };
         private readonly Button _do = new() { name = "ask-yes" };
@@ -68,13 +68,13 @@ namespace SpaceJunkyard.Presentation
             _dim.AddToClassList("question");
             _area.AddToClassList("question-area");
             _card.AddToClassList("question-card");
-            var heading = new VisualElement();
+            var heading = new VisualElement { pickingMode = PickingMode.Ignore };
             heading.AddToClassList("question-heading");
-            var sign = new VisualElement();
+            var sign = new VisualElement { pickingMode = PickingMode.Ignore };
             sign.AddToClassList("question-sign");
             _title.AddToClassList("question-title");
             _reason.AddToClassList("question-reason");
-            var answers = new VisualElement();
+            var answers = new VisualElement { pickingMode = PickingMode.Ignore };
             answers.AddToClassList("question-answers");
             heading.Add(sign);
             heading.Add(_title);

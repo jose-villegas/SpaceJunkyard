@@ -63,9 +63,10 @@ namespace SpaceJunkyard.Presentation
                 _keys.RegisterCallback<NavigationCancelEvent>(Back, TrickleDown.TrickleDown);
                 _keys.RegisterCallback<KeyDownEvent>(Key, TrickleDown.TrickleDown);
                 _keys.RegisterCallback<FocusInEvent>(KeepKeys);
-                ReleaseCaptures();
-                Covers?.Invoke(true);
             }
+            ReleaseCaptures();
+            Pickable(PickingMode.Position);
+            Covers?.Invoke(true);
             _dim.AddToClassList("open");
             _dim.style.display = DisplayStyle.Flex;
             _dim.EnableInClassList(InputInUse.Keys, keyboard);
@@ -91,6 +92,9 @@ namespace SpaceJunkyard.Presentation
             {
                 IsOpen = false;
                 Invalidate();
+                Pickable(PickingMode.Ignore);
+                ReleaseCaptures();
+                Covers?.Invoke(false);
                 Travel(0, UiMotion.Short);
             }
         }
@@ -120,6 +124,12 @@ namespace SpaceJunkyard.Presentation
             {
                 _keys.panel.GetCapturingElement(pointer)?.ReleasePointer(pointer);
             }
+        }
+
+        private void Pickable(PickingMode mode)
+        {
+            _dim.pickingMode = _card.pickingMode = mode;
+            _card.Query<Button>().ForEach(button => button.pickingMode = mode);
         }
 
         private void Travel(float to, float seconds)
@@ -168,7 +178,6 @@ namespace SpaceJunkyard.Presentation
             _dim.RemoveFromClassList("open");
             var panel = _keys.panel;
             Unbind();
-            Covers?.Invoke(false);
             if (_returnFocus != null)
             {
                 _dim.schedule.Execute(() =>

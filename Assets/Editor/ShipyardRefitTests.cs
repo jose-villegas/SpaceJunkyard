@@ -155,6 +155,7 @@ namespace SpaceJunkyard.Tests
             yield return StartOver();
             AssertSpecs("$0", "$175", "48", "5");
             Assert.AreEqual(9, Count(), "Reset goes back to the ship that arrived, not to a bare hull");
+            yield return LayoutSettles();
             SwapHold();
             SetCash(149);
             yield return Settle();
