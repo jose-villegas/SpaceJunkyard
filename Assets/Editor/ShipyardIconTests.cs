@@ -463,7 +463,8 @@ namespace SpaceJunkyard.Tests
                 yield return null;
                 Assert.IsTrue(Shown(_root.Q("ask")), "A tap asks");
                 Press("ask-cancel");
-                yield return null;
+                // The keys go back to Reset once the question has faded.
+                yield return Within(2, () => !Shown(_root.Q("ask")));
 
                 // The keys on an icon, in every language on the smallest phone at the largest size.
                 UiSize.Choose(130);
