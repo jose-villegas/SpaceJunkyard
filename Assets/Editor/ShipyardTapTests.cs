@@ -1,5 +1,6 @@
 using System.Collections;
 using NUnit.Framework;
+using SpaceJunkyard.World.Ships;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -62,6 +63,63 @@ namespace SpaceJunkyard.Tests
             Hands("ResetDraft");
             OpenSaved();
             Assert.AreEqual(start + 1, Count());
+        }
+
+        [UnityTest]
+        public IEnumerator LaunchTakesTheTappedPartAlong()
+        {
+            yield return OpenTapYard();
+            var start = Count();
+            TapOnly("tank.standard");
+            Press("launch");
+            Assert.IsTrue(_yard.Placing, "It waits for the part");
+            yield return EnterFlight();
+            Assert.AreEqual(start + 1, ShipDesign.Read(World, Ship(World), "Mochi").Parts.Count);
+            Assert.AreEqual(50, Cash(World), "Mochi and the tank are paid for");
+        }
+
+        [UnityTest]
+        public IEnumerator LaunchIsOffWhenTheTappedPartsHaveNoRoom()
+        {
+            yield return OpenTapYard();
+            var start = Count();
+            Hands("Count", 6);
+            TapOnly("hold.large");
+            Press("launch");
+            yield return Within(5, () => !_yard.Placing);
+            Assert.AreEqual("No room for more parts", Status());
+            yield return Settle();
+            yield return null;
+            Assert.IsFalse(Hidden<bool>("_launching") || Hidden<bool>("_departing") || Hidden<bool>("_launched"));
+            Assert.AreEqual((start, 0), (Count(), Launches()));
+        }
+
+        // By its button, and when its scene goes without another update.
+        [UnityTest]
+        public IEnumerator LeavingTheYardForgetsTheTappedPart()
+        {
+            yield return new EnterPlayMode();
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return MoorMochi();
+            var design = JsonUtility.ToJson(ShipDesign.Read(World, Ship(World), "Mochi"));
+            foreach (var torn in new[] { false, true })
+            {
+                yield return OpenBay();
+                TapOnly("tank.standard");
+                if (torn)
+                {
+                    yield return TearDownYard();
+                }
+                else
+                {
+                    Press("cancel");
+                    Assert.IsFalse(_yard.Placing);
+                    yield return LeaveBay();
+                }
+                Assert.AreEqual(400, Cash(World), $"{torn}");
+                Assert.AreEqual(design, JsonUtility.ToJson(ShipDesign.Read(World, Ship(World), "Mochi")), $"{torn}");
+            }
         }
 
         private IEnumerator OpenTapYard()
