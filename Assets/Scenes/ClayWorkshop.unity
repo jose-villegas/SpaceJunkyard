@@ -351,7 +351,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 89be1636ee364014099c9818eb95e31f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.Workshop.ClayWorkshop
+  m_EditorClassIdentifier: SpaceJunkyard.Presentation::SpaceJunkyard.Presentation.Workshop.ClayWorkshop
   _shell: {fileID: 654259755309227724}
   _sky: {fileID: 249781255}
   _booster: {x: 0.55, y: -0.13, z: 1.84}

@@ -1,5 +1,5 @@
 using System;
-using SpaceJunkyard.Presentation.Flight;
+using Shared.Press;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.UI.Skin;
 using UnityEngine;
@@ -12,7 +12,7 @@ namespace SpaceJunkyard.Presentation.Yard
     {
         private readonly VisualElement _root;
         private readonly VisualElement _layer;
-        private readonly OrbitBead _bead = new(LabelSign.None);
+        private readonly Label _bead = new() { pickingMode = PickingMode.Ignore };
         private readonly VisualElement _glyph = new() { pickingMode = PickingMode.Ignore };
         private OrbitColors _colors;
         private string _icon;
@@ -42,6 +42,8 @@ namespace SpaceJunkyard.Presentation.Yard
             Body.AddToClassList("floating-label");
             Body.AddToClassList("part-pointing-label");
             Body.Add(_bead);
+            _bead.AddToClassList(Presses.PressClass);
+            _bead.AddToClassList("bead");
             _bead.AddToClassList("symbol");
             _bead.Add(_glyph);
             _glyph.AddToClassList("part-pointing-glyph");

@@ -8,6 +8,7 @@ namespace SpaceJunkyard.World.Spacing
     /// Orbital patches spawn barebones, this system takes 
     /// cares of properly setting values for the intended view
     /// </summary>
+    [UpdateAfter(typeof(TransformSystemGroup))]
     public partial struct OrbitalPatchViewSystem : ISystem
     {
         private ComponentLookup<GarbagePatch> _garbagePatchLookUp;

@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c5a80e9174fb4b0e96d2387ab1fc4e60, type: 3}
   m_Name: Economy
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Ships.Economy
+  m_EditorClassIdentifier: SpaceJunkyard::SpaceJunkyard.World.Ships.Economy
   _funds: 1000
   _pricePerCell: 10
   _yardFee: 0

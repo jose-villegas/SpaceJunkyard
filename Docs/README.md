@@ -23,7 +23,18 @@ flowchart TB
 | **Tests** | [Assets/Editor](../Assets/Editor) | Rules in small ECS worlds, and whole scenes in Play Mode |
 | **Shared packages** | [manifest.json](../Packages/manifest.json) | Sound, vibration, saving, languages, cheats: `com.sharedkit.*` |
 
-`SpaceJunkyard.Labels` keeps the shared label motion separate from game code. Elsewhere, review keeps the simulation free of the presentation.
+Six assemblies hold these borders, so the simulation cannot name a screen:
+
+| Assembly | Holds | May use |
+|---|---|---|
+| `SpaceJunkyard` | All outside `Presentation` | none of the others |
+| `SpaceJunkyard.Labels` | `Labels`, how labels move | nothing, not even Unity |
+| `SpaceJunkyard.Clay` | `Clay`, `Models` | the simulation |
+| `SpaceJunkyard.UI` | `UI`, `App` | the simulation, `Labels` |
+| `SpaceJunkyard.Presentation` | `Flight`, `Yard`, `Menu`, `Workshop`, `Crowd` | all above |
+| `SpaceJunkyard.Presentation.Editor` | `Presentation/Editor` | the game, only in the editor |
+
+Every folder is its namespace, and a screen never uses another screen. [BordersTests](../Assets/Editor/App/BordersTests.cs) checks both.
 
 ## One step of the flight
 

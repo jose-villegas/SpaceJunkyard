@@ -11,6 +11,7 @@ using UnityEngine.SceneManagement;
 namespace SpaceJunkyard.Presentation.Models
 {
     // Puts a stored game into the flight once its scene is there, before anything in it moves.
+    // Not in App beside AutoSaveSystem: it dresses the ships in their clay, which App does not know.
     [UpdateInGroup(typeof(SimulationSystemGroup), OrderFirst = true)]
     [UpdateAfter(typeof(GameInitializer))]
     [UpdateAfter(typeof(FixedStepSimulationSystemGroup))]

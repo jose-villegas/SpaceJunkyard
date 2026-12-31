@@ -1,6 +1,6 @@
 <linker>
   <!-- Saved games. JsonUtility finds these fields at run time, where the linker does not see the use. -->
-  <assembly fullname="Assembly-CSharp">
+  <assembly fullname="SpaceJunkyard">
     <type fullname="SpaceJunkyard.World.Saves.GameSave" preserve="all" />
     <type fullname="SpaceJunkyard.World.Saves.Exact" preserve="all" />
     <type fullname="SpaceJunkyard.World.Saves.SavedDeal" preserve="all" />

@@ -464,8 +464,8 @@ namespace SpaceJunkyard.Presentation.Yard
             _specs = draft.Specs;
             _latest.Bare = draft.Blueprint.Parts.Count == 1;
             _latest.Changed = _aboard != null && draft.Changed;
-            _cost.Show(Dollars(_budget.Cost(_specs.Price)), _specs.Price.CompareTo(last.Price));
-            _left.Show(Dollars(_budget.Left(_specs.Price)), last.Price.CompareTo(_specs.Price));
+            _cost.Show(MoneyText.Dollars(_budget.Cost(_specs.Price)), _specs.Price.CompareTo(last.Price));
+            _left.Show(MoneyText.Dollars(_budget.Left(_specs.Price)), last.Price.CompareTo(_specs.Price));
             _cargo.Show($"{_specs.CargoCapacity}", _specs.CargoCapacity.CompareTo(last.CargoCapacity));
             _flights.Show(Flights(_specs), _specs.FlightsPerRefuel.CompareTo(last.FlightsPerRefuel));
             if (_aboard is { } aboard)
@@ -541,7 +541,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 _ => ButtonRole.Refused
             });
             _checking.Waiting = inspection.State == LaunchState.Checking;
-            _root.Q<Label>("launch-over").text = Dollars(-inspection.Over);
+            _root.Q<Label>("launch-over").text = MoneyText.Dollars(-inspection.Over);
             ShowDetails();
         }
 
@@ -631,11 +631,6 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
-        internal static string Dollars(long amount)
-        {
-            return amount < 0 ? $"-${-amount}" : $"${amount}";
-        }
-
         // A button that was only held to learn its name does nothing.
         private void Connect(Button button, Action pressed)
         {
@@ -677,7 +672,7 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 var price = module.Price * _count.Now;
                 var label = card.Q<Label>("price");
-                label.text = _count.Now > 1 ? $"\u00d7{_count.Now} {Dollars(price)}" : Dollars(price);
+                label.text = _count.Now > 1 ? $"\u00d7{_count.Now} {MoneyText.Dollars(price)}" : MoneyText.Dollars(price);
                 label.EnableInClassList("over", _budget.Over(_specs.Price + price) > 0);
             }
         }
@@ -702,7 +697,7 @@ namespace SpaceJunkyard.Presentation.Yard
             var effect = new Label { name = "effect" };
             effect.AddToClassList("effect");
             card.Add(effect);
-            card.Add(new Label(Dollars(module.Price)) { name = "price", pickingMode = PickingMode.Ignore });
+            card.Add(new Label(MoneyText.Dollars(module.Price)) { name = "price", pickingMode = PickingMode.Ignore });
             HearPresses(card, true);
             card.RegisterCallback<PointerMoveEvent>(evt => PullOut(card, module.Id, evt));
             card.RegisterCallback<FocusEvent>(_ => Reveal(card));
