@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Spacing;
@@ -15,6 +16,52 @@ namespace SpaceJunkyard.Tests
 {
     public partial class ShipyardTests
     {
+        [UnityTest]
+        public IEnumerator TheOpenMapRefitsTheNumbersOfARoundOrbitWhenResized()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit(false);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var panel = commands.visualTreeAsset.Instantiate().Q("orbit-panel");
+            panel.style.display = DisplayStyle.Flex;
+            panel.AddToClassList("open");
+            _root.Q<SafeArea>().Add(panel);
+            ClayFaces.Dress(panel);
+            using var map = new OrbitMap(panel);
+            try
+            {
+                yield return UseFlightScreen(("Desktop", 1600, 900, 96, 0, 100), resources);
+                map.Paint(OrbitColors.Read(_root.customStyle));
+                map.Translate(LocalizerHost.Current);
+                var trip = MapTrip(7924.2);
+                var prediction = new TripPrediction();
+                var exposure = new OrbitExposure();
+                prediction.Update(trip);
+                exposure.Begin(new OrbitShape(144, 0.0001), default, 0);
+                map.Show(trip.Orbit, trip.Flight, prediction, exposure, true);
+                var tracks = panel.Q("tracks");
+                yield return Within(3, () => tracks.ClassListContains("round") && panel.Q("pe").resolvedStyle.opacity == 1);
+                var desktop = Field<MapApsis>(map, "_near").Seat;
+                yield return UseFlightScreen(("Small Android", 1280, 720, 320, 0, 130), resources);
+                yield return Within(3, () =>
+                    !Field<MapApsis>(map, "_near").Moving && !Field<MapApsis>(map, "_far").Moving);
+                Assert.IsTrue(panel.ClassListContains("open") && tracks.ClassListContains("round"));
+                Assert.AreNotEqual(desktop, Field<MapApsis>(map, "_near").Seat);
+                foreach (var name in new[] { "pe", "ap" })
+                {
+                    var end = panel.Q(name);
+                    Assert.IsTrue(Inside(tracks.worldBound, end.worldBound), $"{name}: {end.worldBound} outside {tracks.worldBound}");
+                    Assert.AreEqual(0, end.Q(className: "bead").resolvedStyle.opacity);
+                }
+            }
+            finally
+            {
+                panel.RemoveFromHierarchy();
+                LeaveFlightScreen(commands.panelSettings, null);
+            }
+        }
+
         [UnityTest]
         public IEnumerator TheSmallestMapKeepsThreeDigitsAndSpeaksTheFullNames()
         {
@@ -42,14 +89,11 @@ namespace SpaceJunkyard.Tests
                     var pe = panel.Q<FloatingLabel>("pe");
                     var centre = new Vector2(30, 30);
                     var unit = pe.Q(className: "bead").layout.height / 21;
-                    pen.lineWidth = 5;
-                    pe.Point(pen, centre, centre + Vector2.down * (16 * unit), colors);
-                    Assert.AreEqual(5, pen.lineWidth, "A nearby mark needs only the tip");
-                    Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
-                    pe.Point(pen, centre, centre + Vector2.down * (18 * unit), colors);
-                    Assert.AreEqual(1.5f, pen.lineWidth);
-                    Assert.AreEqual(PaletteTests.Named("text"), (Color32)pen.strokeColor);
-                    Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
+                    foreach (var far in new[] { 16, 18 })
+                    {
+                        pe.Point(pen, centre, centre + Vector2.down * (far * unit), colors, dot: 0);
+                        Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor, "The tip lies on top");
+                    }
                 }
                 var tracks = panel.Q("tracks");
                 Assert.AreEqual(44, tracks.layout.height, 1);
@@ -109,6 +153,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(LabelSign.Timer, timer.Sign);
                 Assert.IsTrue(Drawn(fuel, "bead-ink") && Drawn(timer, "bead-ink"));
                 yield return CheckReopening(panel);
+                yield return CheckMapPresence(panel, map, exposure);
                 yield return CheckSingleEnds(panel, map, exposure, text);
                 yield return CheckFirstFigures(panel, map, exposure);
                 var wait = TripPredictionTests.Plan(preparation: 610000);
@@ -281,6 +326,45 @@ namespace SpaceJunkyard.Tests
         {
             return row.Query<Label>().Where(label => label.style.position.value == Position.Absolute &&
                 label.style.display.value == DisplayStyle.Flex);
+        }
+
+        private static IEnumerator CheckMapPresence(VisualElement panel, OrbitMap map, OrbitExposure exposure)
+        {
+            var shape = exposure.Path;
+            var end = panel.Q<FloatingLabel>("ap");
+            var ship = new Orbiter(92);
+            var trip = new TripPrediction();
+            Assert.AreEqual(1, end.style.opacity.value);
+            exposure.Begin(shape, default, 0, new MapEnds(shape.Low, null));
+            map.Show(ship, default, trip, exposure, true);
+            yield return Within(3, () => end.style.opacity.value < 1);
+            var leaving = CheckMapScale(end);
+            Assert.That(leaving, Is.GreaterThan(0));
+            Assert.LessOrEqual(1 - leaving, LabelPresence.Step(Time.unscaledDeltaTime) + 0.001f);
+            var hit = new LabelHit(end.worldBound.center, end);
+            map.Offer(ref hit);
+            Assert.IsNull(hit.Source);
+
+            exposure.Begin(shape, default, 0);
+            map.Show(ship, default, trip, exposure, true);
+            Assert.AreEqual(leaving, end.style.opacity.value, 0.001f);
+            yield return Within(3, () =>
+            {
+                var returning = CheckMapScale(end);
+                Assert.GreaterOrEqual(returning, leaving - 0.001f);
+                Assert.LessOrEqual(returning - leaving, LabelPresence.Step(Time.unscaledDeltaTime) + 0.001f);
+                leaving = returning;
+                return returning == 1;
+            });
+        }
+
+        private static float CheckMapScale(FloatingLabel end)
+        {
+            var scale = end.style.scale.value.value;
+            var opacity = end.style.opacity.value;
+            Assert.AreEqual(scale.x, scale.y);
+            Assert.AreEqual(UiMotion.Reduced ? 1 : opacity, scale.x, 0.001f);
+            return opacity;
         }
 
         private static IEnumerator CheckSingleEnds(VisualElement panel, OrbitMap map, OrbitExposure exposure, ILocalizer text)

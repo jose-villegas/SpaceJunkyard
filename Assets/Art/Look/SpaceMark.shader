@@ -1,4 +1,5 @@
-// A mark that stands in the world: the dots of Pe and Ap, squares that face the camera, and the ring of the meeting point, a roll.
+// A mark that stands in the world: the dots of Pe and Ap and the corners of the target, squares that face the camera, and the ring of
+// the meeting point, a roll.
 // What is solid hides it pixel by pixel, and the hidden part is a dark fill. The two passes never draw the same pixel.
 // At the edge of a planet a line may run in front of it and a mark behind it, or the other way round. So whatever is drawn in the open
 // sets the second bit of the stencil, and a dark fill keeps off it. A fill
@@ -13,6 +14,8 @@ Shader "SpaceJunkyard/Space Mark"
         _CoveredPlace ("Its place on the square", Vector) = (1,1,0,0)
         _CoveredTint ("How much darker", Color) = (1,1,1,1)
         _Ball ("Of a roll: the radius of the dot on its square", Float) = 0
+        _Opacity ("Visibility", Range(0, 1)) = 1
+        _Apart ("How far the pieces of a square stand apart, along their normals", Float) = 0
     }
 
     SubShader
@@ -35,6 +38,8 @@ Shader "SpaceJunkyard/Space Mark"
             float4 _CoveredPlace;
             half4 _CoveredTint;
             float _Ball;
+            half _Opacity;
+            float _Apart;
         CBUFFER_END
 
         struct Varyings
@@ -49,6 +54,8 @@ Shader "SpaceJunkyard/Space Mark"
         Varyings Vertex(float3 position : POSITION, float2 uv : TEXCOORD0, float3 normal : NORMAL)
         {
             Varyings o;
+            // The normal of a whole square points along z only.
+            position.xy += normal.xy * _Apart;
             float3 world = TransformObjectToWorld(position);
             o.position = TransformWorldToHClip(world);
             o.uv = uv;
@@ -102,8 +109,9 @@ Shader "SpaceJunkyard/Space Mark"
                 half cover;
                 float2 at = Clay(i, cover);
                 half4 clay = SAMPLE_TEXTURE2D(_Full, sampler_Full, at * _FullPlace.xy + _FullPlace.zw);
-                clip(clay.a * cover - 0.01);
-                return Finished(half4(clay.rgb, clay.a * cover));
+                half alpha = clay.a * cover * _Opacity;
+                clip(alpha - 0.01);
+                return Finished(half4(clay.rgb, alpha));
             }
             ENDHLSL
         }
@@ -127,7 +135,7 @@ Shader "SpaceJunkyard/Space Mark"
                 half cover;
                 float2 at = Clay(i, cover);
                 half4 clay = SAMPLE_TEXTURE2D(_Covered, sampler_Covered, at * _CoveredPlace.xy + _CoveredPlace.zw) * _CoveredTint;
-                return Finished(half4(clay.rgb, clay.a * cover));
+                return Finished(half4(clay.rgb, clay.a * cover * _Opacity));
             }
             ENDHLSL
         }

@@ -5,6 +5,7 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
+    // The exact answer for the design as it is now, or none while it is worked out. What is drawn trails it in YardBalanceTrail.
     internal sealed class YardBalancePreview : IDisposable
     {
         private const double SearchDistance = 0.02;
@@ -15,11 +16,13 @@ namespace SpaceJunkyard.Presentation
         private readonly int[] _engineParts = new int[ShipBlueprint.MaxParts];
         private readonly float3[] _engineNoses = new float3[ShipBlueprint.MaxParts];
         private readonly float[] _throttles = new float[ShipBlueprint.MaxParts];
+        private readonly float3[] _ways = new float3[ShipBlueprint.MaxParts];
         private int _engineCount;
         private CentreOfMass _mass;
         private PoseSample _answer = new();
         private PoseSample _pending = new();
         private (int Revision, PartSet Excluded) _sampled = (-1, default);
+        private ShipBlueprint _design;
         private bool _running;
         private int _settledSample = -1;
         private ShipBalanceJob _search;
@@ -28,12 +31,19 @@ namespace SpaceJunkyard.Presentation
         internal CentreOfMass Mass => _mass;
         internal ShipBalance Balance { get; private set; }
         internal bool HasAnswer { get; private set; }
+        // The answer is that of the finished ship check, not of a part on its way.
+        internal bool Settled { get; private set; }
         internal int SampleNumber { get; private set; }
+        // Goes up when another ship takes the place of this one, not with its edits or their undoing.
+        internal int DesignNumber { get; private set; }
         internal int ThrottleVersion { get; private set; }
         internal YardThrustFault Fault { get; private set; }
         internal ReadOnlySpan<Engine> Engines => _engines.AsSpan(0, _engineCount);
         internal ReadOnlySpan<float3> EngineNoses => _engineNoses.AsSpan(0, _engineCount);
         internal ReadOnlySpan<float> Throttles => HasAnswer ? _throttles.AsSpan(0, _engineCount) : default;
+
+        // The direction in which each engine pushes, leaned if it has to be. Without an answer there is none.
+        internal ReadOnlySpan<float3> Ways => HasAnswer ? _ways.AsSpan(0, _engineCount) : default;
 
         internal YardBalancePreview(ShipCatalog catalog)
         {
@@ -57,9 +67,10 @@ namespace SpaceJunkyard.Presentation
         }
 
         internal void Show(ShipDraft draft, in PartSet excluded, bool live, bool canSearch, ShipBalance? settled,
-            ReadOnlySpan<float> settledThrottles = default)
+            ReadOnlySpan<float> settledThrottles = default, ReadOnlySpan<ShipEngine> settledEngines = default)
         {
             Sample(draft, excluded);
+            Settled = settled.HasValue;
             if (settled.HasValue)
             {
                 if (_running)
@@ -71,6 +82,7 @@ namespace SpaceJunkyard.Presentation
                     Accept(settled.Value);
                     _answer.Copy(Engines, _mass);
                     ReadThrottles(settledThrottles);
+                    ReadWays(settledEngines);
                     _settledSample = SampleNumber;
                 }
                 return;
@@ -90,6 +102,11 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        internal ShipPart EnginePart(int engine)
+        {
+            return _sample.Parts[_engineParts[engine]];
+        }
+
         private void Sample(ShipDraft draft, in PartSet excluded)
         {
             var key = (draft.Revision, excluded);
@@ -99,6 +116,12 @@ namespace SpaceJunkyard.Presentation
             }
             _sampled = key;
             SampleNumber++;
+            if (_design != draft.Blueprint)
+            {
+                // Undo brings a new blueprint too, but only another ship comes without a balance.
+                DesignNumber += draft.Balanced ? 0 : 1;
+                _design = draft.Blueprint;
+            }
             _sample.Parts.Clear();
             _engineCount = 0;
             for (var i = 0; i < draft.Blueprint.Parts.Count; i++)
@@ -144,6 +167,15 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        // They are in the order of the design, as the engines here.
+        private void ReadWays(ReadOnlySpan<ShipEngine> engines)
+        {
+            for (var i = 0; i < _engineCount; i++)
+            {
+                _ways[i] = engines.IsEmpty ? (float3)math.normalizesafe(_engines[i].Push) : engines[i].Direction;
+            }
+        }
+
         private void Accept(in ShipBalance balance)
         {
             Balance = balance;
@@ -172,7 +204,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Accept(_search.Result);
                 (_pending, _answer) = (_answer, _pending);
-                _search.CopyEngineThrottles(_throttles);
+                _search.CopyEngines(_throttles, _ways);
             }
             _search.Dispose(default);
             _worker = default;

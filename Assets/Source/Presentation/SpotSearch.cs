@@ -206,6 +206,7 @@ namespace SpaceJunkyard.Presentation
             _cover = new SeatSearch(_wings.Field, default).Cover();
             _loose = ~new ShipAttachment(_wings.Field).Attach();
             _openWings = !_wings.Blocked();
+            _push.AllowLean();
         }
 
         // Whether to go through all places once more, and how. Never says that there is no room before it has looked closely. And

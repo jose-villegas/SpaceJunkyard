@@ -67,6 +67,7 @@ namespace SpaceJunkyard.Presentation
     // Camera coordinates: right, down, forward. Screen distances and focal length are in panel points.
     internal readonly ref struct LabelView
     {
+        private const float ReturnInset = 4;
         private readonly Vector2 _center;
         private readonly float _focal;
         private readonly float _usualDepth;
@@ -127,11 +128,17 @@ namespace SpaceJunkyard.Presentation
         }
 
         // What a planet hides still has its label. Only its mark turns darker.
-        internal bool Visible(Vector3 point, out Vector2 mark)
+        internal bool Visible(Vector3 point, out Vector2 mark, bool returning = false)
         {
             mark = Project(point);
-            var middle = new LabelBox(mark, default);
+            var middle = new LabelBox(mark, returning ? new Vector2(2 * ReturnInset) : default);
             return point.Z > 0 && Sky.Fits(middle) && ClearOf(middle, _panels, 0);
+        }
+
+        internal bool CanProject(Vector3 point)
+        {
+            const float NearDepth = 0.01f;
+            return point.Z > NearDepth && float.IsFinite(point.X) && float.IsFinite(point.Y) && float.IsFinite(point.Z);
         }
 
         internal bool BehindBody(Vector3 point)

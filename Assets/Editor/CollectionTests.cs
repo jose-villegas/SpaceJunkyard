@@ -911,7 +911,8 @@ namespace SpaceJunkyard.Tests
                 var chosen = manager.GetComponentData<GarbagePatch>(order.Target).PatchIndex;
                 Assert.AreEqual((start + 24) % 72, chosen, $"Departing slot {start}");
                 var flight = manager.GetComponentData<OrbitTransfer>(ship);
-                Assert.AreEqual(new Orbiter(44).Period(59721) * 2 / 3 + 8, flight.Remaining, 0.001);
+                // Two halves of a burn, and before them half a turn: it brakes to get there sooner.
+                Assert.AreEqual(new Orbiter(44).Period(59721) * 2 / 3 + 8 + 12, flight.Remaining, 0.001);
                 manager.GetBuffer<GarbageInstanceEntry>(anchor).Add(cell);
             }
         }

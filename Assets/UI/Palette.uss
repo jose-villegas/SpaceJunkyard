@@ -34,7 +34,7 @@
     --avatar-light-far: rgb(138, 159, 240);
     /* Over everything behind a question. */
     --dim: rgba(8, 10, 28, 0.55);
-    /* Darker behind the languages and the question of the menu, which cover all of it. */
+    /* Darker behind the language chooser. */
     --dim-languages: rgba(4, 7, 22, 0.72);
     /* The x of a message, not there yet. */
     --close-clear: rgba(67, 80, 154, 0);

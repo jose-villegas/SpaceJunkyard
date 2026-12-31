@@ -13,8 +13,11 @@ namespace SpaceJunkyard.Presentation
         internal const float Tip = 112;
         private const float Radius = 92;
         private const float Edge = 14;
-        // Half an arrow's tip and a little room.
-        private const float Beside = 20;
+        private const float ArrowShaft = 6.5f;
+        private const float ArrowNeck = 78;
+        private const float ArrowHead = 18;
+        private const float RingTube = 5.5f;
+        private const float LabelRoom = 5;
         // However small the bench, a ring stays this big, in dp: about 18 mm across, wider than two fingertips.
         private const float LeastRadiusDp = 56;
         // How far an arrow may point into the screen, and how far a ring has to face the viewer.
@@ -22,6 +25,8 @@ namespace SpaceJunkyard.Presentation
         private const float Flattest = 0.4f;
         // Segments of a ring, as drawn and as measured.
         private const int RingSteps = 72;
+        private const int AxesCount = 3;
+        private const float FullTurn = 360;
         // The near half of a ring, and a little more where it meets the far half. Only that much can be taken.
         private const float NearHalf = 96;
 
@@ -42,6 +47,7 @@ namespace SpaceJunkyard.Presentation
         private readonly MeshRenderer[] _handles = new MeshRenderer[3];
         private readonly MeshRenderer[] _backs = new MeshRenderer[3];
         private readonly Vector3[] _shown = new Vector3[3];
+        private readonly List<LabelStroke> _labelStrokes = new(AxesCount * RingSteps);
         private readonly MaterialPropertyBlock _look = new();
         // Where the viewer is, as seen from the ship. The handles belong to the ship and turn with it.
         private Pose _eye;
@@ -57,16 +63,24 @@ namespace SpaceJunkyard.Presentation
         private float _turned;
         // How much of their usual size the handles have room for.
         private float _size = 1;
+        private (Vector2 Center, Quaternion View, float Size, bool Turning, int Held) _labelView;
+
+        internal readonly struct LabelStroke
+        {
+            internal readonly Vector2 From;
+            internal readonly Vector2 To;
+            internal readonly float Width;
+
+            internal LabelStroke(Vector2 from, Vector2 to, float width)
+            {
+                (From, To, Width) = (from, to, width);
+            }
+        }
 
         internal GameObject Root { get; }
         internal bool Visible => Root.activeSelf;
         // World units for each point of the panel.
         internal float PerPoint { get; private set; }
-        // Where the handles meet on the panel, how much room the arrow that points up takes to each side, and how far the
-        // rings reach. Only the one that shows has a size.
-        internal Vector2 Center => _center;
-        internal float ArrowRoom => Visible && !_turning ? Beside * _size : 0;
-        internal float RingRoom => Visible && _turning ? (Radius + Edge) * _size : 0;
 
         internal YardGizmo(Material clay, Transform ship)
         {
@@ -103,6 +117,51 @@ namespace SpaceJunkyard.Presentation
             if (Visible)
             {
                 Root.SetActive(false);
+            }
+        }
+
+        // The labels use the same projected handles as picking, including the thin far sides of rings.
+        internal IReadOnlyList<LabelStroke> LabelStrokes()
+        {
+            if (!Visible)
+            {
+                return Array.Empty<LabelStroke>();
+            }
+            var view = (_center, _eye.rotation, _size, _turning, _held);
+            if (!_labelView.Equals(view))
+            {
+                _labelView = view;
+                _labelStrokes.Clear();
+                for (var axis = 0; axis < _handles.Length; axis++)
+                {
+                    if (_held < 0 || _held == axis)
+                    {
+                        AddLabelStrokes(axis);
+                    }
+                }
+            }
+            return _labelStrokes;
+        }
+
+        private void AddLabelStrokes(int axis)
+        {
+            if (!_turning)
+            {
+                var way = Across(_shown[axis]) * _size;
+                var neck = _center + way * ArrowNeck;
+                _labelStrokes.Add(new LabelStroke(_center + way * Gap, neck, ArrowShaft * _size + LabelRoom));
+                _labelStrokes.Add(new LabelStroke(neck, _center + way * Tip, ArrowHead * _size + LabelRoom));
+                return;
+            }
+            RingSides(axis, out var u, out var v);
+            var radius = Radius * _size;
+            var width = RingTube * _size + LabelRoom;
+            var last = _center + radius * u;
+            for (var i = 1; i <= RingSteps; i++)
+            {
+                var next = _center + Spoke(u, v, Mathf.Lerp(0, FullTurn, (float)i / RingSteps)) * radius;
+                _labelStrokes.Add(new LabelStroke(last, next, width));
+                last = next;
             }
         }
 

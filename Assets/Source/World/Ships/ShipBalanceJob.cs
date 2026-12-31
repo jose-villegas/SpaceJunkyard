@@ -18,10 +18,13 @@ namespace SpaceJunkyard.World.Ships
         [ReadOnly] private NativeArray<int> _partIndices;
         private NativeReference<ShipBalance> _result;
         private NativeArray<double> _throttles;
+        // Which way each engine pushes, leaned if it has to be.
+        private NativeArray<double3> _ways;
         // The main thread writes it while the job runs.
         [NativeDisableContainerSafetyRestriction] private NativeArray<int> _stop;
         // The burn of the strongest engine alone.
         private double _fastest;
+        private CentreOfMass _mass;
 
         internal ShipBalance Result => _result.Value;
         // In the order of the design.
@@ -37,12 +40,13 @@ namespace SpaceJunkyard.World.Ships
             _engines = new NativeArray<Engine>(ShipBlueprint.MaxParts, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             _centres = new NativeArray<double3>(CentreOfMass.Loads, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             _partIndices = new NativeArray<int>(blueprint.Parts.Count, Allocator.Persistent);
-            _throttles = default;
             _result = new NativeReference<ShipBalance>(Allocator.Persistent);
             _stop = new NativeArray<int>(1, Allocator.Persistent);
+            _mass = mass;
             mass.Fill(_centres.AsSpan());
             Engines = Collect(blueprint, catalog, _engines.AsSpan(), out _fastest, _partIndices.AsSpan());
             _throttles = new NativeArray<double>(Engines, Allocator.Persistent);
+            _ways = new NativeArray<double3>(Engines, Allocator.Persistent);
         }
 
         // The result is worth nothing after this.
@@ -58,12 +62,31 @@ namespace SpaceJunkyard.World.Ships
             _result.Dispose(after);
             _partIndices.Dispose(after);
             _throttles.Dispose(after);
+            _ways.Dispose(after);
             _stop.Dispose(after);
         }
 
         public void Execute()
         {
-            _result.Value = Find(_throttles.AsSpan());
+            _result.Value = Find(_throttles.AsSpan(), _ways.AsSpan());
+        }
+
+        // Not balanced, every engine pushes straight and at full.
+        internal readonly DriveSetup Drive(bool balanced = true)
+        {
+            var engines = new ShipEngine[Engines];
+            for (var i = 0; i < Engines; i++)
+            {
+                var engine = _engines[i];
+                engines[i] = new ShipEngine
+                {
+                    Part = _partIndices[i], Place = (float3)engine.Place,
+                    Direction = (float3)(balanced ? _ways[i] : math.normalize(engine.Push)),
+                    FullPush = (float)(math.length(engine.Push) / _fastest), Throttle = balanced ? (float)_throttles[i] : 1
+                };
+            }
+            var balance = Result;
+            return new DriveSetup(new ShipDrive { Forward = (float3)balance.Forward, Mass = _mass }, engines, balance);
         }
 
         internal readonly float[] ThrottlesByPart()
@@ -81,18 +104,19 @@ namespace SpaceJunkyard.World.Ships
             }
         }
 
-        internal readonly void CopyEngineThrottles(Span<float> engines)
+        internal readonly void CopyEngines(Span<float> throttles, Span<float3> ways)
         {
             for (var i = 0; i < Engines; i++)
             {
-                engines[i] = (float)_throttles[i];
+                (throttles[i], ways[i]) = ((float)_throttles[i], (float3)_ways[i]);
             }
         }
 
-        // Fills the throttles of all engines.
-        internal readonly ShipBalance Find(Span<double> throttles)
+        // Fills the throttles of all engines and the ways they push.
+        internal readonly ShipBalance Find(Span<double> throttles, Span<double3> ways)
         {
-            return ShipBalance.Find(_engines.AsReadOnlySpan()[..Engines], _centres.AsReadOnlySpan(), _fastest, throttles, _stop.AsSpan());
+            return ShipBalance.Find(_engines.AsReadOnlySpan()[..Engines], _centres.AsReadOnlySpan(), _fastest, throttles, ways,
+                _stop.AsSpan());
         }
 
         // Returns how many engines there are, in the order of the design. Fastest is the burn of the strongest one alone.

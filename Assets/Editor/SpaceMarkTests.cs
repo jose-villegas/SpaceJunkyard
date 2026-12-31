@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
@@ -101,10 +102,20 @@ namespace SpaceJunkyard.Tests
                     var bare = stage.Shot();
                     var covered = Stage.At(seen, -12, 0);
                     var open = Stage.At(seen, 28, 0);
-                    Assert.Greater(Difference(covered, Stage.At(bare, -12, 0)), 10, $"Dark fill over {paint.name}");
-                    Assert.Greater(open.r, 220, "The same line goes on in the open");
-                    Assert.Less(covered.r, open.r, "The far side is darker");
-                    Assert.LessOrEqual(Difference(Stage.At(seen, 11, 0), Stage.At(bare, 11, 0)), 3, "The ship hides the line");
+                    try
+                    {
+                        Assert.Greater(Difference(covered, Stage.At(bare, -12, 0)), 10, $"Dark fill over {paint.name}");
+                        Assert.Greater(open.r, 220, "The same line goes on in the open");
+                        Assert.Less(covered.r, open.r, "The far side is darker");
+                        Assert.LessOrEqual(Difference(Stage.At(seen, 11, 0), Stage.At(bare, 11, 0)), 3, "The ship hides the line");
+                    }
+                    catch (AssertionException)
+                    {
+                        // Red now and then in the first run after a shader import. Only the pictures can say why.
+                        Stage.Save(seen, "orbit-line");
+                        Stage.Save(bare, "orbit-bare");
+                        throw;
+                    }
                 }
 
                 int Difference(Color32 one, Color32 other)
@@ -222,6 +233,59 @@ namespace SpaceJunkyard.Tests
                 foreach (var part in ring)
                 {
                     Object.DestroyImmediate(part);
+                }
+            }
+        }
+
+        // Whole, and open around a ship. Only what lies behind the solid at the upper left is dark.
+        [Test]
+        public void TheCornersOfTheTargetAreCoveredOnlyWhereSomethingIsInFront([Values("Mobile", "PC")] string quality, [Values(0, 0.25f)] float apart)
+        {
+            using var stage = new Stage(quality);
+            // Half as wide as the picture.
+            var pixel = 2 * Mathf.Tan(30 * Mathf.Deg2Rad) * 10 / 64;
+            var mark = stage.Add(PrimitiveType.Quad, new Vector3(0, 0, 10), 32 * pixel * Vector3.one, Art("Look/SpaceMark"));
+            var shape = TargetCorners.Shape();
+            mark.GetComponent<MeshFilter>().sharedMesh = shape;
+            var properties = new MaterialPropertyBlock();
+            properties.SetTexture("_Full", Texture2D.whiteTexture);
+            properties.SetTexture("_Covered", Texture2D.whiteTexture);
+            properties.SetColor("_CoveredTint", OrbitMarks.CoveredTint);
+            properties.SetFloat("_Apart", apart);
+            mark.SetPropertyBlock(properties);
+            var black = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { color = Color.black };
+            try
+            {
+                stage.Add(PrimitiveType.Quad, new Vector3(-16 * pixel, 16 * pixel, 5) / 2 + Vector3.forward * 2.5f, 16 * pixel * Vector3.one, black);
+                var seen = stage.Shot();
+                Assert.Greater(Stage.At(seen, 14, 14).r, 200);
+                Assert.Greater(Stage.At(seen, 14, -14).r, 200);
+                Assert.Greater(Stage.At(seen, -14, -14).r, 200);
+                Assert.That(Stage.At(seen, -14, 14).r, Is.InRange(30, 80), "Behind the solid");
+                Assert.AreEqual(apart == 0, Stage.At(seen, 4, -4).r > 200, "Open in the middle");
+                Assert.AreEqual(apart > 0, Stage.At(seen, 20, -20).r > 200, "As far out");
+            }
+            finally
+            {
+                Object.DestroyImmediate(black);
+                Object.DestroyImmediate(shape);
+            }
+        }
+
+        [Test]
+        public void TheTargetLiesBehindItsCornersAndAShipThatFliesInDoesNot()
+        {
+            const float middle = 40;
+            const float ship = 1.5f;
+            foreach (var reach in new[] { 3.84f, 7 })
+            {
+                for (var before = -20f; before < 20; before += 0.1f)
+                {
+                    var hull = middle - before + ship;
+                    Assert.AreEqual(middle - reach, TargetCorners.Depth(middle, reach, hull, 0), "At the front of the target, wherever the ship is");
+                    var depth = TargetCorners.Depth(middle, reach, hull, 1);
+                    Assert.That(depth, Is.InRange(middle - reach, middle));
+                    Assert.GreaterOrEqual(depth, Mathf.Min(middle, hull) - 1e-4f, "The ship is in front");
                 }
             }
         }
@@ -344,6 +408,24 @@ namespace SpaceJunkyard.Tests
 
             // From the middle, where the vignette is weak.
             internal static Color32 At(Color[] shot, int right, int up) => shot[(Size / 2 + up) * Size + Size / 2 + right].gamma;
+
+            // Into the Logs folder of the project, which git ignores.
+            internal static void Save(Color[] shot, string name)
+            {
+                var picture = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
+                try
+                {
+                    picture.SetPixels(shot.Select(each => each.gamma).ToArray());
+                    var file = Path.GetFullPath($"Logs/{name}-{DateTime.Now:MMdd-HHmmss}.png");
+                    Directory.CreateDirectory(Path.GetDirectoryName(file));
+                    File.WriteAllBytes(file, picture.EncodeToPNG());
+                    TestContext.WriteLine($"Saved {file}");
+                }
+                finally
+                {
+                    Object.DestroyImmediate(picture);
+                }
+            }
 
             internal Color[] Shot()
             {

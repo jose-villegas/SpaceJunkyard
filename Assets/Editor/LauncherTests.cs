@@ -4,6 +4,7 @@ using Shared.Localization;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Saves;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -25,6 +26,11 @@ namespace SpaceJunkyard.Tests
                 yield return new ExitPlayMode();
             }
             ShipyardTests.RemoveDraftFolder(ref _folder);
+            // A launcher left open in the editor would play its ambience in every later test that enters Play Mode.
+            if (SceneManager.GetActiveScene().name == SceneNames.Launcher)
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects);
+            }
         }
 
         [UnityTest]
@@ -161,7 +167,7 @@ namespace SpaceJunkyard.Tests
         {
             const string size = "SpaceJunkyard.UiSize";
             var previous = Preferences.Store.Has(size) ? Preferences.Store.GetInt(size, 0) : (int?)null;
-            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/Launcher.unity");
+            EditorSceneManager.OpenScene("Assets/Scenes/Launcher.unity");
             var settings = Object.FindAnyObjectByType<UIDocument>().panelSettings;
             var own = settings.scale;
             Preferences.Store.SetInt(size, 130);
