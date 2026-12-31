@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using Shared.Baiyuandian;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Clay;
@@ -14,11 +15,15 @@ namespace SpaceJunkyard.Presentation.Menu
         private static bool begun;
         private static bool skipStudio;
 
+        // Even after another try. Nothing can be built or flown then.
+        internal static bool PartsFailed { get; private set; }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
         {
             begun = false;
             skipStudio = false;
+            PartsFailed = false;
         }
 
         // Development startup routes can bypass the studio before Unity loads the first scene.
@@ -60,10 +65,27 @@ namespace SpaceJunkyard.Presentation.Menu
             }
         }
 
+        // The menu shows its first picture without the parts and the clips, and loads them behind it.
         private static void OpenLauncher()
         {
-            BeginGame();
+            BeginGame(false);
             LoadLauncher();
+        }
+
+        internal static IEnumerator LoadParts()
+        {
+            yield return Run(PartLibrary.LoadLater());
+            if (!PartLibrary.Loaded)
+            {
+                yield return null;
+                StartStep(PartLibrary.LoadOnce);
+            }
+            PartsFailed = !PartLibrary.Loaded;
+        }
+
+        internal static void LoadSound()
+        {
+            StartStep(GameSound.LoadLater);
         }
 
         // A game-owned loading delay can hold this operation's activation without changing the intro.
@@ -72,7 +94,8 @@ namespace SpaceJunkyard.Presentation.Menu
             return SceneManager.LoadSceneAsync(SceneNames.Launcher);
         }
 
-        private static void BeginGame()
+        // Every other scene needs all of it from its first moment.
+        private static void BeginGame(bool whole = true)
         {
             if (begun)
             {
@@ -83,8 +106,32 @@ namespace SpaceJunkyard.Presentation.Menu
             StartStep(PictureQuality.Apply);
             StartStep(UiSize.Begin);
             StartStep(GameHaptics.Begin);
-            StartStep(GameSound.Begin);
-            StartStep(PartLibrary.LoadOnce);
+            StartStep(whole ? GameSound.Begin : GameSound.BeginSilent);
+            if (whole)
+            {
+                StartStep(PartLibrary.LoadOnce);
+            }
+        }
+
+        // What goes wrong ends this step and none after it.
+        private static IEnumerator Run(IEnumerator step)
+        {
+            while (true)
+            {
+                try
+                {
+                    if (!step.MoveNext())
+                    {
+                        yield break;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception);
+                    yield break;
+                }
+                yield return step.Current;
+            }
         }
 
         private static void StartStep(Action start)

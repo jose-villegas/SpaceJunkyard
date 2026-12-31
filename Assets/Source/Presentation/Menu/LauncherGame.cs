@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using System.Threading;
 using Shared.Localization;
 using SpaceJunkyard.Presentation.App;
+using SpaceJunkyard.Presentation.Clay;
 using SpaceJunkyard.Presentation.Models;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.World.Saves;
@@ -30,6 +32,7 @@ namespace SpaceJunkyard.Presentation.Menu
 
         // Then a new game no longer waits for a store that does not answer, in seconds.
         private const double LongestSearch = 10;
+        private const string NotLoaded = "menu.notLoaded";
 
         private Button _continue;
         private Label _reason;
@@ -57,7 +60,7 @@ namespace SpaceJunkyard.Presentation.Menu
 
         private bool ContinueReady => _fleet is { Ready: true };
         // Without a file there is nothing to ask about.
-        private bool NewGameReady => !_searching || _late || (_stored == null && !_mayHold);
+        private bool NewGameReady => PartLibrary.Loaded && (!_searching || _late || (_stored == null && !_mayHold));
 
         private static GameLoadSystem Loading =>
             Unity.Entities.World.DefaultGameObjectInjectionWorld?.GetExistingSystemManaged<GameLoadSystem>();
@@ -73,7 +76,7 @@ namespace SpaceJunkyard.Presentation.Menu
                 _late = true;
                 ShowGame();
             }
-            if (_fleet is { Ready: false })
+            if (_fleet is { Ready: false } && PartLibrary.Loaded)
             {
                 _fleet.Update();
                 if (_fleet.Ready)
@@ -96,6 +99,20 @@ namespace SpaceJunkyard.Presentation.Menu
             _wanted = Way.None;
             _mayHold = GameStore.MayHoldGame;
             FindGame();
+            StartCoroutine(LoadRest());
+        }
+
+        // One after another, once the first picture is out.
+        private IEnumerator LoadRest()
+        {
+            if (!PartLibrary.Loaded)
+            {
+                yield return null;
+                yield return GameOpening.LoadParts();
+                ShowGame();
+            }
+            GameOpening.LoadSound();
+            GameSound.StartAmbience();
         }
 
         private void LeaveGame()
@@ -174,11 +191,15 @@ namespace SpaceJunkyard.Presentation.Menu
             var reason = _stored == null ? null : Reason(_stored);
             if (_unread || (_refused && loadable))
             {
-                reason = "menu.notLoaded";
+                reason = NotLoaded;
             }
             var coming = _stored == null && !_unread && _mayHold;
             var offered = reason != null || loadable || coming;
-            if (_wanted == Way.Continue && (reason != null || !offered))
+            if (GameOpening.PartsFailed)
+            {
+                reason = NotLoaded;
+            }
+            if (GameOpening.PartsFailed || (_wanted == Way.Continue && (reason != null || !offered)))
             {
                 _wanted = Way.None;
             }
@@ -190,7 +211,8 @@ namespace SpaceJunkyard.Presentation.Menu
             _reason.text = reason == null ? "" : text.Get(reason);
             _reason.style.display = reason == null ? DisplayStyle.None : DisplayStyle.Flex;
             _play.text = text.Get(offered ? "menu.newGame" : "menu.play");
-            _playWaits.Waiting = !NewGameReady;
+            ButtonLock.Set(_play, !GameOpening.PartsFailed);
+            _playWaits.Waiting = !NewGameReady && !GameOpening.PartsFailed;
             // Beside a stored game it is not the way on.
             ButtonRole.Give(_play, offered ? ButtonRole.Plain : ButtonRole.Go);
         }

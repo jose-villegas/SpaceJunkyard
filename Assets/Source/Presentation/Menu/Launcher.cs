@@ -110,11 +110,6 @@ namespace SpaceJunkyard.Presentation.Menu
             EnterCheats();
         }
 
-        private void Start()
-        {
-            GameSound.StartAmbience();
-        }
-
         private void OnDisable()
         {
             LeaveCheats();

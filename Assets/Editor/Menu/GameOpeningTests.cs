@@ -116,6 +116,16 @@ namespace SpaceJunkyard.Tests.Menu
             var placesField = typeof(PartLibrary).GetField("_places", BindingFlags.Static | BindingFlags.NonPublic);
             var previousPlaces = placesField.GetValue(null);
             var emptyPlaces = new Dictionary<string, ushort>();
+            var partsBeforeMenu = true;
+            void Loaded(Scene scene, LoadSceneMode mode)
+            {
+                if (scene.name == SceneNames.Launcher)
+                {
+                    partsBeforeMenu = PartLibrary.Loaded;
+                }
+            }
+
+            SceneManager.sceneLoaded += Loaded;
             try
             {
                 EditorSettings.enterPlayModeOptionsEnabled = true;
@@ -132,7 +142,9 @@ namespace SpaceJunkyard.Tests.Menu
                 Assert.IsTrue(StudioOpening.Finished);
                 Assert.IsNotNull(GameSound.Player);
                 Assert.IsFalse(GameSound.Play(GameSound.Book.Tap).IsValid);
-                Assert.IsTrue(PartLibrary.TryFind("tank.standard", out _), "The part step must run after the sound failure.");
+                Assert.IsFalse(partsBeforeMenu, "The menu must not wait for the parts.");
+                yield return new WaitUntil(() => PartLibrary.TryFind("tank.standard", out _), TimeSpan.FromSeconds(25),
+                    () => Assert.Fail("The parts never came behind the menu."));
 
                 var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
                 SpaceJunkyardTests.Submit(menu.Q<Button>("settings"));
@@ -145,6 +157,7 @@ namespace SpaceJunkyard.Tests.Menu
             }
             finally
             {
+                SceneManager.sceneLoaded -= Loaded;
                 GameSound.ReadBook = readBook;
                 BaiyuandianIntro.EditorPreview = preview;
                 if (ReferenceEquals(placesField.GetValue(null), emptyPlaces))
@@ -154,6 +167,28 @@ namespace SpaceJunkyard.Tests.Menu
                 EditorSceneManager.playModeStartScene = startScene;
                 EditorSettings.enterPlayModeOptions = options;
                 EditorSettings.enterPlayModeOptionsEnabled = optionsEnabled;
+            }
+        }
+
+        // The player may have left the menu before the clips are there.
+        [UnityTest]
+        public IEnumerator TheClipsComeWithoutAnyScreen()
+        {
+            yield return new EnterPlayMode();
+            GameSound.BeginSilent();
+            GameSound.StartAmbience();
+            // What played before goes at the end of its frame.
+            yield return null;
+            yield return null;
+            Assert.IsFalse(Heard(), "Nothing is loaded yet");
+            GameSound.LoadLater();
+            yield return new WaitUntil(Heard, TimeSpan.FromSeconds(25), () => Assert.Fail("The ambience did not start with its clip."));
+            yield return new ExitPlayMode();
+
+            static bool Heard()
+            {
+                return UnityEngine.Object.FindObjectsByType<AudioSource>()
+                    .Any(source => source.isPlaying && source.clip != null && source.clip.name == GameSound.Ambience);
             }
         }
 
