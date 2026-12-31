@@ -5,6 +5,7 @@ using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation
 {
+    // The exact answer for the design as it is now, or none while it is worked out. What is drawn trails it in YardBalanceTrail.
     internal sealed class YardBalancePreview : IDisposable
     {
         private const double SearchDistance = 0.02;
@@ -21,6 +22,7 @@ namespace SpaceJunkyard.Presentation
         private PoseSample _answer = new();
         private PoseSample _pending = new();
         private (int Revision, PartSet Excluded) _sampled = (-1, default);
+        private ShipBlueprint _design;
         private bool _running;
         private int _settledSample = -1;
         private ShipBalanceJob _search;
@@ -29,7 +31,11 @@ namespace SpaceJunkyard.Presentation
         internal CentreOfMass Mass => _mass;
         internal ShipBalance Balance { get; private set; }
         internal bool HasAnswer { get; private set; }
+        // The answer is that of the finished ship check, not of a part on its way.
+        internal bool Settled { get; private set; }
         internal int SampleNumber { get; private set; }
+        // Goes up when another ship takes the place of this one, not with its edits or their undoing.
+        internal int DesignNumber { get; private set; }
         internal int ThrottleVersion { get; private set; }
         internal YardThrustFault Fault { get; private set; }
         internal ReadOnlySpan<Engine> Engines => _engines.AsSpan(0, _engineCount);
@@ -64,6 +70,7 @@ namespace SpaceJunkyard.Presentation
             ReadOnlySpan<float> settledThrottles = default, ReadOnlySpan<ShipEngine> settledEngines = default)
         {
             Sample(draft, excluded);
+            Settled = settled.HasValue;
             if (settled.HasValue)
             {
                 if (_running)
@@ -95,6 +102,11 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        internal ShipPart EnginePart(int engine)
+        {
+            return _sample.Parts[_engineParts[engine]];
+        }
+
         private void Sample(ShipDraft draft, in PartSet excluded)
         {
             var key = (draft.Revision, excluded);
@@ -104,6 +116,12 @@ namespace SpaceJunkyard.Presentation
             }
             _sampled = key;
             SampleNumber++;
+            if (_design != draft.Blueprint)
+            {
+                // Undo brings a new blueprint too, but only another ship comes without a balance.
+                DesignNumber += draft.Balanced ? 0 : 1;
+                _design = draft.Blueprint;
+            }
             _sample.Parts.Clear();
             _engineCount = 0;
             for (var i = 0; i < draft.Blueprint.Parts.Count; i++)
