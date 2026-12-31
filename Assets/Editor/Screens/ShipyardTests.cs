@@ -67,7 +67,7 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 RestoreSettings();
             }
-            RemoveDraftFolder(ref _folder);
+            SpaceJunkyardTests.RemoveDraftFolder(ref _folder);
         }
 
         [UnityTest]
@@ -1145,22 +1145,9 @@ namespace SpaceJunkyard.Tests.Screens
             var judged = 0;
             foreach (var entity in leaves)
             {
-                judged += AssertRolledToSun(manager.GetComponentData<LocalToWorld>(entity), direction, 0.999f) ? 1 : 0;
+                judged += SpaceJunkyardTests.AssertRolledToSun(manager.GetComponentData<LocalToWorld>(entity), direction, 0.999f) ? 1 : 0;
             }
             Assert.Greater(judged, 0, "The Sun is in line with every arm, so this says nothing");
-        }
-
-        // Open panels only roll about their arm, so the blue faces look to the Sun as far as it stands beside the arm.
-        // Close to the arm they rest, and soon after they may still be rolling over. Says whether there was anything to check.
-        internal static bool AssertRolledToSun(LocalToWorld panel, float3 direction, float least)
-        {
-            var across = direction - math.project(direction, panel.Forward);
-            if (math.length(across) <= 0.2f)
-            {
-                return false;
-            }
-            Assert.Greater(math.dot(math.normalize(panel.Up), math.normalize(across)), least, "A turned mount must still face the Sun");
-            return true;
         }
 
         private static void AssertSame(float4x4 expected, float4x4 actual)
@@ -1235,25 +1222,10 @@ namespace SpaceJunkyard.Tests.Screens
             _yard = host.GetComponent<Shipyard>();
             _camera = host.GetComponent<Camera>();
             _root = host.GetComponent<UIDocument>().rootVisualElement;
-            UseDraftFolder(_yard, ref _folder);
+            SpaceJunkyardTests.UseDraftFolder(_yard, ref _folder);
             var text = (Localizer)LocalizerHost.Current;
             text.Use(text.Source);
             yield return SpaceJunkyardTests.AwaitChange(() => _root.Q("hold.large").worldBound.width > 0);
-        }
-
-        internal static void UseDraftFolder(Shipyard yard, ref string folder)
-        {
-            folder ??= Path.Combine(Path.GetTempPath(), "sj-yard-" + Guid.NewGuid().ToString("N"));
-            yard.DraftPath = Path.Combine(folder, "draft.json");
-        }
-
-        internal static void RemoveDraftFolder(ref string folder)
-        {
-            if (Directory.Exists(folder))
-            {
-                Directory.Delete(folder, true);
-            }
-            folder = null;
         }
 
         private void AssertSpecs(string cost, string left, string cargo, string flights)
@@ -1271,13 +1243,7 @@ namespace SpaceJunkyard.Tests.Screens
 
         private string Status()
         {
-            return Words(_root);
-        }
-
-        // The messages in the design panel, a line for each.
-        internal static string Words(VisualElement yard)
-        {
-            return string.Join("\n", yard.Query<RoleText>(className: "words").ToList().Select(words => words.Words).Where(text => text != ""));
+            return SpaceJunkyardTests.Words(_root);
         }
 
         // The levels of those messages, in the same order.

@@ -1,3 +1,4 @@
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("Assembly-CSharp-Editor")]
+[assembly: InternalsVisibleTo("SpaceJunkyard.Tests")]
+[assembly: InternalsVisibleTo("SpaceJunkyard.Tests.Screens")]

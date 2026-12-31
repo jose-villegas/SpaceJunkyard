@@ -1,10 +1,13 @@
 using System.Collections;
+using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation.Flight;
 using SpaceJunkyard.Presentation.Models;
-using SpaceJunkyard.Tests.Screens;
+using SpaceJunkyard.Presentation.UI.Controls;
+using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.Tests.Ships;
 using SpaceJunkyard.Tests.UI.Skin;
 using SpaceJunkyard.Tools.Camera;
@@ -466,7 +469,7 @@ namespace SpaceJunkyard.Tests
                 Assert.AreEqual(ship, leaf.Ship);
                 if (open)
                 {
-                    judged |= ShipyardTests.AssertRolledToSun(manager.GetComponentData<LocalToWorld>(entity), direction, 0.9999f);
+                    judged |= AssertRolledToSun(manager.GetComponentData<LocalToWorld>(entity), direction, 0.9999f);
                     Assert.AreEqual((leaf.Index + 0.5f) * leaf.Pitch, math.length(pose.Position), 0.001);
                 }
                 else
@@ -1005,6 +1008,40 @@ namespace SpaceJunkyard.Tests
         internal static IEnumerator AwaitChange(System.Func<bool> done, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
         {
             return Patience.Until(15, done, file, line);
+        }
+
+        // Open panels only roll about their arm, so the blue faces look to the Sun as far as it stands beside the arm.
+        // Close to the arm they rest, and soon after they may still be rolling over. Says whether there was anything to check.
+        internal static bool AssertRolledToSun(LocalToWorld panel, float3 direction, float least)
+        {
+            var across = direction - math.project(direction, panel.Forward);
+            if (math.length(across) <= 0.2f)
+            {
+                return false;
+            }
+            Assert.Greater(math.dot(math.normalize(panel.Up), math.normalize(across)), least, "A turned mount must still face the Sun");
+            return true;
+        }
+
+        // The messages in the design panel, a line for each.
+        internal static string Words(VisualElement yard)
+        {
+            return string.Join("\n", yard.Query<RoleText>(className: "words").ToList().Select(words => words.Words).Where(text => text != ""));
+        }
+
+        internal static void UseDraftFolder(Shipyard yard, ref string folder)
+        {
+            folder ??= Path.Combine(Path.GetTempPath(), "sj-yard-" + System.Guid.NewGuid().ToString("N"));
+            yard.DraftPath = Path.Combine(folder, "draft.json");
+        }
+
+        internal static void RemoveDraftFolder(ref string folder)
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, true);
+            }
+            folder = null;
         }
     }
 }
