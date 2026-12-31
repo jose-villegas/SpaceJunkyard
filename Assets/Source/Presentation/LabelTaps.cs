@@ -55,7 +55,7 @@ namespace SpaceJunkyard.Presentation
                 Offer(owner, new Rect(center - half, 2 * half), sign, LabelSign.None, map, radius);
                 return;
             }
-            // Leave the ship free where it hides a corner or the corners stand far apart.
+            // Leave the ship free where the map hides a corner or the corners stand far apart.
             for (var i = 0; i < 4; i++)
             {
                 if ((visible & (1 << i)) != 0)

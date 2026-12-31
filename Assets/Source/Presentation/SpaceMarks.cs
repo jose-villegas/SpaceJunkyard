@@ -22,6 +22,8 @@ namespace SpaceJunkyard.Presentation
         // The leaders end here. The pin ends in the middle of the ring.
         private const float DotEdge = 2;
         private const float TargetRadius = 14;
+        // Just beyond where the camera begins to see.
+        private const float PastNear = 1.1f;
         private const float SmallestJoinedRadius = 12;
         private const float JoinedClearance = 4;
         private readonly VisualElement _space;
@@ -32,7 +34,7 @@ namespace SpaceJunkyard.Presentation
         private readonly List<float4> _stations = new(12);
         private readonly FloatingLabel[] _labels = new FloatingLabel[Capacity];
         private readonly LabelSeats _places = new(Capacity);
-        private readonly OrbitMarks.TargetMark _targetMark;
+        private readonly TargetCorners _corners;
         private readonly MeetingRing _ring;
         private readonly SpaceMark _low, _high;
         private readonly LabelCandidate[] _candidates = new LabelCandidate[Capacity];
@@ -58,7 +60,6 @@ namespace SpaceJunkyard.Presentation
         private int _projected;
         private bool _drawn;
         private bool _revealing;
-        private MarkReveal _corners;
         private LabelPresence _cornerPresence;
         private LabelPresence _arrowPresence;
         private LabelPresence _meetingPresence;
@@ -87,7 +88,7 @@ namespace SpaceJunkyard.Presentation
             _bridge = bridge;
             _camera = camera;
             _space = root.Q("space");
-            _targetMark = new OrbitMarks.TargetMark(_space, map: false);
+            _corners = new TargetCorners(_space, camera.transform, marks);
             _ring = new MeetingRing(_space, camera.transform, marks);
             _low = new SpaceMark("Periapsis", _space, camera.transform, marks, 5);
             _high = new SpaceMark("Apoapsis", _space, camera.transform, marks, 5);
@@ -117,7 +118,7 @@ namespace SpaceJunkyard.Presentation
         public void Dispose()
         {
             _space.generateVisualContent -= Draw;
-            _targetMark.Dispose();
+            _corners.Dispose();
             _ring.Dispose();
             _low.Dispose();
             _high.Dispose();
@@ -143,7 +144,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var radius = _radius * LabelPresence.Size(corners, UiMotion.Reduced);
                 hit.Corners(_space, _space.LocalToWorld(_target), radius, _bridge.Trip.TargetSign, false,
-                    (_space.LocalToWorld(_vessel), _clearance), _targetMark.Visible);
+                    (_space.LocalToWorld(_vessel), _clearance));
             }
         }
 
@@ -156,6 +157,7 @@ namespace SpaceJunkyard.Presentation
             _ring.Grow(beat.Scale(LabelSign.Timer));
             _low.Grow(beat.Scale(LabelSign.Pe));
             _high.Grow(beat.Scale(LabelSign.Ap));
+            _corners.Grow(beat.Scale(_bridge.Trip.TargetSign));
             _labels[Burn].BurnMark(beat.AtShip(_bridge.Trip.ToCutoff));
             _beat = beat;
             _space.MarkDirtyRepaint();
@@ -180,14 +182,14 @@ namespace SpaceJunkyard.Presentation
             if (trip.Changed)
             {
                 _places.Reset();
-                _corners = default;
                 Array.Clear(_columns, 0, _columns.Length);
             }
             var view = View();
             var now = Time.unscaledTimeAsDouble;
             var snap = !_drawn || trip.Changed;
             _drawn = true;
-            Candidates(view, trip, now);
+            var opening = _corners.OpenUp(trip.Phase == TripPhase.Arrived, seconds, snap);
+            Candidates(view, trip);
             var seats = _places.Place(view, _candidates.AsSpan(0, _count), 4, now,
                 _pair ? (Pair(_here), Pair(_there)) : null, seconds);
             if (_pair && (!ClearOfLabels(_places.Goals, _here) || !ClearOfLabels(_places.Goals, _there) || NearStation(view)))
@@ -196,6 +198,7 @@ namespace SpaceJunkyard.Presentation
             }
             Show(view, seats, seconds, snap);
             ShowTarget(seconds, snap);
+            _revealing |= opening;
             PlaceMarks(view, seconds, snap);
             _space.MarkDirtyRepaint();
         }
@@ -225,7 +228,7 @@ namespace SpaceJunkyard.Presentation
             var separator = LocalizerHost.Current?.Language.Culture.NumberFormat.NumberDecimalSeparator ?? ".";
             var panels = PanelsChanged();
             var stations = OrbitExposure.Remember(_bridge.Stations, _stations);
-            if (!moved && !panels && !stations && !_places.Moving && !_corners.Moving && !_revealing &&
+            if (!moved && !panels && !stations && !_places.Moving && !_revealing &&
                 _sample == _bridge.Exposure.SampleRevision &&
                 _center == center && _middle == middle && _focal == focal && _sky.Same(sky) &&
                 _shipRadius == _bridge.ShipRadius && _colors == _bridge.Colors && _separator == separator)
@@ -284,7 +287,7 @@ namespace SpaceJunkyard.Presentation
             return new LabelBox(Pair(_space.WorldToLocal(rect.center)), Pair(rect.size));
         }
 
-        private void Candidates(LabelView view, TripPrediction trip, double now)
+        private void Candidates(LabelView view, TripPrediction trip)
         {
             _count = 0;
             _projected = 0;
@@ -293,16 +296,8 @@ namespace SpaceJunkyard.Presentation
             if (view.CanProject(target))
             {
                 _target = Point(point);
-                _radius = trip.Phase == TripPhase.Arrived
-                    ? Mathf.Max(SmallestJoinedRadius, _clearance + JoinedClearance) : TargetRadius * view.Scale(target.Z);
-            }
-            if (view.CanProject(target) && (_visible || _cornerPresence.Amount > 0))
-            {
-                _corners.Show(view.BehindBody(target), now);
-            }
-            else if (_cornerPresence.Amount == 0)
-            {
-                _corners = default;
+                _radius = Mathf.Lerp(TargetRadius * view.Scale(target.Z), Mathf.Max(SmallestJoinedRadius, _clearance + JoinedClearance),
+                    _corners.Open);
             }
             Add(view, Target, trip.TargetSign, target, _radius);
             if (trip.Approaching)
@@ -477,6 +472,7 @@ namespace SpaceJunkyard.Presentation
         {
             Place(_low, Low, LabelSign.Pe);
             Place(_high, High, LabelSign.Ap);
+            PlaceCorners(view, seconds, snap);
             var meeting = _points[Clock];
             // The ring belongs to the paths when its clock joins another label. Panels cover it naturally.
             var inFrame = (_projected & (1 << Clock)) != 0 &&
@@ -508,6 +504,43 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
+        private void PlaceCorners(LabelView view, float seconds, bool snap)
+        {
+            var ship = Local(_bridge.Trip.Ship.Local).Z;
+            _revealing |= _corners.MakeRoom(ShipBefore(view, ship), seconds, snap);
+            var opacity = TargetInk(false);
+            var point = _points[Target];
+            if (opacity <= 0 || point.z <= 0)
+            {
+                _corners.Hide();
+                return;
+            }
+            var trip = _bridge.Trip;
+            var depth = Mathf.Max(PastNear * _camera.nearClipPlane, _corners.Depth(point.z, trip.TargetReach, ship + _shipRadius));
+            _corners.Show(point, depth, _focal, _radius, trip.Goal != TripGoal.Pocket, _beat.Scale(trip.TargetSign), _colors, opacity);
+        }
+
+        // Whether the ship is seen flying in before the corners. Behind the target, or behind the station beside it, it has
+        // nothing to cover. Any other station is nearer than the corners or farther than the ship.
+        private bool ShipBefore(LabelView view, float ship)
+        {
+            var trip = _bridge.Trip;
+            if (!trip.Approaching || ship >= _points[Target].z ||
+                Vector2.Distance(_vessel, _target) > _clearance + JoinedClearance + OrbitMarks.TargetMark.Diagonal * _radius)
+            {
+                return false;
+            }
+            foreach (var station in _stations)
+            {
+                var center = Local(station.xyz);
+                if (math.distance(station.xyz, trip.Target.Local) < trip.TargetReach && center.Z < ship && view.Covers(center, station.w, Pair(_vessel), 0))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         private float Ink(int key) => _presence[key].Amount * _seats[key].Opacity;
 
         private float TargetInk(bool arrow) => Mathf.Min(Ink(Target), (arrow ? _arrowPresence : _cornerPresence).Amount);
@@ -529,10 +562,10 @@ namespace SpaceJunkyard.Presentation
         private void Clear()
         {
             _sample = -1;
-            _corners = default;
             _cornerPresence = _arrowPresence = default;
             _meetingPresence = default;
             _drawn = false;
+            _corners.Hide();
             _ring.Hide();
             _low.Hide();
             _high.Hide();
@@ -566,12 +599,6 @@ namespace SpaceJunkyard.Presentation
             if (arrow > 0)
             {
                 OrbitMarks.Pointer(pen, colors, _arrow, arrow);
-            }
-            var corners = TargetInk(false);
-            if (corners > 0)
-            {
-                _targetMark.Draw(context, colors, _target, _radius, _vessel, _clearance,
-                    trip.Phase == TripPhase.Arrived, trip.Goal != TripGoal.Pocket, _beat.Scale(trip.TargetSign), _corners.Full, corners);
             }
             if (_pair)
             {

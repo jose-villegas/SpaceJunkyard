@@ -24,6 +24,8 @@ namespace SpaceJunkyard.Presentation
         // The near part goes a little past the widest places, so that a line from the side ends under the roll. This is the sine of
         // the angle.
         private const float Cut = 0.3f;
+        private const string FarName = "Rendezvous behind";
+        private const string NearName = "Rendezvous";
         private const int Around = 56;
         private const int Across = 16;
 
@@ -33,8 +35,8 @@ namespace SpaceJunkyard.Presentation
 
         internal MeetingRing(VisualElement owner, Transform camera, Material material)
         {
-            _far = new SpaceMark("Rendezvous behind", owner, camera, material, FarOrder, _farMesh);
-            _near = new SpaceMark("Rendezvous", owner, camera, material, NearOrder, _nearMesh);
+            _far = new SpaceMark(FarName, owner, camera, material, FarOrder, _farMesh, true);
+            _near = new SpaceMark(NearName, owner, camera, material, NearOrder, _nearMesh, true);
         }
 
         public void Dispose()
