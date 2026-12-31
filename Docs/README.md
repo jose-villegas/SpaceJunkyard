@@ -20,7 +20,7 @@ flowchart TB
 | **Presentation** | [Source/Presentation](../Assets/Source/Presentation) | Launcher, yard, flight panels, camera, clay meshes, sound. Its [Editor](../Assets/Source/Presentation/Editor) folder imports parts and planets |
 | **Data** | [Economy](../Assets/Settings/Economy.asset), [Modules](../Assets/Ships/Resources/Modules.asset), [parts](../Assets/Ships/Resources/Parts), [prefabs](../Assets/Prefabs) | Everything to tune, without code |
 | **Scenes** | [Assets/Scenes](../Assets/Scenes) | `Launcher`, then `Shipyard`, then `SampleScene`, which loads `WorldSubScene` with planets and stations |
-| **Tests** | [Assets/Editor](../Assets/Editor) | Rules in small ECS worlds, and whole scenes in Play Mode |
+| **Tests** | [Assets/Editor](../Assets/Editor) | Rules in small ECS worlds, and whole scenes in Play Mode. The big screen tests in `Screens` compile apart, so a change elsewhere is quicker to try |
 | **Shared packages** | [manifest.json](../Packages/manifest.json) | Sound, vibration, saving, languages, cheats: `com.sharedkit.*` |
 
 Six assemblies hold these borders, so the simulation cannot name a screen:
