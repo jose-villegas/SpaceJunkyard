@@ -6,7 +6,7 @@ using SpaceJunkyard.Presentation.Labels;
 
 namespace SpaceJunkyard.Tests.Flight
 {
-    // The own ship may stand under a label, so that the label stays near its point. The places are those of two screenshots
+    // The own ship may stand under a label, so that the label stays near its point. The places are those of three screenshots
     // from a phone (2026-12-31), and the same on a small one.
     public class LabelOverShipTests
     {
@@ -92,6 +92,87 @@ namespace SpaceJunkyard.Tests.Flight
             Assert.LessOrEqual(changes, 3, "Over the ship and down again, with one turn more for the sky");
         }
 
+        // From the first screenshot over the second to the third, half a minute later, and a rest. The target comes out from behind the ship.
+        [TestCase(175)]
+        [TestCase(300)]
+        public void OnTheWayFromBehindTheShipNoLabelEverHangsOnALongLine(int reach)
+        {
+            const int hz = 30;
+            const int seconds = 15;
+            var view = View(false, reach);
+            var target = new[] { new Vector2(320, 99), new Vector2(220, 103), new Vector2(237, 123), new Vector2(237, 123) };
+            var ring = new[] { new Vector2(607, 95), new Vector2(512, 97), new Vector2(521, 118), new Vector2(521, 118) };
+            for (var i = 0; i < 3 * seconds * hz; i++)
+            {
+                var part = i / (seconds * hz);
+                var share = i % (seconds * hz) / (float)(seconds * hz);
+                var labels = Labels(false, Vector2.Lerp(target[part], target[part + 1], share), Vector2.Lerp(ring[part], ring[part + 1], share));
+                var seats = _places.Place(view, labels, 4, (double)i / hz, frame: 1f / hz);
+                Assert.IsNull(_places.Pointer);
+                Assert.AreEqual(2, seats.Length, "The target and the clock");
+                foreach (var seat in seats)
+                {
+                    Assert.Less(Vector2.Distance(seat.Bead, seat.Mark), Usual, $"{seat.First} after {(float)i / hz:F1} s");
+                }
+            }
+        }
+
+        // Panels close in around the point and leave only room beyond them. Then they go.
+        [TestCase(0, 30)]
+        [TestCase(0, 120)]
+        [TestCase(1, 30)]
+        [TestCase(1, 120)]
+        public void ALabelThatHadToGoOutComesBackInOnceThereIsRoomForAMoment(int only, int hz)
+        {
+            var labels = new[] { Labels(false, Middle, Middle)[only] };
+            var frame = 0;
+            Assert.Less(Run(false, hz), Usual);
+            var far = Run(true, 2 * hz);
+            Assert.Greater(far, Usual);
+
+            // Room for an instant, again and again, calls it in for nothing.
+            for (var i = 0; i < 10; i++)
+            {
+                Assert.AreEqual(far, Run(false, hz / 10), 1);
+                Assert.IsTrue(_places.Moving, "Also in a pause it goes on looking");
+                Assert.AreEqual(far, Run(true, hz / 10), 1);
+            }
+            Assert.Less(Run(false, hz), Usual);
+            Run(false, hz);
+            Assert.IsFalse(_places.Moving);
+
+            float Run(bool shut, int frames)
+            {
+                var view = Shut(shut ? 72 : 0);
+                var length = 0f;
+                for (var i = 0; i < frames; i++, frame++)
+                {
+                    var before = length;
+                    var seat = _places.Place(view, labels, 4, (double)frame / hz, frame: 1f / hz)[0];
+                    length = Vector2.Distance(seat.Bead, seat.Mark);
+                    if (i > 0)
+                    {
+                        Assert.LessOrEqual(MathF.Abs(length - before), LabelCircle.Travel(1f / hz) + 1, "It glides");
+                    }
+                }
+                return length;
+            }
+        }
+
+        [Test]
+        public void AClockThatHadToGoIsBackAsSoonAsItHasRoom()
+        {
+            var clock = new[] { Labels(false, Middle, Middle)[1] };
+            Assert.AreEqual(1, _places.Place(Shut(0), clock, 4, 0).Length);
+            for (var i = 1; i < 30; i++)
+            {
+                Assert.AreEqual(0, _places.Place(Shut(500), clock, 4, i / 30.0).Length);
+            }
+            var back = _places.Place(Shut(0), clock, 4, 1);
+            Assert.AreEqual(1, back.Length);
+            Assert.Less(Vector2.Distance(_places.Goals[0].Bead, _places.Goals[0].Mark), Usual);
+        }
+
         // A point, or an edge of the ship, that goes to and fro by less than the margin.
         [Test]
         public void ATremblingPointAtTheEdgeOfTheShipDoesNotMoveItsLabelToAndFro([Values(0, 1)] int moving)
@@ -113,6 +194,22 @@ namespace SpaceJunkyard.Tests.Flight
                 }
                 Assert.LessOrEqual(changes, 1, $"At {x}");
             }
+        }
+
+        private static readonly Vector2 Middle = new(418, 187);
+
+        // The point shows through a hole between four panels that reach this far out.
+        private static LabelView Shut(float reach)
+        {
+            const float hole = 28;
+            var sky = Sky(false);
+            var (thick, off) = (new Vector2(reach - hole, 2 * reach), (reach + hole) / 2);
+            var panels = reach == 0 ? Array.Empty<LabelBox>() : new[]
+            {
+                new LabelBox(Middle - new Vector2(off, 0), thick), new LabelBox(Middle + new Vector2(off, 0), thick),
+                new LabelBox(Middle - new Vector2(0, off), new Vector2(thick.Y, thick.X)), new LabelBox(Middle + new Vector2(0, off), new Vector2(thick.Y, thick.X))
+            };
+            return new LabelView(sky, sky.Center, Focal(false), Depth - 5, panels, default, default);
         }
 
         private static LabelView View(bool small, float reach, bool panels = true)

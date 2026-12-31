@@ -150,6 +150,8 @@ namespace SpaceJunkyard.Presentation.Flight
         private const float ShipCost = 20;
         // It comes down from the ship only when there is this much more sky than it needs.
         private const float ShipMargin = 12;
+        // So long a nearer place has to stay free before a label that went farther out comes in to it.
+        private const float ComeInAfter = 0.3f;
         private const float DirectionRoom = 18;
         // A label that already stands too close may still leave.
         private const int StepsToLeave = 2;
@@ -169,14 +171,16 @@ namespace SpaceJunkyard.Presentation.Flight
         private readonly (LabelPresence Share, Vector2 Offset)[] _letters;
         private readonly (Vector2 Point, Vector2 Offset, bool Arrow)[] _anchors;
         private readonly bool?[] _inView;
-        private readonly bool[] _overShip;
+        // Where each one rests: over the ship, how much farther out than usual, and how long there has been room farther in.
+        private readonly (bool OverShip, float Extra, float Free)[] _rests;
         private readonly int[] _keys;
         private int _count;
         private int _total;
         private double? _last;
         private bool _clockJoined;
         // The best place that a label cannot turn to without crossing another one.
-        private (float Cost, LabelSeat Seat) _beyond;
+        private (float Cost, float Extra, LabelSeat Seat) _beyond;
+        private float _seconds;
         private (Vector2 Here, Vector2 There)? _directions;
 
         internal LabelPointer? Pointer { get; private set; }
@@ -196,7 +200,7 @@ namespace SpaceJunkyard.Presentation.Flight
             _letters = new (LabelPresence, Vector2)[capacity];
             _anchors = new (Vector2, Vector2, bool)[capacity];
             _inView = new bool?[capacity];
-            _overShip = new bool[capacity];
+            _rests = new (bool, float, float)[capacity];
             _keys = new int[capacity];
             Array.Fill(_keys, -1);
         }
@@ -208,7 +212,7 @@ namespace SpaceJunkyard.Presentation.Flight
             Array.Clear(_folds, 0, _folds.Length);
             Array.Clear(_scales, 0, _scales.Length);
             Array.Clear(_inView, 0, _inView.Length);
-            Array.Clear(_overShip, 0, _overShip.Length);
+            Array.Clear(_rests, 0, _rests.Length);
             Array.Fill(_keys, -1);
             Pointer = null;
             Moving = false;
@@ -224,7 +228,7 @@ namespace SpaceJunkyard.Presentation.Flight
                 _circles[slot] = default;
                 _folds[slot] = default;
                 _scales[slot] = 0;
-                _overShip[slot] = false;
+                _rests[slot] = default;
             }
         }
 
@@ -233,6 +237,7 @@ namespace SpaceJunkyard.Presentation.Flight
         {
             var seconds = _last.HasValue ? Math.Min(frame, (float)(now - _last.Value)) : 0;
             _last = now;
+            _seconds = seconds;
             _count = 0;
             Pointer = null;
             Moving = false;
@@ -246,7 +251,7 @@ namespace SpaceJunkyard.Presentation.Flight
                 if (mark.Visible && !mark.Joined && TryPlace(view, ref mark))
                 {
                     _goals[_count] = mark.Seat;
-                    _overShip[Slot(mark.Seat.Key)] = OverShip(view, mark.Seat);
+                    _rests[Slot(mark.Seat.Key)].OverShip = OverShip(view, mark.Seat);
                     _seats[_count++] = Follow(mark.Seat, seconds);
                 }
             }
@@ -452,7 +457,7 @@ namespace SpaceJunkyard.Presentation.Flight
             _placed[free] = false;
             _scales[free] = 0;
             _inView[free] = null;
-            _overShip[free] = false;
+            _rests[free] = default;
             return free;
         }
 
@@ -470,14 +475,34 @@ namespace SpaceJunkyard.Presentation.Flight
             }
             var angle = LabelCircle.Direction(wish);
             var weight = mark.Seat.InRing ? 2 : Math.Clamp(wish.Length() / FullOutward, LeastOutward, 1);
-            var slot = Slot(mark.Seat.Key);
-            return Search(view, ref mark.Seat, angle, weight, slot, false) ||
-                essential && Search(view, ref mark.Seat, angle, weight, slot, true);
+            ref var rest = ref _rests[Slot(mark.Seat.Key)];
+            var near = mark.Seat;
+            if (!Search(view, ref near, angle, weight, essential, 0, out var extra))
+            {
+                return false;
+            }
+            rest.Free = extra < rest.Extra ? rest.Free + _seconds : 0;
+            if (rest.Free > 0 && rest.Free < ComeInAfter &&
+                Search(view, ref mark.Seat, angle, weight, essential, rest.Extra, out var still) && still == rest.Extra)
+            {
+                Moving = true;
+                return true;
+            }
+            (mark.Seat, rest.Extra, rest.Free) = (near, extra, 0);
+            return true;
         }
 
-        private bool Search(LabelView view, ref LabelSeat seat, float wish, float weight, int slot, bool underPanel)
+        private bool Search(LabelView view, ref LabelSeat seat, float wish, float weight, bool essential, float least, out float found)
+        {
+            return Within(view, ref seat, wish, weight, false, least, out found) ||
+                essential && Within(view, ref seat, wish, weight, true, least, out found);
+        }
+
+        // The nearest distance with a place, but none nearer than the least.
+        private bool Within(LabelView view, ref LabelSeat seat, float wish, float weight, bool underPanel, float least, out float found)
         {
             var half = seat.Size() / 2;
+            var slot = Slot(seat.Key);
             _beyond.Cost = float.PositiveInfinity;
             foreach (var extra in Steps)
             {
@@ -486,11 +511,13 @@ namespace SpaceJunkyard.Presentation.Flight
                 {
                     break;
                 }
-                if (AtDistance(view, ref seat, wish, weight, slot, underPanel, half, extra))
+                if (extra >= least && AtDistance(view, ref seat, wish, weight, slot, underPanel, half, extra))
                 {
+                    found = extra;
                     return true;
                 }
             }
+            found = _beyond.Extra;
             if (float.IsPositiveInfinity(_beyond.Cost))
             {
                 return false;
@@ -554,7 +581,7 @@ namespace SpaceJunkyard.Presentation.Flight
                 // Rather a place farther out that it can turn to.
                 if (cost + extra < _beyond.Cost)
                 {
-                    _beyond = (cost + extra, seat);
+                    _beyond = (cost + extra, extra, seat);
                 }
             }
             else if (cost + detour < bestCost)
@@ -565,7 +592,7 @@ namespace SpaceJunkyard.Presentation.Flight
 
         private bool OverShip(LabelView view, LabelSeat seat)
         {
-            return view.OverShip(seat.Box, _overShip[Slot(seat.Key)] ? LabelCircle.Gap + ShipMargin : LabelCircle.Gap);
+            return view.OverShip(seat.Box, _rests[Slot(seat.Key)].OverShip ? LabelCircle.Gap + ShipMargin : LabelCircle.Gap);
         }
 
         private LabelWay Way(LabelView view, LabelSeat seat, float angle, float distance, out float detour)

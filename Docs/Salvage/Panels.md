@@ -86,7 +86,7 @@ Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`
 
 - **It turns to free sky around its point.** With none at its usual distance, about 50 points from the target and 40 from the ring, it rests over the ship there instead of going farther out. It goes back once there are 12 points of sky more than it needs, so it does not go to and fro at the edge.
 - **The ship counts as the square around its ball** (`ShipExtent`). A turn or a wing that sweeps past does not change that, so it moves no label.
-- **Panels and other labels are never covered.** Where they are in the way, it goes up to 34 points farther out. Only squeezed between panels, the label of the target or the ring goes on, up to 165 points.
+- **Panels and other labels are never covered.** Where they are in the way, it goes up to 34 points farther out. Only squeezed between panels, the label of the target or the ring goes on, up to 165 points. It glides back in once there has been room nearer to its point for 0.3 seconds.
 - **The arrow is for a target beyond the edge or under a panel,** and for one so squeezed between panels that no place is left.
 
 **In flight a label does not turn across one that ranks before it** (`LabelSeats`, in the order target, clock, burn, Pe, Ap):
