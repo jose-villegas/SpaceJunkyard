@@ -4,7 +4,6 @@ using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.UI.Messages;
 using SpaceJunkyard.Presentation.UI.Skin;
-using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
@@ -179,7 +178,7 @@ namespace SpaceJunkyard.Presentation.Flight
 
         private void ShowCash(long cash)
         {
-            _cash.Show(ShipyardHud.Dollars(cash), cash.CompareTo(_balance));
+            _cash.Show(MoneyText.Dollars(cash), cash.CompareTo(_balance));
             _balance = cash;
             _money.Value = Short(cash);
         }
@@ -190,7 +189,7 @@ namespace SpaceJunkyard.Presentation.Flight
             return cash switch
             {
                 <= -1000 => $"-{Short(RoundUp(-cash))}",
-                < 0 => ShipyardHud.Dollars(cash),
+                < 0 => MoneyText.Dollars(cash),
                 < 1000 => $"${cash}",
                 < 10_000 => Tenths(cash / 100, "k"),
                 < 1_000_000 => $"${cash / 1000}k",

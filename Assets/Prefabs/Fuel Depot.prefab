@@ -102,7 +102,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 44786063e43ae60459ee08ad0664faeb, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Garbage.FuelDepotAuthoring
+  m_EditorClassIdentifier: SpaceJunkyard::SpaceJunkyard.World.Garbage.FuelDepotAuthoring
   _dockDistance: 3.5
   _fullTankSeconds: 120
   _price: 600

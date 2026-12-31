@@ -554,7 +554,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a7527f040fe7bd348b45e72b71d9830e, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.Menu.Launcher
+  m_EditorClassIdentifier: SpaceJunkyard.Presentation::SpaceJunkyard.Presentation.Menu.Launcher
   _camera: {fileID: 1261811454}
   _ship: {fileID: 8819698026865426746}
   _sky: {fileID: 249781255}

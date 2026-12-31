@@ -1004,6 +1004,7 @@ namespace SpaceJunkyard.Tests.SavedGames
             var classes = new HashSet<Type>();
             Collect(typeof(GameSave), classes);
             var kept = File.ReadAllText("Assets/link.xml");
+            StringAssert.Contains($"<assembly fullname=\"{typeof(GameSave).Assembly.GetName().Name}\">", kept);
             foreach (var type in classes)
             {
                 StringAssert.Contains($"\"{type.FullName}\" preserve=\"all\"", kept);

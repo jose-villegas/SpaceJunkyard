@@ -135,7 +135,7 @@ namespace SpaceJunkyard.Tests.Screens
                 for (var i = 0; i < 5; i++)
                 {
                     yield return null;
-                    var bead = tag.parent.Q<OrbitBead>().worldBound.center;
+                    var bead = tag.parent.Q<Label>(className: "bead").worldBound.center;
                     Assert.Less(Vector2.Distance(place.Bead, bead), 1, $"{name}: the drawn bead stays on its pointer");
                     Assert.Less(Vector2.Distance(first, place.Bead - place.Mark), 1, $"{name}: no correction after showing");
                 }
