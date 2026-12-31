@@ -19,7 +19,7 @@ namespace SpaceJunkyard.Presentation
         private const float ShadeSpread = 1.5f;
 
         internal static void Draw(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, Color face,
-            float scale = 1, float opacity = 1, bool strong = false, bool pin = false, float inkSize = 1, float dot = 1)
+            float scale = 1, float opacity = 1, bool strong = false, float inkSize = 1, float dot = 1)
         {
             var delta = mark - centre;
             var distance = delta.magnitude;
@@ -29,7 +29,7 @@ namespace SpaceJunkyard.Presentation
             }
             var direction = delta / distance;
             var side = new Vector2(-direction.y, direction.x);
-            var reach = (pin ? LabelCircle.Pin : LabelCircle.Tip) * scale;
+            var reach = LabelCircle.Tip * scale;
             var end = centre + direction * Mathf.Min(distance, reach);
             var tint = OrbitColors.Tint(opacity);
             // Painter2D has no blur. Widen the silhouette in three increasingly faint layers.

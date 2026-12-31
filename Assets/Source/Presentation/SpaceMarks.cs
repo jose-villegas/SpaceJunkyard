@@ -639,7 +639,7 @@ namespace SpaceJunkyard.Presentation
                 if (start != stop)
                 {
                     _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale * size, opacity,
-                        _beat.Still && seat.First == _beat.Sign, seat.Pin, inkSize: size, dot: dot);
+                        _beat.Still && seat.First == _beat.Sign, inkSize: size, dot: dot);
                 }
             }
         }

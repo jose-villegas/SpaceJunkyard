@@ -37,7 +37,6 @@ namespace SpaceJunkyard.Presentation
         private bool _optional;
         private bool _left;
         private bool _tailDirty = true;
-        private bool _pin;
         private float _fold = 1;
         private OrbitBead _foldBead;
         private bool _foldLeft;
@@ -167,7 +166,6 @@ namespace SpaceJunkyard.Presentation
                 var places = seat.Places;
                 Show(value, seat.Kind, ref places, snap || changed, separator);
             }
-            _pin = seat.Pin;
             Arrange(seat);
             FoldTail(seat.Fold);
             PlaceInSpace(seat, presence);
@@ -227,7 +225,7 @@ namespace SpaceJunkyard.Presentation
 
         internal void FoldTail(float share)
         {
-            var fixedBead = _pin ? _bead : First;
+            var fixedBead = First;
             if (share == _fold && fixedBead == _foldBead && _foldLeft == _left)
             {
                 return;
@@ -365,16 +363,16 @@ namespace SpaceJunkyard.Presentation
             style.transformOrigin = new TransformOrigin(_root.x, _root.y);
         }
 
-        // The caller paints this behind the objects the line might cross. A pin is one long tip as far as that will reach.
+        // The caller paints this behind the objects the line might cross.
         internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1,
-            float opacity = 1, bool strong = false, bool pin = false, float inkSize = 1, float dot = 1)
+            float opacity = 1, bool strong = false, float inkSize = 1, float dot = 1)
         {
             if (_tail == null)
             {
                 var size = _bead.layout.size;
                 scale *= size.y / FlightHeight;
             }
-            LabelPointerInk.Draw(pen, centre, mark, colors, ClayFaces.Colour(_bead) ?? colors.Target, scale, opacity, strong, pin, inkSize, dot);
+            LabelPointerInk.Draw(pen, centre, mark, colors, ClayFaces.Colour(_bead) ?? colors.Target, scale, opacity, strong, inkSize, dot);
         }
 
         private Label Part(string kind)

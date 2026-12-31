@@ -36,8 +36,6 @@ namespace SpaceJunkyard.Presentation
         internal Vector2 Mark;
         internal float Radius;
         internal float Scale;
-        // The clock at its own point. Its line ends in the middle of the ring, not at an edge.
-        internal bool Pin;
         internal bool Arrow;
         internal LabelWay Way;
         // The point of the Pe or Ap that a flame has taken, and how far its line has moved over to it.
@@ -46,6 +44,8 @@ namespace SpaceJunkyard.Presentation
         internal LabelBox Box;
 
         internal readonly bool IsClock => First == LabelSign.Timer || Second == LabelSign.Timer;
+        // A clock at its own point, alone or beside Pe or Ap. Its line ends in the middle of the ring, not at an edge.
+        internal readonly bool InRing => First == LabelSign.Timer || Second == LabelSign.Timer && (First == LabelSign.Pe || First == LabelSign.Ap);
         internal readonly float TailStart => Second == LabelSign.None
             ? BeadWidth(First) / 2
             : BeadWidth(First) + 1 + BeadWidth(Second) / 2;
@@ -62,16 +62,16 @@ namespace SpaceJunkyard.Presentation
             Mark = mark;
         }
 
-        // To the bead that stands above or below the point: the clock on its pin, otherwise the first one.
+        // Always to the first sign: it runs on the circle, and tip and line come out of it.
         internal readonly Vector2 BeadOffset(Vector2 half)
         {
-            var head = (Pin ? TailStart : BeadWidth(First) / 2) * Scale;
+            var head = BeadWidth(First) / 2 * Scale;
             return new Vector2(Left ? head - half.X : half.X - head, 0);
         }
 
         internal readonly Vector2 LeaderEnd(bool corners, float markScale = 1)
         {
-            if (Pin)
+            if (InRing)
             {
                 return Mark;
             }
@@ -148,6 +148,7 @@ namespace SpaceJunkyard.Presentation
         // A label that already stands too close may still leave.
         private const int StepsToLeave = 2;
         private const float WayGap = 2;
+        private const float LettersRoom = 10;
         private const float JoinedMargin = 4;
         private const float ScaleTravel = 5f / 13;
         private static readonly float[] Steps = { 0, 15, 34, 56, 84, 112, 144, 165 };
@@ -157,6 +158,7 @@ namespace SpaceJunkyard.Presentation
         private readonly LabelCircle[] _circles;
         private readonly bool[] _placed;
         private readonly LabelFold[] _folds;
+        private readonly LabelSign[] _firsts;
         private readonly float[] _scales;
         private readonly (LabelPresence Share, Vector2 Offset)[] _letters;
         private readonly (Vector2 Point, Vector2 Offset, bool Arrow)[] _anchors;
@@ -182,6 +184,7 @@ namespace SpaceJunkyard.Presentation
             _circles = new LabelCircle[capacity];
             _placed = new bool[capacity];
             _folds = new LabelFold[capacity];
+            _firsts = new LabelSign[capacity];
             _scales = new float[capacity];
             _letters = new (LabelPresence, Vector2)[capacity];
             _anchors = new (Vector2, Vector2, bool)[capacity];
@@ -278,8 +281,7 @@ namespace SpaceJunkyard.Presentation
                 _inView[slot] = mark.Visible;
                 var seat = new LabelSeat
                 {
-                    Key = item.Key, Mark = point, Radius = item.Radius, First = item.Sign, Number = item.Number,
-                    Pin = item.Sign == LabelSign.Timer
+                    Key = item.Key, Mark = point, Radius = item.Radius, First = item.Sign, Number = item.Number
                 };
                 if (item.Number is int value)
                 {
@@ -361,14 +363,17 @@ namespace SpaceJunkyard.Presentation
             return Math.Max(offset.X, offset.Y) <= room;
         }
 
+        // They leave a little farther out than they join, so that a trembling distance changes nothing.
         private void JoinLetters(ref Mark timed)
         {
+            var slot = Slot(timed.Candidate.Key);
             for (var i = 0; i < _total; i++)
             {
                 ref var mark = ref _marks[i];
                 var sign = mark.Candidate.Sign;
+                var room = LettersRoom + (_scales[slot] > 0 && _firsts[slot] == sign ? JoinedMargin : 0);
                 if (!mark.Visible || mark.Joined || (sign != LabelSign.Pe && sign != LabelSign.Ap) ||
-                    Vector2.DistanceSquared(mark.Seat.Mark, timed.Seat.Mark) >= 100)
+                    Vector2.DistanceSquared(mark.Seat.Mark, timed.Seat.Mark) >= room * room)
                 {
                     continue;
                 }
@@ -441,18 +446,18 @@ namespace SpaceJunkyard.Presentation
 
         private bool Choose(LabelView view, ref Mark mark)
         {
-            var essential = mark.Candidate.MayPoint || mark.Seat.Pin;
+            var essential = mark.Candidate.MayPoint || mark.Seat.InRing;
             var wish = mark.Candidate.Outward;
             if (Pointer.HasValue && mark.Candidate.MayPoint)
             {
                 wish = view.Sky.Center - mark.Seat.Mark;
             }
-            else if (mark.Seat.Pin || wish.LengthSquared() == 0)
+            else if (mark.Seat.InRing || wish.LengthSquared() == 0)
             {
                 wish = -Vector2.UnitY;
             }
             var angle = LabelCircle.Direction(wish);
-            var weight = mark.Seat.Pin ? 2 : Math.Clamp(wish.Length() / FullOutward, LeastOutward, 1);
+            var weight = mark.Seat.InRing ? 2 : Math.Clamp(wish.Length() / FullOutward, LeastOutward, 1);
             var slot = Slot(mark.Seat.Key);
             return Search(view, ref mark.Seat, angle, weight, slot, essential, false) ||
                 essential && Search(view, ref mark.Seat, angle, weight, slot, true, true);
@@ -514,6 +519,11 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var ray = LabelCircle.Ray(angle);
+            // Leaning towards its point, it needs a line steep enough not to run behind its own second sign or number.
+            if (left == ray.X > 0 && MathF.Abs(ray.Y) * LabelSeat.BeadWidth(seat.First) * seat.Scale < MathF.Abs(ray.X) * half.Y * 2)
+            {
+                return;
+            }
             seat.Left = left;
             var corners = IsTarget(seat) && !seat.Arrow;
             var distance = Reach(seat, ray, corners) + extra;
@@ -600,7 +610,14 @@ namespace SpaceJunkyard.Presentation
             at = FitShown(seat, at, carried, previous > 0, seconds);
             _anchors[slot] = (seat.Mark, at, seat.Arrow);
             ref var fold = ref _folds[slot];
-            seat.Fold = fold.Follow(seat.Left, seconds, UiMotion.Reduced);
+            // Another first sign has come: the rest folds out beside it instead of jumping there.
+            var renamed = previous > 0 && _firsts[slot] != seat.First;
+            if (renamed)
+            {
+                fold.Close();
+            }
+            _firsts[slot] = seat.First;
+            seat.Fold = fold.Follow(seat.Left, renamed ? 0 : seconds, UiMotion.Reduced);
             seat.Left = fold.Left;
             var size = seat.Size();
             seat.Box = new LabelBox(seat.Mark + at + seat.BeadOffset(size / 2), size);
@@ -647,7 +664,7 @@ namespace SpaceJunkyard.Presentation
         private static float Reach(LabelSeat seat, Vector2 ray, bool corners)
         {
             var edge = corners ? LabelCircle.Edge(ray, new Vector2(seat.Radius + LabelSeat.CornerStroke)) : seat.Radius;
-            return edge + 1 + ((seat.Pin ? LabelCircle.Pin : LabelCircle.Tip) + LabelCircle.Line) * seat.Scale;
+            return edge + 1 + (LabelCircle.Tip + LabelCircle.Line) * seat.Scale;
         }
 
         private bool Free(LabelView view, LabelSeat seat, bool corners, bool underPanel)
