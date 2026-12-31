@@ -178,7 +178,6 @@ fleet.buy = Koop ${n}
 tip.paid = Cellen verkocht: {n}
 yard.refitCost = Ombouwkosten
 yard.cancel = Annuleren
-yard.dismiss = Annuleren
 yard.refitHint = Voeg onderdelen toe of wissel ze. Vervangen delen tellen mee.
 yard.reserve = Te weinig brandstof voor een depot
 yard.refused = De ombouw van het schip is mislukt

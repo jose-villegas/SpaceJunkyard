@@ -31,7 +31,7 @@
     height: 82px;
     color: var(--title-accent);
 }
-#menu Button, #language-popup Button, #question Button {
+#menu Button, #language-popup Button {
     background-image: none;
     -unity-font-style: bold;
     font-size: 21px;
@@ -56,7 +56,7 @@
 #menu .offered #continue {
     display: flex;
 }
-#continue-reason, #question-note {
+#continue-reason {
     font-size: 18px;
     color: var(--text);
     margin: 0;
@@ -191,7 +191,7 @@
 #choices .selected {
     --kind: "pushed";
 }
-#choices Button.locked, #question-answers .plain.locked {
+#choices Button.locked {
     --kind: "none";
 }
 #choices Button.selected.locked {
@@ -199,8 +199,7 @@
 }
 /* Where the keys are. */
 .with-keys #choices Button:focus {
-    border-width: 3px;
-    border-color: var(--focus);
+    --focus-ring: var(--focus);
 }
 #header, #volumes, #size, #languages {
     flex-shrink: 0;
@@ -219,11 +218,10 @@
 }
 /* Where the keys come back to once the languages close, and the volume, where they stay for some presses. */
 .with-keys #menu #language-choice:focus, .with-keys #menu #volumes Button:focus {
-    border-width: 3px;
-    border-color: var(--focus);
+    --focus-ring: var(--focus);
 }
 /* The languages in a pop-up over everything else, which dims; a tap on the dim closes it. */
-#language-popup, #question {
+#language-popup {
     display: none;
     position: absolute;
     left: 0;
@@ -232,11 +230,11 @@
     bottom: 0;
     background-color: var(--dim-languages);
 }
-#language-safe, #question-safe {
+#language-safe {
     justify-content: center;
     align-items: center;
 }
-#language-card, #question-card {
+#language-card {
     --kind: "panel";
     --face: var(--panel);
     border-radius: var(--round-panel);
@@ -267,52 +265,12 @@
     /* The way back ends where the right column of the list does. */
     padding: 0 4px 0 13px;
 }
-#language-title, #question-ask {
+#language-title {
     font-size: 22px;
     -unity-font-style: bold;
     color: var(--text);
     margin: 0;
     padding: 0;
-}
-#question {
-    opacity: 0;
-    transition: opacity 0.15s;
-}
-#question.open {
-    display: flex;
-}
-#question.seen {
-    opacity: 1;
-}
-#question-card {
-    width: 640px;
-    max-width: 94%;
-    max-height: 94%;
-    padding: 20px 14px 14px;
-}
-#question-card Label {
-    margin: 0 6px;
-    white-space: normal;
-}
-#question-card #question-note {
-    margin: 6px 6px 12px;
-}
-/* As wide as one another, and high enough for the longest words of any language. */
-#question-answers {
-    flex-direction: row;
-    align-items: stretch;
-}
-#question #question-answers Button {
-    flex-grow: 1;
-    flex-basis: 0;
-    min-width: 0;
-    height: auto;
-    min-height: 56px;
-    font-size: 18px;
-    white-space: normal;
-}
-#question-answers .plain {
-    --kind: "button-words";
 }
 #language-popup #language-close {
     min-width: 120px;
@@ -465,18 +423,6 @@
 }
 #menu.compact #sizes Button, #menu.compact #language-choice {
     min-width: 0;
-    font-size: 16px;
-}
-#question-safe.compact #question-card {
-    padding: 12px 8px 8px;
-}
-#question-safe.compact #question-note {
-    font-size: 16px;
-}
-#question #question-safe.compact #question-answers Button {
-    min-height: 48px;
-    margin: 4px;
-    padding: 4px 6px;
     font-size: 16px;
 }
 #language-safe.compact #language-title {

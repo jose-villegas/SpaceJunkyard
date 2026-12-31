@@ -93,14 +93,14 @@ namespace SpaceJunkyard.Tests
             Press("save");
             SelectPart("hold.standard");
             Press("blend");
-            StartOver();
+            yield return StartOver();
             Tap("tank.standard");
             AssertJoin(true);
             OpenSaved();
             AssertJoin(null);
             Tap("tank.standard");
             AssertJoin(false);
-            StartOver();
+            yield return StartOver();
             Tap("tank.standard");
             AssertJoin(false);
             LoadMochi();

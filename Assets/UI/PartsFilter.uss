@@ -57,8 +57,7 @@
     justify-content: center;
 }
 .with-keys .filter-choice:focus, .with-keys #parts-filter:focus, .with-keys #parts-count:focus {
-    border-width: 2px;
-    border-color: var(--focus);
+    --focus-ring: var(--focus);
 }
 .filter-choice Label {
     width: 100%;

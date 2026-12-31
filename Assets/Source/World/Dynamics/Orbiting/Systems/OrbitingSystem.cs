@@ -68,7 +68,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
                 }
                 flight.Advance(ref orbit, body.Mass, DeltaTime);
                 transform.Position = orbit.CalculateCurrentEllipticalPosition(default);
-                transform.Rotation = quaternion.RotateY((float)flight.Heading);
+                transform.Rotation = quaternion.RotateY((float)flight.Attitude);
             }
         }
 

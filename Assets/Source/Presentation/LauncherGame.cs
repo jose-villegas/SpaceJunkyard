@@ -84,7 +84,7 @@ namespace SpaceJunkyard.Presentation
                 _stored = stored;
                 _unread = stored.State == StoredState.Unknown;
                 _fleet?.Dispose();
-                _fleet = stored.Loadable && !_refused ? new FleetClay(stored.Save, Photograph) { Revision = stored.Revision } : null;
+                _fleet = stored.Loadable && !_refused ? new FleetClay(stored.Save, Photograph, _catalog) { Revision = stored.Revision } : null;
                 ShowGame();
                 await CheckSaved();
             }

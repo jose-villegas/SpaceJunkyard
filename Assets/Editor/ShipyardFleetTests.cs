@@ -918,7 +918,7 @@ namespace SpaceJunkyard.Tests
             }
             yield return Pass(Question.SettleSeconds);
             // By finger, or the refusal is not felt.
-            Tap(Asked.Q("ask-do").worldBound.center);
+            Tap(Asked.Q("ask-yes").worldBound.center);
             yield return Hear("the answer", "Tap");
             motor.Pulses.Clear();
             SetCash(100);
@@ -933,7 +933,7 @@ namespace SpaceJunkyard.Tests
             var again = _flight.Q<Button>("again");
             yield return Within(5, () => again.enabledSelf);
             yield return AskToBuy();
-            var buy = Asked.Q("ask-do").worldBound.center;
+            var buy = Asked.Q("ask-yes").worldBound.center;
             _heard.Clear();
             motor.Pulses.Clear();
             Touch(0, buy, TouchPhase.Began);
@@ -1137,7 +1137,7 @@ namespace SpaceJunkyard.Tests
             {
                 Assert.IsTrue(World.Exists(piece));
             }
-            Assert.AreEqual(2, World.GetBuffer<ExhaustPlume>(second).Length);
+            Assert.AreEqual(2, World.GetBuffer<EngineNozzle>(second).Length);
         }
     }
 }

@@ -35,6 +35,8 @@ flowchart TB
 
 **New game** asks first if the automatic save holds something that no save of the player has. Time alone does not count, only deals, orders, cargo and fuel (`OwnSaves.HoldsAsync`). It also asks if the automatic save cannot be read, after one more try (`Launcher.Play`).
 
+The shared `Question` card puts Save, Cancel and Don't save in that order. Cancel starts with focus and still works while Save is waiting. The launcher owns the save and the scene change; the card owns input and dismissal. An unreadable slot has only Cancel and New game.
+
 The files are in the folder `Games` of Unity's persistent data path (`GameStore`).
 
 ## A save that does not open
@@ -70,7 +72,7 @@ The files are in the folder `Games` of Unity's persistent data path (`GameStore`
 
 ## Versions
 
-`GameSaves.Version` is 3. **No other version is read.** With other fields a save would load halfway, with zeros in place of what is missing.
+`GameSaves.Version` is 4. It records the ship's attitude through a turn (`TurnFrom` and `TurnTrim`). **No other version is read.** Earlier campaigns require a new game; the yard blueprint format stays the same.
 
 | Change | `GameSaves.Version` |
 |---|---|

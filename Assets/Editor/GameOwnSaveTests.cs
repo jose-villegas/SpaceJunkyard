@@ -191,7 +191,7 @@ namespace SpaceJunkyard.Tests
             var save = Take(Flying());
             Store(save, GameSaves.Version);
             yield return OpenMenu();
-            var question = _home.panel.visualTree.Q("question");
+            var question = _home.panel.visualTree.Q("ask");
             var play = _home.Q<Button>("play");
             Assert.AreEqual(DisplayStyle.None, question.resolvedStyle.display);
             play.Focus();
@@ -200,15 +200,15 @@ namespace SpaceJunkyard.Tests
             yield return null;
             Assert.AreEqual(DisplayStyle.Flex, question.resolvedStyle.display);
             Assert.AreEqual(("Save first?", "The automatic save will be replaced.", "Save", "Don't save", "Cancel"),
-                (Words("question-ask"), Words("question-note"), Words("question-save"), Words("question-lose"), Words("question-cancel")));
-            CollectionAssert.AreEqual(new[] { "question-save", "question-cancel", "question-lose" },
+                (Words("ask-question"), Words("ask-note"), Words("ask-save"), Words("ask-yes"), Words("ask-cancel")));
+            CollectionAssert.AreEqual(new[] { "ask-save", "ask-cancel", "ask-yes" },
                 question.Query<Button>().ToList().Select(button => button.name));
             Assert.IsTrue(_home.enabledInHierarchy, "The screen behind stays as it is");
             foreach (var (direction, name) in new[]
                      {
-                         (NavigationMoveEvent.Direction.Left, "question-save"), (NavigationMoveEvent.Direction.Left, "question-save"),
-                         (NavigationMoveEvent.Direction.Previous, "question-lose"), (NavigationMoveEvent.Direction.Right, "question-lose"),
-                         (NavigationMoveEvent.Direction.Next, "question-save"), (NavigationMoveEvent.Direction.Right, "question-cancel")
+                         (NavigationMoveEvent.Direction.Left, "ask-save"), (NavigationMoveEvent.Direction.Left, "ask-save"),
+                         (NavigationMoveEvent.Direction.Previous, "ask-yes"), (NavigationMoveEvent.Direction.Right, "ask-yes"),
+                         (NavigationMoveEvent.Direction.Next, "ask-save"), (NavigationMoveEvent.Direction.Right, "ask-cancel")
                      })
             {
                 using var move = NavigationMoveEvent.GetPooled(direction);
@@ -219,24 +219,25 @@ namespace SpaceJunkyard.Tests
             }
             play.Focus();
             yield return null;
-            Assert.AreEqual(question.Q("question-cancel"), _home.panel.focusController.focusedElement);
+            Assert.AreEqual(question.Q("ask-cancel"), _home.panel.focusController.focusedElement);
 
-            SpaceJunkyardTests.Submit(question.Q<Button>("question-cancel"));
-            yield return null;
+            SpaceJunkyardTests.Submit(question.Q<Button>("ask-cancel"));
+            yield return SpaceJunkyardTests.AwaitChange(() => question.resolvedStyle.display == DisplayStyle.None);
             Assert.AreEqual(DisplayStyle.None, question.resolvedStyle.display);
             Assert.AreEqual(play, _home.panel.focusController.focusedElement);
             Assert.AreEqual(SceneNames.Launcher, SceneManager.GetActiveScene().name);
             Assert.IsEmpty(OwnNames(), "Cancel changes nothing");
 
             SpaceJunkyardTests.Submit(play);
-            yield return null;
+            yield return new WaitForSecondsRealtime(Question.SettleSeconds);
             _disk.Full = true;
             LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("could not be saved"));
-            SpaceJunkyardTests.Submit(question.Q<Button>("question-save"));
-            yield return SpaceJunkyardTests.AwaitChange(() => Words("question-ask") == "Not saved");
+            SpaceJunkyardTests.Submit(question.Q<Button>("ask-save"));
+            yield return SpaceJunkyardTests.AwaitChange(() => Words("ask-question") == "Not saved");
             Assert.AreEqual(SceneNames.Launcher, SceneManager.GetActiveScene().name, "Nothing goes on by itself");
             _disk.Full = false;
-            SpaceJunkyardTests.Submit(question.Q<Button>("question-save"));
+            yield return new WaitForSecondsRealtime(Question.SettleSeconds);
+            SpaceJunkyardTests.Submit(question.Q<Button>("ask-save"));
             yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
             Assert.AreEqual((StoredState.Ready, save.Game), (LoadOwn(1).State, LoadOwn(1).Save.Game));
 
@@ -266,15 +267,16 @@ namespace SpaceJunkyard.Tests
             var bytes = names.Select(Read).ToArray();
             yield return OpenMenu();
             SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+            yield return new WaitForSecondsRealtime(Question.SettleSeconds);
+            var question = _home.panel.visualTree.Q("ask");
+            SpaceJunkyardTests.Submit(question.Q<Button>("ask-save"));
+            yield return SpaceJunkyardTests.AwaitChange(() => question.Q<Label>("ask-question").text == "Not saved");
             yield return null;
-            var question = _home.panel.visualTree.Q("question");
-            SpaceJunkyardTests.Submit(question.Q<Button>("question-save"));
-            yield return SpaceJunkyardTests.AwaitChange(() => question.Q<Label>("question-ask").text == "Not saved");
-            yield return null;
-            StringAssert.StartsWith("All 10 places for your saves are taken.", question.Q<Label>("question-note").text);
-            Assert.AreEqual(DisplayStyle.None, question.Q("question-save").resolvedStyle.display);
+            StringAssert.StartsWith("All 10 places for your saves are taken.", question.Q<Label>("ask-note").text);
+            Assert.AreEqual(DisplayStyle.None, question.Q("ask-save").resolvedStyle.display);
             Assert.AreEqual(SceneNames.Launcher, SceneManager.GetActiveScene().name);
-            SpaceJunkyardTests.Submit(question.Q<Button>("question-lose"));
+            yield return new WaitForSecondsRealtime(Question.SettleSeconds);
+            SpaceJunkyardTests.Submit(question.Q<Button>("ask-yes"));
             yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
             CollectionAssert.AreEqual(names, OwnNames());
             for (var i = 0; i < names.Length; i++)
@@ -296,14 +298,15 @@ namespace SpaceJunkyard.Tests
                 (_home.Q<Label>("continue-reason").text, _home.Q<Button>("play").text, _home.Q("continue").enabledSelf));
             _disk.Locked = false;
             SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
-            var question = _home.panel.visualTree.Q("question");
+            var question = _home.panel.visualTree.Q("ask");
             yield return SpaceJunkyardTests.AwaitChange(() => question.resolvedStyle.display == DisplayStyle.Flex);
-            Assert.AreEqual("Save first?", question.Q<Label>("question-ask").text);
-            Assert.AreEqual(DisplayStyle.Flex, question.Q("question-save").resolvedStyle.display);
+            Assert.AreEqual("Save first?", question.Q<Label>("ask-question").text);
+            Assert.AreEqual(DisplayStyle.Flex, question.Q("ask-save").resolvedStyle.display);
             Assert.IsTrue(_home.Q("continue").enabledSelf, "It is there again");
             Assert.AreEqual(SceneNames.Launcher, SceneManager.GetActiveScene().name);
+            yield return new WaitForSecondsRealtime(Question.SettleSeconds);
             _disk.Slow = true;
-            SpaceJunkyardTests.Submit(question.Q<Button>("question-save"));
+            SpaceJunkyardTests.Submit(question.Q<Button>("ask-save"));
             // The system may end a paused app without another word.
             GameObject.Find("Launcher").SendMessage("OnApplicationPause", true);
             CollectionAssert.AreEqual(new[] { "save-1" }, OwnNames(), "On the disk already");
@@ -322,14 +325,15 @@ namespace SpaceJunkyard.Tests
             LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Locked"));
             yield return OpenMenu();
             SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
-            var question = _home.panel.visualTree.Q("question");
+            var question = _home.panel.visualTree.Q("ask");
             yield return SpaceJunkyardTests.AwaitChange(() => question.resolvedStyle.display == DisplayStyle.Flex);
             yield return null;
-            Assert.AreEqual(("Couldn't be loaded", "New game"), (question.Q<Label>("question-ask").text, question.Q<Button>("question-lose").text));
-            StringAssert.StartsWith("The save is kept.", question.Q<Label>("question-note").text);
-            Assert.AreEqual(DisplayStyle.None, question.Q("question-save").resolvedStyle.display);
+            Assert.AreEqual(("Couldn't be loaded", "New game"), (question.Q<Label>("ask-question").text, question.Q<Button>("ask-yes").text));
+            StringAssert.StartsWith("The save is kept.", question.Q<Label>("ask-note").text);
+            Assert.AreEqual(DisplayStyle.None, question.Q("ask-save").resolvedStyle.display);
             Assert.AreEqual(SceneNames.Launcher, SceneManager.GetActiveScene().name);
-            SpaceJunkyardTests.Submit(question.Q<Button>("question-lose"));
+            yield return new WaitForSecondsRealtime(Question.SettleSeconds);
+            SpaceJunkyardTests.Submit(question.Q<Button>("ask-yes"));
             yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
             _disk.Locked = false;
             CheckStays(GameStore.Auto, bytes);

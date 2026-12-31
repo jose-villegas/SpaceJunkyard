@@ -354,13 +354,17 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             yield return null;
             Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath), "The first press only asks");
-            StringAssert.Contains("Save again", Status(), "The check that ends leaves the question standing");
+            Assert.AreEqual("Replace the saved design?", _root.Q<Label>("ask-question").text);
+            Press("ask-cancel");
+            Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath), "Cancel leaves the saved design alone");
             Press("save");
+            yield return Seconds(Question.SettleSeconds);
+            Press("ask-yes");
             var agreed = File.ReadAllText(_yard.DraftPath);
             Assert.AreNotEqual(saved, agreed);
 
             // Each ship knows for itself where it came from.
-            StartOver();
+            yield return StartOver();
             Press("save");
             var own = File.ReadAllText(_yard.DraftPath);
             Assert.AreEqual(1, JsonUtility.FromJson<ShipBlueprint>(own).Parts.Count, "A fresh start is no cheat");
@@ -368,9 +372,15 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(16, Count());
             Press("save");
             Assert.AreEqual(own, File.ReadAllText(_yard.DraftPath), "Undo brought the cheated ship back");
+            Press("ask-cancel");
+            yield return Within(2, () => !Shown(_root.Q("ask")));
+            yield return LayoutSettles();
             Tap("tank.standard");
+            Assert.AreEqual(17, Count(), "A part can be added after Cancel");
             Press("save");
             Assert.AreEqual(own, File.ReadAllText(_yard.DraftPath), "An edit takes the question away, so it is asked again");
+            Press("ask-cancel");
+            yield return Within(2, () => !Shown(_root.Q("ask")));
 
             // Neither a save nor a file that fails makes the ship the player's own.
             LogAssert.ignoreFailingMessages = true;
@@ -383,10 +393,13 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("broken", File.ReadAllText(_yard.DraftPath));
             var folder = _yard.DraftPath;
             _yard.DraftPath = Path.Combine(folder, "draft.json");
-            Press("save");
+            yield return Seconds(Question.SettleSeconds);
+            Press("ask-yes");
             _yard.DraftPath = folder;
             Press("save");
             Assert.AreEqual("broken", File.ReadAllText(_yard.DraftPath), "The save before failed, so nothing was agreed");
+            Press("ask-cancel");
+            yield return Within(2, () => !Shown(_root.Q("ask")));
             LogAssert.ignoreFailingMessages = false;
 
             GameCheats.Menu.Open();
@@ -394,7 +407,7 @@ namespace SpaceJunkyard.Tests
             GameCheatsTests.Press("game.money", null);
             GameCheats.Menu.Close();
             yield return SpaceJunkyardTests.AwaitChange(() => _root.enabledInHierarchy);
-            StartOver();
+            yield return StartOver();
             Tap("tank.standard");
             Assert.AreEqual(start, _root.Q<Label>("left").text, "The money is the player's again");
         }

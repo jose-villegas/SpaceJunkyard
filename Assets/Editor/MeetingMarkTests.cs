@@ -53,6 +53,7 @@ namespace SpaceJunkyard.Tests
                 refusal.style.translate = new Translate(shift.x, shift.y);
                 yield return LayoutSettles();
                 Assert.IsTrue(refusal.worldBound.Contains(before.center));
+                yield return Within(3, () => !CheckSpaceClock(space, map).worldBound.Overlaps(refusal.worldBound));
                 var after = CheckSpaceClock(space, map);
                 Assert.IsFalse(after.worldBound.Overlaps(refusal.worldBound));
                 Assert.AreEqual(left, bridge.Trip.UntilMeeting);
@@ -95,7 +96,7 @@ namespace SpaceJunkyard.Tests
                 {
                     var stopped = view.Distance == distance;
                     distance = view.Distance;
-                    return stopped && !places.Gliding && double.IsPositiveInfinity(places.PinCheckAt);
+                    return stopped && !places.Moving;
                 });
                 var pin = seats[1];
                 Assert.IsTrue(pin.Pin);
@@ -106,15 +107,13 @@ namespace SpaceJunkyard.Tests
 
                 // Only for a moment. Then nothing moves any more, and the clock still has to come back.
                 refusal.style.translate = new Translate(shift.x, shift.y);
-                yield return Within(3, () => !Upright());
+                yield return Within(3, () => !Upright() && !places.Moving);
                 refusal.style.translate = StyleKeyword.Null;
                 yield return LayoutSettles();
-                yield return Within(3, () => !places.Gliding);
-                Assert.IsFalse(Upright(), "Not at once");
-                Assert.AreEqual(double.PositiveInfinity, places.RecheckAt, "The label of the target does not wake the view");
+                Assert.IsFalse(Upright(), "It turns instead of jumping to its new place");
                 yield return Within(3, Upright);
 
-                bool Upright() => System.Numerics.Vector2.Distance(seats[1].Box.Center, pin.Box.Center) < 1;
+                bool Upright() => System.Numerics.Vector2.Distance(seats[1].Bead, pin.Bead) < 1;
             }
             finally
             {
@@ -274,7 +273,7 @@ namespace SpaceJunkyard.Tests
             yield return ZoomOutToMeeting();
             var properties = new MaterialPropertyBlock();
             var eye = Camera.main;
-            yield return Within(5, () => ring.enabled);
+            yield return Within(5, RingAtFullSize);
             Vector3 meeting = trip.Meeting.Local;
             Assert.Less(Vector3.Distance(current.transform.TransformPoint(meeting), ring.transform.position), 0.02f);
             CheckLies();
@@ -290,6 +289,12 @@ namespace SpaceJunkyard.Tests
             yield return Seconds(1);
 
             float Seen() => ring.transform.lossyScale.x / ring.transform.localPosition.z;
+
+            bool RingAtFullSize()
+            {
+                ring.GetPropertyBlock(properties);
+                return ring.enabled && properties.GetFloat("_Opacity") == 1;
+            }
 
             // In the plane of the orbit, or raised out of it just enough to stay open.
             void CheckLies()
@@ -321,9 +326,8 @@ namespace SpaceJunkyard.Tests
                 {
                     Assert.IsFalse(label.ClassListContains("shown"));
                 }
-                // The sign and its ground turn away as one, with full contrast until both are gone.
-                yield return Within(5, () => face.resolvedStyle.scale.value.y < 0.001f);
-                Assert.AreEqual(1, face.resolvedStyle.opacity);
+                // There is no longer a point to lead to, so the complete label leaves with it.
+                yield return Within(3, () => face.resolvedStyle.visibility == Visibility.Hidden);
             }
             finally
             {
@@ -426,14 +430,17 @@ namespace SpaceJunkyard.Tests
             Assert.IsNotNull(tail);
             Assert.IsNull(ClayFaces.Colour(label));
             Assert.AreEqual(PaletteTests.Named("panel"), (Color32)ClayFaces.Colour(tail).Value);
-            var bead = label.Query<Label>(className: "bead").Last().layout;
+            var bead = label.Query<OrbitBead>().Where(item => item.Sign == LabelSign.Timer).First().layout;
+            var left = label.ClassListContains("leans-left");
             Assert.AreEqual(21, bead.height, 1);
             Assert.AreEqual(18, tail.layout.height, 1);
-            Assert.AreEqual(bead.center.x, tail.layout.xMin, 1);
+            Assert.AreEqual(bead.center.x, left ? tail.layout.xMax : tail.layout.xMin, 1);
             Assert.AreEqual(bead.center.y, tail.layout.center.y, 1);
-            Assert.AreEqual(4, label.Q(className: "whole").layout.xMin - bead.xMax, 1);
+            var digits = label.Q(className: "whole").layout;
+            var fraction = label.Q(className: "fraction").layout;
+            Assert.AreEqual(4, left ? bead.xMin - fraction.xMax : digits.xMin - bead.xMax, 1);
             CheckSeparator(label);
-            return (tail.layout.width, tail.layout.xMax - label.Q(className: "fraction").layout.xMax);
+            return (tail.layout.width, left ? digits.xMin - tail.layout.xMin : tail.layout.xMax - fraction.xMax);
         }
 
         private static FloatingLabel CheckSpaceClock(VisualElement space, VisualElement mapClock)
