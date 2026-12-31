@@ -8,7 +8,7 @@ namespace SpaceJunkyard.Presentation.Editor
 {
     // Refuses a yard that cannot be read. YardCheck looks at how it fits its parts, which may not be imported yet here. The game
     // shows the picture of a yard and never needs the file.
-    [ScriptedImporter(3, YardDefinition.What)]
+    [ScriptedImporter(4, YardDefinition.What)]
     internal sealed class YardImporter : DefinitionImporter
     {
         private const string Bay = "Assets/Yards/yard.bay.yard";
@@ -22,7 +22,7 @@ namespace SpaceJunkyard.Presentation.Editor
 
         private protected override int MostBytes => YardDefinition.MostBytes;
 
-        private protected override Object[] Bake(string text, string file)
+        private protected override Object[] Bake(string text, string file, AssetImportContext context)
         {
             var yard = YardDefinition.Read(text);
             ExpectId(yard.Id, file);
