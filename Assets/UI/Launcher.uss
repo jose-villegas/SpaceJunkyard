@@ -65,9 +65,6 @@
     width: 22px;
     height: 22px;
 }
-#home .does-go > .waiting-dots > .dot {
-    background-color: var(--go-ink);
-}
 #continue-reason {
     font-size: 18px;
     color: var(--text);
