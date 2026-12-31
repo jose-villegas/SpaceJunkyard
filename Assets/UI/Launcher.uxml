@@ -4,7 +4,7 @@
     <Style src="Signs.uss" />
     <Style src="Launcher.uss" />
     <Style src="Question.uss" />
-    <SpaceJunkyard.Presentation.SafeArea name="menu">
+    <SpaceJunkyard.Presentation.UI.Controls.SafeArea name="menu">
         <ui:VisualElement name="home">
             <ui:VisualElement name="title">
                 <ui:Label text="SPACE" name="space" />
@@ -47,9 +47,9 @@
                 <ui:Button name="language-choice" class="plain" />
             </ui:VisualElement>
         </ui:VisualElement>
-    </SpaceJunkyard.Presentation.SafeArea>
+    </SpaceJunkyard.Presentation.UI.Controls.SafeArea>
     <ui:VisualElement name="language-popup">
-        <SpaceJunkyard.Presentation.SafeArea name="language-safe">
+        <SpaceJunkyard.Presentation.UI.Controls.SafeArea name="language-safe">
             <ui:VisualElement name="language-card">
                 <ui:ScrollView name="choices" />
                 <!-- Above the list, but after it, so that its shadow lies on what slides below. The keys still come here first. -->
@@ -58,6 +58,6 @@
                     <ui:Button name="language-close" tabindex="1" class="plain" />
                 </ui:VisualElement>
             </ui:VisualElement>
-        </SpaceJunkyard.Presentation.SafeArea>
+        </SpaceJunkyard.Presentation.UI.Controls.SafeArea>
     </ui:VisualElement>
 </ui:UXML>

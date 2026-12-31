@@ -61,7 +61,7 @@ A **model** of standing routes, with a player who reacts to every sign. Hours ar
 
 | Today | Where |
 |---|---|
-| Production | [GarbageSpawnSystem](../../Assets/Source/World/Garbage/Spawning/Systems/GarbageSpawnSystem.cs), with a `GarbageSpawnControl` and its own random numbers for each station |
+| Production | [GarbageSpawnSystem](../../Assets/Source/World/Garbage/Spawning/GarbageSpawnSystem.cs), with a `GarbageSpawnControl` and its own random numbers for each station |
 | Its pace and limit | `GarbageSpawnConfigurationAuthoring` on Earth in `WorldSubScene`: 1 or 2 cells at an interval that each station draws once, 2 to 20 seconds, up to 20 cells. One set for all stations |
 | Delivery and pay | `CollectionSystem` offers the cargo, `LedgerSystem` pays cells × `CargoBuyer.Price` and knows the station |
 | Prices and fleet size | [Economy](../../Assets/Settings/Economy.asset). Baking copies the price per cell into every `CargoBuyer`; the habitat prefab itself only sets the berth distance |

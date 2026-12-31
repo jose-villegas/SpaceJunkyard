@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using SpaceJunkyard.Assets.Spawning;
 using SpaceJunkyard.World.Astronomical;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage.Spawning;
