@@ -111,6 +111,8 @@ namespace SpaceJunkyard.Presentation.Flight
             }
         }
         internal CollectionPhase Phase { get; private set; }
+        // Of the ship itself. The trip above can also be a way that is only looked at.
+        internal ShipFlight Flight { get; private set; }
         internal Entity Selected { get; private set; }
         internal string SelectedName { get; private set; }
         // The player's ships in the order they were bought.
@@ -162,6 +164,7 @@ namespace SpaceJunkyard.Presentation.Flight
                     ReadBusiness(entity, default);
                     Trip.Update(default);
                     Phase = default;
+                    Flight = default;
                     ShipRadius = 0;
                     Reach = 0;
                     SelectionChanged?.Invoke();
@@ -235,6 +238,7 @@ namespace SpaceJunkyard.Presentation.Flight
             var ship = SystemAPI.GetComponent<Collector>(entity);
             var battery = SystemAPI.GetComponent<ShipEnergy>(entity);
             SystemAPI.TryGetComponent<OrbitTransfer>(entity, out var flight);
+            Flight = ShipFlight.Of(flight, battery);
             UpdateMeters(entity, range > 0, ship.Phase, battery, flight);
             var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
             var orders = ReadOrders(entity);

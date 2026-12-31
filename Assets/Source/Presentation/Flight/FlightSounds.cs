@@ -30,7 +30,6 @@ namespace SpaceJunkyard.Presentation.Flight
         private float _answerBy;
         private double _ignition;
         private float _puffEnd;
-        private CollectionPhase _phase;
         private int _cells;
         private int _sale;
         private int _fuel;
@@ -197,7 +196,6 @@ namespace SpaceJunkyard.Presentation.Flight
         private void Remember()
         {
             _ship = _bridge.Selected;
-            _phase = _bridge.Phase;
             _cells = _bridge.Cargo.Count;
             _sale = _bridge.Sale.Number;
             _fuel = _bridge.FuelPercent;
