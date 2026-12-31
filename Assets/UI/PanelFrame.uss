@@ -1,26 +1,9 @@
-/* A panel with two pages beside its icon: PanelFrame.cs. Palette.uss, Signs.uss and Buttons.uss come before it. */
+/* A panel with two pages beside its icon: PanelFrame.cs. Palette.uss, Signs.uss, Buttons.uss and Fold.uss come before it. */
 .frame-body Button {
     flex-shrink: 0;
     margin: 0;
     padding: 0;
     border-width: 0;
-}
-/* While the clay is on its way, what lies on it shows as far as that reaches: PanelSlide.cs. */
-.panel.fold.unfolding {
-    --kind: "panel";
-}
-.unfolding > .frame-window {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    overflow: hidden;
-    border-radius: var(--round-panel);
-}
-.unfolding > .frame-window > .frame-body {
-    position: absolute;
-    left: 0;
-    bottom: 0;
 }
 /* The whole row beside the icon in the corner at the bottom left, up to the edges of the panel. Only the lump lies 2 and 3 inside. */
 .frame-switch {

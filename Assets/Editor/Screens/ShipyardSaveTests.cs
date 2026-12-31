@@ -45,12 +45,12 @@ namespace SpaceJunkyard.Tests.Screens
                 LogAssert.Expect(LogType.Warning, new Regex("Could not finish the last save"));
                 LogAssert.Expect(LogType.Warning, new Regex("Could not finish the last save"));
                 Press("save");
-                Assert.AreEqual("Could not save the design", Status());
+                Assert.AreEqual("Could not save the design", Toast());
                 Press("designs-cancel");
             }
             CollectionAssert.AreEqual(old, File.ReadAllBytes(draft));
             Press("save");
-            Assert.AreEqual("Could not save the design", Status(), "The player has not seen it yet");
+            Assert.AreEqual("Could not save the design", Toast(), "The player has not seen it yet");
             CollectionAssert.AreEqual(old, File.ReadAllBytes(_yard.DraftPath));
             Assert.AreEqual("Comet", _root.Q<Label>("design-saved-name").text);
         }
@@ -66,24 +66,24 @@ namespace SpaceJunkyard.Tests.Screens
             FailToOpen();
             Tap("tank.standard");
             Press("save");
-            Assert.AreEqual("Could not save the design", Status());
+            Assert.AreEqual("Could not save the design", Toast());
             CollectionAssert.AreEqual(old, File.ReadAllBytes(_yard.DraftPath));
             Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), "The list shows what is in the way");
             Press("designs-cancel");
             Press("save");
-            Assert.AreEqual("Design saved", Status(), "The player has seen it");
+            Assert.AreEqual("Design saved", Toast(), "The player has seen it");
 
             // Opened in the end.
             FailToOpen();
             OpenSaved();
             Press("save");
-            Assert.AreEqual("Design saved", Status());
+            Assert.AreEqual("Design saved", Toast());
 
             // It turns out to be broken, so nothing is lost.
             FailToOpen();
             File.WriteAllText(_yard.DraftPath, "damaged");
             Press("save");
-            Assert.AreEqual("Design saved", Status());
+            Assert.AreEqual("Design saved", Toast());
             CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder));
         }
 
@@ -119,7 +119,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("open");
                 Press("design-saved");
             }
-            Assert.AreEqual("Could not open the design", Status());
+            Assert.AreEqual("Could not open the design", Toast());
         }
     }
 }

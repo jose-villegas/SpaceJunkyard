@@ -47,14 +47,13 @@ Button {
     top: 4px;
     -unity-background-image-tint-color: var(--bead-ink);
 }
-/* Two side columns with the ship alone between them: building on the left, the whole design on the right. A row of
-   buttons at the top and bottom of each, its panel between them. */
+/* Two side columns with the ship alone between them. In each the first place takes what the others leave, and those have the height of an
+   icon. A panel fills its place or is only its icon in the corner, which never moves: Fold.uss, YardPanel.cs. */
 .side {
     position: absolute;
     top: 12px;
     bottom: 12px;
     flex-direction: column;
-    justify-content: space-between;
 }
 #side-left {
     left: 18px;
@@ -64,33 +63,133 @@ Button {
     right: 18px;
     width: 264px;
 }
-#design {
-    padding: 10px 10px 11px;
+.place {
+    flex-shrink: 0;
+    height: 48px;
+    margin-top: 6px;
 }
-#parts, #design {
-    position: relative;
-    flex-grow: 1;
-    flex-shrink: 1;
-    margin: 6px 0;
-}
-/* From the top of its column, with the row of buttons inside, which is drawn last. */
-#parts {
-    flex-direction: column-reverse;
-    justify-content: flex-end;
-    margin-top: 0;
-    padding: 0;
-}
-#tray {
+#parts-place, #design-place {
     flex-grow: 1;
     flex-shrink: 1;
     flex-basis: 0;
-    /* Cards that slide under the choices or back end with the panel. */
+    height: auto;
+    margin-top: 0;
+}
+.side .panel.fold {
+    right: 0;
+    top: 0;
+    padding: 0;
+}
+.side .panel.fold.left {
+    left: 0;
+    right: auto;
+}
+.side .panel.fold.low {
+    top: auto;
+    bottom: 0;
+}
+.side .panel.fold.open {
+    width: 100%;
+    height: 100%;
+}
+.side .frame-window, .side .frame-body {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+/* On its way the clay is smaller than what lies on it, which keeps to the corner of the icon. */
+#side-right .unfolding > .frame-window > .frame-body {
+    left: auto;
+}
+#messages.unfolding > .frame-window > .frame-body {
+    top: auto;
+}
+/* Buttons that act lie on the panel itself, equal and evenly apart, 3 from its edge and from each other. A groove means: choose one. */
+.cells {
+    position: absolute;
+    left: 50px;
+    right: 1.5px;
+    top: 0;
+    height: 48px;
+    flex-direction: row;
+}
+.cells > .cell {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 48px;
+    padding: 3px 1.5px;
+    align-items: stretch;
+    border-radius: var(--round-button);
+}
+.cells .cell-face {
+    flex-grow: 1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--round-face);
+}
+.cell-face > .sign {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+}
+.cell-word {
+    flex-shrink: 1;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+#parts-toggle .fold-picture {
+    background-image: url("Lucide/boxes.png");
+}
+#edit-toggle .fold-picture {
+    background-image: url("Lucide/puzzle.png");
+}
+#tools-toggle .fold-picture {
+    background-image: url("Lucide/wrench.png");
+}
+#design-toggle .fold-picture {
+    background-image: url("Lucide/clipboard-list.png");
+}
+#messages-toggle .fold-picture {
+    background-image: url("Lucide/message-square.png");
+}
+#launch-toggle .fold-picture {
+    background-image: url("Lucide/rocket.png");
+}
+/* The tool in use, below the wrench. */
+#tool-now {
+    width: 17px;
+    height: 17px;
+    margin-top: 1px;
+    -unity-background-image-tint-color: var(--sign);
+}
+.open > .fold-icon #tool-now {
+    -unity-background-image-tint-color: var(--chosen-ink);
+}
+#design .fold-value {
+    color: var(--money);
+}
+#design.over .fold-value {
+    color: var(--over);
+}
+#design.open .fold-value {
+    color: var(--chosen-ink);
+}
+#tray {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 54px;
+    bottom: 10px;
+    /* Cards that slide under the choices or back end with the list. */
     overflow: hidden;
 }
-/* It cuts at its edge, so the shadows of the cards need a little room. It ends before the shaded rim of the panel: FilterGrid.End. */
+/* It cuts at its edge, so the shadows of the cards need a little room. */
 #shelf {
     flex-grow: 1;
-    margin: 0 7px 13px;
+    margin: 0 7px;
     padding: 0 5px;
     overflow: hidden;
 }
@@ -190,59 +289,16 @@ Button {
     color: var(--sign);
     font-size: 15px;
     white-space: nowrap;
-    translate: 0 -50%;
     opacity: 0;
     transition: opacity 0.15s;
-}
-/* Under a button at the top: from its left edge, or for the right column back from its right edge. */
-#name-tip.under {
-    translate: 0 0;
-}
-#name-tip.under-end {
-    translate: -100% 0;
 }
 #name-tip.shown {
     opacity: 1;
 }
-/* A group of icon buttons at the top of each column: the same size, gap and corners on both sides. */
-.icons {
-    flex-direction: row;
-    flex-shrink: 0;
-    align-items: center;
-}
-#build {
-    align-self: flex-start;
-    margin: 6px 6px 8px;
-}
-#history {
-    align-self: flex-end;
-}
-Button.glyph {
-    flex-shrink: 0;
-    width: 48px;
-    height: 48px;
-    padding: 0;
-    background-size: 26px 26px;
-}
-/* Pushed in, the sign lies a little lower and further away. */
-Button.glyph.active {
-    background-size: 24.7px 24.7px;
-    background-position-y: top 12.7px;
-}
-#build .glyph {
-    margin-right: 6px;
-}
-#history .glyph {
-    margin-left: 6px;
-}
-#blend {
-    align-items: center;
-    justify-content: center;
-}
 /* A drum with a face for each kind of join. */
 #join-sign {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     overflow: hidden;
 }
 #join-sign > VisualElement {
@@ -263,41 +319,39 @@ Button.glyph.active {
     background-image: url("Icons/joins-soft.png");
     -unity-background-image-tint-color: var(--chosen-ink);
 }
-/* A little small, clear of a badge on the corner. */
-#remove {
-    background-image: url("Lucide/trash-2.png");
-    background-size: 24px 24px;
+#sculpt .sign {
+    background-image: url("Icons/sculpt.png");
 }
-/* Beside the panel, over the bench. They keep their place while they are gone. */
-#actions {
-    position: absolute;
-    left: 100%;
-    top: 0;
-    margin-left: 6px;
-    transform-origin: left center;
-    visibility: hidden;
-}
-#actions.shown, #actions.leaving {
-    visibility: visible;
-}
-#actions .glyph {
-    transition-property: -unity-background-image-tint-color;
-    transition-duration: 0.15s;
-}
-#blend {
-    margin-bottom: 6px;
-}
-#undo {
+#undo .sign {
     background-image: url("Lucide/undo-2.png");
 }
-#reset {
+#remove .sign {
+    background-image: url("Lucide/trash-2.png");
+}
+#open .sign {
+    background-image: url("Lucide/folder-open.png");
+}
+#save .sign {
+    background-image: url("Lucide/save.png");
+}
+#reset .sign {
     background-image: url("Lucide/eraser.png");
 }
-#modes {
-    flex-direction: row;
+Button.glyph {
     flex-shrink: 0;
-    padding: 2px;
-    border-radius: var(--round-panel);
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    background-size: 26px 26px;
+}
+#modes {
+    position: absolute;
+    left: 50px;
+    right: 2px;
+    top: 2px;
+    height: 44px;
+    flex-direction: row;
+    border-radius: var(--round-speed);
     --kind: "groove";
     --face: var(--groove);
     /* Of a bare sign. That of a covered one is the lump's. */
@@ -305,18 +359,18 @@ Button.glyph.active {
 }
 /* The lump under the chosen mode, which slides from one to the next. */
 #modes .choice-lump {
-    border-radius: var(--round-button);
+    border-radius: var(--round-speed);
 }
 #modes Button {
     flex-grow: 1;
     flex-basis: 0;
-    height: 48px;
-    margin: 0 2px;
+    height: 44px;
+    border-radius: var(--round-speed);
     --kind: "none";
     --dent-dark: var(--groove-dent-dark);
     --dent-light: var(--groove-dent-light);
     background-color: rgba(0, 0, 0, 0);
-    background-size: 28px 28px;
+    background-size: 26px 26px;
 }
 .with-mouse #modes Button:hover {
     background-color: var(--button);
@@ -325,20 +379,20 @@ Button.glyph.active {
 .with-mouse #modes Button.active:hover, .with-mouse #modes.sliding Button:hover {
     background-color: rgba(0, 0, 0, 0);
 }
-#place {
+#place, #tool-now.place {
     background-image: url("Icons/tool-place.png");
 }
-#offset {
+#offset, #tool-now.offset {
     background-image: url("Icons/tool-move.png");
 }
-#turn {
+#turn, #tool-now.turn {
     background-image: url("Icons/tool-turn.png");
 }
 /* Beside the modes, level with them, on the bench and clear of the tray above them. */
 #tool-tip {
     position: absolute;
     left: 100%;
-    bottom: 26px;
+    bottom: 24px;
     translate: 10px 50%;
     padding: 4px 12px;
     border-radius: var(--round-tag);
@@ -354,23 +408,32 @@ Button.glyph.active {
     opacity: 1;
 }
 /* It cuts at its edge. The soft ends reach out past the list, and end before the rim of the panel. */
-#details, #choices {
-    margin: 0 -5px;
+#details {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    top: 52px;
+    bottom: 51px;
 }
 #details #unity-content-container, #choices #unity-content-container {
     padding: 0 5px;
 }
-/* The figures give way first where the panel is short, and slide, with soft edges where more goes on. */
-#details {
-    flex-shrink: 1;
-}
-/* As high as a finger needs on a tablet, which has the usual layout. */
+/* In the row of the icon, 2 from the edge. */
 #ship-name {
+    position: absolute;
+    left: 2px;
+    right: 50px;
+    top: 2px;
     height: 44px;
-    margin: 0 0 6px;
+    margin: 0;
     border-radius: var(--round-field);
     --kind: "field";
     --face: var(--field);
+}
+/* A long name ends in dots until it is written. */
+#ship-name .unity-text-element {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 #ship-name .unity-base-text-field__input {
     padding: 0 12px;
@@ -379,7 +442,7 @@ Button.glyph.active {
     border-color: rgba(0, 0, 0, 0);
     background-color: rgba(0, 0, 0, 0);
     color: var(--text);
-    font-size: 19px;
+    font-size: 17px;
     --unity-cursor-color: var(--cursor);
 }
 #ship-name:focus .unity-base-text-field__input {
@@ -461,20 +524,17 @@ Button.glyph.active {
     background-repeat: no-repeat;
     -unity-background-image-tint-color: var(--text-quiet);
 }
-/* Reserve the same space above both current figures for the previous weight. */
-.refit .travel-pair > .spec {
-    padding-top: 21px;
+.wide {
+    flex-basis: auto;
+    align-items: stretch;
 }
 .refit #weight-was {
     display: flex;
+    position: relative;
+    align-self: flex-start;
+    margin-left: 25px;
 }
-.travel-pair .caption {
-    padding-left: 0;
-}
-.weight-controls .caption {
-    flex-grow: 1;
-    flex-shrink: 1;
-}
+/* A tap on it shows where. */
 .message-focus-sign {
     width: 14px;
     height: 14px;
@@ -487,43 +547,33 @@ Button.glyph.active {
 .message-focus:focus .message-focus-sign, .with-mouse .message-focus:hover .message-focus-sign {
     -unity-background-image-tint-color: var(--text);
 }
-#weight-was {
-    position: absolute;
-    top: 0;
-    left: 25px;
-}
+/* Beside the full weight, at the right end of its row. */
 #balance {
-    width: 48px;
-    height: 48px;
-    flex-shrink: 0;
-    margin: 0 0 0 3px;
-    padding: 0;
-}
-.compact #balance {
-    width: 44px;
+    position: absolute;
+    right: 0;
+    bottom: -3px;
+    width: 60px;
     height: 44px;
+    padding: 1px;
+}
+#balance > .cell-face {
+    flex-grow: 1;
+    border-radius: var(--round-command-line);
 }
 .state-sign {
     position: absolute;
     left: 0;
     right: 0;
     top: 5px;
-    height: 26px;
+    height: 21px;
     flex-direction: row;
     justify-content: center;
 }
-.compact .state-sign {
-    top: 4px;
-    height: 25px;
-}
 .state-picture {
-    width: 21px;
+    width: 20px;
     height: 100%;
     background-size: contain;
     -unity-background-image-tint-color: var(--button-ink);
-}
-.compact .state-picture {
-    width: 19px;
 }
 .state-fold {
     overflow: hidden;
@@ -545,11 +595,8 @@ Button.glyph.active {
     position: absolute;
     left: 0;
     right: 0;
-    top: 33px;
+    top: 28px;
     height: 10px;
-}
-.compact .state-dots {
-    top: 29px;
 }
 /* What is wrong comes before the kind. */
 #left-row.over {
@@ -558,116 +605,98 @@ Button.glyph.active {
 #left-row.over .icon {
     -unity-background-image-tint-color: var(--over);
 }
-#status {
-    min-height: 84px;
-    margin: 4px 0 6px;
-    padding: 4px 10px;
+/* The words lie in a hollow, 4 from the edge. */
+#news {
+    position: absolute;
+    left: 4px;
+    right: 52px;
+    top: 4px;
+    bottom: 4px;
     border-radius: var(--round-notes);
-    --kind: "field";
+    --kind: "hollow";
     --face: var(--field);
-    font-size: 14px;
-    justify-content: center;
 }
-/* How many more messages there are, behind the last one in sight. */
-#more {
-    flex-shrink: 0;
-    align-self: flex-end;
-    margin-left: 6px;
-    color: var(--text-quiet);
-}
-/* Keep file buttons in sight unless the panel needs all its height for the scroll area. */
-#design-actions {
-    flex-shrink: 0;
-}
-#save, #open, #cancel {
+#status {
     flex-grow: 1;
-    flex-basis: 0;
-    height: 48px;
-    margin-bottom: 12px;
-    font-size: 16px;
-    -unity-text-auto-size: best-fit 11px 16px;
-    white-space: nowrap;
 }
-#save {
-    margin-left: 8px;
-    padding: 0 8px 0 36px;
-    background-image: url("Lucide/save.png");
-    background-size: 20px 20px;
-    background-position-x: left 12px;
-    background-repeat: no-repeat;
+/* A few lines share the height. */
+#status #unity-content-container {
+    min-height: 100%;
+}
+#status .message {
+    flex-grow: 1;
+    flex-shrink: 0;
+    min-height: 40px;
+    margin: 0;
+    padding: 2px 8px 2px 10px;
+    align-items: center;
+    font-size: 14px;
+}
+#status .message.below {
+    border-top-width: 1px;
+    border-top-color: var(--line);
+}
+/* At the foot, always in sight. The smallest panel has them after its figures. */
+#design-actions {
+    left: 1.5px;
+    top: auto;
+    bottom: 0;
+}
+#details #design-actions {
+    position: relative;
+    left: 0;
+    right: 0;
+    margin: 4px -3.5px 0;
 }
 #cancel, .refit #open, .refit #save {
     display: none;
 }
+/* As wide as the two whose place it has. */
 .refit #cancel {
     display: flex;
+    flex-grow: 2;
 }
-/* The same size in every state, with as much room on both sides, so its word stays in the middle. */
-#launch {
-    flex-shrink: 0;
-    height: 48px;
-    padding: 0 44px;
-    font-size: 19px;
-    -unity-text-auto-size: best-fit 14px 19px;
-    white-space: nowrap;
+#cancel .cell-word {
+    font-size: 16px;
 }
-#launch-mark, #launch-checking {
-    position: absolute;
-    left: 14px;
-    top: 13px;
-    width: 22px;
-    height: 22px;
+#launch-panel .cells {
+    left: 1.5px;
+    right: 52.5px;
 }
-/* The sign fades in over the dots as they go. */
-#launch-mark {
-    transition-property: opacity;
-    transition-duration: 0.15s;
+#launch .cell-word {
+    font-size: 18px;
 }
-#launch.checking #launch-mark {
-    opacity: 0;
-}
-#launch-over {
+/* The dots stand after the word while the design is looked at. */
+#launch-checking {
     display: none;
-    position: absolute;
-    right: 8px;
-    top: 0;
-    bottom: 0;
-    width: 55px;
-    font-size: 14px;
-    -unity-text-auto-size: best-fit 11px 14px;
-    white-space: nowrap;
-    -unity-text-align: middle-right;
+    width: 18px;
+    height: 18px;
+    margin-left: 7px;
+    flex-shrink: 0;
 }
-#launch.ready #launch-mark {
-    background-image: url("Lucide/rocket.png");
-}
-#launch.wrong #launch-mark {
-    background-image: url("Lucide/octagon-x.png");
-}
-#launch.unfinished #launch-mark {
-    background-image: url("Lucide/triangle-alert.png");
-}
-#launch.over {
-    padding: 0 64px;
-}
-#launch.over #launch-mark {
-    background-image: url("Lucide/coins.png");
-}
-#launch.over #launch-over {
+#launch-checking.shown {
     display: flex;
 }
-/* Open: the designs to choose from over the figures, inside the panel. */
+/* On the badge of the rocket they take the place of its sign. */
+#launch-waits {
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    width: 12px;
+    height: 12px;
+}
+#launch-state.waits > .badge-sign {
+    display: none;
+}
+/* Open: the designs to choose from over the figures, below a title in the row of the icon. */
 #designs {
     display: none;
     position: absolute;
     left: 0;
     right: 0;
-    top: 0;
+    top: 52px;
     bottom: 0;
-    padding: 12px;
-    border-radius: var(--round-panel);
-    --kind: "panel";
-    --face: var(--panel);
+    padding: 0 9px 9px;
 }
 .choosing #designs {
     display: flex;
@@ -680,10 +709,15 @@ Button.glyph.active {
 #choices {
     flex-grow: 1;
     flex-shrink: 1;
+    margin: 0 -5px;
 }
 #designs-title {
-    margin: 0 4px 8px;
-    font-size: 15px;
+    position: absolute;
+    left: 14px;
+    top: -52px;
+    height: 48px;
+    font-size: 16px;
+    -unity-text-align: middle-left;
     color: var(--text-quiet);
 }
 .design-row {
@@ -798,66 +832,66 @@ Button.glyph.active {
 .compact #details .fade, .compact #choices .fade {
     height: 8px;
 }
-.fold {
-    display: none;
-}
-#tray-toggle {
-    background-image: url("Lucide/boxes.png");
-}
-#design-toggle {
-    background-image: url("Lucide/clipboard-list.png");
-}
 
-/* Phones, and larger UI sizes: the side panels fold away, one at a time where there is no room for both. */
-.compact .panel, .compact #design {
-    border-radius: var(--round-panel);
-    padding: 8px;
-}
-/* The soft end of its lists stays clear of the rim. */
-.compact #design {
-    padding: 6px 9px 10px 8px;
-}
+/* Phones, and larger UI sizes. */
 .compact .side {
     top: 8px;
     bottom: 8px;
 }
 .compact #side-left {
     left: 8px;
-    width: 166px;
+    width: 206px;
 }
 .compact #side-right {
     right: 8px;
     width: 216px;
 }
-/* The buttons take the corner of the panel. */
-.compact #build {
-    margin: 0 0 6px;
+/* The smallest phones have a list of one row, and nothing of the next peeks out. */
+.compact.narrow .side {
+    top: 5px;
+    bottom: 5px;
 }
-/* The windows of the lists end inside the round corners of the panel, whose soft edge would show twice under a soft end. */
-.compact #shelf {
-    margin: 0 3px 13px;
+.compact.narrow #side-left, .compact.narrow #side-right {
+    width: 184px;
 }
-/* The shadows fall to the right and need more room there. */
-.compact #details, .compact #choices {
-    margin: 0 -5px 0 -4px;
+.compact.narrow .place {
+    margin-top: 4px;
 }
-.compact #details #unity-content-container, .compact #choices #unity-content-container {
-    padding: 0 5px 0 4px;
+.compact.narrow #parts-place, .compact.narrow #design-place {
+    margin-top: 0;
 }
-.compact .fold {
-    display: flex;
+.compact.narrow #tray {
+    top: 50px;
+    bottom: 3px;
 }
-.compact #modes Button {
-    height: 44px;
+.compact.narrow #shelf {
+    margin: 0 4px;
 }
-.compact #tool-tip {
-    bottom: 24px;
+.compact.narrow #stock {
+    padding: 1px 0 4px;
+}
+.compact.narrow #tray .fade {
+    height: 4px;
+}
+.compact.narrow #details {
+    left: 1px;
+    right: 1px;
+    top: 48px;
+    bottom: 2px;
 }
 .compact .card {
-    width: 72px;
-    height: 86px;
+    width: 88px;
+    height: 89px;
     margin-bottom: 6px;
     padding: 2px;
+}
+.compact.narrow .card {
+    width: 80px;
+    height: 82px;
+}
+/* The last row ends with the list. */
+.compact.narrow .thumb {
+    height: 40px;
 }
 .compact .thumb {
     width: 46px;
@@ -889,8 +923,8 @@ Button.glyph.active {
 }
 /* Where the note takes a cell of the grid, it is a card's size. */
 .compact #modules #included {
-    width: 72px;
-    height: 86px;
+    width: 88px;
+    height: 89px;
     margin: 0 0 6px;
 }
 .compact #ship-name .unity-base-text-field__input {
@@ -908,38 +942,28 @@ Button.glyph.active {
 .compact .caption {
     font-size: 11px;
 }
-.compact #status {
-    min-height: 0;
-    margin: 6px 0 8px;
-    padding: 6px 8px;
-    font-size: 13px;
+.compact #status .message {
+    padding: 2px 6px 2px 8px;
+    font-size: 12px;
 }
-.compact #save, .compact #open, .compact #cancel {
-    height: 48px;
-    font-size: 15px;
-    -unity-text-auto-size: best-fit 11px 15px;
+.compact #status .mark {
+    width: 14px;
+    height: 14px;
+    margin-right: 5px;
 }
-/* Room for the longest word beside the sign. */
-.compact #save {
-    flex-grow: 5;
+.compact #launch .cell-word, .compact #cancel .cell-word {
+    font-size: 16px;
 }
-.compact #open {
-    flex-grow: 4;
-}
-.compact #launch {
-    height: 48px;
-    font-size: 17px;
-    -unity-text-auto-size: best-fit 12px 17px;
-}
-.compact #designs {
-    padding: 10px 9px 10px 8px;
-}
-/* A small panel has no room for a title; Open, pressed a moment ago, says what this is. */
-.compact #designs-title, .compact #designs-cancel {
+/* A small panel has its way out at its side, which leaves the rows their room. */
+.compact #designs-cancel {
     display: none;
 }
 .compact #designs-close {
     display: flex;
+}
+.compact.narrow #modules #included {
+    width: 80px;
+    height: 82px;
 }
 .compact .design-row {
     height: 48px;
@@ -947,6 +971,10 @@ Button.glyph.active {
 }
 .compact .design-name {
     font-size: 17px;
+}
+/* A date stands whole in place of a name. */
+.compact.narrow .design-line .design-name {
+    font-size: 13px;
 }
 .compact .design-line {
     margin-bottom: 6px;
@@ -963,12 +991,4 @@ Button.glyph.active {
 }
 .compact .design-line .mark {
     margin-right: 6px;
-}
-.compact.tray-shut #tray, .compact.tray-shut #parts-filter, .compact.tray-shut #parts-count, .compact.design-shut #design {
-    display: none;
-}
-/* It keeps its size, so its clay goes completely. */
-.compact.tray-shut #parts {
-    --kind: "none";
-    background-color: rgba(0, 0, 0, 0);
 }

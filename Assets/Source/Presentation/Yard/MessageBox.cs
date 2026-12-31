@@ -1,37 +1,40 @@
-using System;
 using System.Collections.Generic;
+using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.UI.Messages;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation.Yard
 {
-    // A few short messages, and how many more there are.
+    // Everything that the design still needs. The most important stands at the end, next to the icon, and the others above it.
     internal sealed class MessageBox
     {
-        // The rest show up as these are dealt with. Until then their number shows.
-        private const int Most = 2;
-
         private readonly List<MessageRow> _rows = new();
-        private readonly Label _more = new() { name = "more" };
+        private readonly ScrollView _list;
 
-        internal MessageBox(VisualElement box)
+        internal MessageBox(ScrollView list)
         {
-            for (var i = 0; i < Most; i++)
-            {
-                var row = new MessageRow();
-                box.Add(row);
-                _rows.Add(row);
-            }
+            _list = list;
+            EdgeFades.Watch(list);
+            list.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => ShowFirst());
+            list.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => ShowFirst());
         }
 
-        // The most important first. Those left out already are counted with the ones that do not fit.
-        internal void Show(IReadOnlyList<YardMessage> messages, int left)
+        // The most important first.
+        internal void Show(IReadOnlyList<YardMessage> messages)
         {
+            while (_rows.Count < messages.Count)
+            {
+                var row = new MessageRow();
+                row.EnableInClassList("below", _rows.Count > 0);
+                _rows.Add(row);
+                _list.Add(row);
+            }
             for (var i = 0; i < _rows.Count; i++)
             {
                 if (i < messages.Count)
                 {
-                    var message = messages[i];
+                    var message = messages[messages.Count - 1 - i];
                     _rows[i].Show(message.Level, message.Text);
                     _rows[i].FocusOnTap(message.Focus);
                 }
@@ -41,12 +44,15 @@ namespace SpaceJunkyard.Presentation.Yard
                     _rows[i].FocusOnTap(null);
                 }
             }
-            var shown = Math.Min(messages.Count, _rows.Count);
-            var hidden = messages.Count - shown + left;
-            // Behind the last message in sight.
-            _rows[Math.Max(shown, 1) - 1].Add(_more);
-            _more.text = hidden > 0 ? $"+{hidden}" : "";
-            _more.style.display = hidden > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        internal void ShowFirst()
+        {
+            var beyond = _list.contentContainer.layout.height - _list.contentViewport.layout.height;
+            if (beyond > 0)
+            {
+                _list.scrollOffset = new Vector2(0, beyond);
+            }
         }
     }
 }

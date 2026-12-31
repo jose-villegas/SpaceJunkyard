@@ -5,6 +5,7 @@ using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Clay;
 using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.Presentation.UI.Controls;
+using SpaceJunkyard.Presentation.UI.Messages;
 using SpaceJunkyard.Presentation.Yard.Checks;
 using SpaceJunkyard.World.Ships;
 using Unity.Mathematics;
@@ -205,7 +206,7 @@ namespace SpaceJunkyard.Presentation.Yard
             if (!_draft.TryAdd(id, Enumerable.Repeat(new Pose(Middle, Quaternion.identity), _count).ToArray()))
             {
                 _draft.End();
-                _hud.NotifyFull();
+                _hud.Notify("yard.full", MessageLevel.Warning);
                 return;
             }
             _selected = _draft.Blueprint.Parts.Count - _count;
@@ -909,7 +910,7 @@ namespace SpaceJunkyard.Presentation.Yard
                     }
                     var around = new PartLabelPlace.Surroundings
                     {
-                        Part = _tagOutline, Others = _neighbours, Bench = _hud.Bench, Actions = _hud.Actions,
+                        Part = _tagOutline, Others = _neighbours, Bench = _hud.Bench,
                         Handles = _gizmo.LabelStrokes()
                     };
                     var mark = _tagPoint;

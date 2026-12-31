@@ -17,8 +17,6 @@ namespace SpaceJunkyard.Presentation.Yard
             // Other parts near it, or null. On one of them the name would seem to be its own.
             internal IReadOnlyList<Rect> Others;
             internal Rect Bench;
-            // What can be done with the part, over the bench, or nothing.
-            internal Rect Actions;
             internal IReadOnlyList<YardGizmo.LabelStroke> Handles;
         }
 
@@ -38,7 +36,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private int _part = -1;
         private (int Reach, int Angle, bool Left)? _goal;
         private (float Angle, float Distance, bool Left) _picked;
-        private (Vector2 Mark, Vector2 Size, float Head, Rect Part, Rect Bench, Rect Actions, bool Reduced) _inputs;
+        private (Vector2 Mark, Vector2 Size, float Head, Rect Part, Rect Bench, bool Reduced) _inputs;
         private Vector2 _position;
 
         internal Vector2 Bead { get; private set; }
@@ -88,7 +86,7 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 Changed = false;
             }
-            var inputs = (mark, size, head, around.Part, around.Bench, around.Actions, UiMotion.Reduced);
+            var inputs = (mark, size, head, around.Part, around.Bench, UiMotion.Reduced);
             Changed |= !_inputs.Equals(inputs) || ListsChanged(around);
             if (Changed)
             {
@@ -192,8 +190,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private static float Cost(Rect box, in Surroundings around, float turn, float best)
         {
-            if (turn >= best || !around.Bench.Contains(box.min) || !around.Bench.Contains(box.max) ||
-                SafeArea.Overlap(box, around.Actions) > 0)
+            if (turn >= best || !around.Bench.Contains(box.min) || !around.Bench.Contains(box.max))
             {
                 return float.PositiveInfinity;
             }

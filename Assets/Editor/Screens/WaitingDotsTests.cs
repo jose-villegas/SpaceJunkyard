@@ -20,7 +20,6 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenYard();
             yield return Within(10, () => !_yard.Checking);
             var dots = _root.Q<WaitingDots>("launch-checking");
-            var mark = _root.Q("launch-mark");
             var other = new WaitingDots { style = { position = Position.Absolute, width = 60, height = 60 } };
             var yard = _root.Q("yard");
             try
@@ -31,7 +30,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.IsTrue(dots.Moving, "Launch waits");
                 // Later than the first ones, and while the game runs fast.
                 yield return Seconds(0.4f);
-                Assert.AreEqual((1f, 0f), (dots.resolvedStyle.opacity, mark.resolvedStyle.opacity), "Only the dots");
+                Assert.IsFalse(_root.Q<WaitingDots>("launch-waits").Moving, "Not on the icon of an open panel");
                 yard.Add(other);
                 other.Waiting = true;
                 Time.timeScale = 20;
@@ -76,7 +75,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Judge(new ShipInspection());
                 yield return Seconds(0.4f);
                 Assert.IsFalse(dots.Moving, "The answer is there");
-                Assert.AreEqual((0f, 1f), (dots.resolvedStyle.opacity, mark.resolvedStyle.opacity), "Only the sign");
+                Assert.IsFalse(Shown(dots), "Only the word");
             }
             finally
             {

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Linq;
 using NUnit.Framework;
+using Shared.Press;
 using Shared.Localization;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Skin;
@@ -17,13 +18,13 @@ namespace SpaceJunkyard.Tests.Screens
 {
     public partial class ShipyardTests
     {
-        // Three to a row in both widths of the panel, whole fingers wide, and never past its end.
+        // Three to a row in every width of the panel, whole fingers wide, and never past its end.
         [Test]
         public void PartFilterHasSpaceForAnEighthChoice()
         {
-            foreach (var width in new[] { 166, 214 })
+            foreach (var width in new[] { 184, 206, 214 })
             {
-                foreach (var height in new[] { 136, 170, 213, 464 })
+                foreach (var height in new[] { 123, 157, 200, 451 })
                 {
                     foreach (var count in new[] { 6, 7, 8 })
                     {
@@ -31,14 +32,15 @@ namespace SpaceJunkyard.Tests.Screens
                         var rows = (count + 2) / 3;
                         Assert.LessOrEqual(grid.Width, width - 12);
                         Assert.GreaterOrEqual(grid.Button, UiSize.SmallestButton);
-                        Assert.AreEqual(Mathf.Min(rows * 52 - 4, height - FilterGrid.End), grid.Height);
-                        Assert.AreEqual(height - FilterGrid.End - grid.Room < 40, grid.Covers, $"{count} in {width} x {height}");
-                        Assert.AreEqual(rows * 52 - 4 > height - FilterGrid.End, grid.Scrolls, $"{count} in {width} x {height}");
+                        Assert.That(grid.Row, Is.InRange(FilterGrid.Lowest, FilterGrid.Highest));
+                        Assert.AreEqual(Mathf.Min(rows * (grid.Row + 4) - 4, height), grid.Height);
+                        Assert.AreEqual(height - grid.Room < 40, grid.Covers, $"{count} in {width} x {height}");
+                        Assert.AreEqual(rows * 45 - 4 > height, grid.Scrolls, $"{count} in {width} x {height}");
                     }
                 }
             }
-            Assert.AreEqual(152, FilterGrid.Fit(166, 136, 6).Width);
-            Assert.AreEqual(188, FilterGrid.Fit(214, 464, 6).Width);
+            Assert.AreEqual(170, FilterGrid.Fit(184, 123, 6).Width);
+            Assert.AreEqual(188, FilterGrid.Fit(214, 451, 6).Width);
         }
 
         // Sideways the keys go through every choice, up and down along the columns, and they stop at the first and last row.
@@ -67,7 +69,11 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 root.Add(new VisualElement { name = name });
             }
-            root.Add(new Button { name = "parts-filter" });
+            var filter = new Button { name = "parts-filter" };
+            var face = new VisualElement();
+            face.AddToClassList(Presses.FaceClass);
+            filter.Add(face);
+            root.Add(filter);
             root.Add(new ScrollView { name = "filter-options" });
             var cards = new[]
             {
@@ -106,8 +112,9 @@ namespace SpaceJunkyard.Tests.Screens
             var sample = _yard.GetComponent<UIDocument>().visualTreeAsset.Instantiate();
             sample.style.position = Position.Absolute;
             sample.style.width = 600;
-            sample.style.height = 337;
-            sample.Q("design").style.display = DisplayStyle.None;
+            sample.style.height = 400;
+            sample.Q("parts").AddToClassList("open");
+            sample.Q("side-right").style.display = DisplayStyle.None;
             var cards = Enumerable.Range(1, 7).Select(i => (new ShipModule { Kind = (PartKind)i }, new Button())).ToArray();
             _ = new PartsFilter(sample, cards, Choice(sample, (button, pressed) => button.clicked += pressed), () => { });
             _root.Add(sample);
@@ -127,13 +134,13 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.AreEqual(choices[0].worldBound.x, choices[6].worldBound.x, 0.5f);
                 Assert.IsTrue(choices.All(choice => Inside(options.contentViewport.worldBound, choice.worldBound)));
                 var tray = sample.Q("tray");
-                foreach (var height in new[] { 190, 164, 136 })
+                foreach (var height in new[] { 177, 152, 123 })
                 {
                     tray.style.maxHeight = height;
                     yield return null;
                     yield return null;
                     var reach = Reach(options.contentContainer);
-                    Assert.AreEqual(height == 136, reach > options.contentViewport.layout.height + 0.5f,
+                    Assert.AreEqual(height == 123, reach > options.contentViewport.layout.height + 0.5f,
                         $"Tray {tray.layout}, viewport {options.contentViewport.layout}, content reaches {reach}");
                     yield return CheckFades(options, () => options.scrollOffset.y, y => options.scrollOffset = new Vector2(0, y),
                         options.contentViewport, options.contentContainer, $"Seven options, height {height}");
@@ -157,7 +164,7 @@ namespace SpaceJunkyard.Tests.Screens
                 {
                     UiSize.Choose(size);
                     yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                    yield return Open("tray");
+                    yield return Open("parts");
                     yield return CheckFilterKinds();
                 }
             }
@@ -373,7 +380,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.IsTrue(Shown(_root.Q("filter-options")));
                 Assert.AreEqual(size < 130, Shown(shelf));
                 var lower = Shown(shelf) ? Cards().Select(card => card.worldBound.center).First(shelf.worldBound.Contains)
-                    : new Vector2(shelf.worldBound.center.x, shelf.worldBound.yMax - 6);
+                    : new Vector2(_root.Q("parts").worldBound.xMin + 3, shelf.worldBound.center.y);
                 Drag(lower, lower + Vector2.down * 3);
                 yield return Rested();
                 Assert.IsFalse(Shown(_root.Q("filter-options")));
@@ -412,19 +419,15 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return null;
                 Assert.IsTrue(Inside(_root.Q("shelf").worldBound, _root.Q("tank.standard").worldBound));
                 Assert.IsTrue(tab.ClassListContains("active"));
-                foreach (var button in new[] { "tray-toggle", "design-toggle" })
-                {
-                    Press("parts-filter");
-                    yield return null;
-                    Press(button);
-                    yield return null;
-                    Assert.IsFalse(Shown(tab));
-                    Assert.IsFalse(tab.ClassListContains("open"));
-                    yield return Open("tray");
-                    yield return Rested();
-                    Assert.IsFalse(Shown(_root.Q("filter-options")));
-                    CollectionAssert.AreEqual(new[] { "tank.standard" }, Cards().Where(Shown).Select(card => card.name));
-                }
+                Press("parts-filter");
+                yield return null;
+                yield return Shut("parts");
+                Assert.IsFalse(Shown(tab));
+                Assert.IsFalse(tab.ClassListContains("open"));
+                yield return Open("parts");
+                yield return Rested();
+                Assert.IsFalse(Shown(_root.Q("filter-options")));
+                CollectionAssert.AreEqual(new[] { "tank.standard" }, Cards().Where(Shown).Select(card => card.name));
                 var card = _root.Q("tank.standard").worldBound.center;
                 Touch(0, card, TouchPhase.Began);
                 Touch(0, Bench().center, TouchPhase.Moved);
@@ -487,11 +490,7 @@ namespace SpaceJunkyard.Tests.Screens
                         UiSize.Choose(size);
                         yield return UseScreen(width, height, dpi);
                         yield return Open("design");
-                        yield return Open("tray");
-                        if (width == 2044 && size == 130)
-                        {
-                            Assert.IsTrue(Shown(_root.Q("design")), "Both panels at the 640-point threshold");
-                        }
+                        yield return Open("parts");
                         yield return CheckFilterLayout($"{name} {size}", text);
                     }
                 }
@@ -507,11 +506,11 @@ namespace SpaceJunkyard.Tests.Screens
         {
             var button = _root.Q("parts-filter");
             var options = _root.Q<ScrollView>("filter-options");
-            Assert.AreEqual(48, button.layout.width, 1, where);
+            Assert.GreaterOrEqual(button.layout.width, UiSize.SmallestButton - 0.5f, where);
             Assert.AreEqual(48, button.layout.height, 1, where);
             CheckFilterRoom(button, where);
             Press("parts-filter");
-            yield return Arrived();
+            yield return Rested();
             yield return PressesRest();
             CheckFilterRoom(button, where);
             CheckFilterRoom(options, where);
@@ -541,7 +540,7 @@ namespace SpaceJunkyard.Tests.Screens
                 CheckFingers(options, where);
             }
             Press("parts-filter");
-            yield return Arrived();
+            yield return Rested();
             yield return PressesRest();
         }
 
@@ -559,7 +558,7 @@ namespace SpaceJunkyard.Tests.Screens
             // A shared edge can differ by a few floating-point units in world coordinates.
             area.xMin += 0.01f;
             area.yMin += 0.01f;
-            foreach (var other in new[] { "tray-toggle", "parts-filter", "parts-count", "filter-options", "shelf", "design", "history", "modes", "launch" }
+            foreach (var other in new[] { "parts-toggle", "parts-filter", "parts-count", "filter-options", "shelf", "design", "edit", "tools", "launch-panel" }
                          .Select(name => _root.Q(name)).Where(item => item != control && Shown(item)))
             {
                 Assert.IsFalse(area.Overlaps(other.worldBound), $"{where} {control.name} {area} covers {other.name} {other.worldBound}");
@@ -573,7 +572,7 @@ namespace SpaceJunkyard.Tests.Screens
             var set = kind != PartKind.None;
             Assert.AreEqual(set, button.ClassListContains("active"));
             Assert.IsFalse(button.ClassListContains("open"));
-            AssertColour(PaletteTests.Named(set ? "chosen" : "button"), PaletteTests.Face(button), $"{kind}");
+            AssertColour(PaletteTests.Named(set ? "chosen" : "button"), PaletteTests.Face(button.Q(className: "cell-face")), $"{kind}");
             var icon = button.Q<FilterIcon>();
             var choice = set ? _root.Q("filter-" + kind.ToString().ToLowerInvariant()).Q<FilterIcon>() : null;
             CollectionAssert.AreEquivalent(set ? choice.GetClasses() : new[] { "filter-icon" }, icon.GetClasses().Where(name => name != "filter-funnel"));

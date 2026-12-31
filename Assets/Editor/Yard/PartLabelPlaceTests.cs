@@ -10,9 +10,8 @@ namespace SpaceJunkyard.Tests.Yard
     {
         private const float Frame = 1 / 60f;
         private static readonly Vector2 Size = new(82, 25);
-        // About the small phone's, at the largest text, with what can be done with the part at the left.
+        // About the small phone's, at the largest text.
         private static readonly Rect Bench = new(174, 56, 288, 147);
-        private static readonly Rect Actions = new(180, 5, 51, 105);
 
         [TestCase("place")]
         [TestCase("offset")]
@@ -27,7 +26,7 @@ namespace SpaceJunkyard.Tests.Yard
                 Assert.IsTrue(tag.Follow(1, mark, Size, 21, around, Frame, out var at));
                 var box = new Rect(at, Size);
                 Assert.IsTrue(Bench.Contains(box.min) && Bench.Contains(box.max));
-                Assert.IsFalse(box.Overlaps(Actions) || box.Overlaps(around.Part));
+                Assert.IsFalse(box.Overlaps(around.Part));
                 Assert.AreEqual(mark, tag.Mark);
                 Assert.GreaterOrEqual(Vector2.Distance(tag.Bead, tag.Mark), LabelCircle.Tip + LabelCircle.Line);
             }
@@ -42,7 +41,7 @@ namespace SpaceJunkyard.Tests.Yard
             Assert.IsTrue(tag.Follow(0, mark, Size, 21, around, Frame, out _));
             var first = tag.Bead;
             var last = first;
-            around.Actions = new Rect(first - new Vector2(35, 18), new Vector2(70, 36));
+            around.Handles = new[] { new YardGizmo.LabelStroke(first + Vector2.left * 25, first + Vector2.right * 25, 36) };
             for (var i = 0; i < 120; i++)
             {
                 Assert.IsTrue(tag.Follow(0, mark, Size, 21, around, Frame, out _));
@@ -66,7 +65,8 @@ namespace SpaceJunkyard.Tests.Yard
             Assert.AreEqual(first, still);
             Assert.AreEqual(1, tag.Searches);
 
-            around.Actions = new Rect(first, Size);
+            var over = first + Size / 2;
+            around.Handles = new[] { new YardGizmo.LabelStroke(over + Vector2.left * 30, over + Vector2.right * 30, 25) };
             Assert.IsTrue(tag.Follow(0, mark, Size, 21, around, Frame, out _));
             Assert.IsTrue(tag.Moving);
             for (var i = 0; i < 120; i++)
@@ -96,7 +96,7 @@ namespace SpaceJunkyard.Tests.Yard
             };
             Assert.IsTrue(tag.Follow(0, mark, Size, 21, around, Frame, out _));
             var first = tag.Bead;
-            around.Actions = new Rect(82, 0, 396, 208);
+            around.Handles = new[] { new YardGizmo.LabelStroke(new Vector2(82, 104), new Vector2(478, 104), 208) };
             for (var i = 0; i < 80; i++)
             {
                 if (i == 3)
@@ -122,7 +122,7 @@ namespace SpaceJunkyard.Tests.Yard
             };
             return new PartLabelPlace.Surroundings
             {
-                Part = new Rect(spot - part / 2, part), Bench = Bench, Actions = Actions,
+                Part = new Rect(spot - part / 2, part), Bench = Bench,
                 Handles = handles
             };
         }

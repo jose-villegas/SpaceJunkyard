@@ -144,11 +144,13 @@
     /* A command with its word, and with only its sign. */
     --round-command: 25px;
     --round-command-line: 21px;
+    /* The face of a button that fills a row, 3 inside the corner of its panel. */
+    --round-face: 19px;
     /* The speed that is on, or comes next, in the corner of its panel. */
     --round-speed: 20px;
     --round-field: 20px;
     /* What is wrong with a design. */
-    --round-notes: 16px;
+    --round-notes: 18px;
     --round-tag: 14px;
     --round-hollow: 10px;
     --round-plate: 8px;

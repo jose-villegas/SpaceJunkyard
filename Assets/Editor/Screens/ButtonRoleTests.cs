@@ -250,7 +250,10 @@ namespace SpaceJunkyard.Tests.Screens
                 UiSize.Choose(100);
                 yield return UseScreen(1600, 900, 96);
                 yield return Settle();
-                var button = _root.Q<Button>("launch");
+                Press("open");
+                yield return LayoutSettles();
+                // One that is all face.
+                var button = _root.Q<Button>("designs-cancel");
                 ButtonRole.Give(button, ButtonRole.Go);
                 yield return Seconds(0.3f);
                 Assert.Greater(DrawnPixels(button, "go"), 0.9f, "Open");
@@ -374,7 +377,7 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            foreach (var (part, changes) in new[] { (_root, "opacity"), (_root.Q("launch"), "color") })
+            foreach (var (part, changes) in new[] { (_root, "opacity"), (_root.Q("ask-yes"), "color") })
             {
                 var seen = new HashSet<bool>();
                 for (var i = 0; i < 20 && (seen.Count < 2 || i % 2 != 0); i++)
@@ -429,54 +432,6 @@ namespace SpaceJunkyard.Tests.Screens
             return new[] { PaletteTests.Face(part), style.color, style.unityBackgroundImageTintColor };
         }
 
-        // Save has its sign, and its word has room beside it, on a phone too.
-        [UnityTest]
-        public IEnumerator Yard_SaveAndOpenFitInEveryLanguage()
-        {
-            yield return new EnterPlayMode();
-            yield return OpenYard();
-            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            var text = (Localizer)LocalizerHost.Current;
-            var layouts = new HashSet<bool>();
-            try
-            {
-                UiSize.Choose(100);
-                foreach (var (width, height, dpi) in new[] { (1334, 750, 326f), (1600, 900, 96f) })
-                {
-                    yield return UseScreen(width, height, dpi);
-                    var compact = _root.Q("yard").ClassListContains("compact");
-                    layouts.Add(compact);
-                    if (compact)
-                    {
-                        Press("design-toggle");
-                        yield return LayoutSettles();
-                    }
-                    foreach (var language in text.Set.All)
-                    {
-                        text.Use(language);
-                        yield return null;
-                        yield return null;
-                        foreach (var name in new[] { "save", "open" })
-                        {
-                            var button = _root.Q<Button>(name);
-                            var needs = button.MeasureTextSize(button.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
-                            // Best fit shrinks from the usual size down to 11.
-                            Assert.LessOrEqual(needs.x * 11 / (compact ? 15 : 16), button.contentRect.width + 0.5f, $"{language.Code} at {width}x{height}: {name}");
-                        }
-                    }
-                }
-                Assert.AreEqual(2, layouts.Count, "Small and large");
-                var sign = _root.Q("save").resolvedStyle;
-                Assert.AreEqual("save", sign.backgroundImage.texture?.name);
-                AssertColour(PaletteTests.Named("go-sign"), sign.unityBackgroundImageTintColor, "It keeps");
-            }
-            finally
-            {
-                text.Use(text.Source);
-                LeavePhone(saved);
-            }
-        }
-
         // While something locks or is set free, its colours are on their way.
         private static IEnumerator LocksSettle(VisualElement root)
         {
@@ -512,7 +467,7 @@ namespace SpaceJunkyard.Tests.Screens
         // A command of the ship has its face inside what a finger may hit.
         private static VisualElement FaceOf(Button button)
         {
-            return button.Q(className: "command-face") ?? button;
+            return button.Q(className: "cell-face") ?? button;
         }
 
         // The stations to choose from for an order, and those on the map.

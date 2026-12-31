@@ -163,7 +163,7 @@ namespace SpaceJunkyard.Tests.Screens
             SetCash(149);
             yield return Settle();
             Press("launch");
-            yield return Within(5, () => Status() == "The habitat could not refit this ship");
+            yield return Within(5, () => Toast() == "The habitat could not refit this ship");
             Assert.IsTrue(_root.enabledInHierarchy);
             Assert.AreEqual(149, Cash(World));
             Assert.AreEqual(48, World.GetComponentData<ShipCargo>(ship).Capacity);
@@ -204,7 +204,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenBay();
             Tap("tank.standard");
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             Press("launch");
             yield return LeaveBay();
             Assert.AreEqual("", Said());
@@ -221,7 +221,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsTrue(_yard.Draft.Changed);
             AssertSpecs("$0", "$250", "24", "6");
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             Press("launch");
             using var bays = World.CreateEntityQuery(typeof(RefitBay));
             yield return Within(30, () => bays.IsEmpty && _flight.enabledSelf);
@@ -255,7 +255,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenBay();
             SwapHold();
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             var old = Panels();
             Assert.AreEqual(8, old.Count);
             Assert.Greater(math.abs(World.GetComponentData<SolarLeaf>(old[0]).Roll), 1, "New panels would start far from here");
@@ -557,7 +557,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return null;
                 yield return null;
                 var where = $"{language.Code}, {moment}";
-                foreach (var face in panel.Query(className: "command-face").ToList())
+                foreach (var face in panel.Query(className: "cell-face").ToList())
                 {
                     var word = face.Q<Label>();
                     var size = word.MeasureTextSize(word.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
@@ -588,7 +588,7 @@ namespace SpaceJunkyard.Tests.Screens
                     yield return null;
                     yield return Rolled();
                     CheckFit(_root.Q("design"), language.Code);
-                    foreach (var row in new[] { "build", "history", "modes", "launch" })
+                    foreach (var row in new[] { "edit", "tools", "messages", "launch-panel" })
                     {
                         CheckFit(_root.Q(row), language.Code);
                     }

@@ -188,6 +188,14 @@
 .compact .pop-up.in-receipt-space {
     padding: 0 12px 0 10px;
 }
+/* Over the words of a row 48 high, which leaves room for two small lines and no sign. */
+.pop-up.in-last-seat, .compact .pop-up.in-last-seat {
+    padding: 4px 7px;
+    font-size: 12px;
+}
+.in-last-seat .mark {
+    display: none;
+}
 .pop-up .message {
     flex-grow: 1;
     flex-shrink: 1;

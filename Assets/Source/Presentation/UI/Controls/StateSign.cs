@@ -1,4 +1,5 @@
 using System;
+using Shared.Press;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -33,9 +34,10 @@ namespace SpaceJunkyard.Presentation.UI.Controls
         {
             _button = button;
             _count = pictures.Length;
+            var face = button.Q(className: Presses.FaceClass) ?? button;
             var signs = new VisualElement { pickingMode = PickingMode.Ignore };
             signs.AddToClassList("state-sign");
-            button.Add(signs);
+            face.Add(signs);
             if (still != null)
             {
                 var fixedSign = SignFold.Picture();
@@ -46,7 +48,7 @@ namespace SpaceJunkyard.Presentation.UI.Controls
             _dots = new VisualElement { pickingMode = PickingMode.Ignore };
             _dots.AddToClassList("state-dots");
             _dots.generateVisualContent += Draw;
-            button.Add(_dots);
+            face.Add(_dots);
             _ticking = button.schedule.Execute(() => Pass(Time.unscaledTimeAsDouble - _started)).Every(1);
             _ticking.Pause();
             button.RegisterCallback<DetachFromPanelEvent>(Detached);
