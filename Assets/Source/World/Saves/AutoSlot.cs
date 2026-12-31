@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Shared.Persistence;
 using SpaceJunkyard.World.Ships;
@@ -24,10 +25,11 @@ namespace SpaceJunkyard.World.Saves
             _document = _saves.Open(GameSaves.Named(Name));
         }
 
-        // For a screen that offers the game to the player.
-        internal async Task<StoredGame> LoadAsync(ShipCatalog catalog)
+        // For a screen that offers the game to the player. Once that screen has gone on without the answer, it cancels: a late
+        // one must not free the slot for the game that came after.
+        internal async Task<StoredGame> LoadAsync(ShipCatalog catalog, bool onWorker = false, CancellationToken ct = default)
         {
-            var stored = await ReadAsync(catalog);
+            var stored = await ReadAsync(catalog, onWorker, ct);
             if (stored.Loadable)
             {
                 GiveUp();
@@ -87,9 +89,14 @@ namespace SpaceJunkyard.World.Saves
             _saves.FlushAsync();
         }
 
-        private async Task<StoredGame> ReadAsync(ShipCatalog catalog)
+        private async Task<StoredGame> ReadAsync(ShipCatalog catalog, bool onWorker = false, CancellationToken ct = default)
         {
-            _seen = await _document.LoadAsync();
+            // What was seen before says nothing about what is stored now.
+            _seen = null;
+            IsFree = false;
+            var answer = await (onWorker ? _document.LoadOnWorkerAsync(ct) : _document.LoadAsync(ct));
+            ct.ThrowIfCancellationRequested();
+            _seen = answer;
             IsFree = _seen.Status == SaveStatus.Missing;
             return StoredGame.Read(_seen, catalog);
         }

@@ -829,12 +829,18 @@ namespace SpaceJunkyard.Tests.SavedGames
             internal bool Slow { get; set; }
             // A slow disk keeps what it writes for as long as this is closed.
             internal System.Threading.ManualResetEventSlim Gate { get; } = new(true);
+            // And what it reads.
+            internal System.Threading.ManualResetEventSlim ReadGate { get; } = new(true);
             internal bool Writing => _writing;
             internal int Written { get; private set; }
             public BackendTraits Traits => Slow ? BackendTraits.Inline | BackendTraits.AnyThread : _memory.Traits;
 
             public Task<BackendAnswer> ReadAsync(string name, bool older)
             {
+                if (Slow)
+                {
+                    ReadGate.Wait(10000);
+                }
                 return Locked || (older && OlderLocked)
                     ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked."))
                     : _memory.ReadAsync(name, older);

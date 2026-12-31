@@ -10,9 +10,13 @@
                 <ui:Label text="SPACE" name="space" />
                 <ui:Label text="JUNKYARD" name="junkyard" />
             </ui:VisualElement>
-            <ui:Button name="continue" class="does-go" />
+            <ui:Button name="continue" class="does-go">
+                <SpaceJunkyard.Presentation.UI.Controls.WaitingDots name="continue-loading" />
+            </ui:Button>
             <ui:Label name="continue-reason" />
-            <ui:Button name="play" class="does-go" />
+            <ui:Button name="play" class="does-go">
+                <SpaceJunkyard.Presentation.UI.Controls.WaitingDots name="play-loading" />
+            </ui:Button>
             <ui:Button name="settings" class="plain" />
         </ui:VisualElement>
         <ui:VisualElement name="sheet">

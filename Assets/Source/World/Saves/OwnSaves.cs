@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Shared.Persistence;
 using SpaceJunkyard.World.Ships;
@@ -32,11 +33,12 @@ namespace SpaceJunkyard.World.Saves
             _saves = new Shared.Persistence.Saves(backend);
         }
 
-        // Whether the player would lose nothing without this state. Time alone does not count.
-        internal async Task<bool> HoldsAsync(GameSave save, ShipCatalog catalog)
+        // Whether the player would lose nothing without this state. Time alone does not count. Up to ten files, so a worker
+        // reads them.
+        internal async Task<bool> HoldsAsync(GameSave save, ShipCatalog catalog, CancellationToken ct = default)
         {
-            var numbers = await ListAsync();
-            var (_, stored) = numbers == null ? default : await FindAsync(save, numbers, catalog);
+            var numbers = await ListAsync(true, ct);
+            var (_, stored) = numbers == null ? default : await FindAsync(save, numbers, catalog, true, ct);
             return stored != null && IsSameState(stored, save);
         }
 
@@ -91,12 +93,14 @@ namespace SpaceJunkyard.World.Saves
 
         // The save this game belongs to, if it is still there and can be read. An automatic state from before the first one
         // was made does not know its number, so that one is looked for.
-        private async Task<(int Number, GameSave Stored)> FindAsync(GameSave save, List<int> numbers, ShipCatalog catalog)
+        private async Task<(int Number, GameSave Stored)> FindAsync(GameSave save, List<int> numbers, ShipCatalog catalog,
+            bool onWorker = false, CancellationToken ct = default)
         {
             var candidates = save.OwnSave > 0 ? numbers.Where(number => number == save.OwnSave) : numbers.OrderByDescending(number => number);
             foreach (var number in candidates.ToArray())
             {
-                var stored = StoredGame.Read(await Open(number).LoadAsync(), catalog);
+                var document = Open(number);
+                var stored = StoredGame.Read(await (onWorker ? document.LoadOnWorkerAsync(ct) : document.LoadAsync(ct)), catalog);
                 if (stored.State == StoredState.Ready && stored.Save.Game == save.Game)
                 {
                     return (number, stored.Save);
@@ -122,9 +126,9 @@ namespace SpaceJunkyard.World.Saves
         }
 
         // Null if that is not known. What cannot be read is among them.
-        private async Task<List<int>> ListAsync()
+        private async Task<List<int>> ListAsync(bool onWorker = false, CancellationToken ct = default)
         {
-            var list = await _saves.ListAsync(Prefix);
+            var list = await (onWorker ? _saves.ListOnWorkerAsync(Prefix, ct) : _saves.ListAsync(Prefix, ct));
             if (list.Status != SaveStatus.Done)
             {
                 Problem = $"{list.Status}: {list.Detail}";

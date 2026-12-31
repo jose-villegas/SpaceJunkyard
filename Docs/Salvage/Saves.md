@@ -33,7 +33,13 @@ flowchart TB
 | Written over | By the next save | By the same game. One that is damaged or of an earlier version makes way once its place is needed |
 | Opened | **Continue** in the launcher | No screen for it yet |
 
-**New game** asks first if the automatic save holds something that no save of the player has. Time alone does not count, only deals, orders, cargo and fuel (`OwnSaves.HoldsAsync`). It also asks if the automatic save cannot be read, after one more try (`Launcher.Play`).
+**New game** asks first if the automatic save holds something that no save of the player has. Time alone does not count, only deals, orders, cargo and fuel (`OwnSaves.HoldsAsync`). It also asks if the automatic save cannot be read, after one more try (`Launcher.StartNewGame`).
+
+**The menu is there before anything is read.** A worker reads the automatic save and then the player's own. Until then a button shows dots and remembers a tap, and **Settings** works (`TheMenuShowsWhatIsStillLoadingAndSettingsWork`).
+
+- **Continue** also waits for the ships. **New game** does not.
+- **Without a file of the automatic save** there is no Continue, and Play waits for nothing. `GameStore.MayHoldGame` only decides what the menu shows, never what may be written (`OnlyAStoredGameMakesTheMenuExpectOne`).
+- **A store that has not answered after 10 seconds** no longer holds up New game, which then asks as for a save that cannot be read. That save stays, even if the answer still comes (`AfterTenSecondsANewGameGoesOnAndTheSaveStays`).
 
 The shared `Question` card puts Save, Cancel and Don't save in that order. Cancel starts with focus and still works while Save is waiting. The launcher owns the save and the scene change; the card owns input and dismissal. An unreadable slot has only Cancel and New game.
 

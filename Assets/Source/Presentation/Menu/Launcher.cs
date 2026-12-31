@@ -354,6 +354,8 @@ namespace SpaceJunkyard.Presentation.Menu
 
         private void OpenSettings()
         {
+            // Nothing opens over the settings by itself.
+            _wanted = Way.None;
             _home.style.display = DisplayStyle.None;
             _sheet.style.display = DisplayStyle.Flex;
         }

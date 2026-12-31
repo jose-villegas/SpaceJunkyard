@@ -1,8 +1,10 @@
 using System.Collections;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation.App;
+using SpaceJunkyard.Presentation.Menu;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Tests.Garbage;
 using SpaceJunkyard.Tests.Ships;
@@ -357,6 +359,112 @@ namespace SpaceJunkyard.Tests.SavedGames
             yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
             _disk.Locked = false;
             CheckStays(GameStore.Auto, bytes);
+        }
+
+        // The store holds back its answer. The menu is there all the same, and takes taps.
+        [UnityTest]
+        public IEnumerator TheMenuShowsWhatIsStillLoadingAndSettingsWork()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            Store(Take(Flying()), GameSaves.Version);
+            _disk.Slow = true;
+            _disk.ReadGate.Reset();
+            try
+            {
+                yield return OpenMenu();
+                Assert.AreEqual((true, true), (Waits("continue"), Waits("play")));
+                Assert.IsTrue(_home.Q("continue").ClassListContains(ButtonRole.Plain), "Not ready to go");
+                Assert.AreEqual(DisplayStyle.None, _home.Q("continue-reason").resolvedStyle.display);
+                SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+                yield return null;
+                var menu = _home.panel.visualTree;
+                SpaceJunkyardTests.Submit(_home.Q<Button>("settings"));
+                yield return null;
+                Assert.IsTrue(menu.Q("back").enabledInHierarchy, "A tap that waits does not lock the menu");
+                SpaceJunkyardTests.Submit(menu.Q<Button>("back"));
+                _disk.ReadGate.Set();
+                yield return SpaceJunkyardTests.AwaitChange(() => !Waits("continue") && !Waits("play"));
+                Assert.IsTrue(_home.Q("continue").ClassListContains(ButtonRole.Go));
+                Assert.AreEqual(DisplayStyle.None, menu.Q("ask").resolvedStyle.display, "Settings took the tap back");
+            }
+            finally
+            {
+                _disk.ReadGate.Set();
+            }
+        }
+
+        // Its answer comes only after the player was told that the save is kept, and then a new game must not write over it.
+        [UnityTest]
+        public IEnumerator AfterTenSecondsANewGameGoesOnAndTheSaveStays([Values] bool answersInTheQuestion)
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            Store(Take(Flying()), GameSaves.Version);
+            var bytes = Read(AutoSlot.Name);
+            _disk.Slow = true;
+            _disk.ReadGate.Reset();
+            try
+            {
+                yield return OpenMenu();
+                Object.FindAnyObjectByType<Launcher>().Clock = () => Time.realtimeSinceStartupAsDouble + 11;
+                yield return SpaceJunkyardTests.AwaitChange(() => !Waits("play"));
+                Assert.IsTrue(Waits("continue"), "It may still come");
+                SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+                var question = _home.panel.visualTree.Q("ask");
+                yield return SpaceJunkyardTests.AwaitChange(() => question.resolvedStyle.display == DisplayStyle.Flex);
+                StringAssert.StartsWith("The save is kept.", question.Q<Label>("ask-note").text);
+                if (answersInTheQuestion)
+                {
+                    _disk.ReadGate.Set();
+                    yield return SpaceJunkyardTests.AwaitChange(() => !Waits("continue"));
+                }
+                yield return new WaitForSecondsRealtime(Question.SettleSeconds);
+                SpaceJunkyardTests.Submit(question.Q<Button>("ask-yes"));
+                yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
+                _disk.ReadGate.Set();
+                yield return new WaitForSecondsRealtime(0.2f);
+                Assert.IsFalse(GameStore.Auto.IsFree, "The late answer counts for nobody");
+                _disk.Slow = false;
+                CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name));
+            }
+            finally
+            {
+                _disk.ReadGate.Set();
+            }
+        }
+
+        // The menu of a new player shows no Continue in its first picture, so this has to know the files of the store.
+        [Test]
+        public void OnlyAStoredGameMakesTheMenuExpectOne()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), $"SpaceJunkyard-{System.Guid.NewGuid():N}");
+            try
+            {
+                Assert.IsFalse(GameStore.MayHold(folder), "A fresh install");
+                var saves = new Saves(new FileBackend(folder));
+                Assert.AreEqual(SaveStatus.Done, Done(saves.ListAsync("")).Status);
+                Assert.IsFalse(GameStore.MayHold(folder), "Looked at, but empty");
+                foreach (var (name, expected) in new[] { ("save-1", false), (AutoSlot.Name, true) })
+                {
+                    var saving = saves.Open(GameSaves.Named(name)).SaveAsync(Take(Flying()));
+                    Assert.IsTrue(saving.Wait(10000));
+                    Assert.AreEqual(SaveStatus.Done, saving.Result.Status);
+                    Assert.AreEqual(expected, GameStore.MayHold(folder), name);
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+
+        private bool Waits(string button)
+        {
+            return _home.Q<Button>(button).Q<WaitingDots>().Waiting;
         }
 
         private IEnumerator OpenMenu()

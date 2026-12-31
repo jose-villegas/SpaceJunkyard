@@ -1,5 +1,4 @@
 using System;
-using System.Threading.Tasks;
 using Shared.Localization;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Controls;
@@ -17,9 +16,12 @@ namespace SpaceJunkyard.Presentation.Menu
     internal sealed partial class Launcher
     {
         private Question _question;
-        // Until the stored game is known, and whether it is saved.
-        private Task _finding = Task.CompletedTask;
         private bool _unsaved;
+        private bool _keyboard;
+        // The store was asked once more after the last tap.
+        private bool _retried;
+        // The player was told that the stored game stays. That holds even if the store answers after all.
+        private bool _keeps;
         private bool _saving;
         private int _questionVisit;
         private OwnSaveResult _result;
@@ -35,30 +37,26 @@ namespace SpaceJunkyard.Presentation.Menu
             _question.Dispose();
         }
 
-        private async Task CheckSaved()
+        private void Play()
         {
-            _unsaved = _stored.Loadable && !_refused;
-            _unsaved = _unsaved && !await GameStore.Own.HoldsAsync(_stored.Save, _catalog);
+            _keyboard = InputInUse.UsedKeys(_play);
+            _retried = false;
+            _wanted = Way.NewGame;
+            GoOn();
         }
 
-        // What was tapped before the stored game is known waits for it.
-        private async void Play()
+        private void StartNewGame()
         {
-            var keyboard = InputInUse.UsedKeys(_play);
-            if (!await AwaitGame())
-            {
-                return;
-            }
-            if (_unread)
+            if (_unread && !_retried)
             {
                 // It may only have been in use for a moment.
-                _finding = FindGame();
-                if (!await AwaitGame())
-                {
-                    return;
-                }
+                _retried = true;
+                _wanted = Way.NewGame;
+                FindGame();
+                return;
             }
-            if (!_unsaved && !_unread)
+            _keeps = _unread || (_stored == null && _mayHold);
+            if (!_unsaved && !_keeps)
             {
                 OpenYard();
                 return;
@@ -69,25 +67,8 @@ namespace SpaceJunkyard.Presentation.Menu
             }
             _questionVisit++;
             _result = OwnSaveResult.Done;
-            _question.Ask(_play, NewGameQuestion, OpenYard, SaveFirst, keyboard: keyboard, holdForAction: true);
+            _question.Ask(_play, NewGameQuestion, OpenYard, SaveFirst, keyboard: _keyboard, holdForAction: true);
             _question.Busy(_saving);
-        }
-
-        // False if the player has left by then.
-        private async Task<bool> AwaitGame()
-        {
-            if (_finding.IsCompleted)
-            {
-                return true;
-            }
-            ButtonLock.Set(_menu, false);
-            await _finding;
-            if (this == null || !isActiveAndEnabled)
-            {
-                return false;
-            }
-            ButtonLock.Set(_menu, true);
-            return true;
         }
 
         private async void SaveFirst()
@@ -141,24 +122,31 @@ namespace SpaceJunkyard.Presentation.Menu
         {
             var text = LocalizerHost.Current;
             var full = _result == OwnSaveResult.Full;
-            var note = text.Get(_unread ? "menu.staysStored" : "menu.saveLoses");
+            var note = text.Get(_keeps ? "menu.staysStored" : "menu.saveLoses");
             return new QuestionText
             {
-                Level = _unread || _result != OwnSaveResult.Done ? MessageLevel.Error : MessageLevel.Warning,
-                Title = _ => text.Get(_unread ? "menu.notLoaded" : _result == OwnSaveResult.Done ? "menu.saveFirst" : "menu.notSaved"),
+                Level = _keeps || _result != OwnSaveResult.Done ? MessageLevel.Error : MessageLevel.Warning,
+                Title = _ => text.Get(_keeps ? "menu.notLoaded" : _result == OwnSaveResult.Done ? "menu.saveFirst" : "menu.notSaved"),
                 Reason = full ? $"{text.Format("menu.savesFull", "n", OwnSaves.Most)}\n{note}" : note,
-                Do = text.Get(_unread ? "menu.newGame" : "menu.dontSave"),
-                Role = _unread ? ButtonRole.Plain : ButtonRole.Take,
+                Do = text.Get(_keeps ? "menu.newGame" : "menu.dontSave"),
+                Role = _keeps ? ButtonRole.Plain : ButtonRole.Take,
                 Sign = Question.Onward,
-                Save = full || _unread ? null : text.Get("menu.save")
+                Save = full || _keeps ? null : text.Get("menu.save")
             };
         }
 
         private void OpenYard()
         {
             _question.KeepCovered();
-            ButtonLock.Set(_menu, false);
-            GameStore.Auto.GiveUp();
+            Leave();
+            if (_keeps)
+            {
+                GameStore.Auto.Refuse();
+            }
+            else
+            {
+                GameStore.Auto.GiveUp();
+            }
             SceneManager.LoadSceneAsync(SceneNames.Shipyard);
         }
     }

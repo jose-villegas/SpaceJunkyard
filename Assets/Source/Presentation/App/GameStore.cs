@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using System.Linq;
 using Shared.Persistence;
 using SpaceJunkyard.World.Saves;
 using SpaceJunkyard.World.Ships;
@@ -10,7 +12,12 @@ namespace SpaceJunkyard.Presentation.App
     // machine shares the real one.
     internal static class GameStore
     {
+        private const string Games = "Games";
+        // As the store names the files of the automatic save.
+        private const string AutoFiles = "save." + AutoSlot.Name + ".*";
+
         private static ISaveBackend _backend;
+        private static bool _replaced;
         private static AutoSlot _auto;
         private static OwnSaves _own;
 
@@ -20,13 +27,35 @@ namespace SpaceJunkyard.Presentation.App
         internal static AutoSlot Auto => _auto ??= new AutoSlot(Backend);
         internal static OwnSaves Own => _own ??= new OwnSaves(Backend);
 
-        private static ISaveBackend Backend => _backend ??= new FileBackend(Path.Combine(Application.persistentDataPath, "Games"));
+        // Only for the first picture of the menu, before anything is read. It never allows a write.
+        internal static bool MayHoldGame => _replaced || MayHold(Folder);
+
+        private static string Folder => Path.Combine(Application.persistentDataPath, Games);
+        private static ISaveBackend Backend => _backend ??= new FileBackend(Folder);
 
         // Null for the real one.
         internal static void Use(ISaveBackend backend)
         {
             _backend = backend;
+            _replaced = backend != null;
             Forget();
+        }
+
+        // False only if there is certainly no file. One that cannot be looked for may be there.
+        internal static bool MayHold(string folder)
+        {
+            try
+            {
+                return Directory.EnumerateFiles(folder, AutoFiles).Any();
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return false;
+            }
+            catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+            {
+                return true;
+            }
         }
 
         internal static void Flush()

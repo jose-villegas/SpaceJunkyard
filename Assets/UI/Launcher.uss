@@ -56,6 +56,18 @@
 #menu .offered #continue {
     display: flex;
 }
+/* What the button leads to is still being loaded. */
+#home .waiting-dots {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    translate: 0 -50%;
+    width: 22px;
+    height: 22px;
+}
+#home .does-go > .waiting-dots > .dot {
+    background-color: var(--go-ink);
+}
 #continue-reason {
     font-size: 18px;
     color: var(--text);
