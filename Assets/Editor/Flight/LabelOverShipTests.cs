@@ -12,8 +12,8 @@ namespace SpaceJunkyard.Tests.Flight
     {
         private const float Depth = 45;
         private const float Corners = 13;
-        // The farthest for free sky: past the corners on their diagonal, then tip, line and 34 more.
-        private const float Farthest = 90;
+        // The usual distance: past the corners on their diagonal, then tip and line.
+        private const float Usual = 60;
         private readonly LabelSeats _places = new(5);
 
         [SetUp]
@@ -39,14 +39,14 @@ namespace SpaceJunkyard.Tests.Flight
             Assert.IsTrue(seats[1].InRing);
             foreach (var seat in seats)
             {
-                Assert.LessOrEqual(Vector2.Distance(seat.Bead, seat.Mark), Farthest, $"{seat.First}");
+                Assert.LessOrEqual(Vector2.Distance(seat.Bead, seat.Mark), Usual, $"{seat.First}");
                 Assert.IsTrue(view.Clear(seat.Box, LabelCircle.Gap));
             }
             Assert.IsFalse(seats[0].Box.Overlaps(seats[1].Box, LabelCircle.Gap));
         }
 
         [Test]
-        public void ALabelTakesFreeSkyBesideTheShipAsLongAsItIsNear()
+        public void ALabelTurnsToTheSkyBesideTheShipAndElseStandsOverIt()
         {
             var view = View(false, 100);
             var beside = _places.Place(view, Labels(false, new Vector2(500, 160), new Vector2(700, 300)), 4, 0)[0];
@@ -54,7 +54,7 @@ namespace SpaceJunkyard.Tests.Flight
             _places.Reset();
             var middle = _places.Place(view, Labels(false, new Vector2(418, 160), new Vector2(700, 300)), 4, 0)[0];
             Assert.IsTrue(view.OverShip(middle.Box, 0), "Rather over the ship than far away");
-            Assert.Less(Vector2.Distance(middle.Bead, middle.Mark), 60, "And at its usual distance");
+            Assert.Less(Vector2.Distance(middle.Bead, middle.Mark), Usual, "And at its usual distance");
         }
 
         // All the way behind the ship and out again, for each of the two.
@@ -85,10 +85,11 @@ namespace SpaceJunkyard.Tests.Flight
                 if (last is { } old)
                 {
                     Assert.LessOrEqual(Vector2.Distance(old.Bead - old.Mark, seat.Bead - seat.Mark), LabelCircle.Travel(1f / hz) + 1);
+                    Assert.Less(Vector2.Distance(seat.Bead, seat.Mark), Usual);
                 }
                 last = seat;
             }
-            Assert.LessOrEqual(changes, 4, "Aside and over the ship, and the same on the way out");
+            Assert.LessOrEqual(changes, 3, "Over the ship and down again, with one turn more for the sky");
         }
 
         // A point, or an edge of the ship, that goes to and fro by less than the margin.
@@ -96,7 +97,7 @@ namespace SpaceJunkyard.Tests.Flight
         public void ATremblingPointAtTheEdgeOfTheShipDoesNotMoveItsLabelToAndFro([Values(0, 1)] int moving)
         {
             var view = View(false, 175, false);
-            for (var x = 160; x < 420; x += 4)
+            for (var x = 220; x < 620; x += 3)
             {
                 _places.Reset();
                 var changes = 0;
