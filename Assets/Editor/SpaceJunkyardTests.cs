@@ -327,11 +327,13 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0);
             var order = manager.GetComponentData<Collector>(ship);
             Assert.AreEqual(0, balance.GetSingleton<GameResources>().Cash);
-            yield return AwaitChange(() => target.enabled && marker.enabled);
+            // The camera is near the ship, so the place where they meet is out of sight, and its ring with it.
+            yield return AwaitChange(() => target.enabled);
             var flight = manager.GetComponentData<OrbitTransfer>(ship);
             Assert.AreEqual(World.Ships.ShipSpecs.FirstFlight, flight.TotalDeltaV, 1e-6, "The yard promises this range");
             var arrival = flight.Arrival.CalculateCurrentEllipticalPosition(default);
-            Assert.Less(Vector3.Distance(target.transform.TransformPoint(arrival), marker.transform.position), 0.02f);
+            var meeting = manager.World.GetExistingSystemManaged<SalvageHudSystem>().Trip.Meeting.Local;
+            Assert.Less(math.distance(arrival, meeting), 0.02f);
             Assert.AreEqual(44f, target.GetPosition(0).magnitude, 0.01f);
             yield return TestClock.Trip(15, () => manager.GetComponentData<OrbitTransfer>(ship).Burning);
             CheckPanels(manager, ship, false);
