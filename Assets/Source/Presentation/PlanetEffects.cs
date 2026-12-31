@@ -54,6 +54,7 @@ namespace SpaceJunkyard.Presentation
 
     // Without clouds nothing of them is drawn, not even their corners.
     [UpdateInGroup(typeof(PresentationSystemGroup), OrderFirst = true)]
+    [UpdateAfter(typeof(BeginPresentationEntityCommandBufferSystem))]
     internal partial struct PlanetCloudSystem : ISystem
     {
         public void OnCreate(ref SystemState state)

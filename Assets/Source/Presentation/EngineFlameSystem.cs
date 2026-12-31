@@ -10,6 +10,7 @@ using UnityEngine.Rendering;
 namespace SpaceJunkyard.Presentation
 {
     [UpdateInGroup(typeof(PresentationSystemGroup))]
+    [UpdateAfter(typeof(AutoSaveSystem))]
     internal partial class EngineFlameSystem : SystemBase
     {
         private const string ShaderResource = "EngineFlame";

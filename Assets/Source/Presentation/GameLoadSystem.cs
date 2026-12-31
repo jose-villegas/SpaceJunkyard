@@ -12,6 +12,7 @@ namespace SpaceJunkyard.Presentation
     // Puts a stored game into the flight once its scene is there, before anything in it moves.
     [UpdateInGroup(typeof(SimulationSystemGroup), OrderFirst = true)]
     [UpdateAfter(typeof(GameInitializer))]
+    [UpdateAfter(typeof(FixedStepSimulationSystemGroup))]
     [UpdateBefore(typeof(LedgerSystem))]
     internal partial class GameLoadSystem : SystemBase
     {

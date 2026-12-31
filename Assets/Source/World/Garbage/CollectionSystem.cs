@@ -12,6 +12,7 @@ namespace SpaceJunkyard.World.Garbage
 {
     [UpdateInGroup(typeof(TransformSystemGroup))]
     [UpdateAfter(typeof(OrbitingSystem))]
+    [UpdateAfter(typeof(ParentSystem))]
     [UpdateBefore(typeof(LocalToWorldSystem))]
     public partial struct CollectionSystem : ISystem
     {
