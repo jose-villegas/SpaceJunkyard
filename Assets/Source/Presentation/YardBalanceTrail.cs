@@ -112,11 +112,16 @@ namespace SpaceJunkyard.Presentation
             for (var i = 0; i < preview.Engines.Length; i++)
             {
                 var engine = Find(preview.EnginePart(i), i);
-                engine.Aim(preview.Engines[i], preview.EngineNoses[i]);
                 if (preview.HasAnswer && _flies)
                 {
                     engine.Throttle = preview.Throttles[i];
+                    engine.Lean = Quaternion.FromToRotation((float3)preview.Engines[i].Push, preview.Ways[i]);
                 }
+                else if (preview.HasAnswer)
+                {
+                    engine.Lean = Quaternion.identity;
+                }
+                engine.Aim(preview.Engines[i], preview.EngineNoses[i]);
                 working += engine.Throttle > 0 ? 1 : 0;
             }
             foreach (var engine in _engines)
@@ -184,6 +189,8 @@ namespace SpaceJunkyard.Presentation
         internal bool Here { get; set; }
         // Null until the first answer with this engine.
         internal float? Throttle { get; set; }
+        // From the part's own line to its push in the last answer. A refusal has none.
+        internal Quaternion Lean { get; set; } = Quaternion.identity;
         internal Vector3 Place => _place.At;
         internal Vector3 Nose => _nose.At;
         internal Vector3 Way => _way.At;
@@ -199,7 +206,7 @@ namespace SpaceJunkyard.Presentation
 
         internal void Aim(in Engine engine, float3 nose)
         {
-            (_place.Goal, _nose.Goal, _way.Goal) = ((float3)engine.Place, nose, (float3)math.normalizesafe(engine.Push));
+            (_place.Goal, _nose.Goal, _way.Goal) = ((float3)engine.Place, nose, Lean * (float3)math.normalizesafe(engine.Push));
             if (_way.At.Equals(Vector3.zero))
             {
                 // A new one grows where it stands.

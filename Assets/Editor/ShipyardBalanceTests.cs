@@ -334,7 +334,7 @@ namespace SpaceJunkyard.Tests
                 yield return OpenYard();
                 var design = ShipBlueprintTests.Mochi("hold.large");
                 design.Parts.RemoveAt(2);
-                design.Parts[1].Position = new Vector3(1.74f, -0.20f, 0);
+                design.Parts[1].Position = new Vector3(1.74f, -0.20f, -0.22f);
                 var good = new Vector3(1.43f, -0.14f, 0.82f);
                 var bad = good + Vector3.forward * 0.035f;
                 design.Parts[^1].Position = bad + Vector3.forward * 0.1f;

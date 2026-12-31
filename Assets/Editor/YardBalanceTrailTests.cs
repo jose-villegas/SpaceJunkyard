@@ -67,6 +67,39 @@ namespace SpaceJunkyard.Tests
         }
 
         [Test]
+        public void ALeanStaysWhileItsAnswerIsLateAndGoesWithARefusal()
+        {
+            Answer(Push(0, 2), 8);
+            _trail.Follow(_preview, Frame, true);
+            AssertLean(8);
+            for (var frame = 1; frame <= 60; frame++)
+            {
+                MoveTank(frame);
+                var late = frame % 8 != 0;
+                Answer(late ? null : Push(0, 2), 8);
+                Assert.AreEqual(late, _preview.Ways.IsEmpty);
+                _trail.Follow(_preview, Frame, false);
+                AssertLean(8);
+            }
+            Turn(1);
+            Answer(null);
+            Pass(2);
+            AssertLean(8);
+
+            Answer(default(ShipBalance));
+            Pass(2);
+            AssertLean(0);
+            MoveTank(1);
+            MoveTank(2);
+            Answer(null);
+            Pass(2);
+            AssertLean(0);
+            Answer(Push(0, 2), 5);
+            Pass(2);
+            AssertLean(5);
+        }
+
+        [Test]
         public void ItSettlesInAFifthOfASecondAtAnyRateAndThenRests()
         {
             var seen = new Vector3[2];
@@ -206,15 +239,28 @@ namespace SpaceJunkyard.Tests
         }
 
         // The finished check of the design as it is now, or none yet.
-        private void Answer(ShipBalance? answer)
+        private void Answer(ShipBalance? answer, float lean = 0)
         {
             var throttles = Enumerable.Repeat(1f, _draft.Blueprint.Parts.Count).ToArray();
-            _preview.Show(_draft, default, true, false, answer, throttles);
+            var engines = _draft.Blueprint.Parts.Where(part => _catalog.TryFind(part.Id, out var module) && module.BurnSeconds > 0)
+                .Select(part => new ShipEngine { Direction = Quaternion.Euler(0, lean, 0) * Axis(ShipBalanceJob.FullThrust(part, 1)) });
+            _preview.Show(_draft, default, true, false, answer, throttles, engines.ToArray());
             if (answer is { } balance)
             {
                 _draft.Balance(balance);
             }
         }
+
+        private void AssertLean(float degrees)
+        {
+            for (var i = 0; i < _preview.Engines.Length; i++)
+            {
+                var way = Quaternion.Euler(0, degrees, 0) * Axis(_preview.Engines[i]);
+                Assert.Less(Vector3.Distance(way, _trail.Engines[i].Way), 0.005f);
+            }
+        }
+
+        private static Vector3 Axis(in Engine engine) => (float3)math.normalizesafe(engine.Push);
 
         // The live answer, however long it takes.
         private void Search()
