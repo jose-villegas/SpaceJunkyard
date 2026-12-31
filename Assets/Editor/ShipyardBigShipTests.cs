@@ -125,7 +125,7 @@ namespace SpaceJunkyard.Tests
             ShipBlueprintTests.AssertFliesLike(_specs, World, ship);
             CheckAssembly(World, ship, design, Clay());
             CheckClay(design);
-            Assert.AreEqual(6, World.GetBuffer<ExhaustPlume>(ship).Length);
+            Assert.AreEqual(6, World.GetBuffer<EngineNozzle>(ship).Length);
             yield return CollectPocket();
             OrderFlight("sell");
             yield return AwaitBerth();

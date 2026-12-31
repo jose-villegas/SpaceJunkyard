@@ -751,8 +751,7 @@ namespace SpaceJunkyard.Tests
             Clock(manager).ValueRW.RequestedSpeed = 120;
             manager.SetComponentData(ship, new CollectRequest { Pending = true });
             yield return TestClock.Trip(30, () => manager.GetComponentData<OrbitTransfer>(ship).Burning);
-            var flame = manager.GetBuffer<ExhaustPlume>(ship)[0].Flame;
-            yield return Within(5, () => manager.GetComponentData<PostTransformMatrix>(flame).Value.c0.x > 1);
+            yield return Within(5, () => manager.GetComponentData<EngineExhaust>(ship).Visible);
             yield return TestClock.Trip(60, () => manager.GetComponentData<ShipCargo>(ship).Count > 0 &&
                 manager.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
             var count = manager.GetComponentData<ShipCargo>(ship).Count;
@@ -773,7 +772,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Mochi", manager.GetComponentData<ShipName>(ship).Value.ToString());
             Assert.AreEqual(200, Cash(manager));
             Assert.AreEqual(1, Clock(manager).ValueRO.RequestedSpeed);
-            Assert.AreEqual(2, manager.GetBuffer<ExhaustPlume>(ship).Length);
+            Assert.AreEqual(2, manager.GetBuffer<EngineNozzle>(ship).Length);
 
             // Opening the scene directly still gives the authored Mochi.
             yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
@@ -1083,14 +1082,13 @@ namespace SpaceJunkyard.Tests
             }
 
             var boosters = design.Parts.FindAll(part => part.Id == "drive.booster");
-            var plumes = manager.GetBuffer<ExhaustPlume>(ship).ToNativeArray(Allocator.Temp);
+            var plumes = manager.GetBuffer<EngineNozzle>(ship, true);
             Assert.AreEqual(boosters.Count, plumes.Length);
             for (var i = 0; i < plumes.Length; i++)
             {
-                var pose = manager.GetComponentData<LocalTransform>(plumes[i].Flame);
-                AssertNear(boosters[i].Position, pose.Position);
-                Assert.AreEqual(1.05f, plumes[i].NozzleX);
-                Assert.Less(Quaternion.Angle(boosters[i].Rotation, pose.Rotation), 0.1f);
+                var direction = boosters[i].Rotation * Vector3.right;
+                AssertNear(boosters[i].Position + direction * 1.05f, plumes[i].Root);
+                AssertNear(direction, plumes[i].Direction);
             }
 
             var wings = design.Parts.FindAll(part => part.Id == ShipClay.Wing);
