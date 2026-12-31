@@ -6,6 +6,7 @@ using Shared.Localization;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Flight;
 using SpaceJunkyard.Presentation.UI.Controls;
+using SpaceJunkyard.Presentation.UI.Skin;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -40,6 +41,7 @@ namespace SpaceJunkyard.Tests.Flight
             {
                 yield return Use(screen);
                 var side = PanelFrame.LeftSide(screen);
+                Assert.AreEqual(PanelSlide.Corner, _host.resolvedStyle.borderTopLeftRadius);
                 var corner = _rocket.worldBound;
                 Assert.AreEqual(side, _host.layout.width, 0.51f, $"{screen}: open");
                 Assert.AreEqual(ShipFrame.Height(screen), _host.layout.height, 0.51f, $"{screen}: open");
@@ -144,12 +146,73 @@ namespace SpaceJunkyard.Tests.Flight
                     Assert.Less(Vector2.Distance(at, Centre(picture)), 90, $"Tap {i}: the picture jumped");
                 }
                 clay.Pass(after);
-                Assert.LessOrEqual(clay.Rise, 46 * Mathf.Clamp01((clay.Width - 48) / 44) + 0.01f, "The tab stays beside the rocket");
+                Assert.LessOrEqual(clay.Rise, FaceShape.Highest(clay.Width - 48, PanelSlide.Corner) + 0.01f, "The tab stays beside the rocket");
                 yield return null;
             }
             yield return Settle();
             Assert.AreEqual(PanelSize.Open, _toggle.Size);
             Assert.AreEqual(new Vector2(236, 210), _host.layout.size);
+        }
+
+        // A message that leaves gives the open panel its room back, at rest or on its way.
+        [UnityTest]
+        public IEnumerator ThePictureIsSeenAllTheWayBackFromTheRow([Values(0, 0.04f, 0.1f)] float after)
+        {
+            yield return Open();
+            yield return Use(Screens[4]);
+            var picture = _host.Q(className: "head-seat");
+            var face = _host.Q(className: "head-face");
+            Assert.AreEqual(ShipFrame.OpenCorner, face.resolvedStyle.borderTopLeftRadius);
+            _toggle.GiveWay(true);
+            if (after > 0)
+            {
+                yield return null;
+                _frame.Slide.Pass(after);
+                yield return null;
+            }
+            else
+            {
+                yield return Settle();
+                Assert.AreEqual(ShipFrame.TabCorner, face.resolvedStyle.borderTopLeftRadius);
+            }
+            var at = Centre(picture);
+            _toggle.GiveWay(false);
+            for (var i = 0; i < 40 && _frame.Slide.Moves; i++)
+            {
+                yield return null;
+                Assert.Less(Vector2.Distance(at, Centre(picture)), 90, $"Frame {i}: the picture jumped");
+                Assert.Less(-Centre(picture).y, _frame.Slide.Moves ? _frame.Slide.Height + _frame.Slide.Rise : 210, $"Frame {i}: the picture left the clay");
+                at = Centre(picture);
+            }
+            yield return Settle();
+            Assert.AreEqual(new Vector2(224, 210), _host.layout.size);
+            Assert.AreEqual(ShipFrame.OpenCorner, face.resolvedStyle.borderTopLeftRadius);
+        }
+
+        // On the way to the icon the commands fade with the tab, and nothing of the row can be used any more.
+        [UnityTest]
+        public IEnumerator TheRowLeavesAsOne()
+        {
+            yield return Open();
+            yield return Use(Screens[5]);
+            yield return Tap();
+            var (commands, head) = (_frame.Commands.Panel, _frame.Head.Panel);
+            SpaceJunkyardTests.Submit(_rocket);
+            Assert.AreEqual((DisplayStyle.Flex, DisplayStyle.Flex), (commands.style.display.value, head.style.display.value));
+            Assert.IsFalse(commands.enabledInHierarchy || head.enabledInHierarchy, "It can still be used");
+            var before = 1.01f;
+            for (var i = 0; i < 4; i++)
+            {
+                _frame.Slide.Pass(0.02);
+                var seen = commands.style.opacity.keyword == StyleKeyword.Null ? 1 : commands.style.opacity.value;
+                Assert.AreEqual(_frame.Slide.Rise / PanelSlide.Tab, seen, 0.001f, "With the tab");
+                Assert.Less(seen, before);
+                before = seen;
+            }
+            yield return Settle();
+            Assert.AreEqual((DisplayStyle.None, DisplayStyle.None), (commands.style.display.value, head.style.display.value));
+            Assert.IsTrue(commands.enabledSelf && head.enabledSelf);
+            Assert.AreEqual(StyleKeyword.Null, commands.style.opacity.keyword);
         }
 
         [UnityTest]

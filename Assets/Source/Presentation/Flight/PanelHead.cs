@@ -30,6 +30,7 @@ namespace SpaceJunkyard.Presentation.Flight
         private readonly Button _button;
         // The picture travels with it, and a press sinks only what lies in it.
         private readonly VisualElement _seat = Part("head-seat");
+        private readonly VisualElement _face = Part("head-face");
         private readonly VisualElement _picture = Part("head-picture");
         private readonly Label _name = new() { pickingMode = PickingMode.Ignore };
         private readonly VisualElement _hollow = Part("head-state");
@@ -53,10 +54,9 @@ namespace SpaceJunkyard.Presentation.Flight
             _button = new Button(() => Centred?.Invoke());
             _button.AddToClassList("panel-head");
             _button.AddToClassList(ButtonRole.Plain);
-            var face = Part("head-face");
-            face.AddToClassList(Shared.Press.Presses.FaceClass);
-            face.Add(new Glow());
-            face.Add(_picture);
+            _face.AddToClassList(Shared.Press.Presses.FaceClass);
+            _face.Add(new Glow());
+            _face.Add(_picture);
             _doing.AddToClassList("head-state-words");
             _hollow.Add(Plate);
             _hollow.Add(_doing);
@@ -64,7 +64,7 @@ namespace SpaceJunkyard.Presentation.Flight
             _button.Add(_hollow);
             _name.AddToClassList("head-title");
             _button.Add(_name);
-            _seat.Add(face);
+            _seat.Add(_face);
             _button.Add(_seat);
             host.Add(_button);
             _button.RegisterCallback<GeometryChangedEvent>(Fit);
@@ -87,14 +87,17 @@ namespace SpaceJunkyard.Presentation.Flight
             Say();
         }
 
-        // On its way with the clay: how far from their places the whole and its picture are, and how much of each is seen.
-        internal void Carry(Vector2 whole, float words, Vector2 picture, float size, float shown)
+        // On its way with the clay: how far from their places the whole and its picture are, how much of each is seen,
+        // and how round the picture is. In whole points, as its clay has a picture for each.
+        internal void Carry(Vector2 whole, float words, Vector2 picture, float size, float shown, float? corner)
         {
             _button.style.translate = whole == Vector2.zero ? StyleKeyword.Null : new Translate(whole.x, whole.y);
             _name.style.opacity = _hollow.style.opacity = words < 1 ? words : StyleKeyword.Null;
             _seat.style.translate = picture == Vector2.zero ? StyleKeyword.Null : new Translate(picture.x, picture.y);
             _seat.style.scale = size < 1 ? new Scale(new Vector2(size, size)) : StyleKeyword.Null;
             _seat.style.opacity = shown < 1 ? shown : StyleKeyword.Null;
+            _face.style.borderTopLeftRadius = _face.style.borderTopRightRadius = _face.style.borderBottomLeftRadius = _face.style.borderBottomRightRadius
+                = corner is { } round ? round : new StyleLength(StyleKeyword.Null);
         }
 
         // Without a picture there is the sign that the sheet has for it.

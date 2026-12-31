@@ -432,7 +432,9 @@ namespace SpaceJunkyard.Tests.Screens
         {
             var money = resources.Q("resources-panel").worldBound;
             Assert.GreaterOrEqual(messages.worldBound.yMin, money.yMax, $"{where}: the messages cover the money");
-            Assert.LessOrEqual(messages.worldBound.yMax, ship.worldBound.yMin, $"{where}: the messages cover the ship's panel");
+            // In a line the head of the ship is a tab on top of its panel.
+            var top = SizeOf(ship) == PanelSize.Line ? ship.Q("ship-head") : ship;
+            Assert.AreEqual(top.worldBound.yMin - 6, messages.worldBound.yMax, 0.6f, $"{where}: the messages stand on the ship's panel");
         }
 
         // From a warning up the level decides the sign, below that what the ship is doing. The closed map tells the arrival.

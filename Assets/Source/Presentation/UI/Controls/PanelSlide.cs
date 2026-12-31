@@ -11,13 +11,13 @@ namespace SpaceJunkyard.Presentation.UI.Controls
     // the clay reaches. At rest nothing here is drawn or asked for, and the sheets alone say how large the panel is.
     internal sealed class PanelSlide : IDisposable
     {
-        // How high a tab is, and where it begins: beside the icon.
-        internal const float Tab = 46;
+        // The corner of a panel, as in the sheets.
+        internal const float Corner = 22;
+        // How high a tab is, with its two curves on top of each other, and where it begins: beside the icon.
+        internal const float Tab = 2 * Corner + FaceShape.Upright;
         internal const float TabStart = PanelFrame.Icon;
         // While the panel has it, its clay is on its way.
         internal const string Moving = "unfolding";
-        // The tab needs room for its two round corners beside the icon.
-        private const float TabRoom = 44;
         // To the icon, the tab goes first and the row follows. From there the row goes first.
         private const float RowWaits = 0.25f;
         private const float TabSinks = 0.45f;
@@ -38,11 +38,12 @@ namespace SpaceJunkyard.Presentation.UI.Controls
         internal float Time { get; private set; } = 1;
         internal bool FromIcon { get; private set; }
         internal bool ToIcon => !_open;
-        // What is seen now, and how high it will be.
+        // What is seen now.
         internal float Width { get; private set; }
         internal float Height { get; private set; }
         internal float Rise { get; private set; }
-        internal float Goal => _open ? Known(_body.layout.height) : PanelFrame.Icon;
+        // How high it will be, by the last layout.
+        private float Goal => _open ? Known(_body.layout.height) : PanelFrame.Icon;
 
         // It is a step further, or there.
         internal event Action Moved;
@@ -121,7 +122,7 @@ namespace SpaceJunkyard.Presentation.UI.Controls
             var tab = ToIcon ? Ease(Time / TabSinks) : FromIcon ? Ease((Time - TabWaits) / (1 - TabWaits)) : size;
             Width = Mathf.Lerp(_from.Width, _open ? _width : PanelFrame.Icon, size);
             Height = Mathf.Lerp(_from.Height, Goal, size);
-            Rise = Mathf.Lerp(_from.Rise, _tab, tab) * Mathf.Clamp01((Width - TabStart) / TabRoom);
+            Rise = Mathf.Min(Mathf.Lerp(_from.Rise, _tab, tab), FaceShape.Highest(Width - TabStart, Corner));
             _panel.style.width = Width;
             _panel.style.height = Height;
             _window.style.top = -Rise;
