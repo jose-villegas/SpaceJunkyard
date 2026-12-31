@@ -200,6 +200,8 @@ namespace SpaceJunkyard.Tests.Flight
             SpaceJunkyardTests.Submit(_rocket);
             Assert.AreEqual((DisplayStyle.Flex, DisplayStyle.Flex), (commands.style.display.value, head.style.display.value));
             Assert.IsFalse(commands.enabledInHierarchy || head.enabledInHierarchy, "It can still be used");
+            yield return null;
+            Assert.AreEqual(_frame.Slide.Rise / PanelSlide.Tab, commands.resolvedStyle.opacity, 0.001f, "Nothing dims it besides");
             var before = 1.01f;
             for (var i = 0; i < 4; i++)
             {
