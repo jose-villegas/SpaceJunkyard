@@ -80,6 +80,13 @@ From a pocket to a habitat with a full hold takes 27 to 59 minutes of game time 
 - **Once ignited, both burns happen,** whatever comes. That is why their energy and fuel are checked before.
 - **On arrival the ship takes over the target's orbit exactly.** `StationBerth.InFormation` relies on it.
 
+**The stage of a flight** has one answer, `ShipFlight.Of`: in orbit, waiting, preparing, first burn, coasting, preparing again, second burn. It is separate from the order, as every order flies the same way.
+
+- **Worked out, never stored,** from the trip and the wings as they are after a step. So a save needs no field for it.
+- **Preparing** begins with the first fold or turn and ends at ignition. A ship with folded wings that need not turn skips it.
+- **The stages count up along a trip.** A long step can skip some, and whoever shows them compares the last one seen with the new one.
+- **Whoever shows the ship reads this,** for the ship in view as `SalvageHudSystem.Flight`. `TripPrediction` draws the way and can also show one that is only looked at.
+
 ## Energy
 
 `ShipEnergy` holds the battery and how far the wings are open. `SolarEnergySystem` finds light and shadow within a step.
@@ -155,6 +162,7 @@ Speeds are 1, 20 and 120. At 120×, one step can cover 40 seconds, longer than a
 | Which places are offered, with time, fuel and reason | `PlaceListTests` |
 | Pickup, debris, pause, every speed | `CollectionTests` |
 | Orbits and burns | `OrbitTransferTests` |
+| The stage of a flight | `FlightStageTests` |
 | Fuel and weight | `BurnCostTests`, `WeightTests` |
 | Light, shadow, wings | `SolarEnergyTests`, `SolarRollTests` |
 | Deals, several ships | `FleetTests` |
