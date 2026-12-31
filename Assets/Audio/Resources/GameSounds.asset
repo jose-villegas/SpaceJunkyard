@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 363ebbd0156a1b84b9704349521d80e7, type: 3}
   m_Name: GameSounds
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.SoundBook
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.App.SoundBook
   Ambience:
     Clip: {fileID: 8300000, guid: 8d91ac62982c8bf46b43df3e5712d58e, type: 3}
     Group: Ambience

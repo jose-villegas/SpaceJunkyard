@@ -51,7 +51,7 @@ The game is played in landscape only and keeps inside the safe area. Phones draw
 
 ## Picture quality
 
-All that can be turned down for speed or memory is one line each in [Quality](../../Assets/Source/Presentation/Quality.cs). Only drawing reads it, never the simulation, and no value hides what a player needs to know.
+All that can be turned down for speed or memory is one line each in [Quality](../../Assets/Source/Presentation/App/Quality.cs). Only drawing reads it, never the simulation, and no value hides what a player needs to know.
 
 | | Phones | Desktops |
 |---|---|---|
@@ -65,7 +65,7 @@ The levels are Low, Medium, High and, on desktops, Ultra. All of them draw the s
 
 ## Try a state quickly
 
-The cheat menu sets up what would take minutes to reach. [GameCheats](../../Assets/Source/Presentation/GameCheats.cs) holds the menu, and each screen adds its own rows while it is shown.
+The cheat menu sets up what would take minutes to reach. [GameCheats](../../Assets/Source/Presentation/App/GameCheats.cs) holds the menu, and each screen adds its own rows while it is shown.
 
 | Where | Rows |
 |---|---|

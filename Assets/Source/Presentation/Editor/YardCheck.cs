@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SpaceJunkyard.Presentation.Clay;
+using SpaceJunkyard.Presentation.Models;
+using SpaceJunkyard.Presentation.Yard;
 using Unity.Mathematics;
 using UnityEditor;
 using static SpaceJunkyard.Presentation.Editor.DefinitionChecks;

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using SpaceJunkyard.Presentation.Clay;
 using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation.Editor

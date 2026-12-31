@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using SpaceJunkyard.Presentation.Clay;
 
 namespace SpaceJunkyard.Presentation.Editor
 {

@@ -60,7 +60,7 @@ A part for the ship. It flies departure and arrival by itself and does not slow 
 
 | Today | Where |
 |---|---|
-| Plan and flight of a trip | [OrbitTransfer](../../Assets/Source/World/Dynamics/Orbiting/Components/OrbitTransfer.cs): `Plan` fixes both burns and the arrival, `Advance` moves the ship along them |
+| Plan and flight of a trip | [OrbitTransfer](../../Assets/Source/World/Dynamics/Orbiting/OrbitTransfer.cs): `Plan` fixes both burns and the arrival, `Advance` moves the ship along them |
 | Fuel | `FuelJob` in `OrbitingSystem` charges the change of speed within each step through `ShipWeight.Spent` |
 | Energy | `ShipEnergy`: a ship leaves only with energy for two burns, and the second is set aside |
 | Time | `GameDynamics`: speeds 1, 20, 120, and pause |
