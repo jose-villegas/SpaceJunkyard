@@ -85,10 +85,17 @@ Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`
 
 **The line closes on a small dot,** 3.2 points wide inside its dark rim. Only at Pe and Ap, which are dots already, does it add none: there the line has a round end that reaches 0.6 points past the edge of their dot, so it closes without a gap where the dot is dark. The line of a flame that has taken their letters ends there too, and its own dot shrinks away on the way. Line and dot are one outline, so they fade without a seam.
 
+**In flight a label stays near its point,** also while the own ship covers that point (`LabelSeats.Search`):
+
+- **It turns to free sky around its point.** With none at its usual distance, about 50 points from the target and 40 from the ring, it rests over the ship there instead of going farther out. It goes back once there are 12 points of sky more than it needs, so it does not go to and fro at the edge.
+- **The ship counts as the square around its ball** (`ShipExtent`). A turn does not change that, and a wing that sweeps past hardly does, so they move no label.
+- **Panels and other labels are never covered.** Where they are in the way, it goes up to 34 points farther out. Only squeezed between them, the label of the target or the ring goes on, up to 165 points. It glides back in once there has been room nearer to its point for 0.3 seconds.
+- **The arrow is for a target beyond the edge or under a panel,** and for one so squeezed between panels that no place is left.
+
 **In flight a label does not turn across one that ranks before it** (`LabelSeats`, in the order target, clock, burn, Pe, Ap):
 
-- **It stays or turns where the way is free.** If the short way round is not, it takes the other one, which also has to be free of ships and panels. Where a label ranking before it moves in and they already overlap, it may turn out of the overlap.
-- **With no way free it first looks up to 56 points farther out,** then fades out, changes its place unseen and fades in, 0.15 seconds each.
+- **It stays or turns where the way is free.** If the short way round is not, it takes the other one, which also has to be free of panels. Where a label ranking before it moves in and they already overlap, it may turn out of the overlap.
+- **With no way free it first looks up to 34 points farther out,** then fades out, changes its place unseen and fades in, 0.15 seconds each.
 - **One clock is shown while a trip is counted.** It joins the target as soon as the meeting point is within 6 points of the corners, or of the arrow of a target beyond the edge, because no line could end there without crossing them. It leaves again 4 points farther out. The label that takes over has the clock from the same frame on. It is missing in two cases: for a moment in the middle of a fade over, and while a target squeezed between panels has no room for it. The map still counts.
 
 Flight labels and numbers on the map plot shrink evenly toward their beads and fade with their marks over 0.15 seconds (`LabelPresence`). In flight a departing label still follows its point while it can be projected, but frees its seat and stops accepting taps immediately. At the edge the target keeps its label while the corners and arrow trade places; a four-point return margin prevents flicker. With reduced motion, only opacity changes as a label comes or goes.
@@ -127,7 +134,7 @@ Flight labels and numbers on the map plot shrink evenly toward their beads and f
 | Messages, low fuel and energy | `MessageListTests.cs`, `MessageTimeTests.cs`, `LowPulseTests.cs` |
 | Fleet | `FleetListTests.cs`, `ShipyardFleetTests.cs` |
 | Paths and numbers of the map | `TripPredictionTests.cs`, `OrbitBeadTests.cs`, `OrbitBeadPanelTests.cs` |
-| Ring, corners, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `TargetCornerTests.cs`, `LabelSeatsTests.cs`, `LabelWayTests.cs`, `LabelTapTests.cs` |
+| Ring, corners, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `TargetCornerTests.cs`, `LabelSeatsTests.cs`, `LabelWayTests.cs`, `LabelOverShipTests.cs`, `LabelTapTests.cs` |
 | View and hands | `FlightViewTests.cs`, `FlightTurnTests.cs`, `FlightLookTests.cs`, `FlightZoomLimitTests.cs` |
 | Whether all of it fits | `FlightPanelTests.cs`, `PhoneSizeTests.cs` |
 
