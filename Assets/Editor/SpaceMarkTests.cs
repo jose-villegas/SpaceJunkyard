@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
@@ -101,10 +102,20 @@ namespace SpaceJunkyard.Tests
                     var bare = stage.Shot();
                     var covered = Stage.At(seen, -12, 0);
                     var open = Stage.At(seen, 28, 0);
-                    Assert.Greater(Difference(covered, Stage.At(bare, -12, 0)), 10, $"Dark fill over {paint.name}");
-                    Assert.Greater(open.r, 220, "The same line goes on in the open");
-                    Assert.Less(covered.r, open.r, "The far side is darker");
-                    Assert.LessOrEqual(Difference(Stage.At(seen, 11, 0), Stage.At(bare, 11, 0)), 3, "The ship hides the line");
+                    try
+                    {
+                        Assert.Greater(Difference(covered, Stage.At(bare, -12, 0)), 10, $"Dark fill over {paint.name}");
+                        Assert.Greater(open.r, 220, "The same line goes on in the open");
+                        Assert.Less(covered.r, open.r, "The far side is darker");
+                        Assert.LessOrEqual(Difference(Stage.At(seen, 11, 0), Stage.At(bare, 11, 0)), 3, "The ship hides the line");
+                    }
+                    catch (AssertionException)
+                    {
+                        // Red now and then in the first run after a shader import. Only the pictures can say why.
+                        Stage.Save(seen, "orbit-line");
+                        Stage.Save(bare, "orbit-bare");
+                        throw;
+                    }
                 }
 
                 int Difference(Color32 one, Color32 other)
@@ -397,6 +408,24 @@ namespace SpaceJunkyard.Tests
 
             // From the middle, where the vignette is weak.
             internal static Color32 At(Color[] shot, int right, int up) => shot[(Size / 2 + up) * Size + Size / 2 + right].gamma;
+
+            // Into the Logs folder of the project, which git ignores.
+            internal static void Save(Color[] shot, string name)
+            {
+                var picture = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
+                try
+                {
+                    picture.SetPixels(shot.Select(each => each.gamma).ToArray());
+                    var file = Path.GetFullPath($"Logs/{name}-{DateTime.Now:MMdd-HHmmss}.png");
+                    Directory.CreateDirectory(Path.GetDirectoryName(file));
+                    File.WriteAllBytes(file, picture.EncodeToPNG());
+                    TestContext.WriteLine($"Saved {file}");
+                }
+                finally
+                {
+                    Object.DestroyImmediate(picture);
+                }
+            }
 
             internal Color[] Shot()
             {
