@@ -27,6 +27,8 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
+            _yard.FrameAtOnce = true;
+            ChoicesTakeNoTime();
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
@@ -77,6 +79,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
+            ChoicesTakeNoTime();
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var covered = new List<string>();
             try
@@ -107,6 +110,7 @@ namespace SpaceJunkyard.Tests
                     var options = Rect.MinMaxRect(choices.Min(choice => choice.xMin), choices.Min(choice => choice.yMin),
                         choices.Max(choice => choice.xMax), choices.Max(choice => choice.yMax));
                     Assert.AreEqual(panel.center.x, options.center.x, pixel, where);
+                    Assert.AreEqual(_root.Q("tray").worldBound.yMin, options.yMin, pixel, $"{where}: choices start at the top of the tray");
                     Assert.AreEqual(compact ? 152 : 188, options.width, pixel, where);
                     Assert.AreEqual(100, options.height, pixel, where);
                     Assert.IsTrue(Inside(panel, options), $"{where}: {options} in {panel}");
@@ -140,6 +144,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
+            ChoicesTakeNoTime();
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var badge = new PanelBadge();
             try
@@ -214,6 +219,7 @@ namespace SpaceJunkyard.Tests
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
+            ChoicesTakeNoTime();
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
@@ -367,10 +373,39 @@ namespace SpaceJunkyard.Tests
         private IEnumerator Rested()
         {
             yield return null;
-            yield return Linger(UiMotion.Long + 0.1f);
+            if (_choicesTakeTime == null)
+            {
+                yield return Linger(UiMotion.Long + 0.1f);
+            }
             // Slow frames make a motion longer.
             yield return Within(5, () => new[] { "filter-options", "count-options", "actions" }.All(id => _root.Q(id).style.opacity.keyword == StyleKeyword.Null));
             yield return null;
+        }
+
+        private Action _choicesTakeTime;
+
+        private void ChoicesTakeNoTime()
+        {
+            PressesTakeNoTime();
+            var hud = Hidden<ShipyardHud>("_hud");
+            var kinds = Field<TrayChoice>(hud, "_kinds");
+            var counts = Field<TrayChoice>(hud, "_counts");
+            var glides = new[]
+            {
+                Field<Glide>(hud, "_growth"), Field<Glide>(kinds, "_growth"), Field<Glide>(counts, "_growth"),
+                Field<Glide>(Field<CardShelf>(kinds, "_shelf"), "_growth")
+            };
+            foreach (var glide in glides)
+            {
+                glide.AtOnce = true;
+            }
+            _choicesTakeTime = () =>
+            {
+                foreach (var glide in glides)
+                {
+                    glide.AtOnce = false;
+                }
+            };
         }
     }
 }

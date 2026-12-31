@@ -8,7 +8,7 @@ namespace SpaceJunkyard.Presentation
     internal struct GlideValue
     {
         // A slower frame does not skip the way.
-        private const float LongestFrame = 0.05f;
+        internal const float LongestFrame = 0.05f;
 
         private float _from;
         private float _to;
@@ -75,6 +75,9 @@ namespace SpaceJunkyard.Presentation
 
         internal float At => _value.At;
         internal bool Running => _value.Running;
+#if UNITY_EDITOR
+        internal bool AtOnce { get; set; }
+#endif
 
         internal Glide(VisualElement clock, Action<float> draw)
         {
@@ -85,6 +88,13 @@ namespace SpaceJunkyard.Presentation
 
         internal void Go(float to, float seconds)
         {
+#if UNITY_EDITOR
+            if (AtOnce)
+            {
+                Stay(to);
+                return;
+            }
+#endif
             _value.RestartTo(to, seconds);
             _last = Time.realtimeSinceStartupAsDouble;
             _frames.Resume();

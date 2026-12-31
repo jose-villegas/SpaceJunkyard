@@ -181,7 +181,7 @@ namespace SpaceJunkyard.Presentation
             if (trip.Destination.Radius > 0 && trip.TargetBody == trip.Body)
             {
                 var ship = PlaceSearch.Visit(EntityManager, trip.Ship);
-                trip.Flight = OrbitTransfer.Plan(ship.Orbit, trip.Destination, ship.Mass, ship.Craft.BurnSeconds, ship.Preparation);
+                trip.Flight = ship.Plan(trip.Destination);
             }
         }
 

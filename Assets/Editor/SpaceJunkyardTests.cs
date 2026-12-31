@@ -327,11 +327,13 @@ namespace SpaceJunkyard.Tests
             yield return AwaitChange(() => manager.GetComponentData<OrbitTransfer>(ship).Remaining > 0);
             var order = manager.GetComponentData<Collector>(ship);
             Assert.AreEqual(0, balance.GetSingleton<GameResources>().Cash);
-            yield return AwaitChange(() => target.enabled && marker.enabled);
+            // The camera is near the ship, so the place where they meet is out of sight, and its ring with it.
+            yield return AwaitChange(() => target.enabled);
             var flight = manager.GetComponentData<OrbitTransfer>(ship);
             Assert.AreEqual(World.Ships.ShipSpecs.FirstFlight, flight.TotalDeltaV, 1e-6, "The yard promises this range");
             var arrival = flight.Arrival.CalculateCurrentEllipticalPosition(default);
-            Assert.Less(Vector3.Distance(target.transform.TransformPoint(arrival), marker.transform.position), 0.02f);
+            var meeting = manager.World.GetExistingSystemManaged<SalvageHudSystem>().Trip.Meeting.Local;
+            Assert.Less(math.distance(arrival, meeting), 0.02f);
             Assert.AreEqual(44f, target.GetPosition(0).magnitude, 0.01f);
             yield return TestClock.Trip(15, () => manager.GetComponentData<OrbitTransfer>(ship).Burning);
             CheckPanels(manager, ship, false);
@@ -831,7 +833,7 @@ namespace SpaceJunkyard.Tests
             var ship = GameObject.Find("Mochi").transform;
             var cabin = ship.Find("Flight deck");
             var engine = ship.Find("Port motor");
-            var exhaust = ship.Find("Exhaust").gameObject;
+            var orbit = GameObject.Find("Orbit");
             var material = cabin.GetComponent<MeshRenderer>().sharedMaterial;
             Assert.AreEqual("SpaceJunkyard/Pressed Clay", material.shader.name);
             Assert.IsTrue(material.shader.isSupported);
@@ -839,10 +841,10 @@ namespace SpaceJunkyard.Tests
             yield return CheckTurntable(ship, keyboard, mouse);
             yield return PressKey(keyboard, Key.Space, () => cabin.localPosition.magnitude > 1.8f);
             Assert.Greater(engine.localPosition.magnitude, 1);
-            Assert.IsFalse(exhaust.activeSelf);
+            Assert.IsFalse(orbit.activeSelf);
             yield return PressKey(keyboard, Key.Space, () => cabin.localPosition.Equals(Vector3.zero));
             Assert.AreEqual(Vector3.zero, engine.localPosition);
-            Assert.IsTrue(exhaust.activeSelf);
+            Assert.IsTrue(orbit.activeSelf);
         }
 
         private static IEnumerator CheckWorkshop(Keyboard keyboard, Mouse mouse)

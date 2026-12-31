@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using SpaceJunkyard.World.Ships;
-using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -33,11 +32,13 @@ namespace SpaceJunkyard.Presentation
         private readonly List<Vector3> _points = new(ShipBlueprint.MaxParts * Corners * 2);
         private readonly List<Vector2> _uv = new(ShipBlueprint.MaxParts * Corners * 2);
         private readonly List<int> _indices = new(ShipBlueprint.MaxParts * Indices * 2);
-        private (int Sample, int Answers, Quaternion View, float Point) _shown = (-1, -1, default, 0);
+        private readonly YardBalanceTrail.Picture _picture;
+        private (int Version, Quaternion View, float Point) _shown = (-1, default, 0);
         private float _opacity;
 
-        internal YardThrustMarks(Transform view, Shader shader, string name)
+        internal YardThrustMarks(Transform view, Shader shader, string name, YardBalanceTrail.Picture picture)
         {
+            _picture = picture;
             _item = new GameObject(name);
             _item.transform.SetParent(view, false);
             _item.SetActive(false);
@@ -59,21 +60,18 @@ namespace SpaceJunkyard.Presentation
             UnityEngine.Object.Destroy(_material);
         }
 
-        internal void Show(float opacity, YardBalancePreview preview, Quaternion view, float point, bool repair)
+        internal void Show(float opacity, YardBalanceTrail trail, Quaternion view, float point)
         {
-            var engines = preview.Engines;
-            var throttles = preview.Throttles;
-            opacity = !repair && throttles.Length < 2 ? 0 : opacity;
-            Fade(engines.IsEmpty ? 0 : opacity);
+            Fade(opacity);
             if (!_item.activeSelf)
             {
                 return;
             }
-            var key = (preview.SampleNumber, preview.ThrottleVersion, view, point);
+            var key = (trail.Version, view, point);
             if (!_shown.Equals(key))
             {
                 _shown = key;
-                Paint(preview, throttles, Quaternion.Inverse(view), point, repair);
+                Paint(trail, Quaternion.Inverse(view), point);
             }
         }
 
@@ -103,24 +101,23 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        private void Paint(YardBalancePreview preview, ReadOnlySpan<float> throttles, Quaternion inverse, float point, bool repair)
+        private void Paint(YardBalanceTrail trail, Quaternion inverse, float point)
         {
-            var fault = preview.Fault;
             _points.Clear();
             _uv.Clear();
             _indices.Clear();
-            if (!repair || fault.Individual)
+            if (_picture == YardBalanceTrail.Picture.Gap)
             {
-                PaintEngines(preview, throttles, inverse, point, repair);
-            }
-            else
-            {
-                Vector2 line = inverse * fault.Miss / point;
+                Vector2 line = inverse * trail.Miss / point;
                 if (line.magnitude > BallRadius)
                 {
                     Strip(Art.Gap, line.normalized * BallRadius, line, GapWidth);
                 }
-                Arrow(line, inverse * fault.Way, Tail, Reach, true);
+                Arrow(line, inverse * trail.Way, Tail, Reach, true);
+            }
+            else
+            {
+                PaintEngines(trail, inverse, point);
             }
             _mesh.Clear();
             _mesh.SetVertices(_points);
@@ -128,46 +125,22 @@ namespace SpaceJunkyard.Presentation
             _mesh.SetTriangles(_indices, 0);
         }
 
-        private void PaintEngines(YardBalancePreview preview, ReadOnlySpan<float> throttles, Quaternion inverse, float point, bool repair)
+        private void PaintEngines(YardBalanceTrail trail, Quaternion inverse, float point)
         {
-            var centre = preview.Fault.Centre;
-            var engines = preview.Engines;
-            var noses = preview.EngineNoses;
-            var separate = repair || TwoWorking(throttles);
-            for (var i = 0; i < engines.Length; i++)
+            var repair = _picture == YardBalanceTrail.Picture.Opposed;
+            foreach (var engine in trail.Engines)
             {
-                var engine = engines[i];
-                var share = repair ? 1 : throttles[i];
-                var start = share > 0 ? noses[i] : (float3)engine.Place;
-                var place = (Vector2)(inverse * ((Vector3)start - centre)) / point;
-                if (share <= 0)
+                var reach = repair ? engine.Presence : engine.Share;
+                if (reach > 0)
                 {
-                    Quad(Art.Idle, place, Vector2.right * QuietRing, Vector2.up * QuietRing);
-                    continue;
+                    Arrow(inverse * (engine.Nose - trail.Centre) / point, inverse * engine.Way, 0, EngineReach * reach, repair);
                 }
-                if (separate)
+                if (!repair && engine.Idle > 0)
                 {
-                    Arrow(place, inverse * (Vector3)(float3)math.normalizesafe(engine.Push), 0, EngineReach * share, repair);
+                    var ring = QuietRing * engine.Idle;
+                    Quad(Art.Idle, inverse * (engine.Place - trail.Centre) / point, Vector2.right * ring, Vector2.up * ring);
                 }
             }
-        }
-
-        private static bool TwoWorking(ReadOnlySpan<float> throttles)
-        {
-            var first = false;
-            foreach (var throttle in throttles)
-            {
-                if (throttle <= 0)
-                {
-                    continue;
-                }
-                if (first)
-                {
-                    return true;
-                }
-                first = true;
-            }
-            return false;
         }
 
         private void Arrow(Vector2 at, Vector3 way, float tail, float reach, bool repair)

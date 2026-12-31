@@ -330,6 +330,40 @@ namespace SpaceJunkyard.Tests
             }
         }
 
+        [Test]
+        public void MissingARetrogradeIgnitionKeepsTheSameAttitudeAndNextPlanAtBothSpeeds()
+        {
+            _manager.DestroyEntity(_sun);
+            var start = new Orbiter(26);
+            var goal = new Orbiter(26, 0.6);
+            var plan = OrbitTransfer.PlanWithTurn(start, goal, Mass, 8, 8, 0);
+            Assert.AreEqual(12, plan.UntilBurn, 1e-8);
+            var ship = Fueled(plan, 1);
+            Step(14);
+            var fast = _manager.GetComponentData<OrbitTransfer>(ship);
+            var fastOrbit = _manager.GetComponentData<Orbiter>(ship);
+            Assert.IsTrue(Energy(ship).Interval.MissedLaunch);
+            Assert.AreEqual(math.radians(150d), fast.Trim, 1e-8);
+            Assert.AreEqual(0, fast.Remaining);
+            Assert.AreEqual(14, fastOrbit.Time);
+            Assert.AreEqual(1, _manager.GetComponentData<ShipFuel>(ship).Remaining);
+
+            _manager.DestroyEntity(ship);
+            ship = Fueled(plan, 1);
+            for (var frame = 0; frame < 14 * 8; frame++)
+            {
+                Step(0.125f);
+            }
+            var fine = _manager.GetComponentData<OrbitTransfer>(ship);
+            var fineOrbit = _manager.GetComponentData<Orbiter>(ship);
+            Assert.AreEqual(fastOrbit.CurrentAngle, fineOrbit.CurrentAngle, 1e-8);
+            Assert.AreEqual(fast.Attitude, fine.Attitude, 1e-8);
+            var next = OrbitTransfer.PlanWithTurn(fineOrbit, goal, Mass, 8, 0, fine.Trim);
+            var fastNext = OrbitTransfer.PlanWithTurn(fastOrbit, goal, Mass, 8, 0, fast.Trim);
+            Assert.AreEqual(2, next.UntilBurn, 1e-8);
+            Assert.AreEqual(next.Remaining, fastNext.Remaining, 1e-8);
+        }
+
         private Entity Fueled(OrbitTransfer flight, double charge)
         {
             var ship = Ship(0, 5000, charge);
