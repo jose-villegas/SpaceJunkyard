@@ -74,6 +74,8 @@ The ship floats over a platform. The dock is one picture with the light of its l
 
 Both are data, not colours, so they are imported without sRGB. Their sides are powers of two, or Unity leaves pictures with mip levels uncompressed on the desktop. The tests are in `ShipyardDockTests.cs`.
 
+The next pictures will be baked from [the yard's own file](Yard.md).
+
 Icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt). Place, Offset and Turn are our own, drawn by [signs.cjs](../../Assets/UI/Icons/Source~/signs.cjs).
 
 [Shipyard](README.md) · [Parts](Parts.md) · [Clay workshop](../Clay/) · [Documentation](../)

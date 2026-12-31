@@ -26,8 +26,7 @@ namespace SpaceJunkyard.Tests.Screens
         private static readonly Quaternion DockView = Quaternion.Euler(YardDock.Pitch, YardDock.Yaw, 0);
         // Higher than the yard opens. From here no part of these ships hides the middle of another.
         private static readonly Vector2 FromHigher = new(39.2f, 23.1f);
-        // The lamp of the dock's picture, as in the scene it was made from.
-        private static readonly Vector3 DockLamp = new(-6.6493f, 8.7724f, 0.8751f);
+        private static readonly string[] DockPictures = { "Dock.png", "Dock lamp.png", "Dock around.png" };
 
         private static ShipBlueprint OverTheDock(string ship)
         {
@@ -131,7 +130,8 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return null;
                 // Straight on from the lamp through the middle of the ship.
                 var middle = Vector3.up * Dock.Height;
-                var spot = DockLamp + (middle - DockLamp) * ((DockLamp.y - YardDock.Top) / (DockLamp.y - middle.y));
+                var lamp = YardDock.Lamp;
+                var spot = lamp + (middle - lamp) * ((lamp.y - YardDock.Top) / (lamp.y - middle.y));
                 Assert.Greater(spot.x, 0.3f);
                 Assert.Less(Lit(ReadShadow(), spot.x, spot.z), 0.3f, $"From {pitch}: under the ship, away from the lamp");
                 Assert.Greater(Lit(ReadShadow(), -3.9f, 0.5f), 0.95f, $"From {pitch}: on the side of the lamp");
@@ -325,7 +325,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(before, ProjectQuality());
         }
 
-        // On its side, a ship with wings at a corner has its middle above the lamp.
+        // On its side, a ship with wings at a corner reaches above the original lamp.
         [Test]
         public void TheSoftSpotStaysUnderAShipHoweverHighItHangs()
         {
@@ -354,7 +354,8 @@ namespace SpaceJunkyard.Tests.Screens
                         Assert.Less(Read(dock.Shade)[128 * 256 + 128].r, 0.6f, $"Drawn from {pitch}");
                     }
                 }
-                Assert.Greater(highest, DockLamp.y);
+                const float originalLampHeight = 8.7724f;
+                Assert.Greater(highest, originalLampHeight);
             }
             finally
             {
@@ -416,11 +417,11 @@ namespace SpaceJunkyard.Tests.Screens
                 // They load when first looked at.
                 var look = one.GetComponent<MeshRenderer>().sharedMaterial;
                 Assert.IsTrue(look.GetTexture("_BaseMap") && look.GetTexture("_LampShare"));
-                Assert.IsTrue(DockLoaded("Dock.png") && DockLoaded("Dock lamp.png"));
+                Assert.IsTrue(DockPictures.All(DockLoaded));
                 first.Dispose();
-                Assert.IsTrue(DockLoaded("Dock.png") && DockLoaded("Dock lamp.png"), "The other still shows them");
+                Assert.IsTrue(DockPictures.All(DockLoaded), "The other still shows them");
                 second.Dispose();
-                Assert.IsFalse(DockLoaded("Dock.png") || DockLoaded("Dock lamp.png"));
+                Assert.IsFalse(DockPictures.Any(DockLoaded));
             }
             finally
             {
@@ -444,7 +445,7 @@ namespace SpaceJunkyard.Tests.Screens
                 AssertDockShows($"Visit {visit}");
                 Press("cancel");
                 yield return LeaveBay();
-                Assert.IsFalse(DockLoaded("Dock.png") || DockLoaded("Dock lamp.png"), $"After visit {visit}");
+                Assert.IsFalse(DockPictures.Any(DockLoaded), $"After visit {visit}");
             }
         }
 
@@ -466,7 +467,7 @@ namespace SpaceJunkyard.Tests.Screens
                 // No scene can unload while another one waits.
                 UnityEngine.Object.DestroyImmediate(first);
                 Assert.IsNull(GameObject.Find("Shipyard"), "The next yard has not started");
-                Assert.IsFalse(DockLoaded("Dock.png") || DockLoaded("Dock lamp.png"), "Between the two");
+                Assert.IsFalse(DockPictures.Any(DockLoaded), "Between the two");
             }
             finally
             {
@@ -497,7 +498,7 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 var picture = Hidden<MeshRenderer>("_dockPicture");
                 var with = See(screen);
-                Assert.IsTrue(DockLoaded("Dock.png") && DockLoaded("Dock lamp.png"), where);
+                Assert.IsTrue(DockPictures.All(DockLoaded), where);
                 picture.enabled = false;
                 var without = See(screen);
                 picture.enabled = true;

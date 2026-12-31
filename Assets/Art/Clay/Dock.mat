@@ -23,6 +23,10 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _Around:
+        m_Texture: {fileID: 2800000, guid: 2236ca88a4b047ab92b534fdccc700f9, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _BaseMap:
         m_Texture: {fileID: 2800000, guid: b243dd4ab58a483d97b6fde5e63717a9, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -33,6 +37,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats: []
-    m_Colors: []
+    m_Colors:
+    - _AroundBounds: {r: 0, g: 1.925, b: 116, a: 50}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

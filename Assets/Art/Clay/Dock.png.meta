@@ -151,6 +151,6 @@ TextureImporter:
     nameFileIdTable: {}
   mipmapLimitGroupName: Dock
   pSDRemoveMatte: 0
-  userData: The yard dock and its platform with their own light, rendered once. Colour is the square root of light, alpha is cover.
+  userData: yard-bake:a174f28d4aeebe00d22cae1de602929edd37c1f6befe885ddc664be0ddcb7ec8:90b8a3b41fa9e1dafa55f9619daab1de2bb54e442bf372ea3ab8ca5e0c65a4c0
   assetBundleName: 
   assetBundleVariant: 

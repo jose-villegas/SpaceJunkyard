@@ -1,0 +1,58 @@
+# The yard from parts
+
+The hall around the ship is a picture. It is baked from one file that says which part lies where, and from the `.part` files it names. **Nothing can be in the picture that is no placed part**, lamps and strips of light included. Only the sky is not: that is the game's own.
+
+```mermaid
+flowchart LR
+    Kit["Assets/Kit<br>*.part"] --> Check["YardCheck"]
+    Ship["Resources/Parts<br>*.part"] --> Check
+    Yard["yard.bay.yard"] --> Check
+    Check -->|"fits together"| Bake["GPU baker"]
+    Bake --> Middle["Dock.png<br>sharp, around the ship"]
+    Bake --> Around["Dock around.png<br>the whole hall"]
+```
+
+## The kit
+
+[Assets/Kit](../../Assets/Kit) holds general pieces in the same [format as ship parts](Parts.md): panels, struts, a railing, a crate, lamps. They are named by what they are, not by where they are used, so that yards, stations and debris can share them.
+
+- They are not in `Resources`, so they reach neither tray, catalogue nor a design.
+- An ID exists once in the whole project. The build check compares ship parts and kit.
+- To sell one later, give it a module in the catalogue and move its file to `Resources/Parts` together with its `.meta`.
+
+## The file
+
+[yard.bay.yard](../../Assets/Yards/yard.bay.yard) is JSON, read by `YardImporter`. `Turn` is how far the yard's axes are turned against the view, `Picture` what the wide picture shows.
+
+`Zone.Reach` gives the half sizes for part centres from the hull: 5.6 along, 2.5 up or down and 5.5 across. `Zone.Air` adds 1.5 units around the turning ship. The first yard reserves five units of height. Placement still uses four through `ShipBlueprint.Reach`. The all-yard test checks the extra half unit on each side and matching horizontal limits.
+
+`YardCheck` measures from the turning point, 0.26 above the hull. The farthest corner plus the longer of swollen clay and a folded wing gives a sweep of 11.04. With air the radius is 12.54. The volume runs from the platform top to the highest pivot (top + 0.35 + sweep), with a hemisphere above. It extends towards the camera because the ship draws over the entire picture. Once the parts are imported, `YardDefinition.Load` rejects any solid bounds that enter it, including repeated copies, and reports the entry and overlap. Rounded or angled parts can need extra room because the check uses enclosing boxes.
+
+| Field of a part | Meaning |
+|---|---|
+| `Id`, `Position`, `Rotation`, `Scale` | Which part, and how it lies. The scale is between 0.1 and 5 |
+| `Repeat` and `Step`, `Rows` and `RowStep` | Copies in a row, and rows of them, evenly around the place |
+| `Tint` | Multiplies the part's colours. The hall is darker than a ship |
+| `OffAxis` | 1 for what is askew on purpose |
+| `Name` | Only for a part that shines |
+| `Support` | Only `Platform` and `Arm` may enter the zone, because they carry the ship |
+
+A lamp has no place of its own. It names a part with `On`, and the light leaves the outermost shape of that part, the way its `Out` looks. Below a `Strength` of 5 it only glows, which is all a ring can do. The lamp with `Key` throws the ship's shadow. The game draws that shadow, so the lamp has to be where `YardDock.Lamp` says.
+
+At build time `YardCheck` refuses an unknown part, tint or lamp colour, a lamp without a part, loose pieces and anything askew without `OffAxis`. The importer checks that `Picture` contains the sharp view.
+
+## The bake
+
+Select `yard.bay.yard` in the Unity Editor. Start with **20-second GPU trial**. It runs the full bake kernels and scheduler on a small dock crop at game texel size, without saving pictures. It reports completed paths and the longest observed submit-to-readback time, including GPU queueing and readback. The time it prints for the full bake is far too short, because light in this crop takes short ways: it said 7 minutes on an RTX 5080 Laptop, and the bake took 39. Take it times six. **Preview** traces 8 paths per pixel and writes 1024 × 512 pictures in `Library/YardBake`. **Bake** writes both 4096 × 2048 pictures and the key-lamp map, then updates the dock material. It traces at least 32 paths per pixel and uses an 8-path pilot to assign up to 160 paths in noisy tiles, within an average budget of 40 paths. The pilot has a fixed share of the result; the extra paths use a separate stochastic sequence.
+
+Light can bounce across the hall, with Russian roulette ending paths without lowering their average contribution. Pixel samples stay inside one texel, and the light is packed without smoothing. A single-sample luminance limit removes rare bright dots without limiting visible emitters; the log reports how much sampled light it removes. The freshness test compares the inputs and PNGs against the fingerprints recorded at bake time and asks for a rebake when they differ.
+
+The baker uses one compute dispatch at a time. Each kernel starts at the smallest workload and grows or shrinks toward 15 ms, by the slowest dispatch of the last piece of work. A dispatch executes only a few steps of each path; paths still in flight continue in a later dispatch. After a readback, the baker leaves at least as much time idle as that work took. **Lower GPU share** leaves three times as long idle instead; this gives the desktop and other apps more time on the card and takes longer. These pauses are scheduling limits for the baker, not percentages of the GPU reported by Windows. The editor waits for each answer and handles events between two, so it reacts a little slower than usual. Before the first picture each kernel runs once without pixels, so that compiling it is not measured. Asset loading, checkpoint writes, and PNG encoding can still briefly occupy the editor.
+
+If a request takes 100 ms or reports a device or readback error, the baker submits nothing more and names the stage. It cannot retract the one dispatch already on the GPU, so the message comes once that returns or Windows resets the card. A tile, picture or lamp map with empty places is refused. It also refuses to start while scripts are compiling or have errors. Windows' graphics timeout settings stay unchanged. Completed pilot and final tiles are checkpointed in `Library/YardBake`. On retry the baker reuses tiles whose inputs and pixels still match their fingerprints. It updates the game's textures only once all pictures are ready.
+
+The [editor baker](../../Assets/Source/Presentation/Editor/YardBake.cs) uses imported parts and a Direct3D 11 GPU with compute and asynchronous readback. It asks Windows for the card with the most memory of its own and stops before the first dispatch if Unity runs on another one, as can happen on a laptop with two. Then start Unity with another `-force-device-index N`; the inspector and Editor log show the card. Baking needs Windows. Without the editor window, run `-batchmode -force-d3d11 -executeMethod SpaceJunkyard.Presentation.Editor.YardBake.Batch -yardTrial` first. The asynchronous batch method exits on its own; omit `-quit` and `-nographics`. After a successful trial, omit `-yardTrial` to bake, or use `-yardPreview` for a preview. `-yardLowShare` selects the lower GPU share. The game's build contains the textures and material.
+
+`YardDock` places one quad over the whole view (116 by 50, centred at 0, 1.925). `Dock.shader` maps it back to the central 32 by 14.4 for the sharp picture and shadow. Between 86% and 98% of the way to the sharp edge it blends decoded light and sky coverage. The cheapest setting halves both pictures and keeps the soft spot. Without a wide picture the original view still works.
+
+[Shipyard](README.md) · [Parts](Parts.md) · [The bench](Bench.md) · [Documentation](../)

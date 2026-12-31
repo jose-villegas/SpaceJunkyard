@@ -1,10 +1,13 @@
 using System;
+using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
     // What the bakes check a definition with. All of it throws a FormatException that says what is wrong.
     internal static class DefinitionChecks
     {
+        private const int Axes = 3;
+
         internal static void Expect(bool right, string otherwise)
         {
             if (!right)
@@ -18,6 +21,17 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             Expect(number >= least && number <= most, $"A {what} is between {Say(least)} and {Say(most)}, not {Say(number)}.");
             return (float)number;
+        }
+
+        // Three numbers up to this far from zero, or zero without any.
+        internal static float3 Vector(double[] numbers, double most, string what)
+        {
+            if (numbers is null or { Length: 0 })
+            {
+                return 0;
+            }
+            Expect(numbers.Length == Axes, $"A {what} needs {Axes} numbers.");
+            return new float3(Within(numbers[0], -most, most, what), Within(numbers[1], -most, most, what), Within(numbers[2], -most, most, what));
         }
 
         internal static string Say(double number)

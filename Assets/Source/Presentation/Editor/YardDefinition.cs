@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using SpaceJunkyard.Presentation.Clay;
+
+namespace SpaceJunkyard.Presentation.Editor
+{
+    // Where every part of a yard lies and which of them shine, as it is saved. The picture of the yard is baked from this file
+    // and the parts it names, and from nothing else. Lengths are in units of the yard, along its own axes: y up.
+    [Serializable]
+    internal sealed class YardDefinition
+    {
+        internal const int CurrentVersion = 1;
+        internal const int MostBytes = 256 * 1024;
+        internal const int MostParts = 1024;
+        internal const int MostLamps = 128;
+        // All other lists of numbers are shorter.
+        internal const int RotationNumbers = 4;
+        // What the file is called in messages, and how it ends.
+        internal const string What = "yard";
+        private const int MostColors = 32;
+
+        public int Version;
+        public string Id;
+        // How far its axes are turned against the view, in degrees.
+        public double Turn;
+        public YardPicture Picture;
+        public YardZone Zone;
+        // Each one multiplies the colours of a whole part.
+        public YardColor[] Tints;
+        public YardColor[] Lights;
+        public YardPart[] Parts;
+        public YardLamp[] Lamps;
+
+        // Throws a FormatException that says what is wrong.
+        internal static YardDefinition Read(string text)
+        {
+            return DefinitionFields.Read<YardDefinition>(text, What, CurrentVersion, MostBytes, Most);
+        }
+
+        // The text importer can run before the parts. Load the complete yard once they are available.
+        internal static YardDefinition Load(string path, IReadOnlyDictionary<string, BakedPart> parts)
+        {
+            var yard = Read(File.ReadAllText(path));
+            var problems = YardCheck.Problems(yard, parts);
+            if (problems.Count != 0)
+            {
+                throw new FormatException($"{path}: {string.Join(Environment.NewLine, problems)}");
+            }
+            return yard;
+        }
+
+        private static int Most(Type entry)
+        {
+            return entry == typeof(YardPart) ? MostParts : entry == typeof(YardLamp) ? MostLamps : entry == typeof(YardColor) ? MostColors : RotationNumbers;
+        }
+    }
+
+    [Serializable]
+    internal sealed class YardZone
+    {
+        public double[] Reach;
+        public double Air;
+    }
+
+    // Which piece of the view the picture shows: its middle, and how wide and high it is.
+    [Serializable]
+    internal sealed class YardPicture
+    {
+        public double[] Middle;
+        public double[] Size;
+    }
+
+    [Serializable]
+    internal sealed class YardColor
+    {
+        public string Name;
+        public double[] Color;
+    }
+
+    [Serializable]
+    internal sealed class YardPart
+    {
+        // Of the part file. The same part can lie in any number of places.
+        public string Id;
+        // Only a part that a lamp names needs one.
+        public string Name;
+        public double[] Position;
+        // A quaternion: x, y, z, w.
+        public double[] Rotation;
+        // How many in all, this far apart, evenly around the place. Then how many such rows.
+        public int Repeat;
+        public double[] Step;
+        public int Rows;
+        public double[] RowStep;
+        // 1 if missing.
+        public double Scale;
+        public string Tint;
+        public string Support;
+        // 1 for what is askew on purpose. Everything else keeps to the axes of the yard.
+        public int OffAxis;
+    }
+
+    // Makes a part shine. The light leaves its outermost shape along the part's own Out.
+    [Serializable]
+    internal sealed class YardLamp
+    {
+        public string On;
+        public string Light;
+        public double Strength;
+        // 1 for the one that throws the ship's shadow. The game draws that shadow, so YardDock has to know where this lamp is.
+        public int Key;
+    }
+}

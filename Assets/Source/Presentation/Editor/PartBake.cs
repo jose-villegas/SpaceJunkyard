@@ -429,12 +429,7 @@ namespace SpaceJunkyard.Presentation.Editor
 
         private static float3 Vector(double[] numbers, string what)
         {
-            if (numbers is null or { Length: 0 })
-            {
-                return 0;
-            }
-            Expect(numbers.Length == 3, $"A {what} needs 3 numbers.");
-            return new float3(Within(numbers[0], -Most, Most, what), Within(numbers[1], -Most, Most, what), Within(numbers[2], -Most, Most, what));
+            return DefinitionChecks.Vector(numbers, Most, what);
         }
 
         private static int Axis(string name)

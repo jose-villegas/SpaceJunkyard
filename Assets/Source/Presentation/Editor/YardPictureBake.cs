@@ -1,0 +1,480 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
+using SpaceJunkyard.Presentation.Yard;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Experimental.Rendering;
+using Debug = UnityEngine.Debug;
+
+namespace SpaceJunkyard.Presentation.Editor
+{
+    // One picture at a time. A small readback fences each tile before another can be submitted.
+    internal sealed class YardPictureBake : IDisposable
+    {
+        internal const int AverageSamples = 40;
+        private const int Group = 64;
+        private const int TileWidth = 128;
+        private const int TileHeight = 64;
+        private const int PathStride = 112;
+        private const int PathBatch = 4;
+        private const int TransferBytes = 256 * 1024;
+        private const int PackGroups = 128;
+        private const int PreviewSamples = 8;
+        private const int PilotSamples = 8;
+        private const int BaseSamples = 32;
+        private const int MaximumSamples = 160;
+        private const int SampleStep = 8;
+        private const int BudgetSearchSteps = 16;
+        private const float PilotShare = 1f / 8;
+        private const float TargetDeviation = 2.5f / 255;
+        private const float Far = 240;
+        private const int HalfArea = 4;
+        private const string PathKernel = "Path";
+        private const string NoiseKernel = "Noise";
+        private const string ColorKernel = "Color";
+        private const string KeyKernel = "Key";
+        private const string PrintsTexture = "prints";
+        private const string GridLow = "gridLow";
+        private const string Keys = "keys";
+        private const string Dimensions = "dimensions";
+        private const string Lamps = "lamps";
+        private const string Forward = "forward";
+        private const string MiddleHeight = "middleHeight";
+        private const string Up = "up";
+        private const string FarDistance = "farDistance";
+        private const string Camera = "camera";
+        private const string Width = "width";
+        private const string Height = "height";
+        private const string PrintSide = "printSide";
+        private const string PixelStart = "pixelStart";
+        private const string PixelCount = "pixelCount";
+        private const string SampleStart = "sampleStart";
+        private const string SampleCount = "sampleCount";
+        private const string ResumePaths = "resumePaths";
+        private const string TileWide = "tileWide";
+        private const string TileHigh = "tileHigh";
+        private const string PilotCount = "pilotSamples";
+        private const string PilotWeight = "pilotShare";
+        private const string SampleWeight = "sampleWeight";
+        private const uint AlphaMask = 0xff000000;
+        private const uint EmptySky = 1;
+        private const uint KeyWritten = 256;
+        private const string PictureBuffer = "picture";
+        private const string ColorBuffer = "colors";
+        private const string KeyBuffer = "shares";
+        private const string LossBuffer = "losses";
+        private const string NoiseBuffer = "tileNoise";
+        private const string PreviewFlag = "preview";
+        private const string ActivePaths = "activePaths";
+        private const string Unfinished = "unfinished";
+        private readonly List<GraphicsBuffer> _owned = new();
+        private readonly ComputeShader _shader;
+        private readonly YardGpuPacer _pacer;
+        private readonly YardTileCheckpoint _checkpoint;
+        private readonly int _width, _height, _tile, _tileCount, _pixelStride;
+        private readonly bool _preview, _keepKey;
+        private readonly int _trace, _noise, _color, _key;
+        private readonly GraphicsBuffer _picture, _colors, _shares, _losses, _variance, _unfinished, _active;
+
+        internal byte[] Color { get; private set; }
+        internal byte[] Key { get; private set; }
+        internal int TileCount => _tileCount;
+
+        internal YardPictureBake(ComputeShader shader, YardBuffers yard, Texture prints, Vector4 window, Vector2Int size,
+            bool preview, bool keepKey, YardGpuPacer pacer, YardTileCheckpoint checkpoint)
+        {
+            (_shader, _pacer, _checkpoint) = (shader, pacer, checkpoint);
+            (_width, _height, _preview, _keepKey) = (size.x, size.y, preview, keepKey);
+            _tile = TileWidth * TileHeight;
+            _tileCount = _width * _height / _tile;
+            _pixelStride = Marshal.SizeOf<YardSavedPixel>();
+            try
+            {
+                var pixels = _width * _height;
+                _picture = Allocate(pixels, _pixelStride);
+                _unfinished = Allocate(_tile, PathStride);
+                _active = Allocate(_tile / Group, sizeof(uint));
+                _colors = Allocate(pixels, sizeof(uint));
+                _shares = Allocate(keepKey ? pixels / HalfArea : 1, sizeof(uint));
+                _losses = Allocate((pixels + Group - 1) / Group, Marshal.SizeOf<float2>());
+                _variance = Allocate(_tileCount, sizeof(float));
+                _trace = shader.FindKernel(PathKernel);
+                _noise = shader.FindKernel(NoiseKernel);
+                _color = shader.FindKernel(ColorKernel);
+                _key = shader.FindKernel(KeyKernel);
+                yard.Bind(shader, _trace);
+                shader.SetTexture(_trace, PrintsTexture, prints);
+                SetScene(yard, prints.width, window);
+                BindKernels();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal static YardTileCheckpoint Checkpoint(string folder, string source, string picture) =>
+            new(folder, source, picture, TileWidth * TileHeight);
+
+        internal IEnumerable<YardGpuWork> Render()
+        {
+            var pixels = _width * _height;
+            foreach (var request in WarmUp().Concat(_preview ? Preview() : Bake()))
+            {
+                yield return request;
+            }
+            foreach (var request in Pack(_color, YardGpuStage.Color, _losses, pixels))
+            {
+                yield return request;
+            }
+            var totals = new float2[pixels / Group];
+            foreach (var request in Download(_losses, totals, Marshal.SizeOf<float2>()))
+            {
+                yield return request;
+            }
+            ReportLoss(totals);
+            var rgba = new uint[pixels];
+            foreach (var request in Download(_colors, rgba, sizeof(uint)))
+            {
+                yield return request;
+            }
+            CheckColor(rgba);
+            if (_preview)
+            {
+                for (var i = 0; i < rgba.Length; ++i)
+                {
+                    rgba[i] |= AlphaMask;
+                }
+            }
+            Color = ImageConversion.EncodeArrayToPNG(rgba, GraphicsFormat.R8G8B8A8_UNorm, (uint)_width, (uint)_height);
+            if (_keepKey)
+            {
+                foreach (var request in Pack(_key, YardGpuStage.Key, _shares, pixels / HalfArea))
+                {
+                    yield return request;
+                }
+                var words = new uint[pixels / HalfArea];
+                foreach (var request in Download(_shares, words, sizeof(uint)))
+                {
+                    yield return request;
+                }
+                CheckKey(words);
+                var bytes = new byte[words.Length];
+                for (var i = 0; i < bytes.Length; ++i)
+                {
+                    bytes[i] = (byte)words[i];
+                }
+                Key = ImageConversion.EncodeArrayToPNG(bytes, GraphicsFormat.R8_UNorm, (uint)(_width / 2), (uint)(_height / 2));
+            }
+        }
+
+        // Unity and the driver may compile a kernel at its first dispatch. Without pixels that time is not taken for a slow card.
+        private IEnumerable<YardGpuWork> WarmUp()
+        {
+            _shader.SetInt(PixelStart, 0);
+            _shader.SetInt(PixelCount, 0);
+            yield return Dispatch(_trace, 1, _active, _active.stride, 0, YardGpuStage.Warm, 1);
+            yield return Dispatch(_noise, 1, _variance, _variance.stride, 0, YardGpuStage.Warm, 1);
+            yield return Dispatch(_color, 1, _losses, _losses.stride, 0, YardGpuStage.Warm, 1);
+            yield return Dispatch(_key, 1, _shares, _shares.stride, 0, YardGpuStage.Warm, 1);
+        }
+
+        // The kernels mark every pixel they write from a traced one. A lost device leaves some without the mark.
+        internal static void CheckColor(uint[] rgba)
+        {
+            if (Array.IndexOf(rgba, 0u) >= 0 || !Array.Exists(rgba, pixel => (pixel & AlphaMask) != 0))
+            {
+                throw new InvalidOperationException("The GPU returned a yard picture with empty places. Nothing was replaced.");
+            }
+            for (var i = 0; i < rgba.Length; ++i)
+            {
+                rgba[i] = rgba[i] == EmptySky ? 0 : rgba[i];
+            }
+        }
+
+        internal static void CheckKey(uint[] shares)
+        {
+            if (Array.Exists(shares, share => (share & KeyWritten) == 0) || !Array.Exists(shares, share => (share & byte.MaxValue) != 0))
+            {
+                throw new InvalidOperationException("The GPU returned a lamp map with empty places. Nothing was replaced.");
+            }
+        }
+
+        private IEnumerable<YardGpuWork> Preview()
+        {
+            _shader.SetFloat(SampleWeight, 1f / PreviewSamples);
+            for (var tile = 0; tile < _tileCount; ++tile)
+            {
+                foreach (var request in TraceTile(tile, 0, PreviewSamples))
+                {
+                    yield return request;
+                }
+            }
+        }
+
+        private IEnumerable<YardGpuWork> Bake()
+        {
+            _shader.SetFloat(SampleWeight, PilotShare / PilotSamples);
+            for (var tile = 0; tile < _tileCount; ++tile)
+            {
+                foreach (var request in TraceTile(tile, 0, PilotSamples))
+                {
+                    yield return request;
+                }
+            }
+            Debug.Log("Yard sampling pilot complete.");
+            var variance = new float[_tileCount];
+            for (var tile = 0; tile < _tileCount;)
+            {
+                var start = tile;
+                var count = _pacer.Units(YardGpuStage.Noise, math.min(PackGroups, _tileCount - tile));
+                _shader.SetInt(PixelStart, start);
+                yield return Dispatch(_noise, count, _variance, count * sizeof(float), start * sizeof(float),
+                    YardGpuStage.Noise, count, request => Copy(request, variance, start));
+                tile += count;
+            }
+            var counts = SampleBudget(variance);
+            Debug.Log("Yard sampling variance read back; starting the final path pass.");
+            var total = 0;
+            var most = 0;
+            for (var tile = 0; tile < _tileCount; ++tile)
+            {
+                var samples = counts[tile];
+                total += samples;
+                most = math.max(most, samples);
+                // The pilot always has the same share. Its result cannot acquire more weight by asking for fewer paths.
+                _shader.SetFloat(SampleWeight, (1 - PilotShare) / (samples - PilotSamples));
+                foreach (var request in TraceTile(tile, PilotSamples, samples))
+                {
+                    yield return request;
+                }
+            }
+            Debug.Log($"Yard sampling: {total / (float)_tileCount:F1} paths per pixel on average, {most} in the noisiest tiles.");
+        }
+
+        private IEnumerable<YardGpuWork> TraceTile(int tile, int start, int end)
+        {
+            var first = tile * _tile;
+            var pilot = start == 0;
+            var saved = _checkpoint?.Read(pilot, tile, end);
+            if (saved != null)
+            {
+                var started = Stopwatch.GetTimestamp();
+                _picture.SetData(saved, 0, first, saved.Length);
+                yield return Read(_picture, _pixelStride, first * _pixelStride, started);
+                yield break;
+            }
+            // The size is measured anew for every few paths, so a slow place shrinks the work while it is still being traced.
+            for (var sample = start; sample < end; sample += PathBatch)
+            {
+                for (var offset = 0; offset < _tile;)
+                {
+                    var count = _pacer.Units(YardGpuStage.Trace, _tile - offset);
+                    foreach (var request in TraceSlice(first + offset, count, sample, math.min(PathBatch, end - sample)))
+                    {
+                        yield return request;
+                    }
+                    offset += count;
+                }
+            }
+            if (_checkpoint != null)
+            {
+                yield return Read(_picture, _tile * _pixelStride, first * _pixelStride, Stopwatch.GetTimestamp(),
+                    request => _checkpoint.Save(pilot, tile, end, request.GetData<YardSavedPixel>().ToArray()));
+            }
+        }
+
+        private IEnumerable<YardGpuWork> TraceSlice(int first, int count, int sample, int samples)
+        {
+            var groups = (count + Group - 1) / Group;
+            _shader.SetInt(PixelStart, first);
+            _shader.SetInt(PixelCount, count);
+            _shader.SetInt(SampleStart, sample);
+            _shader.SetInt(SampleCount, samples);
+            _shader.SetInt(ResumePaths, 0);
+            var active = true;
+            while (active)
+            {
+                yield return Dispatch(_trace, groups, _active, groups * sizeof(uint), 0,
+                    YardGpuStage.Trace, count, request =>
+                    {
+                        active = StillTracing(request);
+                        if (!active)
+                        {
+                            _pacer.CountPaths(count * samples);
+                        }
+                    });
+                _shader.SetInt(ResumePaths, 1);
+            }
+        }
+
+        private static bool StillTracing(AsyncGPUReadbackRequest request)
+        {
+            foreach (var count in request.GetData<uint>())
+            {
+                if (count != 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static int[] SampleBudget(float[] variance)
+        {
+            var target = TargetDeviation * TargetDeviation;
+            var upper = target;
+            foreach (var value in variance)
+            {
+                upper = math.max(upper, value / BaseSamples);
+            }
+            var counts = new int[variance.Length];
+            // Raise the acceptable variance only if the scene would exceed the average-work budget.
+            for (var search = 0; search < BudgetSearchSteps; ++search)
+            {
+                var mid = (target + upper) * .5f;
+                var sum = FillCounts(variance, counts, mid);
+                if (sum > AverageSamples * counts.Length)
+                {
+                    target = mid;
+                }
+                else
+                {
+                    upper = mid;
+                }
+            }
+            FillCounts(variance, counts, upper);
+            return counts;
+        }
+
+        private static int FillCounts(float[] variance, int[] counts, float target)
+        {
+            var total = 0;
+            for (var i = 0; i < counts.Length; ++i)
+            {
+                var estimate = math.min(variance[i] / target, MaximumSamples);
+                var rounded = (int)math.ceil(estimate / SampleStep) * SampleStep;
+                counts[i] = math.max(BaseSamples, rounded);
+                total += counts[i];
+            }
+            return total;
+        }
+
+        public void Dispose()
+        {
+            foreach (var buffer in _owned)
+            {
+                buffer.Dispose();
+            }
+            _owned.Clear();
+        }
+
+        private IEnumerable<YardGpuWork> Pack(int kernel, YardGpuStage stage, GraphicsBuffer output, int pixels)
+        {
+            for (var first = 0; first < pixels;)
+            {
+                var groups = _pacer.Units(stage, math.min(PackGroups, (pixels - first) / Group));
+                var count = groups * Group;
+                _shader.SetInt(PixelStart, first);
+                _shader.SetInt(PixelCount, count);
+                var word = stage == YardGpuStage.Color ? first / Group : (_height / 2 - 1 - first / (_width / 2)) * (_width / 2) + first % (_width / 2);
+                yield return Dispatch(kernel, groups, output, output.stride, word * output.stride, stage, groups);
+                first += count;
+            }
+        }
+
+        private static IEnumerable<YardGpuWork> Download<T>(GraphicsBuffer buffer, T[] data, int stride) where T : struct
+        {
+            var step = TransferBytes / stride;
+            for (var first = 0; first < data.Length; first += step)
+            {
+                var start = first;
+                var count = math.min(step, data.Length - start);
+                yield return Read(buffer, count * stride, start * stride, Stopwatch.GetTimestamp(),
+                    request => Copy(request, data, start));
+            }
+        }
+
+        private static void Copy<T>(AsyncGPUReadbackRequest request, T[] data, int offset) where T : struct
+        {
+            var words = request.GetData<T>();
+            for (var i = 0; i < words.Length; ++i)
+            {
+                data[offset + i] = words[i];
+            }
+        }
+
+        private static YardGpuWork Read(GraphicsBuffer output, int size, int offset, long started,
+            Action<AsyncGPUReadbackRequest> consume = null) =>
+            new(AsyncGPUReadback.Request(output, size, offset), started, YardGpuStage.Read, 1, consume);
+
+        private YardGpuWork Dispatch(int kernel, int groups, GraphicsBuffer output, int size, int offset,
+            YardGpuStage stage, int units, Action<AsyncGPUReadbackRequest> consume = null)
+        {
+            var started = Stopwatch.GetTimestamp();
+            _shader.Dispatch(kernel, groups, 1, 1);
+            return new YardGpuWork(AsyncGPUReadback.Request(output, size, offset), started, stage, units, consume);
+        }
+
+        private void SetScene(YardBuffers yard, int side, Vector4 window)
+        {
+            math.sincos(math.radians(YardDock.Pitch), out var down, out var away);
+            _shader.SetVector(GridLow, new Vector4(yard.Low.x, yard.Low.y, yard.Low.z, 0));
+            _shader.SetInt(Keys, yard.Keys);
+            _shader.SetInts(Dimensions, yard.Dimensions.x, yard.Dimensions.y, yard.Dimensions.z);
+            _shader.SetInt(Lamps, yard.Lamps);
+            _shader.SetVector(Forward, new Vector4(0, -down, away, 0));
+            _shader.SetFloat(MiddleHeight, YardDock.MiddleHeight);
+            _shader.SetVector(Up, new Vector4(0, away, down, 0));
+            _shader.SetFloat(FarDistance, Far);
+            _shader.SetVector(Camera, new Vector4(window.x, window.y, window.z / _width, window.w / _height));
+            _shader.SetInt(Width, _width);
+            _shader.SetInt(Height, _height);
+            _shader.SetInt(PrintSide, side);
+            _shader.SetInt(TileWide, TileWidth);
+            _shader.SetInt(TileHigh, TileHeight);
+            _shader.SetInt(PilotCount, _preview ? 0 : PilotSamples);
+            _shader.SetFloat(PilotWeight, PilotShare);
+        }
+
+        private void BindKernels()
+        {
+            _shader.SetBuffer(_trace, PictureBuffer, _picture);
+            _shader.SetBuffer(_trace, Unfinished, _unfinished);
+            _shader.SetBuffer(_trace, ActivePaths, _active);
+            _shader.SetBuffer(_noise, PictureBuffer, _picture);
+            _shader.SetBuffer(_noise, NoiseBuffer, _variance);
+            _shader.SetBuffer(_color, PictureBuffer, _picture);
+            _shader.SetBuffer(_color, ColorBuffer, _colors);
+            _shader.SetBuffer(_color, LossBuffer, _losses);
+            _shader.SetBuffer(_key, PictureBuffer, _picture);
+            _shader.SetBuffer(_key, KeyBuffer, _shares);
+            _shader.SetInt(PreviewFlag, _preview ? 1 : 0);
+        }
+
+        private static void ReportLoss(float2[] result)
+        {
+            double lost = 0, total = 0;
+            foreach (var value in result)
+            {
+                lost += value.x;
+                total += value.y;
+            }
+            var fraction = total > 0 ? lost / total : 0;
+            Debug.Log($"Bright-dot limiter removed {fraction:P4} of the sampled light, excluding directly visible emission.");
+        }
+
+        private GraphicsBuffer Allocate(int count, int stride)
+        {
+            var buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, count, stride);
+            _owned.Add(buffer);
+            return buffer;
+        }
+
+    }
+}

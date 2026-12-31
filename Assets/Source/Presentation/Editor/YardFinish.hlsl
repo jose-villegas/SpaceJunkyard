@@ -1,0 +1,91 @@
+RWStructuredBuffer<uint> colors, shares;
+RWStructuredBuffer<float2> losses;
+RWStructuredBuffer<float> tileNoise;
+groupshared float2 tileSum[64];
+int preview;
+
+float2 sumTile(uint local, float2 value)
+{
+    tileSum[local] = value;
+    GroupMemoryBarrierWithGroupSync();
+    [unroll] for (uint stride = 32; stride > 0; stride >>= 1)
+    {
+        if (local < stride) tileSum[local] += tileSum[local + stride];
+        GroupMemoryBarrierWithGroupSync();
+    }
+    return tileSum[0];
+}
+
+[numthreads(64, 1, 1)]
+void Noise(uint local : SV_GroupIndex, uint3 group : SV_GroupID)
+{
+    uint tile = pixelStart + group.x;
+    float2 score = 0;
+    [unroll] for (uint probe = 0; probe < 4; ++probe)
+    {
+        uint at = ((local + probe * 64) * 503 + tile * 313) % (tileWide * tileHigh);
+        Pixel p = picture[tile * tileWide * tileHigh + at];
+        // Measure the opaque surface, not the silhouette against the sky.
+        if (p.light.w < pilotShare * .99) continue;
+        const float gamma = 1 / 2.2;
+        float mean = dot(p.light.rgb, Luminance) / pilotShare;
+        float variance = max(0, p.squaredLight / pilotShare - mean * mean);
+        float view = max(.004, 2 * mean / (1 + mean));
+        float slope = mean >= 1 ? 0 : (2 * gamma * pow(view, gamma - 1)) / ((1 + mean) * (1 + mean));
+        score += float2(variance * slope * slope, 1);
+    }
+    float2 sum = sumTile(local, score);
+    if (local == 0) tileNoise[tile] = sum.x / max(1, sum.y);
+}
+
+uint4 bytes(float4 value)
+{
+    return uint4(saturate(value) * 255 + .5);
+}
+
+float2 packColor(uint index)
+{
+    uint area = tileWide * tileHigh;
+    uint2 at = tilePixel(index / area, index % area);
+    Pixel p = picture[index];
+    float3 rgb = max(p.light.rgb, 0);
+    float3 display = sqrt(rgb) / 2;
+    if (preview)
+    {
+        rgb += float3(.0015, .002, .01) * (1 - p.light.w);
+        display = pow(saturate(rgb / (1 + rgb) * 2), 1 / 2.2);
+    }
+    uint4 rgba = bytes(float4(display, p.light.w));
+    uint word = rgba.x | (rgba.y << 8) | (rgba.z << 16) | (rgba.w << 24);
+    // A traced pixel has a seed. Empty sky says 1, so that 0 is only what was never traced or never written.
+    colors[(height - 1 - at.y) * width + at.x] = p.seed == 0 ? 0 : max(word, 1);
+    return float2(p.lost, p.transport);
+}
+
+[numthreads(64, 1, 1)]
+void Color(uint3 lane : SV_DispatchThreadID, uint local : SV_GroupIndex, uint3 group : SV_GroupID)
+{
+    float2 loss = 0;
+    if (lane.x < pixelCount) loss = packColor(pixelStart + lane.x);
+    float2 sum = sumTile(local, loss);
+    if (local == 0) losses[pixelStart / 64 + group.x] = sum;
+}
+
+float4 lighting(uint index)
+{
+    Pixel p = picture[index];
+    return max(float4(p.light.rgb, p.key), 0);
+}
+
+[numthreads(64, 1, 1)]
+void Key(uint3 lane : SV_DispatchThreadID)
+{
+    if (lane.x >= pixelCount) return;
+    uint index = pixelStart + lane.x, across = width / 2;
+    uint2 at = uint2(index % across, index / across);
+    uint2 top = at * 2;
+    float4 sum = lighting(pictureIndex(top)) + lighting(pictureIndex(top + uint2(1, 0))) +
+        lighting(pictureIndex(top + uint2(0, 1))) + lighting(pictureIndex(top + 1));
+    uint share = uint(saturate(sum.w / max(dot(sum.rgb, Luminance), .0004)) * 255 + .5);
+    shares[(height / 2 - 1 - at.y) * across + at.x] = share | (picture[pictureIndex(top)].seed == 0 ? 0 : 256);
+}

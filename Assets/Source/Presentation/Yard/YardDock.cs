@@ -14,7 +14,7 @@ using UnityEngine.Rendering;
 
 namespace SpaceJunkyard.Presentation.Yard
 {
-    // The dock behind the ship: one picture, made for one way of looking, with the light of its lamps in it. Only the ship
+    // The dock behind the ship: one view, sharpest around the platform, with the light of its lamps in it. Only the ship
     // moves, and only its shadow is worked out here. The ship keeps its place on the screen and the dock sinks below it, so
     // that nothing of the ship reaches the platform. Places are in the dock's own space: up is up, and the ship turns above
     // the middle of the platform.
@@ -33,13 +33,14 @@ namespace SpaceJunkyard.Presentation.Yard
         // Turns of the ship that are looked at for its lowest point.
         private const int Turns = 24;
         // How high the middle of the picture is.
-        private const float MiddleHeight = 0.1f;
+        internal const float MiddleHeight = 0.1f;
         // Behind everything a ship can have, and before the sky.
         private const float Behind = 15;
         // Half the lamp's view for each unit of the way, which holds the platform and no more, and how near and far it sees.
         private const float LampReach = 0.36f;
         private const float LampNear = 1;
         private const float LampFar = 24;
+        private const float WideLampFar = 42;
         private const int LampPixels = 1024;
         // The shadow on the top, seen from above, and how wide a square it covers.
         private const int ShadePixels = 256;
@@ -54,9 +55,13 @@ namespace SpaceJunkyard.Presentation.Yard
         private const string PictureGroup = "Dock";
 
         // What the picture shows, in units of the yard.
-        private static readonly Vector2 Size = new(32, 14.4f);
-        // The lamp of the picture that throws the ship's shadow.
-        private static readonly Vector3 Lamp = new(-6.6493f, 8.7724f, 0.8751f);
+        internal static readonly Vector2 Size = new(32, 14.4f);
+        internal static readonly int BoundsId = Shader.PropertyToID("_AroundBounds");
+        internal static readonly int AroundId = Shader.PropertyToID("_Around");
+        private static readonly int MiddleUv = Shader.PropertyToID("_MiddleUV");
+        // The lamp of the picture that throws the ship's shadow. In the file of the yard it says Key.
+        private static readonly Vector3 OriginalLamp = new(-6.6493f, 8.7724f, 0.8751f);
+        internal static readonly Vector3 Lamp = new(-16.3027f, 21.6533f, 2.1455f);
         private static readonly Quaternion Facing = Quaternion.Euler(Pitch, Yaw, 0);
         private static readonly int ToLamp = Shader.PropertyToID("_DockToLamp");
         private static readonly int ShipDepth = Shader.PropertyToID("_DockShip");
@@ -66,11 +71,12 @@ namespace SpaceJunkyard.Presentation.Yard
         private static readonly int Shadow = Shader.PropertyToID("_Shadow");
         private static readonly int TopFrom = Shader.PropertyToID("_TopFrom");
         private static readonly int TopAlong = Shader.PropertyToID("_TopAlong");
-        private static readonly int[] Pictures = { Shader.PropertyToID("_BaseMap"), Shader.PropertyToID("_LampShare") };
+        private static readonly int[] Pictures = { Shader.PropertyToID("_BaseMap"), Shader.PropertyToID("_LampShare"), AroundId };
 
         private readonly Transform _picture;
         private readonly Material _look;
         private readonly Quaternion _camera;
+        private readonly Vector2 _offset;
         private readonly RenderTexture _ship;
         private readonly RenderTexture _shade;
         private readonly CommandBuffer _commands = new() { name = "Shadow on the dock" };
@@ -79,6 +85,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly Matrix4x4 _seen;
         private readonly Matrix4x4 _drawn;
         private readonly Vector4 _depth;
+        private readonly Vector3 _lamp;
         // Docks that are there. The next yard may open before the last one is gone.
         private static int _docks;
         // The ship and tilt that the reach below its middle was measured for.
@@ -101,7 +108,14 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             (_picture, _look, _camera) = (picture.transform, picture.sharedMaterial, camera);
             _picture.rotation = camera;
-            _picture.localScale = new Vector3(Size.x, Size.y, 1);
+            var bounds = _look.GetVector(BoundsId);
+            var wide = bounds.z > 0 && _look.GetTexture(AroundId) != null;
+            if (!wide)
+            {
+                bounds = new Vector4(0, 0, Size.x, Size.y);
+            }
+            _offset = new Vector2(bounds.x, bounds.y);
+            _picture.localScale = new Vector3(bounds.z, bounds.w, 1);
             _ship = new RenderTexture(new RenderTextureDescriptor(LampPixels, LampPixels, GraphicsFormat.None, GraphicsFormat.D16_UNorm))
             {
                 name = "Ship from the lamp", hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Point
@@ -110,13 +124,14 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 name = "Shadow on the dock", hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp
             };
-            var way = Vector3.up * Top - Lamp;
-            var view = Matrix4x4.TRS(Lamp, Quaternion.LookRotation(way, Vector3.up), new Vector3(1, 1, -1)).inverse;
-            var lens = Matrix4x4.Perspective(2 * Mathf.Atan(LampReach) * Mathf.Rad2Deg, 1, LampNear, LampFar);
+            _lamp = wide ? Lamp : OriginalLamp;
+            var way = Vector3.up * Top - _lamp;
+            var view = Matrix4x4.TRS(_lamp, Quaternion.LookRotation(way, Vector3.up), new Vector3(1, 1, -1)).inverse;
+            var lens = Matrix4x4.Perspective(2 * Mathf.Atan(LampReach) * Mathf.Rad2Deg, 1, LampNear, wide ? WideLampFar : LampFar);
             var device = GL.GetGPUProjectionMatrix(lens, true);
             (_seen, _drawn) = (lens * view, device * view);
             _depth = DepthOf(device);
-            picture.SetPropertyBlock(Place(_shade));
+            picture.SetPropertyBlock(Place(_shade, bounds));
             _docks++;
         }
 
@@ -137,7 +152,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 }
                 finally
                 {
-                    // Not before, or both would load once more in full.
+                    // Not before, or the pictures would load once more in full.
                     PictureQuality.Halve(PictureGroup, 0);
                 }
             }
@@ -164,7 +179,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 Height = goal + _left * (1 - Mathf.SmoothStep(0, 1, _since / SettleSeconds));
             }
             var up = (MiddleHeight - Height) * Mathf.Cos(Pitch * Mathf.Deg2Rad);
-            _picture.position = Shipyard.Middle + _camera * new Vector3(0, up, Behind);
+            _picture.position = Shipyard.Middle + _camera * new Vector3(_offset.x, up + _offset.y, Behind);
         }
 
         // Draws the shadow again if anything about the ship is new: how high and how turned it is, its parts, or the clay
@@ -207,6 +222,12 @@ namespace SpaceJunkyard.Presentation.Yard
                 Swell = Swell(field), Below = below
             }.Run();
             return below.Value;
+        }
+
+        // Scale and offset from the whole hall to the sharp picture, both measured from their centres.
+        internal static Vector4 Mapping(Vector4 bounds)
+        {
+            return new Vector4(bounds.z / Size.x, bounds.w / Size.y, bounds.x / Size.x, bounds.y / Size.y);
         }
 
         private void DrawShip(Transform ship, Transform[] guides)
@@ -268,11 +289,11 @@ namespace SpaceJunkyard.Presentation.Yard
             return new Vector4(spot.center.x, spot.center.y, spot.width / 2, spot.height / 2);
         }
 
-        private static Rect Thrown(Rect outline, float height)
+        private Rect Thrown(Rect outline, float height)
         {
-            var lamp = new Vector2(Lamp.x, Lamp.z);
+            var lamp = new Vector2(_lamp.x, _lamp.z);
             // A large ship on its side has its middle above the lamp.
-            var farther = (Lamp.y - Top) / Mathf.Max(Lamp.y - height, LampNear);
+            var farther = (_lamp.y - Top) / Mathf.Max(_lamp.y - height, LampNear);
             return new Rect(lamp + (outline.min - lamp) * farther, outline.size * farther);
         }
 
@@ -320,11 +341,13 @@ namespace SpaceJunkyard.Presentation.Yard
 
         // Which point of the platform's top each point of the picture shows. The view is parallel and the top is flat, so
         // two directions are enough.
-        private static MaterialPropertyBlock Place(Texture shadow)
+        private static MaterialPropertyBlock Place(Texture shadow, Vector4 bounds)
         {
             var (from, along, up) = (OnTop(0, 0), OnTop(1, 0), OnTop(0, 1));
             var block = new MaterialPropertyBlock();
             block.SetTexture(Shadow, shadow);
+            block.SetVector(BoundsId, bounds.z == Size.x && bounds.w == Size.y ? Vector4.zero : bounds);
+            block.SetVector(MiddleUv, Mapping(bounds));
             block.SetVector(TopFrom, new Vector4(from.x, from.y, Rim, 1 / ShadeWide));
             block.SetVector(TopAlong, new Vector4(along.x - from.x, along.y - from.y, up.x - from.x, up.y - from.y));
             return block;

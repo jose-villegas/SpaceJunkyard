@@ -1,0 +1,11 @@
+{
+  "Version": 1,
+  "Id": "frame.window",
+  "Color": "vanilla",
+  "Shapes": [
+    {"Shape": "box", "Size": [1.3, 0.16, 1], "Round": 0.06},
+    {"Shape": "box", "Place": [0, 0.05, 0], "Size": [1.1, 0.1, 0.8], "Round": 0.03}
+  ],
+  "Out": [0, 1, 0],
+  "Front": [-1, 0, 0]
+}

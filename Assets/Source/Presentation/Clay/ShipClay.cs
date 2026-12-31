@@ -18,6 +18,11 @@ namespace SpaceJunkyard.Presentation.Clay
         private static readonly float4 Pleats = new(0.7f, 0.35f, 0.3f, 0.1f);
         private static readonly float3 PleatsCenter = new(0, 0.41f, 0.38f);
 
+        internal static float FoldedReach(float mast)
+        {
+            return math.length(PleatsCenter + Pleats.xyz + new float3(0, 0, mast)) + Pleats.w;
+        }
+
         // Expects a blueprint that passed TryDerive, so every part has a known ID and a usable pose.
         internal static ClayField Build(ShipBlueprint blueprint)
         {
