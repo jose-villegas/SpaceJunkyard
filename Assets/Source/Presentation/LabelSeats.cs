@@ -26,6 +26,8 @@ namespace SpaceJunkyard.Presentation
     internal struct LabelSeat
     {
         internal const float CornerStroke = 4;
+        // The line of Pe or Ap ends here, at the edge of their dot.
+        internal const float DotEdge = 2;
         internal int Key;
         internal LabelSign First;
         internal LabelSign Second;
@@ -38,6 +40,9 @@ namespace SpaceJunkyard.Presentation
         internal bool Pin;
         internal bool Arrow;
         internal LabelWay Way;
+        // The point of the Pe or Ap that a flame has taken, and how far its line has moved over to it.
+        internal Vector2 Letters;
+        internal float LettersShare;
         internal LabelBox Box;
 
         internal readonly bool IsClock => First == LabelSign.Timer || Second == LabelSign.Timer;
@@ -53,6 +58,7 @@ namespace SpaceJunkyard.Presentation
         internal void FollowMark(Vector2 mark)
         {
             Box = new LabelBox(Box.Center + mark - Mark, Box.Half * 2);
+            Letters += mark - Mark;
             Mark = mark;
         }
 
@@ -74,6 +80,21 @@ namespace SpaceJunkyard.Presentation
             var distance = corners ? Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y)) : delta.Length();
             var stop = (corners ? Radius + CornerStroke : Radius) * markScale;
             return distance <= stop ? Bead : Mark + delta * (stop / distance);
+        }
+
+        // Where the line is drawn to, and whether it closes on a dot there.
+        internal readonly Vector2 LineEnd(bool corners, float markScale, out bool dot)
+        {
+            var own = LeaderEnd(corners, markScale);
+            dot = LettersShare < 1 && (IsClock || First != LabelSign.Pe && First != LabelSign.Ap || LettersShare > 0);
+            if (LettersShare == 0)
+            {
+                return own;
+            }
+            var other = this;
+            other.Mark = Letters;
+            other.Radius = DotEdge;
+            return Vector2.Lerp(own, other.LeaderEnd(false, markScale), LettersShare);
         }
 
         internal readonly LabelNumber Kind
@@ -136,6 +157,7 @@ namespace SpaceJunkyard.Presentation
         private readonly bool[] _placed;
         private readonly LabelFold[] _folds;
         private readonly float[] _scales;
+        private readonly (LabelPresence Share, Vector2 Offset)[] _letters;
         private readonly (Vector2 Point, Vector2 Offset, bool Arrow)[] _anchors;
         private readonly bool?[] _inView;
         private readonly int[] _keys;
@@ -160,6 +182,7 @@ namespace SpaceJunkyard.Presentation
             _placed = new bool[capacity];
             _folds = new LabelFold[capacity];
             _scales = new float[capacity];
+            _letters = new (LabelPresence, Vector2)[capacity];
             _anchors = new (Vector2, Vector2, bool)[capacity];
             _inView = new bool?[capacity];
             _keys = new int[capacity];
@@ -329,12 +352,12 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // So near that no line reaches it past the corners, see ClearMarks. A little farther out before the clock leaves again.
+        // So near that no line reaches it past the corners or the arrow, see ClearMarks. A little farther out before the clock leaves again.
         private bool AtCorners(LabelSeat meeting, LabelSeat target)
         {
             var offset = Vector2.Abs(meeting.Mark - target.Mark);
             var room = target.Radius + LabelCircle.Gap + (_clockJoined ? JoinedMargin : 0);
-            return !Pointer.HasValue && Math.Max(offset.X, offset.Y) <= room;
+            return Math.Max(offset.X, offset.Y) <= room;
         }
 
         private void JoinLetters(ref Mark timed)
@@ -353,6 +376,7 @@ namespace SpaceJunkyard.Presentation
                 {
                     timed.Seat.Second = timed.Seat.First;
                     timed.Seat.First = sign;
+                    timed.Seat.Letters = mark.Seat.Mark;
                 }
                 return;
             }
@@ -580,8 +604,22 @@ namespace SpaceJunkyard.Presentation
             var size = seat.Size();
             seat.Box = new LabelBox(seat.Mark + at + seat.BeadOffset(size / 2), size);
             seat.Opacity = circle.Opacity;
+            FollowLetters(ref seat, ref _letters[slot], seconds, previous == 0 || UiMotion.Reduced);
             Moving |= circle.Moving || fold.Moving || seat.Scale != goal;
             return seat;
+        }
+
+        private void FollowLetters(ref LabelSeat seat, ref (LabelPresence Share, Vector2 Offset) letters, float seconds, bool snap)
+        {
+            var taken = seat.Second == LabelSign.Flame;
+            if (taken)
+            {
+                letters.Offset = seat.Letters - seat.Mark;
+            }
+            letters.Share.Follow(taken, seconds, snap);
+            seat.Letters = seat.Mark + letters.Offset;
+            seat.LettersShare = letters.Share.Amount;
+            Moving |= letters.Share.Moving;
         }
 
         private Vector2 FitShown(LabelSeat seat, Vector2 at, Vector2 previous, bool ready, float seconds)

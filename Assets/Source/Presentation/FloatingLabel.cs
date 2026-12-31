@@ -118,7 +118,7 @@ namespace SpaceJunkyard.Presentation
                 ? first : _bead;
         }
 
-        // After the meeting the flame, possibly beside Pe or Ap, points at the ship itself.
+        // After the meeting the flame stands for the ship itself. Beside Pe or Ap its line ends at their dot.
         internal void BurnMark(float scale) => _bead.Emphasize(scale);
 
         internal void Signs(LabelSign first, LabelSign second, bool number)

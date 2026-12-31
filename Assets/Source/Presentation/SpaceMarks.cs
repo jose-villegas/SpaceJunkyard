@@ -19,8 +19,8 @@ namespace SpaceJunkyard.Presentation
         private const int Low = 3;
         private const int High = 4;
         private const int Capacity = 5;
-        // The leaders end here. The pin ends in the middle of the ring.
-        private const float DotEdge = 2;
+        // Outside the rim of the ignition bars, with room for the dot of the line.
+        private const float BurnEdge = 12;
         private const float TargetRadius = 14;
         private const float SmallestJoinedRadius = 12;
         private const float JoinedClearance = 4;
@@ -312,7 +312,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (trip.UntilBurn > 0)
             {
-                Add(view, Burn, LabelSign.Flame, Local(trip.ShipMark.Local), 7, trip.BurnSeconds);
+                Add(view, Burn, LabelSign.Flame, Local(trip.ShipMark.Local), BurnEdge, trip.BurnSeconds);
             }
             else if (trip.ToCutoff > 0)
             {
@@ -341,11 +341,11 @@ namespace SpaceJunkyard.Presentation
             var burning = trip.Phase == TripPhase.Burn || trip.Phase == TripPhase.SecondBurn;
             if (ends.MarkLow)
             {
-                Add(view, Low, LabelSign.Pe, Local(new float3(pe.x, 0, -pe.y)), DotEdge, burning ? ends.Low : null);
+                Add(view, Low, LabelSign.Pe, Local(new float3(pe.x, 0, -pe.y)), LabelSeat.DotEdge, burning ? ends.Low : null);
             }
             if (ends.MarkHigh)
             {
-                Add(view, High, LabelSign.Ap, Local(new float3(ap.x, 0, -ap.y)), DotEdge, burning ? ends.High : null);
+                Add(view, High, LabelSign.Ap, Local(new float3(ap.x, 0, -ap.y)), LabelSeat.DotEdge, burning ? ends.High : null);
             }
         }
 
@@ -606,21 +606,13 @@ namespace SpaceJunkyard.Presentation
                 }
                 var seat = _seats[key];
                 var size = LabelPresence.Size(_presence[key].Amount, UiMotion.Reduced);
-                // Pe and Ap have a dot of their own. The line of a flame that has taken their letters ends there too.
-                var dotted = !seat.IsClock && seat.First is LabelSign.Pe or LabelSign.Ap;
-                if (dotted && key == Burn)
-                {
-                    var end = _points[seat.First == LabelSign.Pe ? Low : High];
-                    seat.Mark = _middle + new V2(end.x, -end.y) * (_focal / end.z);
-                    seat.Radius = DotEdge;
-                }
                 var markSize = key == Target ? LabelPresence.Size(TargetInk(seat.Arrow), UiMotion.Reduced) : size;
                 var start = seat.Bead;
-                var stop = seat.LeaderEnd(key == Target && !seat.Arrow, markSize);
+                var stop = seat.LineEnd(key == Target && !seat.Arrow, markSize, out var dot);
                 if (start != stop)
                 {
                     _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale * size, opacity,
-                        _beat.Still && seat.First == _beat.Sign, seat.Pin, inkSize: size, dot: !dotted);
+                        _beat.Still && seat.First == _beat.Sign, seat.Pin, inkSize: size, dot: dot);
                 }
             }
         }

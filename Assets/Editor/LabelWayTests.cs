@@ -170,6 +170,75 @@ namespace SpaceJunkyard.Tests
             return panels;
         }
 
+        // The target is beyond the edge, and the meeting point passes its arrow and comes back.
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void AMeetingPointThatPassesTheArrowOfTheTargetKeepsItsClock(int hz)
+        {
+            const int seconds = 6;
+            var sky = new LabelBox(new Vector2(418, 206), new Vector2(836, 412));
+            var view = new LabelView(sky, sky.Center, Focal, 10, default, default, default);
+            var labels = Labels();
+            labels[0].Point = In(new Vector2(400, -40));
+            var joined = false;
+            var last = default(LabelSeat?);
+            for (var i = 0; i <= seconds * hz; i++)
+            {
+                var share = 1 - Math.Abs(1 - 2f * i / (seconds * hz));
+                labels[1].Point = labels[2].Point = In(Vector2.Lerp(new Vector2(400, 90), new Vector2(400, 4), share));
+                labels[1].Number = 200;
+                var seats = _places.Place(view, labels, 4, (double)i / hz, frame: 1f / hz);
+                Assert.IsTrue(seats[0].Arrow);
+                Assert.AreEqual(1, Clocks(seats), $"Clocks {(float)i / hz:F2} s into the trip");
+                joined |= seats[0].IsClock;
+                CheckStep(ref last, seats[0], hz);
+            }
+            Assert.IsTrue(joined);
+            Assert.IsFalse(last.Value.IsClock, "It leaves the arrow again");
+
+            Vector3 In(Vector2 screen) => new((screen - sky.Center) * (10 / Focal), 10);
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        public void AFlameThatTakesTheLettersEndsAtTheirDot(int high)
+        {
+            var sign = high == 1 ? LabelSign.Ap : LabelSign.Pe;
+            var at = new Vector2(250, 300);
+            var labels = new[]
+            {
+                new LabelCandidate { Key = 2, Rank = 2, Sign = LabelSign.Flame, Point = At(at), Radius = 20, Number = 9, Outward = Vector2.UnitX },
+                new LabelCandidate { Key = 3 + high, Rank = 3 + high, Sign = sign, Point = At(at + new Vector2(5, 6)), Radius = LabelSeat.DotEdge, Outward = Vector2.UnitX }
+            };
+            var seats = _places.Place(View(), labels, 4, 0);
+            Assert.AreEqual(1, seats.Length);
+            Assert.AreEqual((sign, LabelSign.Flame), (seats[0].First, seats[0].Second));
+            var joined = seats[0].LineEnd(false, 1, out var dot);
+            Assert.AreEqual(LabelSeat.DotEdge, Vector2.Distance(joined, at + new Vector2(5, 6)), Slack);
+            Assert.IsFalse(dot, "The letters have a dot already");
+
+            // When the letters go, the end glides back to the edge of the ship.
+            labels[1].Point = At(at + new Vector2(200, 0));
+            var last = joined;
+            for (var i = 1; i <= 60; i++)
+            {
+                var seat = _places.Place(View(), labels, 4, i / 60.0, frame: 1 / 60f)[0];
+                Assert.AreEqual(LabelSign.Flame, seat.First);
+                var end = seat.LineEnd(false, 1, out dot);
+                Assert.IsTrue(dot);
+                Assert.Less(Vector2.Distance(last, end), 5, $"Frame {i}");
+                last = end;
+            }
+            Assert.AreEqual(20, Vector2.Distance(last, at), Slack);
+            Assert.IsFalse(_places.Moving);
+
+            // The letters alone.
+            var alone = _places.Place(View(), new[] { labels[1] }, 4, 2)[0];
+            Assert.AreEqual(LabelSeat.DotEdge, Vector2.Distance(alone.LineEnd(false, 1, out dot), alone.Mark), Slack);
+            Assert.IsFalse(dot);
+        }
+
         private static int Clocks(ReadOnlySpan<LabelSeat> seats)
         {
             var count = 0;

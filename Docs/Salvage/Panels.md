@@ -78,13 +78,13 @@ The same signs stand in space and on the small map:
 
 Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`, `LabelCircle`). A label follows its point, with a straight piece of line after the tip. It turns and changes distance in real time, including in a pause. The yard points to the selected part or to a card that was held.
 
-**The line closes on a small dot,** 3.2 points wide inside its dark rim. Only at Pe and Ap, which are dots already, does it add none. Line and dot are one outline, so they fade without a seam.
+**The line closes on a small dot,** 3.2 points wide inside its dark rim. Only at Pe and Ap, which are dots already, does it add none. The line of a flame that has taken their letters ends at their dot too. Line and dot are one outline, so they fade without a seam.
 
-**In flight no label crosses one that ranks before it** (`LabelSeats`, in the order target, clock, burn, Pe, Ap):
+**In flight a label does not turn across one that ranks before it** (`LabelSeats`, in the order target, clock, burn, Pe, Ap):
 
-- **It stays or turns where the way is free.** If the short way round is not, it takes the other one, past ships and panels too.
+- **It stays or turns where the way is free.** If the short way round is not, it takes the other one, which also has to be free of ships and panels. Where a label ranking before it moves in and they already overlap, it may turn out of the overlap.
 - **With no way free it first looks up to 56 points farther out,** then fades out, changes its place unseen and fades in, 0.15 seconds each.
-- **One clock is always shown while a trip is counted.** It joins the target as soon as the meeting point is within 6 points of the corners, because no line could end there without crossing them. It leaves again 4 points farther out. The label that takes over has the clock from the same frame on. The one exception is a target squeezed between panels, with no room for its clock; the map still counts.
+- **One clock is shown while a trip is counted.** It joins the target as soon as the meeting point is within 6 points of the corners, or of the arrow of a target beyond the edge, because no line could end there without crossing them. It leaves again 4 points farther out. The label that takes over has the clock from the same frame on. It is missing in two cases: for a moment in the middle of a fade over, and while a target squeezed between panels has no room for it. The map still counts.
 
 Flight labels and numbers on the map plot shrink evenly toward their beads and fade with their marks over 0.15 seconds (`LabelPresence`). In flight a departing label still follows its point while it can be projected, but frees its seat and stops accepting taps immediately. At the edge the target keeps its label while the corners and arrow trade places; a four-point return margin prevents flicker. With reduced motion, only opacity changes as a label comes or goes.
 
