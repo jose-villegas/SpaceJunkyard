@@ -76,7 +76,9 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public double Speed { get; private set; }
         public double BurnDeltaV { get; private set; }
         // Of the burn under way, whenever it began.
-        internal double Impulse => !Burning ? 0 : Circularizing ? _impulses.y : _impulses.x;
+        internal double Impulse => Burning ? Push : 0;
+        // Of the burn that is next or under way.
+        internal double Push => _elapsed < _halfBurn ? _impulses.x : _impulses.y;
         public double TotalDeltaV => math.csum(math.abs(_impulses));
         public double Heading { get; private set; }
         internal double Attitude => Heading + _trim;
