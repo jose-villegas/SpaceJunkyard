@@ -148,6 +148,7 @@ namespace SpaceJunkyard.Presentation
         // A label that already stands too close may still leave.
         private const int StepsToLeave = 2;
         private const float WayGap = 2;
+        private const float LettersRoom = 10;
         private const float JoinedMargin = 4;
         private const float ScaleTravel = 5f / 13;
         private static readonly float[] Steps = { 0, 15, 34, 56, 84, 112, 144, 165 };
@@ -157,6 +158,7 @@ namespace SpaceJunkyard.Presentation
         private readonly LabelCircle[] _circles;
         private readonly bool[] _placed;
         private readonly LabelFold[] _folds;
+        private readonly LabelSign[] _firsts;
         private readonly float[] _scales;
         private readonly (LabelPresence Share, Vector2 Offset)[] _letters;
         private readonly (Vector2 Point, Vector2 Offset, bool Arrow)[] _anchors;
@@ -182,6 +184,7 @@ namespace SpaceJunkyard.Presentation
             _circles = new LabelCircle[capacity];
             _placed = new bool[capacity];
             _folds = new LabelFold[capacity];
+            _firsts = new LabelSign[capacity];
             _scales = new float[capacity];
             _letters = new (LabelPresence, Vector2)[capacity];
             _anchors = new (Vector2, Vector2, bool)[capacity];
@@ -360,14 +363,17 @@ namespace SpaceJunkyard.Presentation
             return Math.Max(offset.X, offset.Y) <= room;
         }
 
+        // They leave a little farther out than they join, so that a trembling distance changes nothing.
         private void JoinLetters(ref Mark timed)
         {
+            var slot = Slot(timed.Candidate.Key);
             for (var i = 0; i < _total; i++)
             {
                 ref var mark = ref _marks[i];
                 var sign = mark.Candidate.Sign;
+                var room = LettersRoom + (_scales[slot] > 0 && _firsts[slot] == sign ? JoinedMargin : 0);
                 if (!mark.Visible || mark.Joined || (sign != LabelSign.Pe && sign != LabelSign.Ap) ||
-                    Vector2.DistanceSquared(mark.Seat.Mark, timed.Seat.Mark) >= 100)
+                    Vector2.DistanceSquared(mark.Seat.Mark, timed.Seat.Mark) >= room * room)
                 {
                     continue;
                 }
@@ -604,7 +610,14 @@ namespace SpaceJunkyard.Presentation
             at = FitShown(seat, at, carried, previous > 0, seconds);
             _anchors[slot] = (seat.Mark, at, seat.Arrow);
             ref var fold = ref _folds[slot];
-            seat.Fold = fold.Follow(seat.Left, seconds, UiMotion.Reduced);
+            // Another first sign has come: the rest folds out beside it instead of jumping there.
+            var renamed = previous > 0 && _firsts[slot] != seat.First;
+            if (renamed)
+            {
+                fold.Close();
+            }
+            _firsts[slot] = seat.First;
+            seat.Fold = fold.Follow(seat.Left, renamed ? 0 : seconds, UiMotion.Reduced);
             seat.Left = fold.Left;
             var size = seat.Size();
             seat.Box = new LabelBox(seat.Mark + at + seat.BeadOffset(size / 2), size);

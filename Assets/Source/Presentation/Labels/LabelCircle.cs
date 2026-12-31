@@ -188,6 +188,8 @@ namespace SpaceJunkyard.Presentation.Labels
         internal bool Left { get; private set; }
         internal bool Moving { get; private set; }
 
+        internal void Close() => _size = 0;
+
         internal float Follow(bool left, float seconds, bool snap)
         {
             var step = LabelPresence.Frame(seconds) / OneWay;
