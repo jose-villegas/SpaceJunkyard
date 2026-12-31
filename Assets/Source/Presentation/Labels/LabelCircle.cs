@@ -3,6 +3,12 @@ using System.Numerics;
 
 namespace SpaceJunkyard.Presentation.Labels
 {
+    // How a label gets to its next place: the short way round, the long one, or out of sight.
+    internal enum LabelWay
+    {
+        Short, Long, Unseen
+    }
+
     // The point itself follows the caller. Only the offset around it is sprung.
     internal struct LabelCircle
     {
@@ -29,6 +35,8 @@ namespace SpaceJunkyard.Presentation.Labels
         internal float Opacity { get; private set; }
         internal bool Moving => _shown != _goal || Opacity < 1;
         internal float Angle => _shown.X;
+        internal float Distance => _shown.Y;
+        internal bool Ready => _ready;
 
         internal static float Travel(float seconds) => MaxPointSpeed * LabelPresence.Frame(seconds);
 
@@ -52,6 +60,10 @@ namespace SpaceJunkyard.Presentation.Labels
         internal static Vector2 Ray(float angle) => new(MathF.Cos(angle), MathF.Sin(angle));
         internal static float At(float wish, int step) => wish + step * Turn / Angles;
         internal static float Difference(float angle, float from) => MathF.IEEERemainder(angle - from, Turn);
+        internal static float LongWay(float turn) => turn > 0 ? turn - Turn : turn + Turn;
+
+        // The other way round costs what it is longer.
+        internal static float Detour(float turn) => (Turn - 2 * MathF.Abs(turn)) * CurrentAngleWeight;
 
         internal readonly float Cost(float angle, float wish, float weight)
         {
@@ -67,7 +79,7 @@ namespace SpaceJunkyard.Presentation.Labels
         }
 
         internal Vector2 Follow(float angle, float distance, float seconds, bool reduced, bool reveal = false,
-            bool stayVisible = false)
+            bool stayVisible = false, LabelWay way = LabelWay.Short)
         {
             seconds = LabelPresence.Frame(seconds);
             if (!_ready)
@@ -76,10 +88,11 @@ namespace SpaceJunkyard.Presentation.Labels
                 _ready = true;
                 Opacity = reveal && !reduced ? 0 : 1;
             }
-            _goal = new Vector2(_shown.X + Difference(angle, _shown.X), distance);
-            if (reduced && !stayVisible)
+            var turn = Difference(angle, _shown.X);
+            _goal = new Vector2(_shown.X + (way == LabelWay.Long ? LongWay(turn) : turn), distance);
+            if (way == LabelWay.Unseen || reduced && !stayVisible)
             {
-                FadeOrSnap(seconds);
+                FadeOrSnap(seconds, way == LabelWay.Unseen);
             }
             else
             {
@@ -94,10 +107,10 @@ namespace SpaceJunkyard.Presentation.Labels
             return Ray(_shown.X) * _shown.Y;
         }
 
-        private void FadeOrSnap(float seconds)
+        private void FadeOrSnap(float seconds, bool unseen)
         {
             var far = Vector2.DistanceSquared(Ray(_shown.X) * _shown.Y, Ray(_goal.X) * _goal.Y) > FadeDistance * FadeDistance;
-            _fadingOut |= far && Opacity == 1;
+            _fadingOut |= unseen || far && Opacity == 1;
             if (_fadingOut)
             {
                 Opacity = Math.Max(0, Opacity - LabelPresence.Step(seconds));

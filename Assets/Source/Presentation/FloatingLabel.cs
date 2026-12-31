@@ -118,7 +118,7 @@ namespace SpaceJunkyard.Presentation
                 ? first : _bead;
         }
 
-        // After the meeting the flame, possibly beside Pe or Ap, points at the ship itself.
+        // After the meeting the flame stands for the ship itself. Beside Pe or Ap its line ends at their dot.
         internal void BurnMark(float scale) => _bead.Emphasize(scale);
 
         internal void Signs(LabelSign first, LabelSign second, bool number)
@@ -367,14 +367,14 @@ namespace SpaceJunkyard.Presentation
 
         // The caller paints this behind the objects the line might cross. A pin is one long tip as far as that will reach.
         internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1,
-            float opacity = 1, bool strong = false, bool pin = false, float inkSize = 1)
+            float opacity = 1, bool strong = false, bool pin = false, float inkSize = 1, float dot = 1)
         {
             if (_tail == null)
             {
                 var size = _bead.layout.size;
                 scale *= size.y / FlightHeight;
             }
-            LabelPointerInk.Draw(pen, centre, mark, colors, ClayFaces.Colour(_bead) ?? colors.Target, scale, opacity, strong, pin, inkSize);
+            LabelPointerInk.Draw(pen, centre, mark, colors, ClayFaces.Colour(_bead) ?? colors.Target, scale, opacity, strong, pin, inkSize, dot);
         }
 
         private Label Part(string kind)

@@ -1,6 +1,7 @@
 using System.Collections;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation;
+using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Spacing;
@@ -339,6 +340,65 @@ namespace SpaceJunkyard.Tests
         }
 
         [UnityTest]
+        public IEnumerator OneClockIsSeenInEveryFrameWhileItJoinsAndLeavesTheTarget()
+        {
+            const float from = 300;
+            const float until = 6;
+            const int frames = 150;
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit();
+            var bridge = FlightBridge;
+            yield return PauseOnTheWay(bridge);
+            var marks = Field<SpaceMarks>(Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight"), "_marks");
+            var seats = Field<LabelSeat[]>(marks, "_seats");
+            var presence = Field<LabelPresence[]>(marks, "_presence");
+            var ship = bridge.Selected;
+            var anchor = World.GetComponentData<Collector>(ship).Target;
+            try
+            {
+                yield return ZoomOutToMeeting();
+                AdvanceToMeeting(bridge, World.GetComponentData<OrbitTransfer>(ship), from);
+                var start = (World.GetComponentData<Orbiter>(ship), World.GetComponentData<Orbiter>(anchor), World.GetComponentData<OrbitTransfer>(ship));
+                yield return Within(3, () => seats[1].IsClock && presence[1].Amount == 1 && presence[0].Amount == 1);
+                Assert.IsFalse(seats[0].IsClock, "At first it has a label of its own");
+                for (var i = 1; i <= frames; i++)
+                {
+                    AdvanceToMeeting(bridge, World.GetComponentData<OrbitTransfer>(ship), Mathf.Lerp(from, until, (float)i / frames));
+                    yield return null;
+                    CheckOneClock($"frame {i}");
+                }
+                Assert.IsTrue(seats[0].IsClock, "It has joined the target");
+                World.SetComponentData(ship, start.Item1);
+                World.SetComponentData(anchor, start.Item2);
+                World.SetComponentData(ship, start.Item3);
+                for (var i = 0; i < 20; i++)
+                {
+                    yield return null;
+                    CheckOneClock($"frame {i} of the way back");
+                }
+                Assert.IsFalse(seats[0].IsClock, "It has left the target");
+            }
+            finally
+            {
+                bridge.RequestPause(false);
+            }
+
+            void CheckOneClock(string when)
+            {
+                var clocks = 0;
+                for (var key = 0; key < seats.Length; key++)
+                {
+                    if (seats[key].IsClock && presence[key].Amount > 0)
+                    {
+                        clocks++;
+                        Assert.AreEqual(1, presence[key].Amount, $"All of it, {when}");
+                    }
+                }
+                Assert.AreEqual(1, clocks, when);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator TheLineOfALabelBeginsWhereItsTipEnds()
         {
             yield return new EnterPlayMode();
@@ -368,7 +428,7 @@ namespace SpaceJunkyard.Tests
                     {
                         Assert.Greater(Light(y), 100, $"To a mark {far} away there is a gap at {y / point - 10:F1}");
                     }
-                    Assert.Less(Light((12 + far) * point), 40, $"It ends at the mark {far} away");
+                    Assert.Less(Light((10 + far + LabelPointerInk.DotRadius + 2.5f) * point), 40, $"It ends with the rim of its dot, {far} away");
 
                     int Light(float y)
                     {
@@ -379,6 +439,94 @@ namespace SpaceJunkyard.Tests
 
                 void Draw(MeshGenerationContext context) =>
                     label.Point(context.painter2D, new Vector2(20, 10), new Vector2(20, 10 + far), colors);
+            }
+            finally
+            {
+                board.RemoveFromHierarchy();
+                LeaveFlightScreen(settings, null);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheLineOfALabelClosesOnARoundDotWithoutASeam()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit(false);
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var label = _root.Q("space").Q<FloatingLabel>();
+            var board = new VisualElement { pickingMode = PickingMode.Ignore };
+            const float mark = 45;
+            var (opacity, dot) = (1f, 1f);
+            try
+            {
+                yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 0, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
+                var colors = OrbitColors.Read(_root.customStyle);
+                board.style.position = Position.Absolute;
+                board.style.left = board.style.top = 150;
+                board.style.width = 40;
+                board.style.height = 60;
+                board.style.backgroundColor = Color.black;
+                board.generateVisualContent += Draw;
+                _root.Add(board);
+                yield return LayoutSettles();
+                var seen = Pixels(board);
+                var point = seen.GetLength(1) / 60f;
+                var line = Width(mark - 6);
+                var widest = Width(mark);
+                Assert.AreEqual(2 * LabelPointerInk.DotRadius, widest, 1.1f / point);
+                Assert.Greater(widest, 1.8f * line, "Clearly a dot");
+                Assert.Less(Width(mark + 1.2f), 0.9f * widest, "Round on its far side");
+                Assert.Less(Width(mark - 1.4f), 0.9f * widest, "And towards the line");
+
+                // Half faded, line and dot have the same light, and so have their rims on a light ground.
+                opacity = 0.5f;
+                yield return Again();
+                Assert.AreEqual(Light(0, mark - 6), Light(0, mark), 6);
+                Assert.AreEqual(Light(0, mark - 2), Light(0, mark), 6);
+                board.style.backgroundColor = Color.white;
+                yield return Again();
+                Assert.Less(Light(1.5f, mark - 6), 200, "The rim of the line");
+                Assert.AreEqual(Light(1.5f, mark - 6), Light(2.4f, mark), 8);
+
+                // At a mark that is a dot itself, nothing is wider than the line, and its end is round.
+                (opacity, dot) = (1, 0);
+                board.style.backgroundColor = Color.black;
+                yield return Again();
+                Assert.AreEqual(line, Width(mark - 0.6f), 1.1f / point);
+                Assert.Greater(Light(0, mark + 0.2f), 100, "It reaches a little into the mark");
+                Assert.Zero(Width(mark + 1.1f));
+                board.style.backgroundColor = Color.white;
+                yield return Again();
+                Assert.Less(Light(1.9f, mark - 3), 100, "The rim of the line");
+                Assert.Greater(Light(2, mark), 200, "The rim has no corners");
+                Assert.Greater(Light(0, mark + 1.1f), 200, "And reaches no farther than the line");
+
+                IEnumerator Again()
+                {
+                    board.MarkDirtyRepaint();
+                    yield return LayoutSettles();
+                    seen = Pixels(board);
+                }
+
+                int Light(float x, float y)
+                {
+                    var pixel = seen[(int)((20 + x) * point), (int)(y * point)];
+                    return Mathf.Max(pixel.r, Mathf.Max(pixel.g, pixel.b));
+                }
+
+                float Width(float y)
+                {
+                    var sum = 0f;
+                    for (var x = 0; x < seen.GetLength(0); x++)
+                    {
+                        var pixel = seen[x, (int)(y * point)];
+                        sum += Mathf.Max(pixel.r, Mathf.Max(pixel.g, pixel.b)) > 100 ? 1 : 0;
+                    }
+                    return sum / point;
+                }
+
+                void Draw(MeshGenerationContext context) =>
+                    label.Point(context.painter2D, new Vector2(20, 10), new Vector2(20, mark), colors, opacity: opacity, dot: dot);
             }
             finally
             {

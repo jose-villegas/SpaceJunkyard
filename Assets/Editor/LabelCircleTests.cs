@@ -61,6 +61,47 @@ namespace SpaceJunkyard.Tests
             Assert.IsFalse(motion.Moving);
         }
 
+        // Also a short step, and also while it is still fading in.
+        [TestCase(0, 80)]
+        [TestCase(0.05f, 80)]
+        [TestCase(0, 10)]
+        public void WhereNoWayIsFreeItMovesOutOfSight(float shown, float reach)
+        {
+            const float frame = 1 / 60f;
+            var motion = new LabelCircle();
+            var last = motion.Follow(0, reach, shown, false, reveal: shown > 0);
+            var opacity = motion.Opacity;
+            for (var i = 0; i < 30; i++)
+            {
+                var way = last.X > reach / 2 ? LabelWay.Unseen : LabelWay.Short;
+                var next = motion.Follow(MathF.PI / 2, reach, frame, false, way: way);
+                if (motion.Opacity > 0 && opacity > 0)
+                {
+                    Assert.AreEqual(last, next, $"At {opacity}");
+                }
+                (last, opacity) = (next, motion.Opacity);
+            }
+            Assert.Less(Vector2.Distance(last, new Vector2(0, reach)), 0.01f);
+            Assert.IsFalse(motion.Moving);
+        }
+
+        [Test]
+        public void TheLongWayGoesRoundTheOtherSide()
+        {
+            var motion = new LabelCircle();
+            motion.Follow(0, 80, 0, false);
+            var furthest = 0f;
+            for (var i = 0; i < 240; i++)
+            {
+                // Once it is halfway round, the rest is the short way.
+                var way = LabelCircle.Difference(1, motion.Angle) > 0 ? LabelWay.Long : LabelWay.Short;
+                var next = motion.Follow(1, 80, 1 / 60f, false, way: way);
+                furthest = MathF.Min(furthest, next.Y);
+            }
+            Assert.Less(furthest, -79);
+            Assert.IsFalse(motion.Moving);
+        }
+
         [TestCase(30)]
         [TestCase(60)]
         [TestCase(120)]

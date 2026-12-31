@@ -89,14 +89,11 @@ namespace SpaceJunkyard.Tests
                     var pe = panel.Q<FloatingLabel>("pe");
                     var centre = new Vector2(30, 30);
                     var unit = pe.Q(className: "bead").layout.height / 21;
-                    pen.lineWidth = 5;
-                    pe.Point(pen, centre, centre + Vector2.down * (16 * unit), colors);
-                    Assert.AreEqual(5, pen.lineWidth, "A nearby mark needs only the tip");
-                    Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
-                    pe.Point(pen, centre, centre + Vector2.down * (18 * unit), colors);
-                    Assert.AreEqual(LabelPointerInk.InkWidth, pen.lineWidth);
-                    Assert.AreEqual(PaletteTests.Named("text"), (Color32)pen.strokeColor);
-                    Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor);
+                    foreach (var far in new[] { 16, 18 })
+                    {
+                        pe.Point(pen, centre, centre + Vector2.down * (far * unit), colors, dot: 0);
+                        Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor, "The tip lies on top");
+                    }
                 }
                 var tracks = panel.Q("tracks");
                 Assert.AreEqual(44, tracks.layout.height, 1);

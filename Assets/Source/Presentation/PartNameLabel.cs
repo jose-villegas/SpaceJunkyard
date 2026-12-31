@@ -16,7 +16,6 @@ namespace SpaceJunkyard.Presentation
         private Vector2 _start;
         private Vector2 _mark;
         private float _opacity;
-        private bool _dot;
         private bool _left;
         private int _shownFrame;
 
@@ -89,7 +88,7 @@ namespace SpaceJunkyard.Presentation
             Body.style.opacity = 0;
         }
 
-        internal void Place(Vector2 bead, Vector2 mark, bool left, float opacity, float fold, bool dot)
+        internal void Place(Vector2 bead, Vector2 mark, bool left, float opacity, float fold)
         {
             if (_left != left)
             {
@@ -108,9 +107,9 @@ namespace SpaceJunkyard.Presentation
             Body.style.opacity = opacity;
             Text.style.opacity = fold;
             var end = _layer.WorldToLocal(mark);
-            if (_start != start || _mark != end || _opacity != opacity || _dot != dot)
+            if (_start != start || _mark != end || _opacity != opacity)
             {
-                (_start, _mark, _opacity, _dot) = (start, end, opacity, dot);
+                (_start, _mark, _opacity) = (start, end, opacity);
                 MoveBead();
                 _layer.MarkDirtyRepaint();
             }
@@ -143,10 +142,6 @@ namespace SpaceJunkyard.Presentation
             }
             var pen = context.painter2D;
             LabelPointerInk.Draw(pen, _start, _mark, _colors, _colors.Target, opacity: _opacity);
-            if (_dot)
-            {
-                OrbitMarks.Dot(pen, _mark, 2, _colors.BeadTip * OrbitColors.Tint(_opacity));
-            }
         }
     }
 }

@@ -19,8 +19,8 @@ namespace SpaceJunkyard.Presentation
         private const int Low = 3;
         private const int High = 4;
         private const int Capacity = 5;
-        // The leaders end here. The pin ends in the middle of the ring.
-        private const float DotEdge = 2;
+        // Outside the rim of the ignition bars, with room for the dot of the line.
+        private const float BurnEdge = 12;
         private const float TargetRadius = 14;
         // Just beyond where the camera begins to see.
         private const float PastNear = 1.1f;
@@ -307,7 +307,7 @@ namespace SpaceJunkyard.Presentation
             }
             if (trip.UntilBurn > 0)
             {
-                Add(view, Burn, LabelSign.Flame, Local(trip.ShipMark.Local), 7, trip.BurnSeconds);
+                Add(view, Burn, LabelSign.Flame, Local(trip.ShipMark.Local), BurnEdge, trip.BurnSeconds);
             }
             else if (trip.ToCutoff > 0)
             {
@@ -336,11 +336,11 @@ namespace SpaceJunkyard.Presentation
             var burning = trip.Phase == TripPhase.Burn || trip.Phase == TripPhase.SecondBurn;
             if (ends.MarkLow)
             {
-                Add(view, Low, LabelSign.Pe, Local(new float3(pe.x, 0, -pe.y)), DotEdge, burning ? ends.Low : null);
+                Add(view, Low, LabelSign.Pe, Local(new float3(pe.x, 0, -pe.y)), LabelSeat.DotEdge, burning ? ends.Low : null);
             }
             if (ends.MarkHigh)
             {
-                Add(view, High, LabelSign.Ap, Local(new float3(ap.x, 0, -ap.y)), DotEdge, burning ? ends.High : null);
+                Add(view, High, LabelSign.Ap, Local(new float3(ap.x, 0, -ap.y)), LabelSeat.DotEdge, burning ? ends.High : null);
             }
         }
 
@@ -393,12 +393,14 @@ namespace SpaceJunkyard.Presentation
             var shown = 0;
             FloatingLabel clock = null;
             _revealing = false;
+            var counted = ClockShown();
             foreach (var seat in seats)
             {
                 var bit = 1 << seat.Key;
                 var label = _labels[seat.Key];
                 _seats[seat.Key] = seat;
-                var presence = Reveal(seat.Key, true, seconds, snap);
+                // Its last label drops the clock at once, so the next one has it from the same frame on.
+                var presence = Reveal(seat.Key, true, seconds, snap || seat.IsClock && counted);
                 if (seat.IsClock)
                 {
                     clock = label;
@@ -419,6 +421,18 @@ namespace SpaceJunkyard.Presentation
             }
             _clock.Mirror(clock, snap);
             _shown = shown;
+        }
+
+        private bool ClockShown()
+        {
+            for (var key = 0; key < Capacity; key++)
+            {
+                if ((_shown & (1 << key)) != 0 && _seats[key].IsClock)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void Leave(LabelView view, int key, float seconds, bool snap)
@@ -621,11 +635,11 @@ namespace SpaceJunkyard.Presentation
                 var size = LabelPresence.Size(_presence[key].Amount, UiMotion.Reduced);
                 var markSize = key == Target ? LabelPresence.Size(TargetInk(seat.Arrow), UiMotion.Reduced) : size;
                 var start = seat.Bead;
-                var stop = seat.LeaderEnd(key == Target && !seat.Arrow, markSize);
+                var stop = seat.LineEnd(key == Target && !seat.Arrow, markSize, out var dot);
                 if (start != stop)
                 {
                     _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale * size, opacity,
-                        _beat.Still && seat.First == _beat.Sign, seat.Pin, inkSize: size);
+                        _beat.Still && seat.First == _beat.Sign, seat.Pin, inkSize: size, dot: dot);
                 }
             }
         }
