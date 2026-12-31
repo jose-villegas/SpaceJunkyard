@@ -5,34 +5,48 @@
     padding: 0;
     border-width: 0;
 }
-/* Beside the icon in the corner at the bottom left. */
+/* While the clay is on its way, what lies on it shows as far as that reaches: PanelSlide.cs. */
+.panel.fold.unfolding {
+    --kind: "panel";
+}
+.unfolding > .frame-window {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+    border-radius: var(--round-panel);
+}
+.unfolding > .frame-window > .frame-body {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+}
+/* The whole row beside the icon in the corner at the bottom left, up to the edges of the panel. Only the lump lies 2 and 3 inside. */
 .frame-switch {
     position: absolute;
-    left: 84px;
-    bottom: 2px;
-    width: 160px;
-    height: 44px;
+    left: 48px;
+    right: 0;
+    bottom: 0;
+    height: 48px;
+    padding: 2px 3px;
     flex-direction: row;
-    border-radius: var(--round-button);
+    border-radius: var(--round-panel);
     --kind: "groove";
     --face: var(--groove);
     color: var(--sign);
 }
-.compact .frame-switch {
-    left: 64px;
-}
-.compact.slim .frame-switch {
-    left: 54px;
-    width: 150px;
+.compact.narrow .frame-switch {
+    padding: 2px 2px 2px 1px;
 }
 .frame-switch .choice-lump {
-    border-radius: var(--round-button);
+    border-radius: var(--round-speed);
 }
 .frame-body .frame-switch > Button {
     flex-grow: 1;
     flex-basis: 0;
     height: 44px;
-    border-radius: var(--round-button);
+    border-radius: var(--round-speed);
     background-size: 22px 22px;
     --kind: "none";
     --dent-dark: var(--groove-dent-dark);

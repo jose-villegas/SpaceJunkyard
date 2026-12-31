@@ -709,6 +709,9 @@
 }
 /* A small phone, or a larger size on one: the left column keeps clear of the followed ship. The orbit folds its key. */
 .compact.slim .panel.fold.left.open, .compact.slim #refusal {
+    width: 224px;
+}
+.compact.narrow .panel.fold.left.open, .compact.narrow #refusal {
     width: 206px;
 }
 /* Three lines still leave the icon of the map in sight. */
@@ -720,10 +723,10 @@
 .compact.slim #refusal.closable {
     padding-right: 36px;
 }
-.compact.slim #resources-panel.open {
-    width: 152px;
+.compact.slim #resources-panel.open, .compact.slim #messages {
+    width: 170px;
 }
-.compact.slim #messages {
+.compact.narrow #resources-panel.open, .compact.narrow #messages {
     width: 152px;
 }
 /* Room for a million. */

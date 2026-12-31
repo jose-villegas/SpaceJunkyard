@@ -12,11 +12,14 @@ namespace SpaceJunkyard.Presentation.Flight
     internal sealed class ShipRoom : IDisposable
     {
         private const float Slack = 0.5f;
+        // From the panel to its messages, as in the sheet.
+        private const float Below = 6;
 
         private readonly SafeArea _area;
         private readonly IconToggle _toggle;
         private readonly ShipFrame _frame;
         private readonly MessageList _messages;
+        private readonly VisualElement _seat;
         private bool _shipLast;
         private bool _fitting;
 
@@ -27,10 +30,12 @@ namespace SpaceJunkyard.Presentation.Flight
             _toggle = toggle;
             _frame = frame;
             _messages = messages;
+            _seat = panel.Q("message-panel");
             _area.RegisterCallback<GeometryChangedEvent>(Measure);
             _messages.Changed += Fit;
             _messages.Came += Hear;
             _frame.Listed += Fit;
+            _frame.Moved += Follow;
             _toggle.Tapped += PreferShip;
         }
 
@@ -40,6 +45,7 @@ namespace SpaceJunkyard.Presentation.Flight
             _messages.Changed -= Fit;
             _messages.Came -= Hear;
             _frame.Listed -= Fit;
+            _frame.Moved -= Follow;
             _toggle.Tapped -= PreferShip;
         }
 
@@ -72,10 +78,24 @@ namespace SpaceJunkyard.Presentation.Flight
             var room = Room(_area.layout.size, ordering ? _frame.ListHeight : _frame.OpenHeight);
             var crowded = tall && room < _messages.Fewest - Slack;
             var gives = crowded && !ordering && !_shipLast && _messages.Speaks;
+            var line = gives || !ordering && _toggle.Chosen == PanelSize.Line;
+            if (line)
+            {
+                room = Room(_area.layout.size, ShipFrame.LineHeight);
+            }
             _toggle.GiveWay(gives);
             _messages.Shut = crowded && !gives;
-            _messages.Tight = tall && !crowded && _messages.Wanted > room + Slack;
+            _messages.Tight = (line || tall && !crowded) && _messages.Wanted > room + Slack;
             _fitting = false;
+        }
+
+        // The messages stand on the clay and its tab. While that is still too high for them, they would cover the money.
+        private void Follow()
+        {
+            var clay = _frame.Slide;
+            var covers = clay.Moves && Room(_area.layout.size, clay.Height + clay.Rise) < _messages.Least - Slack;
+            _seat.style.marginBottom = clay.Rise > 0 ? Below + clay.Rise : StyleKeyword.Null;
+            _seat.style.visibility = covers ? Visibility.Hidden : StyleKeyword.Null;
         }
 
         // Between a panel this high and the row of the money.

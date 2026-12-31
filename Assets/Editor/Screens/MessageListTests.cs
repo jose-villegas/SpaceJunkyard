@@ -436,6 +436,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.AreEqual(PanelSize.Line, SizeOf(ship), "It gives way");
                 Assert.IsTrue(Shown(_root.Q("collect")) && Shown(_root.Q("sell")));
                 CheckLeftColumn(resources, rows, ship, "one line");
+                Assert.AreEqual(_root.Q("ship-head").worldBound.yMin - 6, MessageIcon.worldBound.yMax, 0.6f, "Their icon stands on the tab");
                 SpaceJunkyardTests.Submit(MessageIcon);
                 yield return Within(5, () => Lines().Count == 2);
                 yield return Arrive();
@@ -884,12 +885,13 @@ namespace SpaceJunkyard.Tests.Screens
         {
             var at = line.worldBound;
             CheckSeen(line, where);
-            // The money is as wide as the column. The ship's panel is wider in a line.
+            // The money is as wide as the column.
             Assert.AreEqual(panels[3].worldBound.xMax, at.xMax, 0.6f, $"{where}: as far as the column goes");
             Assert.LessOrEqual(at.yMax, panels[0].worldBound.yMin, $"{where}: on the ship's panel");
             Assert.LessOrEqual(MessageIcon.worldBound.xMax, at.xMin, $"{where}: on its icon");
             Assert.IsFalse(at.Overlaps(ship), $"{where}: the message at {at} covers the ship at {ship}");
-            foreach (var panel in panels)
+            // The head of the ship reaches out of its panel in a line.
+            foreach (var panel in panels.Append(_root.Q("ship-head")).Where(Shown))
             {
                 Assert.IsFalse(at.Overlaps(panel.worldBound), $"{where}: the message at {at} covers {panel.name} at {panel.worldBound}");
                 Assert.IsFalse(MessageIcon.worldBound.Overlaps(panel.worldBound), $"{where}: the icon of the messages covers {panel.name}");

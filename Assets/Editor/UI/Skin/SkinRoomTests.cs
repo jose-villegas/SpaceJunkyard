@@ -21,9 +21,19 @@ namespace SpaceJunkyard.Tests.UI.Skin
         public void ThePictureKeepsClearOfTheRoundCornerOfAPanel(params string[] layout)
         {
             var values = Values(layout);
-            var picture = Regex.Match(File.ReadAllText("Assets/UI/PanelHead.uss"), @"^\.head-face \{.*?^\}", RegexOptions.Multiline | RegexOptions.Singleline).Value;
-            StringAssert.Contains("border-radius: var(--round-avatar);", picture);
+            var sheet = File.ReadAllText("Assets/UI/PanelHead.uss");
+            StringAssert.Contains("border-radius: var(--round-avatar);", Rule(".head-face"));
+            var picture = Rule(".head-seat");
             Assert.GreaterOrEqual(Room(values["--round-panel"], values["--round-avatar"], Place(picture, "left"), Place(picture, "top")), 6.8f);
+            // On a tab the curves have one middle, so nothing is nearer in the corner than at the sides.
+            var small = Rule(".small-head > .head-seat");
+            Assert.AreEqual((4f, 4f), (Place(small, "left"), Place(small, "top")));
+            Assert.AreEqual(4, Room(values["--round-panel"], values["--round-tab"], 4, 4), 0.01f);
+
+            string Rule(string name)
+            {
+                return Regex.Match(sheet, $@"^{Regex.Escape(name)} \{{.*?^\}}", RegexOptions.Multiline | RegexOptions.Singleline).Value;
+            }
         }
 
         [TestCase(":root")]

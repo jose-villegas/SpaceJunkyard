@@ -216,12 +216,13 @@ namespace SpaceJunkyard.Presentation.UI.Skin
         // out for the size that is seen, so nothing new is worked out on the way. False while it is still on its way, and the nearest
         // one there is stands in for it. Null if there is none, and the face has to show its plain colour: flat says for how many
         // frames it already has. Refused if its scene has no room for it, so that asking again is of no use until pictures are dropped.
+        // Only a plain kind can have a shape of its own, which is laid out of its one picture for all sizes.
         internal static bool? Draw(MeshGenerationContext context, Album album, FaceKind kind, FaceTone? tone, Color face, Color rim, Vector2 size, Vector4 corners,
-            float scale, Vector2 stretch, int flat, out bool refused)
+            float scale, Vector2 stretch, FaceShape? shape, int flat, out bool refused)
         {
             using var _ = Work.Begin();
             var opens = album.Opens;
-            var layout = new Layout(kind, size, corners, scale);
+            var layout = shape == null ? new Layout(kind, size, corners, scale) : new Layout(kind, corners, scale);
             var own = Seek(album, Key(kind, tone, face, rim, layout, corners, scale));
             var there = own is { Loose: null };
             var near = there ? null : Nearest(album, kind, tone, face, layout, corners, scale);
@@ -255,7 +256,14 @@ namespace SpaceJunkyard.Presentation.UI.Skin
                 }
                 return null;
             }
-            Lay(context, seen, layout, scale, stretch);
+            if (shape is { } other)
+            {
+                Lay(context, seen, other, size, corners.x, scale);
+            }
+            else
+            {
+                Lay(context, seen, layout, scale, stretch);
+            }
             return there;
         }
 
@@ -363,6 +371,17 @@ namespace SpaceJunkyard.Presentation.UI.Skin
             mesh.SetNextIndex(2);
             mesh.SetNextIndex(3);
             mesh.SetNextIndex(0);
+        }
+
+        // One cell between two rows of points, from its left ones on. Clockwise as the panel draws it.
+        internal static void Cell(MeshWriteData mesh, int upper, int lower)
+        {
+            mesh.SetNextIndex((ushort)upper);
+            mesh.SetNextIndex((ushort)(upper + 1));
+            mesh.SetNextIndex((ushort)(lower + 1));
+            mesh.SetNextIndex((ushort)(lower + 1));
+            mesh.SetNextIndex((ushort)lower);
+            mesh.SetNextIndex((ushort)upper);
         }
 
         private static void Add(MeshWriteData mesh, float x, float y, float u, float v, Color tint)
