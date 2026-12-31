@@ -26,7 +26,7 @@ namespace SpaceJunkyard.Tests
             clock.Radius = 9;
             clock.Outward = -Vector2.UnitX;
             var seat = _places.Place(View(new[] { panel }), new[] { clock }, 4, 0)[0];
-            Assert.GreaterOrEqual(Vector2.Distance(seat.Bead, seat.LeaderEnd(false)), LabelCircle.Pin + LabelCircle.Line);
+            Assert.GreaterOrEqual(Vector2.Distance(seat.Bead, seat.LeaderEnd(false)), LabelCircle.Tip + LabelCircle.Line);
             Assert.IsFalse(seat.Box.Overlaps(panel, 6));
         }
 
@@ -304,20 +304,17 @@ namespace SpaceJunkyard.Tests
 
         [TestCase(false)]
         [TestCase(true)]
-        public void TheClockIsAPinThatStandsOnItsPoint(bool letters)
+        public void AClockStandsAboveItsRingAndComesBackThere(bool letters)
         {
-            var labels = letters
-                ? new[] { At(1, LabelSign.Timer, 30, number: 90), At(2, LabelSign.Ap, 30) }
-                : new[] { At(1, LabelSign.Timer, 30, number: 90) };
-            labels[0].Radius = MeetingRing.Edge;
+            var labels = Meeting(letters);
             foreach (var way in new[] { Vector2.UnitX, -Vector2.UnitX, Vector2.UnitY })
             {
                 _places.Reset();
                 labels[0].Outward = way;
-                Upright(_places.Place(View(), labels, 4, 0)[0]);
+                Above(_places.Place(View(), labels, 4, 0)[0]);
             }
 
-            // Occupy its upright seat long enough to reach a place to the side, then clear it again.
+            // Occupy its place above long enough to send it to the side, then clear it again.
             var first = _places.Place(View(), labels, 4, 0)[0];
             var panel = new LabelBox(first.Box.Center, first.Box.Half * 2 + new Vector2(25));
             var aside = first;
@@ -326,23 +323,58 @@ namespace SpaceJunkyard.Tests
                 aside = _places.Place(View(new[] { panel }), labels, 4, i / 60.0)[0];
             }
             Assert.IsFalse(aside.Box.Overlaps(panel, LabelCircle.Gap));
-            Assert.AreEqual(aside.Mark, aside.LeaderEnd(false));
             for (var i = 120; i < 240; i++)
             {
                 _places.Place(View(), labels, 4, i / 60.0);
             }
-            Upright(_places.Place(View(), labels, 4, 4)[0]);
+            Above(_places.Place(View(), labels, 4, 4)[0]);
 
-            void Upright(LabelSeat seat)
+            static void Above(LabelSeat seat)
             {
-                Assert.AreEqual(letters ? LabelSign.Ap : LabelSign.Timer, seat.First);
-                var from = seat.Left ? seat.Box.Center.X + seat.Box.Half.X - seat.TailStart * seat.Scale :
-                    seat.Box.Center.X - seat.Box.Half.X + seat.TailStart * seat.Scale;
-                Assert.AreEqual(seat.Mark.X, from, 0.06f, "The clock itself is its head");
                 Assert.AreEqual(seat.Mark.X, seat.Bead.X, 0.06f);
-                Assert.GreaterOrEqual(seat.Mark.Y - seat.Bead.Y, LabelCircle.Pin + LabelCircle.Line);
-                Assert.AreEqual(seat.Mark, seat.LeaderEnd(false));
+                Assert.Less(seat.Bead.Y, seat.Mark.Y);
             }
+        }
+
+        [TestCase(0, false)]
+        [TestCase(0, true)]
+        [TestCase(1, false)]
+        [TestCase(1, true)]
+        [TestCase(2, false)]
+        [TestCase(2, true)]
+        [TestCase(3, false)]
+        [TestCase(3, true)]
+        public void TheLineComesOutOfTheFirstSignOnEverySide(int side, bool letters)
+        {
+            const float away = 75;
+            const float wide = 90;
+            var sides = new[] { Vector2.UnitX, -Vector2.UnitX, -Vector2.UnitY, Vector2.UnitY };
+            var labels = Meeting(letters);
+            var mark = View().Project(labels[0].Point);
+            var panels = new LabelBox[3];
+            for (int i = 0, count = 0; i < sides.Length; i++)
+            {
+                if (i != side)
+                {
+                    panels[count++] = new LabelBox(mark + sides[i] * away, new Vector2(wide));
+                }
+            }
+            var seat = _places.Place(View(panels), labels, 4, 0)[0];
+            Assert.AreEqual(letters ? LabelSign.Ap : LabelSign.Timer, seat.First);
+            Assert.AreEqual(letters ? LabelSign.Timer : LabelSign.None, seat.Second);
+            Assert.Greater(Vector2.Dot(Vector2.Normalize(seat.Bead - mark), sides[side]), 0.7f);
+            var edge = seat.Left ? seat.Box.Center.X + seat.Box.Half.X : seat.Box.Center.X - seat.Box.Half.X;
+            Assert.AreEqual(LabelSeat.BeadWidth(seat.First) / 2 * seat.Scale, Math.Abs(seat.Bead.X - edge), 0.01f, "The first sign is at the end of the label");
+            Assert.GreaterOrEqual(Vector2.Distance(seat.Bead, mark), MeetingRing.Edge + LabelCircle.Tip + LabelCircle.Line);
+            Assert.AreEqual(mark, seat.LeaderEnd(false), "It ends in the middle of the ring");
+            Assert.IsFalse(LabelWayTests.RunsBehindItself(seat));
+        }
+
+        private static LabelCandidate[] Meeting(bool letters)
+        {
+            var clock = At(1, LabelSign.Timer, 30, number: 90);
+            clock.Radius = MeetingRing.Edge;
+            return letters ? new[] { clock, At(2, LabelSign.Ap, 30) } : new[] { clock };
         }
 
         [TestCase(true)]

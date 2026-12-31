@@ -60,7 +60,6 @@ namespace SpaceJunkyard.Tests
             const int most = 3;
             var random = new Random(5);
             var labels = Labels();
-            var turned = 0;
             var time = 0.0;
             for (var round = 0; round < rounds; round++)
             {
@@ -79,13 +78,12 @@ namespace SpaceJunkyard.Tests
                         {
                             break;
                         }
-                        turned += seats[1].Way == LabelWay.Long ? 1 : 0;
+                        Assert.IsFalse(RunsBehindItself(_places.Goals[1]), $"round {round}, change {change}");
                         CheckApart(seats[0], seats[1], $"round {round}, change {change}, frame {i}, {seats[1].Way}");
                         CheckStep(ref last, seats[1], hz);
                     }
                 }
             }
-            Assert.Greater(turned, 0, "It never took the long way");
         }
 
         // It stands to the right. Then the only place left is on the other side, with the target's label and a panel between.
@@ -112,9 +110,49 @@ namespace SpaceJunkyard.Tests
             Assert.Greater(start.X, last.Value.Mark.X);
             Assert.Less(last.Value.Bead.X, last.Value.Mark.X);
             Assert.IsFalse(_places.Moving);
-
-            static LabelBox Panel(int x, int y, int width, int height) => new(Target + new Vector2(x, y), new Vector2(width, height));
         }
+
+        // It stands to the right. The label of the target shuts the short way to the left.
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void WithTheShortWayShutALabelTurnsTheOtherWayRound(int hz)
+        {
+            var labels = Labels();
+            Move(labels, new Vector2(30, 30), 90);
+            var last = (LabelSeat?)_places.Place(View(new[] { Panel(60, 160, 90, 60) }, null), labels, 4, 0)[1];
+            Assert.Greater(last.Value.Bead.X, last.Value.Mark.X);
+            var panels = new[] { Panel(120, -10, 50, 150), Panel(-150, -40, 120, 70) };
+            var turned = false;
+            var below = false;
+            for (var i = 1; i <= 2 * hz; i++)
+            {
+                var seats = _places.Place(View(panels, null), labels, 4, (double)i / hz, frame: 1f / hz);
+                CheckApart(seats[0], seats[1], $"frame {i}");
+                CheckStep(ref last, seats[1], hz);
+                Assert.AreEqual(1, seats[1].Opacity);
+                turned |= seats[1].Way == LabelWay.Long;
+                below |= seats[1].Bead.Y > seats[1].Mark.Y + LabelCircle.Line;
+            }
+            Assert.IsTrue(turned);
+            Assert.IsTrue(below);
+            Assert.Less(last.Value.Bead.X, last.Value.Mark.X);
+            Assert.IsFalse(_places.Moving);
+        }
+
+        // Without the rule it leans towards its point here, with a flat line under its clock.
+        [Test]
+        public void ALabelWithLittleRoomKeepsItsLineInSight()
+        {
+            var labels = Labels();
+            Move(labels, new Vector2(-50, 60), 90);
+            _places.Place(View(new[] { Panel(140, 130, 60, 150) }, null), labels, 4, 0);
+            var seats = _places.Place(View(new[] { Panel(-90, 60, 60, 100), Panel(-130, 10, 150, 70) }, null), labels, 4, 0.1);
+            Assert.AreEqual(2, seats.Length);
+            Assert.IsFalse(RunsBehindItself(_places.Goals[1]));
+        }
+
+        private static LabelBox Panel(int x, int y, int width, int height) => new(Target + new Vector2(x, y), new Vector2(width, height));
 
         // From every side, in and out again.
         [Test]
@@ -260,6 +298,16 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(clock.Box.Overlaps(target.Box), $"One label covers the other, {when}");
                 Assert.IsFalse(target.Box.Crosses(clock.Bead, clock.LeaderEnd(false), 0), $"The line crosses the target's label, {when}");
             }
+        }
+
+        // Whether the line passes under what stands beside the first sign.
+        internal static bool RunsBehindItself(LabelSeat seat)
+        {
+            var head = LabelSeat.BeadWidth(seat.First) * seat.Scale;
+            var width = seat.Box.Half.X * 2 - head;
+            var side = seat.Left ? -1 : 1;
+            var tail = new LabelBox(new Vector2(seat.Bead.X + side * (head + width) / 2, seat.Bead.Y), new Vector2(width, seat.Box.Half.Y * 2));
+            return tail.Crosses(seat.Bead, seat.Mark, 0);
         }
 
         // Around its own point, and only while it can be seen.

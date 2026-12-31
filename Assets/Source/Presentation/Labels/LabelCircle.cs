@@ -13,7 +13,6 @@ namespace SpaceJunkyard.Presentation.Labels
     internal struct LabelCircle
     {
         internal const float Tip = 17;
-        internal const float Pin = 44;
         internal const float Line = 13;
         internal const float Gap = 6;
         internal const int Angles = 72;

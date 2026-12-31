@@ -99,10 +99,9 @@ namespace SpaceJunkyard.Tests
                     distance = view.Distance;
                     return stopped && !places.Moving;
                 });
-                var pin = seats[1];
-                Assert.IsTrue(pin.Pin);
-                Assert.AreEqual(pin.Mark.X, pin.Bead.X, 0.1f);
-                Assert.Less(pin.Bead.Y, pin.Mark.Y, "Above its ring");
+                var above = seats[1];
+                Assert.AreEqual(above.Mark.X, above.Bead.X, 0.1f);
+                Assert.Less(above.Bead.Y, above.Mark.Y, "Above its ring");
                 var clock = CheckSpaceClock(space, _root.Q("map-clock")).worldBound.center;
                 var shift = refusal.parent.WorldToLocal(clock) - refusal.parent.WorldToLocal(refusal.worldBound.center);
 
@@ -114,7 +113,7 @@ namespace SpaceJunkyard.Tests
                 Assert.IsFalse(Upright(), "It turns instead of jumping to its new place");
                 yield return Within(3, Upright);
 
-                bool Upright() => System.Numerics.Vector2.Distance(seats[1].Bead, pin.Bead) < 1;
+                bool Upright() => System.Numerics.Vector2.Distance(seats[1].Bead, above.Bead) < 1;
             }
             finally
             {

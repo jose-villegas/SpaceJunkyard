@@ -65,7 +65,7 @@ The same signs stand in space and on the small map:
 | Sign | Means |
 |---|---|
 | Four corners | The pocket or berth the ship is bound for |
-| Ring, in space with the clock as a pin in it | Where they meet |
+| Ring, in space with the clock at it | Where they meet |
 | Dashed path, amber path | The way of the ship, and that of its target |
 | Flame, clock | Time until the engines start, and until they meet |
 | **Pe**, **Ap** | Lowest and highest point of the orbit |
@@ -73,7 +73,8 @@ The same signs stand in space and on the small map:
 - **Long dashes are sunlight, short ones shadow,** for where planets and moons are now. A shadow can move before the ship gets there.
 - **Both paths are cut from one set of points** and shorten as the ship flies. They are only worked out again when trip, light or bodies change.
 - **In space the ring lies around the paths,** in the plane of the orbit and 33 points wide at any distance (`MeetingRing`). In a low view it is raised, so that it never looks flatter than 1 to 4. The paths run over its far side and under its near side: the order of drawing decides that, not the depth. The map has a small round ring.
-- **The clock stands above the ring where there is room,** and its point ends in the middle. When it moves aside, its bead turns around the ring instead of moving straight across it.
+- **The clock stands above the ring where there is room,** and its line ends in the middle. When it moves aside, it turns around the ring instead of moving straight across it.
+- **Tip and line always come out of the first sign,** on every side: the target, Pe or Ap, or else the clock or flame alone. That sign runs on the circle, and what belongs to it stands on its side away from the point. Above or below the point it may lean either way. So the line never runs behind another sign of its label.
 - **What is covered turns dark and does not go.** That is the part of the ring, of the corners or of a dot behind a planet, a ship or a station, and the part of a path behind a planet. Only the small direction marks still turn dark as a whole, and only behind a planet. Labels stay as they are. For the paths, [the shader of a planet marks its pixels](../Clay/README.md#what-the-shader-of-a-planet-has-to-write).
 - **The target never covers its own corners.** `TargetCorners` draws them as near as its front: the reach of a pocket's debris, or of the station beside a berth. There is one exception: while the ship is seen flying in before them, they go back to just behind its hull, so that it covers them, and then debris or a station in front can too. Not when the station beside the berth hides the ship. Once they have met, the corners are at the front again, and at the end of the burn they open around the ship. Both changes take 0.2 seconds of real time, also in a pause (`UiMotion.Middle`).
 

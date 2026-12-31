@@ -7,7 +7,7 @@ using Object = UnityEngine.Object;
 
 namespace SpaceJunkyard.Presentation
 {
-    // The foot of the clock's pin: a roll of clay lying around the meeting point in the plane of the orbit. The orbits run through
+    // Where the line of the clock ends: a roll of clay lying around the meeting point in the plane of the orbit. The orbits run through
     // it. Its far part is drawn before them and its near part after them, so the order decides who covers whom, whatever the depth
     // says once the ring has been raised.
     internal sealed class MeetingRing : IDisposable
