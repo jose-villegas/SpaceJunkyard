@@ -8,7 +8,7 @@
     <!-- A tabindex comes before everything without one, so the bench needs it too, to stay ahead of the buttons above the parts. -->
     <ui:VisualElement name="space" focusable="true" tabindex="1" />
     <ui:Label name="tag" picking-mode="Ignore" />
-    <SpaceJunkyard.Presentation.SafeArea name="yard">
+    <SpaceJunkyard.Presentation.UI.Controls.SafeArea name="yard">
         <!-- Building: the parts, the modes of the hands, and what can be done with the chosen part. -->
         <ui:VisualElement name="side-left" class="side" picking-mode="Ignore">
             <!-- One panel: what the list shows, then the list. It keeps its room while the list is folded. -->
@@ -166,12 +166,12 @@
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:Button name="launch" class="plain">
-                <SpaceJunkyard.Presentation.WaitingDots name="launch-checking" />
+                <SpaceJunkyard.Presentation.UI.Controls.WaitingDots name="launch-checking" />
                 <ui:VisualElement name="launch-mark" class="sign" picking-mode="Ignore" />
                 <!-- The money that is missing. -->
                 <ui:Label name="launch-over" picking-mode="Ignore" />
             </ui:Button>
         </ui:VisualElement>
-    </SpaceJunkyard.Presentation.SafeArea>
+    </SpaceJunkyard.Presentation.UI.Controls.SafeArea>
     <ui:Label name="name-tip" picking-mode="Ignore" />
 </ui:UXML>

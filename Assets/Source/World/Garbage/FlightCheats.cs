@@ -1,6 +1,5 @@
 #if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
 using SpaceJunkyard.World.Dynamics.Orbiting;
-using SpaceJunkyard.World.Garbage.Spawning;
 using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Collections;

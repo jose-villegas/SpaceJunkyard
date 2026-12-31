@@ -1,5 +1,5 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
-    <SpaceJunkyard.Presentation.SafeArea name="safe">
+    <SpaceJunkyard.Presentation.UI.Controls.SafeArea name="safe">
         <ui:VisualElement picking-mode="Ignore" style="position: absolute; top: 4%; left: 4%; align-items: flex-start; color: rgb(255, 242, 210);">
             <ui:Label name="title" text="CLAY WORKSHOP" style="font-size: 15px; letter-spacing: 3px; -unity-font-style: bold; color: rgb(118, 232, 214);" />
             <ui:Label name="status" style="font-size: 23px; -unity-font-style: bold;" />
@@ -19,5 +19,5 @@
                 <ui:Label text="R   Reset      H   Hide controls" />
             </ui:VisualElement>
         </ui:VisualElement>
-    </SpaceJunkyard.Presentation.SafeArea>
+    </SpaceJunkyard.Presentation.UI.Controls.SafeArea>
 </ui:UXML>

@@ -34,9 +34,9 @@ flowchart LR
 
 | Part | Job |
 |---|---|
-| [SoundBook](../../Assets/Source/Presentation/SoundBook.cs) | One field for each sound. Its asset is `GameSounds` |
-| [GameSound](../../Assets/Source/Presentation/GameSound.cs) | The one player with 12 voices, the one listener, both volumes, and the rule of one sound for each press |
-| [FlightSounds](../../Assets/Source/Presentation/FlightSounds.cs) | Compares the ship in view with the frame before and plays what changed |
+| [SoundBook](../../Assets/Source/Presentation/App/SoundBook.cs) | One field for each sound. Its asset is `GameSounds` |
+| [GameSound](../../Assets/Source/Presentation/App/GameSound.cs) | The one player with 12 voices, the one listener, both volumes, and the rule of one sound for each press |
+| [FlightSounds](../../Assets/Source/Presentation/Flight/FlightSounds.cs) | Compares the ship in view with the frame before and plays what changed |
 | `ClayTouch` | Gives every button its tap |
 
 - **A button's work runs inside `GameSound.Press`.** What it plays with `GameSound.Act` replaces the tap. If the answer comes later, `GameSound.Await` holds the tap back.
@@ -49,7 +49,7 @@ The tests in `ShipyardSoundTests.cs` and `ShipyardPressSoundTests.cs` hold these
 
 ## Touch
 
-On phones with a motor, a press on a button gives a light tick and a refusal a dull thud, also with the sound off. A part in the yard that the clay stops gives the same thud, once and without a sound. There is no setting for it yet, and the phone's own switch for touch feedback does not silence it. Both are in [GameHaptics](../../Assets/Source/Presentation/GameHaptics.cs).
+On phones with a motor, a press on a button gives a light tick and a refusal a dull thud, also with the sound off. A part in the yard that the clay stops gives the same thud, once and without a sound. There is no setting for it yet, and the phone's own switch for touch feedback does not silence it. Both are in [GameHaptics](../../Assets/Source/Presentation/App/GameHaptics.cs).
 
 ## Change a sound
 
