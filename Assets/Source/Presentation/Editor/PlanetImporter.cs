@@ -6,7 +6,7 @@ namespace SpaceJunkyard.Presentation.Editor
 {
     // The version goes up when the import of an old file would come out different: with the Planet files here,
     // DefinitionText, DefinitionFields and ClayField.Melt, and when BakedPlanet changes, its name and place included.
-    [ScriptedImporter(3, "planet")]
+    [ScriptedImporter(4, "planet")]
     internal sealed class PlanetImporter : DefinitionImporter
     {
         private protected override string What => "planet";
