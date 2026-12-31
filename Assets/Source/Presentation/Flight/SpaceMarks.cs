@@ -21,13 +21,14 @@ namespace SpaceJunkyard.Presentation.Flight
         private const int Low = 3;
         private const int High = 4;
         private const int Capacity = 5;
-        // Outside the rim of the ignition bars, with room for the dot of the line.
-        private const float BurnEdge = 12;
         private const float TargetRadius = 14;
         // Just beyond where the camera begins to see.
         private const float PastNear = 1.1f;
         private const float SmallestJoinedRadius = 12;
         private const float JoinedClearance = 4;
+        private const float LeastClearance = 6;
+        private const float LeastSquare = 0.001f;
+        private const float DirectionSize = 14;
         // Beside the panels, what else on the screen has clay of its own.
         private static readonly string[] OtherClay = { "refusal", ShipFrame.HeadName };
         private readonly VisualElement _space;
@@ -255,7 +256,9 @@ namespace SpaceJunkyard.Presentation.Flight
             var ship = Local(_bridge.Trip.Ship.Local);
             var position = _middle + new V2(ship.X, ship.Y) * (_focal / Mathf.Max(0.001f, ship.Z));
             _vessel = Point(position);
-            _clearance = Mathf.Max(6, _shipRadius * _focal / Mathf.Max(0.001f, ship.Z - _shipRadius));
+            // The outline of the ball around the ship, as in FlightView.Near.
+            var past = Mathf.Max(LeastSquare, ship.Z * ship.Z - _shipRadius * _shipRadius);
+            _clearance = Mathf.Max(LeastClearance, _shipRadius * _focal / Mathf.Sqrt(past));
             _ship[0] = new LabelBox(position, new V2(_clearance * 2));
             var bodies = _bridge.Exposure.Bodies;
             if (bodies.Count > _balls.Length)
@@ -314,7 +317,7 @@ namespace SpaceJunkyard.Presentation.Flight
             }
             if (trip.UntilBurn > 0)
             {
-                Add(view, Burn, LabelSign.Flame, Local(trip.ShipMark.Local), BurnEdge, trip.BurnSeconds);
+                Add(view, Burn, LabelSign.Flame, Local(trip.ShipMark.Local), LabelSeat.BurnEdge, trip.BurnSeconds);
             }
             else if (trip.ToCutoff > 0)
             {
@@ -377,7 +380,8 @@ namespace SpaceJunkyard.Presentation.Flight
             var step = CameraPoint(new Vector3((float)cos, 0, -(float)sin));
             forward = Point(view.Project(place + step) - pixel).normalized;
             var meeting = Local(_bridge.Trip.Meeting.Local);
-            return visible && view.Clear(new LabelBox(pixel, new V2(14)), 2) &&
+            var box = new LabelBox(pixel, new V2(DirectionSize));
+            return visible && view.Clear(box, 2) && !view.OverShip(box, 2) &&
                 (meeting.Z <= 0 || V2.Distance(pixel, view.Project(meeting)) > MeetingRing.Edge + 8) &&
                 (!_visible || Vector2.Distance(at, _target) > _radius + 7);
         }
