@@ -21,8 +21,6 @@ namespace SpaceJunkyard.Presentation.Flight
         private const int Low = 3;
         private const int High = 4;
         private const int Capacity = 5;
-        // Outside the rim of the ignition bars, with room for the dot of the line.
-        private const float BurnEdge = 12;
         private const float TargetRadius = 14;
         // Just beyond where the camera begins to see.
         private const float PastNear = 1.1f;
@@ -314,7 +312,7 @@ namespace SpaceJunkyard.Presentation.Flight
             }
             if (trip.UntilBurn > 0)
             {
-                Add(view, Burn, LabelSign.Flame, Local(trip.ShipMark.Local), BurnEdge, trip.BurnSeconds);
+                Add(view, Burn, LabelSign.Flame, Local(trip.ShipMark.Local), LabelSeat.BurnEdge, trip.BurnSeconds);
             }
             else if (trip.ToCutoff > 0)
             {

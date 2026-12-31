@@ -57,6 +57,29 @@ namespace SpaceJunkyard.Tests.Flight
             Assert.Less(Vector2.Distance(middle.Bead, middle.Mark), Usual, "And at its usual distance");
         }
 
+        // From the meeting to cutoff the flame stands for the ship, which is at the target. Its line comes from beyond the hull.
+        [TestCase(false, 175)]
+        [TestCase(false, 60)]
+        [TestCase(false, 300)]
+        [TestCase(true, 110)]
+        public void AFlameAtTheShipLeavesTheTargetItsPlace(bool small, int reach)
+        {
+            var at = small ? new Vector2(225, 110) : new Vector2(418, 160);
+            var view = View(small, reach);
+            var target = Labels(small, at, at)[0];
+            var flame = new LabelCandidate { Key = 2, Rank = 2, Sign = LabelSign.Flame, Point = target.Point, Radius = reach, Number = 4 };
+            foreach (var labels in new[] { new[] { target }, new[] { target, flame } })
+            {
+                for (var i = 0; i < 60; i++)
+                {
+                    var seat = _places.Place(view, labels, 4, i / 60.0, frame: 1 / 60f)[0];
+                    Assert.IsNull(_places.Pointer);
+                    Assert.AreEqual(LabelSign.Magnet, seat.First);
+                    Assert.Less(Vector2.Distance(seat.Bead, seat.Mark), Usual, $"{labels.Length} labels");
+                }
+            }
+        }
+
         // All the way behind the ship and out again, for each of the two.
         [TestCase(0, 30)]
         [TestCase(0, 120)]

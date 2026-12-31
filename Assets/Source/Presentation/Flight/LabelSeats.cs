@@ -29,6 +29,8 @@ namespace SpaceJunkyard.Presentation.Flight
         internal const float CornerStroke = 4;
         // The line of Pe or Ap ends here, at the edge of their dot.
         internal const float DotEdge = 2;
+        // Outside the rim of the ignition bars, with room for the dot of the line.
+        internal const float BurnEdge = 12;
         internal int Key;
         internal LabelSign First;
         internal LabelSign Second;
@@ -749,7 +751,9 @@ namespace SpaceJunkyard.Presentation.Flight
                 {
                     continue;
                 }
-                var space = mark.Seat.Radius + LabelCircle.Gap;
+                // At the ship the line of the flame comes from beyond the hull. That is no reason for others to stay away from it.
+                var others = mark.Candidate.Sign == LabelSign.Flame && mark.Candidate.Key != seat.Key;
+                var space = (others ? Math.Min(mark.Seat.Radius, LabelSeat.BurnEdge) : mark.Seat.Radius) + LabelCircle.Gap;
                 var delta = Vector2.Max(Vector2.Zero, Vector2.Abs(seat.Box.Center - mark.Seat.Mark) - seat.Box.Half);
                 if (delta.LengthSquared() < space * space || mark.Candidate.MayPoint && mark.Candidate.Key != seat.Key &&
                     new LabelBox(mark.Seat.Mark, new Vector2(2 * space)).Crosses(start, stop, 0))
