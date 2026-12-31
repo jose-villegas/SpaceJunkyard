@@ -54,13 +54,13 @@ namespace SpaceJunkyard.Tests
         [TestCase(30)]
         [TestCase(60)]
         [TestCase(120)]
-        public void ALabelTurnsTheOtherWayRoundOrFadesOver(int hz)
+        public void PanelsNeverMakeALabelCrossAnother(int hz)
         {
             const int rounds = 40;
             const int most = 3;
             var random = new Random(5);
             var labels = Labels();
-            var ways = new int[3];
+            var turned = 0;
             var time = 0.0;
             for (var round = 0; round < rounds; round++)
             {
@@ -79,14 +79,41 @@ namespace SpaceJunkyard.Tests
                         {
                             break;
                         }
-                        ways[(int)seats[1].Way]++;
+                        turned += seats[1].Way == LabelWay.Long ? 1 : 0;
                         CheckApart(seats[0], seats[1], $"round {round}, change {change}, frame {i}, {seats[1].Way}");
                         CheckStep(ref last, seats[1], hz);
                     }
                 }
             }
-            Assert.Greater(ways[(int)LabelWay.Long], 0, "It never took the long way");
-            Assert.Greater(ways[(int)LabelWay.Unseen], 0, "It never faded over");
+            Assert.Greater(turned, 0, "It never took the long way");
+        }
+
+        // It stands to the right. Then the only place left is on the other side, with the target's label and a panel between.
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void WithBothWaysShutALabelFadesOver(int hz)
+        {
+            var labels = Labels();
+            Move(labels, new Vector2(30, 60), 90);
+            var last = (LabelSeat?)_places.Place(View(new[] { Panel(0, -60, 50, 50) }, null), labels, 4, 0)[1];
+            var start = last.Value.Bead;
+            var panels = new[] { Panel(60, 60, 40, 80), Panel(-30, 110, 140, 30) };
+            var least = 1f;
+            for (var i = 1; i <= hz; i++)
+            {
+                var seats = _places.Place(View(panels, null), labels, 4, (double)i / hz, frame: 1f / hz);
+                CheckApart(seats[0], seats[1], $"frame {i}");
+                CheckStep(ref last, seats[1], hz);
+                least = Math.Min(least, seats[1].Opacity);
+            }
+            Assert.Zero(least);
+            Assert.AreEqual(1, last.Value.Opacity);
+            Assert.Greater(start.X, last.Value.Mark.X);
+            Assert.Less(last.Value.Bead.X, last.Value.Mark.X);
+            Assert.IsFalse(_places.Moving);
+
+            static LabelBox Panel(int x, int y, int width, int height) => new(Target + new Vector2(x, y), new Vector2(width, height));
         }
 
         // From every side, in and out again.

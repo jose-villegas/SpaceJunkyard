@@ -78,7 +78,7 @@ The same signs stand in space and on the small map:
 
 Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`, `LabelCircle`). A label follows its point, with a straight piece of line after the tip. It turns and changes distance in real time, including in a pause. The yard points to the selected part or to a card that was held.
 
-**The line closes on a small dot,** 3.2 points wide inside its dark rim. Only where it ends at a mark that is a dot already does it add none: at Pe and Ap, and at the selected part in the yard. Line and dot are one outline, so they fade without a seam.
+**The line closes on a small dot,** 3.2 points wide inside its dark rim. Only at Pe and Ap, which are dots already, does it add none. Line and dot are one outline, so they fade without a seam.
 
 **In flight no label crosses one that ranks before it** (`LabelSeats`, in the order target, clock, burn, Pe, Ap):
 
