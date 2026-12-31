@@ -581,7 +581,7 @@ namespace SpaceJunkyard.Presentation.Flight
                 // Rather a place farther out that it can turn to.
                 if (cost + extra < _beyond.Cost)
                 {
-                    _beyond = (cost + extra, extra, seat);
+                    (_beyond.Cost, _beyond.Extra, _beyond.Seat) = (cost + extra, extra, seat);
                 }
             }
             else if (cost + detour < bestCost)
