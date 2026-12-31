@@ -202,21 +202,20 @@ namespace SpaceJunkyard.Tests
 
         [TestCase(0)]
         [TestCase(1)]
-        public void AFlameThatTakesTheLettersEndsAtTheirDot(int high)
+        public void AFlameThatTakesTheLettersEndsAtTheirPoint(int high)
         {
             var sign = high == 1 ? LabelSign.Ap : LabelSign.Pe;
             var at = new Vector2(250, 300);
             var labels = new[]
             {
                 new LabelCandidate { Key = 2, Rank = 2, Sign = LabelSign.Flame, Point = At(at), Radius = 20, Number = 9, Outward = Vector2.UnitX },
-                new LabelCandidate { Key = 3 + high, Rank = 3 + high, Sign = sign, Point = At(at + new Vector2(5, 6)), Radius = LabelSeat.DotEdge, Outward = Vector2.UnitX }
+                new LabelCandidate { Key = 3 + high, Rank = 3 + high, Sign = sign, Point = At(at + new Vector2(5, 6)), Outward = Vector2.UnitX }
             };
             var seats = _places.Place(View(), labels, 4, 0);
             Assert.AreEqual(1, seats.Length);
             Assert.AreEqual((sign, LabelSign.Flame), (seats[0].First, seats[0].Second));
-            var joined = seats[0].LineEnd(false, 1, out var dot);
-            Assert.AreEqual(LabelSeat.DotEdge, Vector2.Distance(joined, at + new Vector2(5, 6)), Slack);
-            Assert.IsFalse(dot, "The letters have a dot already");
+            var joined = seats[0].LineEnd(false, 1);
+            Assert.AreEqual(0, Vector2.Distance(joined, at + new Vector2(5, 6)), Slack);
 
             // When the letters go, the end glides back to the edge of the ship.
             labels[1].Point = At(at + new Vector2(200, 0));
@@ -225,8 +224,7 @@ namespace SpaceJunkyard.Tests
             {
                 var seat = _places.Place(View(), labels, 4, i / 60.0, frame: 1 / 60f)[0];
                 Assert.AreEqual(LabelSign.Flame, seat.First);
-                var end = seat.LineEnd(false, 1, out dot);
-                Assert.IsTrue(dot);
+                var end = seat.LineEnd(false, 1);
                 Assert.Less(Vector2.Distance(last, end), 5, $"Frame {i}");
                 last = end;
             }
@@ -235,8 +233,7 @@ namespace SpaceJunkyard.Tests
 
             // The letters alone.
             var alone = _places.Place(View(), new[] { labels[1] }, 4, 2)[0];
-            Assert.AreEqual(LabelSeat.DotEdge, Vector2.Distance(alone.LineEnd(false, 1, out dot), alone.Mark), Slack);
-            Assert.IsFalse(dot);
+            Assert.AreEqual(0, Vector2.Distance(alone.LineEnd(false, 1), alone.Mark), Slack);
         }
 
         private static int Clocks(ReadOnlySpan<LabelSeat> seats)
