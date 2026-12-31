@@ -10,9 +10,11 @@ namespace SpaceJunkyard.Tests.Flight
         [TestCase(12, 13, 153, 12.5f, TestName = "Longer ones lose half a point at a time")]
         [TestCase(30, 13, 153, 11, TestName = "None gets smaller than 11")]
         [TestCase(30, 11, 105, 11, TestName = "Small ones stay as they are")]
-        public void WordsShrinkBeforeTheyAreCut(float width, float usual, float room, float size)
+        [TestCase(10, 12, 112, 11, 11, -3, TestName = "Small ones on a tab stand closer together")]
+        [TestCase(11, 12, 90, 9, 9, -3, TestName = "On the tab of the smallest screens none gets smaller than 9")]
+        public void WordsShrinkBeforeTheyAreCut(float width, float usual, float room, float size, float least = PanelHead.LeastSize, float closer = 0)
         {
-            Assert.AreEqual(size, PanelHead.Size(width, usual, room));
+            Assert.AreEqual(size, PanelHead.Size(width, usual, room, least, closer));
         }
     }
 }

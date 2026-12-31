@@ -28,6 +28,8 @@ namespace SpaceJunkyard.Presentation.Flight
         private const float PastNear = 1.1f;
         private const float SmallestJoinedRadius = 12;
         private const float JoinedClearance = 4;
+        // Beside the panels, what else on the screen has clay of its own.
+        private static readonly string[] OtherClay = { "refusal", ShipFrame.HeadName };
         private readonly VisualElement _space;
         private readonly SafeArea _area;
         private readonly VisualElement[] _panels;
@@ -96,13 +98,16 @@ namespace SpaceJunkyard.Presentation.Flight
             _high = new SpaceMark("Apoapsis", _space, camera.transform, marks, 5);
             _area = root.Q<SafeArea>();
             var panels = root.Query(className: "panel").ToList();
-            if (root.Q("refusal") is VisualElement refusal)
+            foreach (var name in OtherClay)
             {
-                panels.Add(refusal);
+                if (root.Q(name) is { } other)
+                {
+                    panels.Add(other);
+                }
             }
-            foreach (var other in others)
+            foreach (var screen in others)
             {
-                panels.AddRange(other.Query(className: "panel").ToList());
+                panels.AddRange(screen.Query(className: "panel").ToList());
             }
             _panels = panels.ToArray();
             _occupied = new LabelBox[_panels.Length];

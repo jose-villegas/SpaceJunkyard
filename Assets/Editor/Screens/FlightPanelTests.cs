@@ -95,13 +95,17 @@ namespace SpaceJunkyard.Tests.Screens
                     }
                     var line = panels["ship-toggle"].worldBound;
                     Assert.AreEqual(48, line.height, 1, $"{where}: one line");
-                    Assert.AreEqual(ShipFrame.Heads(area.size).Line, Shown(_root.Q("status")), $"{where}: the line names its ship where it has room");
+                    var side = PanelFrame.LeftSide(area.size);
+                    Assert.AreEqual(side, line.width, 1, $"{where}: as wide as the open panel");
+                    var head = _root.Q("ship-head").worldBound;
+                    Assert.IsTrue(Shown(_root.Q("status")) && head.yMax <= line.yMin + 1, $"{where}: the line has its ship on top");
+                    Assert.AreEqual(line.xMax, head.xMax, 0.01f, $"{where}: the tab ends with the line");
                     Assert.IsFalse(Shown(_root.Q("fuel-value")), $"{where}: the line has no readings");
                     var pixel = _root.panel.visualTree.layout.height / _screen.height;
                     for (var i = 0; i < orders.Length; i++)
                     {
                         Assert.IsTrue(Shown(orders[i]) && Inside(line, orders[i].worldBound), $"{where}: {orders[i].name} in the line");
-                        Assert.AreEqual(44, orders[i].layout.width, 1, $"{where}: {orders[i].name} for a finger");
+                        Assert.AreEqual((side - 48) / 4, orders[i].layout.width, 1, $"{where}: {orders[i].name} for a finger");
                         // Each is rounded to whole pixels by itself.
                         Assert.LessOrEqual(i == 0 ? 0 : orders[i - 1].worldBound.xMax - orders[i].worldBound.xMin, pixel + 0.01f, $"{where}: side by side, {orders[i].name}");
                     }
@@ -775,6 +779,7 @@ namespace SpaceJunkyard.Tests.Screens
             var buttons = Object.FindObjectsByType<UIDocument>().Where(document => document.rootVisualElement != null)
                 .SelectMany(document => document.rootVisualElement.Query<Button>().ToList()).ToList();
             yield return Within(2, () => buttons.All(button => button.style.scale.keyword == StyleKeyword.Null));
+            yield return Within(2, () => Object.FindObjectsByType<UIDocument>().All(document => document.rootVisualElement?.Q(className: PanelSlide.Moving) == null));
             // What else moves had the time of the press to end. Without that it is waited for by itself.
             yield return Within(2, () => Changing.All(change => change.Of.panel == null));
         }

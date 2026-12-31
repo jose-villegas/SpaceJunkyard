@@ -18,7 +18,7 @@ flowchart TB
 |---|---|
 | **Everything together** | `SalvageHud`, with `SalvageHud.Refusals.cs` for reasons and `SalvageHudSaves.cs` for saving on the way out |
 | **Money**, top left | `SalvageHud`, `NumberDrum` |
-| **Ship**, bottom left | `ShipFrame`: `PanelHead`, `ShipCommands`, `ShipReadings`, `StationList` |
+| **Ship**, bottom left | `ShipFrame`: `PanelHead`, `ShipCommands`, `ShipReadings`, `StationList`, `PanelSlide` |
 | **Messages** above it | `ShipMessages`, `MessageList` |
 | **Time**, top right | `TimeControls` |
 | **Map** below it | `MapFrame`: `OrbitMap` and `MapStations` |
@@ -28,9 +28,12 @@ flowchart TB
 
 ## Room on the screen
 
-- **Every panel shrinks to its icon,** and the icon is what opens it (`IconToggle`). It never moves. The ship has a size in between: a line with the commands.
+- **Every panel shrinks to its icon,** and the icon is what opens it (`IconToggle`). It never moves. The ship has a size in between: a line with the four commands, and above them a tab with its picture, its name and what it does. The commands have the same places for every ship and state.
+- **The tab depends on the screen alone,** never on words. It runs from the rocket to the end of the panel. A long name ends in dots. What the ship does gets smaller letters instead, down to 11 points, and to 9 only on screens narrower than 530.
+- **From one size to the next the clay slides** for 0.2 seconds (`PanelSlide`), with tab and picture, and turns round from where it is. At rest nothing of that runs, and with less motion it is there at once.
+- **A switch between two pages fills its row** up to the icon. A groove means choose one, and what acts at once lies on the panel itself.
 - **The choice is kept between games,** apart for small screens, which are narrower than 1,000 or lower than 560 points. Which page a panel is on (`PanelFrame`) is the same on every screen.
-- **Three widths:** 206 points on screens narrower than 530, 276 on large ones, 236 in between.
+- **One width for each side:** 206 points on screens narrower than 530, 276 on large ones, 236 in between. The left side has 224 on those in between that are narrower than 600 or lower than 320 (`PanelFrame.LeftSide`).
 - **Whoever came last has the room.** On a small phone an open ship panel becomes a line while there is a message, and a tap on the rocket brings it back (`ShipRoom`). Map and fleet share the right side in the same way (`FleetControls.MakeRoom`).
 - **Giving way changes no choice.** `IconToggle.GiveWay` keeps what the player had chosen.
 - **An open list of stations is never taken away.** Messages wait.
@@ -118,6 +121,7 @@ Flight labels and numbers on the map plot shrink evenly toward their beads and f
 | Change | File |
 |---|---|
 | Sizes and pages of the ship panel | `ShipFrameTests.cs` |
+| Its tab, its width and its slide | `ShipRowTests.cs`, `PanelHeadTests.cs` |
 | Lists of stations | `StationListTests.cs`, `PlaceRowsTests.cs`, `MapFrameTests.cs` |
 | Reasons for grey buttons | `FlightRefusalTests.cs` |
 | Messages, low fuel and energy | `MessageListTests.cs`, `MessageTimeTests.cs`, `LowPulseTests.cs` |

@@ -12,7 +12,7 @@ namespace SpaceJunkyard.Presentation.Flight
         Large,
         // Only what it does and where, for a low screen.
         Slim,
-        // Beside the commands: picture, name, and what it does.
+        // On the tab above the commands: picture, name, and what it does.
         Small
     }
 
@@ -20,17 +20,22 @@ namespace SpaceJunkyard.Presentation.Flight
     // the picture gives way. That of a station names its role, and there is nothing to tap.
     internal sealed class PanelHead : IDisposable
     {
-        private const float LeastSize = 11;
+        internal const float LeastSize = 11;
+        // On the tab of the smallest screens, which a larger size of the game always enlarges.
+        internal const float LeastNarrow = 9;
         private const float SizeStep = 0.5f;
-        // Between the words and the ends of the hollow.
-        private const float Padding = 8;
+        // Small letters on the tab stand closer together.
+        private const float Closer = -0.2f;
 
         private readonly Button _button;
+        // The picture travels with it, and a press sinks only what lies in it.
+        private readonly VisualElement _seat = Part("head-seat");
         private readonly VisualElement _picture = Part("head-picture");
         private readonly Label _name = new() { pickingMode = PickingMode.Ignore };
         private readonly VisualElement _hollow = Part("head-state");
         private readonly Label _doing = new() { pickingMode = PickingMode.Ignore };
         private HeadForm _form;
+        private float _least = LeastSize;
         private string _does = "";
         private string _place = "";
 
@@ -52,13 +57,15 @@ namespace SpaceJunkyard.Presentation.Flight
             face.AddToClassList(Shared.Press.Presses.FaceClass);
             face.Add(new Glow());
             face.Add(_picture);
-            _button.Add(face);
-            _name.AddToClassList("head-title");
-            _button.Add(_name);
             _doing.AddToClassList("head-state-words");
             _hollow.Add(Plate);
             _hollow.Add(_doing);
+            // On the tab the name lies in the hollow too.
             _button.Add(_hollow);
+            _name.AddToClassList("head-title");
+            _button.Add(_name);
+            _seat.Add(face);
+            _button.Add(_seat);
             host.Add(_button);
             _button.RegisterCallback<GeometryChangedEvent>(Fit);
         }
@@ -69,15 +76,25 @@ namespace SpaceJunkyard.Presentation.Flight
             _button.RemoveFromHierarchy();
         }
 
-        internal void Shape(HeadForm form)
+        internal void Shape(HeadForm form, float least = LeastSize)
         {
-            _form = form;
+            (_form, _least) = (form, least);
             _button.EnableInClassList("slim-head", form == HeadForm.Slim);
             _button.EnableInClassList("small-head", form == HeadForm.Small);
             // Without its picture nothing there looks like a button.
             _button.pickingMode = form == HeadForm.Slim ? PickingMode.Ignore : PickingMode.Position;
             _button.focusable = form != HeadForm.Slim;
             Say();
+        }
+
+        // On its way with the clay: how far from their places the whole and its picture are, and how much of each is seen.
+        internal void Carry(Vector2 whole, float words, Vector2 picture, float size, float shown)
+        {
+            _button.style.translate = whole == Vector2.zero ? StyleKeyword.Null : new Translate(whole.x, whole.y);
+            _name.style.opacity = _hollow.style.opacity = words < 1 ? words : StyleKeyword.Null;
+            _seat.style.translate = picture == Vector2.zero ? StyleKeyword.Null : new Translate(picture.x, picture.y);
+            _seat.style.scale = size < 1 ? new Scale(new Vector2(size, size)) : StyleKeyword.Null;
+            _seat.style.opacity = shown < 1 ? shown : StyleKeyword.Null;
         }
 
         // Without a picture there is the sign that the sheet has for it.
@@ -125,32 +142,43 @@ namespace SpaceJunkyard.Presentation.Flight
 
         private void Fit()
         {
-            FitWords(_doing, _hollow.resolvedStyle.fontSize, _hollow.resolvedStyle.maxWidth.value - 2 * Padding);
+            var hollow = _hollow.resolvedStyle;
+            // On the tab it always has one width, and elsewhere that of its words up to a limit.
+            var (room, closer) = _form == HeadForm.Small ? (hollow.width, Closer) : (hollow.maxWidth.value, 0);
+            FitWords(_doing, hollow.fontSize, room - hollow.paddingLeft - hollow.paddingRight, _least, closer);
         }
 
-        // Smaller letters where the usual ones are too wide. False if even the smallest are.
-        internal static bool FitWords(Label words, float usual, float room)
+        // Smaller letters where the usual ones are too wide, and the smaller ones closer together. False if even the smallest are too wide.
+        internal static bool FitWords(Label words, float usual, float room, float least = LeastSize, float closer = 0)
         {
             var now = words.resolvedStyle.fontSize;
             if (words.panel == null || !(now > 0) || !(usual > 0))
             {
                 return true;
             }
-            var width = RoleText.SizeOf(words, words.text).x / now;
-            var size = Size(width, usual, room);
+            var count = words.text.Length;
+            var width = (RoleText.SizeOf(words, words.text).x - count * words.resolvedStyle.letterSpacing) / now;
+            var size = Size(width, usual, room, least, count * closer);
             words.style.fontSize = size < usual ? size : StyleKeyword.Null;
-            return width * size <= room;
+            words.style.letterSpacing = closer < 0 && size <= LeastSize ? closer : StyleKeyword.Null;
+            return Width(width, size, count * closer) <= room;
         }
 
-        // The largest letters that fit, in steps of half a point. The width is that at a size of one point.
-        internal static float Size(float width, float usual, float room)
+        // The largest letters that fit, in steps of half a point. The width is that at a size of one point, and closer what the small
+        // letters save in all.
+        internal static float Size(float width, float usual, float room, float least = LeastSize, float closer = 0)
         {
             var size = usual;
-            while (size > LeastSize && width * size > room)
+            while (size > least && Width(width, size, closer) > room)
             {
-                size = Mathf.Max(LeastSize, size - SizeStep);
+                size = Mathf.Max(least, size - SizeStep);
             }
             return size;
+        }
+
+        private static float Width(float width, float size, float closer)
+        {
+            return width * size + (size <= LeastSize ? closer : 0);
         }
 
         private static VisualElement Part(string name)
