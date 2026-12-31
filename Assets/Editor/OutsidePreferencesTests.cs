@@ -1,6 +1,6 @@
 using System.Collections;
 using NUnit.Framework;
-using SpaceJunkyard.Presentation;
+using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Tests;
 using UnityEngine;
 using UnityEngine.TestTools;

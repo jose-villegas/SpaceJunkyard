@@ -11,7 +11,7 @@
     <Style src="StationList.uss" />
     <Style src="MapFrame.uss" />
     <ui:VisualElement name="space" />
-    <SpaceJunkyard.Presentation.SafeArea>
+    <SpaceJunkyard.Presentation.UI.Controls.SafeArea>
         <ui:VisualElement name="selection-panel" class="panel fold left low">
             <!-- ShipFrame.cs puts the rest here, below the rocket. -->
             <ui:Button name="ship-toggle" class="choice fold-icon drum">
@@ -22,7 +22,7 @@
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
                 </ui:VisualElement>
             </ui:Button>
-            <SpaceJunkyard.Presentation.PanelBadge name="ship-state" />
+            <SpaceJunkyard.Presentation.UI.Messages.PanelBadge name="ship-state" />
             <!-- About this ship, on top of its panel in every size. -->
             <ui:VisualElement name="message-panel" class="panel fold left low" picking-mode="Ignore">
                 <ui:ScrollView name="messages" horizontal-scroller-visibility="Hidden" touch-scroll-type="Clamped">
@@ -37,7 +37,7 @@
                         <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
                     </ui:VisualElement>
                 </ui:Button>
-                <SpaceJunkyard.Presentation.PanelBadge name="message-state" />
+                <SpaceJunkyard.Presentation.UI.Messages.PanelBadge name="message-state" />
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="orbit-panel" class="panel fold" picking-mode="Ignore">
@@ -79,8 +79,8 @@
                     <ui:Button name="again" class="does-trade tile">
                         <ui:VisualElement name="again-picture" class="tile-picture" picking-mode="Ignore" />
                         <ui:Label name="again-price" picking-mode="Ignore" />
-                        <SpaceJunkyard.Presentation.WaitingDots name="again-buying" />
-                        <SpaceJunkyard.Presentation.PanelBadge name="again-state" />
+                        <SpaceJunkyard.Presentation.UI.Controls.WaitingDots name="again-buying" />
+                        <SpaceJunkyard.Presentation.UI.Messages.PanelBadge name="again-state" />
                     </ui:Button>
                 </ui:VisualElement>
             </ui:ScrollView>
@@ -96,14 +96,14 @@
                     <ui:Label class="fold-value" picking-mode="Ignore" />
                 </ui:VisualElement>
             </ui:Button>
-            <SpaceJunkyard.Presentation.PanelBadge name="fleet-state" />
+            <SpaceJunkyard.Presentation.UI.Messages.PanelBadge name="fleet-state" />
         </ui:VisualElement>
         <ui:VisualElement name="simulation-panel" class="panel fold">
             <ui:Button name="time-toggle" class="choice fold-icon drum">
                 <ui:VisualElement class="face closed-face" picking-mode="Ignore">
                     <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
                     <ui:VisualElement class="fold-sum" picking-mode="Ignore">
-                        <SpaceJunkyard.Presentation.TimeSign name="time-sign" />
+                        <SpaceJunkyard.Presentation.UI.Controls.TimeSign name="time-sign" />
                         <ui:Label class="fold-value" picking-mode="Ignore" />
                     </ui:VisualElement>
                 </ui:VisualElement>
@@ -113,9 +113,9 @@
             </ui:Button>
             <!-- Pause, and a button for each of GameDynamics.Speeds. -->
             <ui:VisualElement name="speeds" class="row fold-body" />
-            <SpaceJunkyard.Presentation.PanelBadge name="time-stopped">
-                <SpaceJunkyard.Presentation.TimeSign />
-            </SpaceJunkyard.Presentation.PanelBadge>
+            <SpaceJunkyard.Presentation.UI.Messages.PanelBadge name="time-stopped">
+                <SpaceJunkyard.Presentation.UI.Controls.TimeSign />
+            </SpaceJunkyard.Presentation.UI.Messages.PanelBadge>
         </ui:VisualElement>
-    </SpaceJunkyard.Presentation.SafeArea>
+    </SpaceJunkyard.Presentation.UI.Controls.SafeArea>
 </ui:UXML>

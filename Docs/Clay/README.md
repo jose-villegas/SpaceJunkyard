@@ -31,7 +31,7 @@ flowchart TB
 
 ## How heavy the clay may be
 
-While a part is held, the yard shows every Surface Nets cell. Once it is let go, [ClayReduction](../../Assets/Source/Presentation/ClayReduction.cs) merges vertices. A launch doesn't wait for that: the ship gets its lighter mesh on the way.
+While a part is held, the yard shows every Surface Nets cell. Once it is let go, [ClayReduction](../../Assets/Source/Presentation/Clay/ClayReduction.cs) merges vertices. A launch doesn't wait for that: the ship gets its lighter mesh on the way.
 
 - **How far the surface moves** (measured by `ClayMeshTests`): at most 0.021 units, and under 0.011 for 99 points in 100. At 1600×900 that is at most 3 pixels in the closest yard view and a tenth of a pixel in the usual flight view.
 - **Over budget**, the merging is loosened step by step, and the surface may move up to 0.16 units with dozens of large holds. If that isn't enough, the ship keeps the rest.

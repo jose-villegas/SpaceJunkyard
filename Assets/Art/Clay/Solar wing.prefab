@@ -195,7 +195,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 87cfad13096829e4b88d5cf2bba64265, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.SolarLeafAuthoring
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.Models.SolarLeafAuthoring
   _index: 1
   _pitch: 0.84
 --- !u!1 &5031313742514892492
@@ -300,7 +300,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 87cfad13096829e4b88d5cf2bba64265, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.SolarLeafAuthoring
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.Models.SolarLeafAuthoring
   _index: 2
   _pitch: 0.84
 --- !u!1 &5289155843180661782
@@ -437,7 +437,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 87cfad13096829e4b88d5cf2bba64265, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.SolarLeafAuthoring
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.Models.SolarLeafAuthoring
   _index: 0
   _pitch: 0.84
 --- !u!1 &8509113105158062227
@@ -542,7 +542,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 87cfad13096829e4b88d5cf2bba64265, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.SolarLeafAuthoring
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.Models.SolarLeafAuthoring
   _index: 3
   _pitch: 0.84
 --- !u!1 &7315526048819203340
