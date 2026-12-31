@@ -27,8 +27,9 @@ namespace SpaceJunkyard.Tests
         private const string NotAYard = "Assets/Scenes/SampleScene.unity";
 
         [Test]
-        public void EveryPartHasAFreshPicture()
+        public void GeneratedFilesAreFresh()
         {
+            CollectionAssert.IsEmpty(GeneratedFiles.Problems().ToArray());
             var pictures = PartThumbnails.Load();
             Assert.IsNotNull(pictures, PartThumbnailBake.HowToRebake);
             var sources = PartThumbnailBake.CurrentSources();

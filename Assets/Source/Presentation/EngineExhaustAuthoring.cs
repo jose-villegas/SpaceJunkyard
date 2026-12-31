@@ -1,127 +1,83 @@
-using SpaceJunkyard.World.Dynamics.Orbiting;
-using SpaceJunkyard.World.Garbage;
-using Unity.Burst;
-using Unity.Collections;
+using SpaceJunkyard.World.Ships;
 using Unity.Entities;
 using Unity.Mathematics;
-using Unity.Transforms;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation
 {
     public sealed class EngineExhaustAuthoring : MonoBehaviour
     {
-        [SerializeField] private Transform _plumes;
-        [SerializeField] private float _nozzleX = 2.2f;
+        [SerializeField] private Vector3[] _nozzles;
         [SerializeField, Min(0.1f)] private float _seconds = 1.6f;
+        [SerializeField] private ShipCatalog _catalog;
+        [SerializeField] private TextAsset _design;
 
         private sealed class Baker : Baker<EngineExhaustAuthoring>
         {
             public override void Bake(EngineExhaustAuthoring authoring)
             {
-                if (authoring._plumes == null)
+                var ship = GetEntity(TransformUsageFlags.Dynamic);
+                AddComponent(ship, new EngineExhaust { Duration = authoring._seconds });
+                var nozzles = AddBuffer<EngineNozzle>(ship);
+                var engines = AddBuffer<ShipEngine>(ship);
+                var setup = BuiltIn(authoring);
+                AddComponent(ship, setup.Drive);
+                if (setup.Engines == null)
                 {
                     return;
                 }
-                var ship = GetEntity(TransformUsageFlags.Dynamic);
-                AddComponent(ship, new EngineExhaust { Duration = authoring._seconds });
-                AddBuffer<ExhaustPlume>(ship).Add(new ExhaustPlume
+                for (var i = 0; i < setup.Engines.Length; i++)
                 {
-                    Flame = GetEntity(authoring._plumes, TransformUsageFlags.Dynamic | TransformUsageFlags.NonUniformScale),
-                    NozzleX = authoring._nozzleX
-                });
+                    var engine = setup.Engines[i];
+                    engines.Add(engine);
+                    nozzles.Add(EngineNozzle.At(authoring._nozzles[i], -engine.Direction, i));
+                }
+            }
+
+            private DriveSetup BuiltIn(EngineExhaustAuthoring authoring)
+            {
+                var catalog = DependsOn(authoring._catalog);
+                var design = DependsOn(authoring._design);
+                if (catalog == null || design == null)
+                {
+                    return default;
+                }
+                var blueprint = JsonUtility.FromJson<ShipBlueprint>(design.text);
+                var job = new ShipBalanceJob(blueprint, catalog);
+                var drive = job.Drive(false);
+                job.Dispose(default);
+                if (authoring._nozzles == null || authoring._nozzles.Length != drive.Engines.Length)
+                {
+                    Debug.LogError("The authored ship needs one exhaust position per engine.", authoring);
+                    return default;
+                }
+                return drive;
             }
         }
     }
 
-    internal struct EngineExhaust : IComponentData
-    {
-        public float Duration;
-        public float Remaining;
-        public bool Retrograde;
-
-        // A loaded ship may be in the middle of a burn, whose ignition nobody saw.
-        internal void Relight(OrbitTransfer flight)
-        {
-            Remaining = flight.Burning ? Duration : 0;
-            Retrograde = flight.Impulse < 0;
-        }
-    }
-
-    // Flames that stretch from one nozzle position along their own X axis.
     [InternalBufferCapacity(2)]
-    internal struct ExhaustPlume : IBufferElementData
+    internal struct EngineNozzle : IBufferElementData
     {
-        public Entity Flame;
-        public float NozzleX;
+        private const float LeastLength = 0.15f;
+        private const float FullLength = 4.7f;
+        private const float BoosterRadius = 0.36f;
+
+        // In the clay frame, before the ship's heading or the frame's scale.
+        internal float3 Root;
+        internal float3 Direction;
+        internal float Radius;
+        internal int Engine;
+
+        internal static float Length(float throttle)
+        {
+            return throttle > 0 ? FullLength * math.lerp(LeastLength, 1, throttle) : 0;
+        }
+
+        internal static EngineNozzle At(float3 root, float3 direction, int engine)
+        {
+            return new EngineNozzle { Root = root, Direction = direction, Radius = BoosterRadius, Engine = engine };
+        }
     }
 
-    [UpdateInGroup(typeof(TransformSystemGroup))]
-    [UpdateAfter(typeof(OrbitingSystem))]
-    [UpdateBefore(typeof(CollectionSystem))]
-    [UpdateBefore(typeof(LocalToWorldSystem))]
-    internal partial struct EngineExhaustSystem : ISystem
-    {
-        public void OnCreate(ref SystemState state)
-        {
-            state.RequireForUpdate<EngineExhaust>();
-            state.RequireForUpdate<GameDynamics>();
-        }
-
-        [BurstCompile]
-        public void OnUpdate(ref SystemState state)
-        {
-            // Each ship writes its child transform through a lookup, so schedule a single writer.
-            new ExhaustJob
-            {
-                // Flames go out in real time, but stand still with the world.
-                Seconds = SystemAPI.GetSingleton<GameDynamics>().Paused ? 0 : SystemAPI.Time.DeltaTime,
-                Batteries = SystemAPI.GetComponentLookup<ShipEnergy>(true),
-                Matrices = SystemAPI.GetComponentLookup<PostTransformMatrix>()
-            }.Schedule();
-        }
-
-        [BurstCompile]
-        private partial struct ExhaustJob : IJobEntity
-        {
-            public float Seconds;
-            [ReadOnly] public ComponentLookup<ShipEnergy> Batteries;
-            public ComponentLookup<PostTransformMatrix> Matrices;
-
-            public void Execute(Entity entity, ref EngineExhaust engine, ref LocalTransform ship,
-                in OrbitTransfer flight, in DynamicBuffer<ExhaustPlume> plumes)
-            {
-                engine.Remaining = math.max(0, engine.Remaining - Seconds);
-                if (flight.BurnDeltaV != 0)
-                {
-                    engine.Remaining = engine.Duration;
-                    engine.Retrograde = flight.BurnDeltaV < 0;
-                }
-                // Fast-forward can outlast the burn while the real-time plume is still visible.
-                if (!flight.Burning && engine.Remaining > 0 && Batteries.TryGetComponent(entity, out var battery) &&
-                    (battery.OpenSeconds > 0 || battery.Interval.StowOnArrival))
-                {
-                    engine.Remaining = 0;
-                }
-                var firing = flight.Burning || engine.Remaining > 0;
-                if (firing && engine.Retrograde)
-                {
-                    ship.Rotation = quaternion.RotateY((float)flight.Heading + math.PI);
-                }
-
-                // Stretch the authored clay flames about the nozzles, keeping their spacing.
-                var power = flight.Burning ? 1 : math.saturate(3 * engine.Remaining / engine.Duration);
-                var length = math.max(0.001f, power * 5);
-                var matrix = float4x4.Scale(length, math.max(0.001f, power * 1.5f), 1);
-                foreach (var plume in plumes)
-                {
-                    if (Matrices.HasComponent(plume.Flame))
-                    {
-                        matrix.c3.x = plume.NozzleX * (1 - length);
-                        Matrices[plume.Flame] = new PostTransformMatrix { Value = matrix };
-                    }
-                }
-            }
-        }
-    }
 }

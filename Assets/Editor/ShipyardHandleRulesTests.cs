@@ -21,7 +21,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             foreach (var (mode, how) in new[] { ("offset", "delete"), ("turn", "undo"), ("offset", "tap"), ("turn", "place") })
             {
-                StartOver();
+                yield return StartOver();
                 Tap("drive.booster");
                 Tap("drive.booster");
                 Press(mode);

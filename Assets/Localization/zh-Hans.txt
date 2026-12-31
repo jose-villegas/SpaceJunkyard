@@ -178,7 +178,6 @@ fleet.buy = 买下 ${n}
 tip.paid = 已售电池：{n}
 yard.refitCost = 改装花费
 yard.cancel = 取消
-yard.dismiss = 取消
 yard.refitHint = 添加或更换部件。换下的部件可抵扣价格。
 yard.reserve = 燃料不足以到达补给站
 yard.refused = 无法改装这艘飞船

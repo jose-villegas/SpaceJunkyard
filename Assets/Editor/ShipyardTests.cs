@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Localization;
+using Shared.Odometer;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
@@ -43,6 +44,12 @@ namespace SpaceJunkyard.Tests
         [UnityTearDown]
         public IEnumerator LeaveYard()
         {
+            if (_yard != null)
+            {
+                _yard.FrameAtOnce = false;
+            }
+            _choicesTakeTime?.Invoke();
+            _choicesTakeTime = null;
             if (Application.isPlaying)
             {
                 yield return new ExitPlayMode();
@@ -96,7 +103,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$950", "$50", "40", "2");
             Assert.IsTrue(_yard.Draft.Specs.Flightworthy);
 
-            StartOver();
+            yield return StartOver();
             AssertSpecs("$0", "$1000", "0", "0");
             Assert.AreEqual(0, UnityEngine.Object.FindObjectsByType<SolarLeafAuthoring>().Length);
             Press("undo");
@@ -216,7 +223,7 @@ namespace SpaceJunkyard.Tests
             Press("save");
             Assert.AreEqual("Design saved", Status());
             var saved = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            StartOver();
+            yield return StartOver();
             Press("open");
             Assert.AreEqual("Heavy Mochi", _root.Q<Label>("design-saved-name").text);
             Press("design-saved");
@@ -224,7 +231,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$1050", "-$50", "64", "2");
             Assert.AreEqual("Heavy Mochi", name.value);
 
-            StartOver();
+            yield return StartOver();
             File.WriteAllText(_yard.DraftPath, "{\"Version\":2");
             Press("open");
             Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "Nothing in it to open");
@@ -272,6 +279,7 @@ namespace SpaceJunkyard.Tests
                                 {
                                     Tap("solar.wing");
                                 }
+                                SettleYardNumbers();
                                 yield return null;
                                 yield return null;
                                 yield return Rolled();
@@ -751,8 +759,7 @@ namespace SpaceJunkyard.Tests
             Clock(manager).ValueRW.RequestedSpeed = 120;
             manager.SetComponentData(ship, new CollectRequest { Pending = true });
             yield return TestClock.Trip(30, () => manager.GetComponentData<OrbitTransfer>(ship).Burning);
-            var flame = manager.GetBuffer<ExhaustPlume>(ship)[0].Flame;
-            yield return Within(5, () => manager.GetComponentData<PostTransformMatrix>(flame).Value.c0.x > 1);
+            yield return Within(5, () => manager.GetComponentData<EngineExhaust>(ship).Visible);
             yield return TestClock.Trip(60, () => manager.GetComponentData<ShipCargo>(ship).Count > 0 &&
                 manager.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
             var count = manager.GetComponentData<ShipCargo>(ship).Count;
@@ -773,7 +780,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual("Mochi", manager.GetComponentData<ShipName>(ship).Value.ToString());
             Assert.AreEqual(200, Cash(manager));
             Assert.AreEqual(1, Clock(manager).ValueRO.RequestedSpeed);
-            Assert.AreEqual(2, manager.GetBuffer<ExhaustPlume>(ship).Length);
+            Assert.AreEqual(2, manager.GetBuffer<EngineNozzle>(ship).Length);
 
             // Opening the scene directly still gives the authored Mochi.
             yield return SceneManager.LoadSceneAsync(SceneNames.Launcher);
@@ -787,6 +794,19 @@ namespace SpaceJunkyard.Tests
             foreach (var part in manager.GetBuffer<ReplacedClay>(ship).ToNativeArray(Allocator.Temp))
             {
                 Assert.IsTrue(manager.Exists(part.Value));
+            }
+        }
+
+        private void SettleYardNumbers()
+        {
+            var hud = Hidden<ShipyardHud>("_hud");
+            var budget = Hidden<YardBudget>("_budget");
+            var cost = _yard.Draft.Specs.Price;
+            Assert.AreEqual(ShipyardHud.Dollars(budget.Cost(cost)), _root.Q<Label>("cost").text);
+            Assert.AreEqual(ShipyardHud.Dollars(budget.Left(cost)), _root.Q<Label>("left").text);
+            foreach (var figure in new[] { "cost", "left", "cargo", "flights" })
+            {
+                Field<NumberDrum>(hud, "_" + figure).Show(_root.Q<Label>(figure).text, direction: 0);
             }
         }
 
@@ -821,17 +841,26 @@ namespace SpaceJunkyard.Tests
         {
             var tray = _root.Q("tray").worldBound;
             var screen = _root.panel.visualTree.worldBound;
-            var tip = _root.Q<Label>("name-tip");
+            var tip = _root.Q<Label>("card-name");
+            // The sign and the name together.
+            var label = tip.parent;
             foreach (var item in Cards())
             {
                 Check(misses, () => Assert.IsTrue(tray.Contains(item.worldBound.min) && tray.Contains(item.worldBound.max),
                     $"{where}: {item.name} is cut off"));
                 Point(EventType.MouseMove, item.Q("thumb").worldBound.center);
                 yield return null;
+                // It cannot be seen until it has a place, and is laid out there a frame later.
+                var patience = new Patience(1);
+                while (label.style.opacity.value <= 0 && !patience.IsOver())
+                {
+                    yield return null;
+                }
+                yield return null;
                 Check(misses, () => Assert.AreEqual(item.tooltip, tip.text, $"{where}: {item.name}"));
-                Check(misses, () => Assert.GreaterOrEqual(tip.worldBound.xMin, screen.xMin, $"{where}: {tip.text}"));
-                Check(misses, () => Assert.LessOrEqual(tip.worldBound.xMax, screen.xMax, $"{where}: {tip.text}"));
-                Check(misses, () => Assert.IsFalse(tip.worldBound.Overlaps(tray), $"{where}: {tip.text} covers the tray"));
+                Check(misses, () => Assert.Greater(label.resolvedStyle.opacity, 0, $"{where}: {tip.text} has no place"));
+                Check(misses, () => Assert.LessOrEqual(label.worldBound.xMax, screen.xMax, $"{where}: {tip.text}"));
+                Check(misses, () => Assert.GreaterOrEqual(label.worldBound.xMin, tray.xMax - 0.5f, $"{where}: {tip.text} covers the tray"));
             }
             Point(EventType.MouseMove, screen.center);
         }
@@ -949,7 +978,7 @@ namespace SpaceJunkyard.Tests
 
         private IEnumerator AssertTapped(string cost, string cargo, int boosters, int tanks, params string[] holds)
         {
-            StartOver();
+            yield return StartOver();
             TapAll("drive.booster", boosters);
             for (var i = 0; i < tanks; i++)
             {
@@ -1074,14 +1103,13 @@ namespace SpaceJunkyard.Tests
             }
 
             var boosters = design.Parts.FindAll(part => part.Id == "drive.booster");
-            var plumes = manager.GetBuffer<ExhaustPlume>(ship).ToNativeArray(Allocator.Temp);
+            var plumes = manager.GetBuffer<EngineNozzle>(ship, true);
             Assert.AreEqual(boosters.Count, plumes.Length);
             for (var i = 0; i < plumes.Length; i++)
             {
-                var pose = manager.GetComponentData<LocalTransform>(plumes[i].Flame);
-                AssertNear(boosters[i].Position, pose.Position);
-                Assert.AreEqual(1.05f, plumes[i].NozzleX);
-                Assert.Less(Quaternion.Angle(boosters[i].Rotation, pose.Rotation), 0.1f);
+                var direction = boosters[i].Rotation * Vector3.right;
+                AssertNear(boosters[i].Position + direction * 1.05f, plumes[i].Root);
+                AssertNear(direction, plumes[i].Direction);
             }
 
             var wings = design.Parts.FindAll(part => part.Id == ShipClay.Wing);

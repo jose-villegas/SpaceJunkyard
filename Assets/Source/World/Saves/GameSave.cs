@@ -122,6 +122,8 @@ namespace SpaceJunkyard.World.Saves
         public SavedShape Shape;
         public Exact Speed;
         public Exact Heading;
+        public Exact TurnFrom;
+        public Exact TurnTrim;
     }
 
     [Serializable]

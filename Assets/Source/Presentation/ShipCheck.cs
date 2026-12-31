@@ -78,6 +78,7 @@ namespace SpaceJunkyard.Presentation
             _job.Complete();
             var fit = _fit.Value;
             inspection.Balance = _balance.Result;
+            inspection.Drive = _balance.Drive();
             inspection.Throttles = _balance.ThrottlesByPart();
             Dispose();
             inspection.Loose = ShipAttachment.Loose(blueprint, fit.Attached);

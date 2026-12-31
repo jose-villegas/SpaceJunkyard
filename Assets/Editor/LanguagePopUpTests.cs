@@ -433,7 +433,7 @@ namespace SpaceJunkyard.Tests
             {
                 yield return OpenLanguages(menu);
                 var choice = (VisualElement)menu.panel.focusController.focusedElement;
-                Assert.Greater(choice.resolvedStyle.borderLeftWidth, 0, "Opened with the keys");
+                Assert.IsTrue(choice.customStyle.TryGetValue(FocusRing.Ink, out var ring) && ring.a > 0, "Opened with the keys");
                 using (var down = PointerDownEvent.GetPooled())
                 {
                     down.target = menu.Q("language-title");
@@ -444,7 +444,7 @@ namespace SpaceJunkyard.Tests
                 choice.Focus();
                 yield return null;
                 Assert.AreSame(choice, menu.panel.focusController.focusedElement);
-                Assert.AreEqual(0, choice.resolvedStyle.borderLeftWidth, "After a finger");
+                Assert.IsFalse(choice.customStyle.TryGetValue(FocusRing.Ink, out ring) && ring.a > 0, "After a finger");
             }
         }
 

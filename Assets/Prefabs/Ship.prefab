@@ -74,11 +74,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 8746627158760819667, guid: 91c8fc6646892a54c817763786b09788, type: 3}
   m_PrefabInstance: {fileID: 423182013}
   m_PrefabAsset: {fileID: 0}
---- !u!4 &423182015 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 861281665034520098, guid: 91c8fc6646892a54c817763786b09788, type: 3}
-  m_PrefabInstance: {fileID: 423182013}
-  m_PrefabAsset: {fileID: 0}
 --- !u!4 &423182016 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7434521135076801712, guid: 91c8fc6646892a54c817763786b09788, type: 3}
@@ -330,9 +325,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 664fd54fd16034d4bb7cbe0cd1fb758a, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.EngineExhaustAuthoring
-  _plumes: {fileID: 423182015}
-  _nozzleX: 2.2
+  _nozzles:
+  - {x: 2.2, y: -0.14045237, z: 2.193531}
+  - {x: 2.2, y: -0.14030337, z: -2.1963985}
   _seconds: 1.6
+  _catalog: {fileID: 11400000, guid: 928d40b472524c38a236afd903c41209, type: 2}
+  _design: {fileID: 4900000, guid: b0760e37d8354b2eb8ad294690a8b9a6, type: 3}
 --- !u!114 &1524346267
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -347,7 +345,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.ClayShipAuthoring
   _frame: {fileID: 423182014}
   _replaced:
-  - {fileID: 423182015}
   - {fileID: 423182018}
   - {fileID: 423182017}
   - {fileID: 423182016}
@@ -355,5 +352,3 @@ MonoBehaviour:
   - {fileID: 826666158}
   _shell: {fileID: 3274471880108096391, guid: ef279009ccf9fbf40b7c4dd5d98fc700, type: 3}
   _wing: {fileID: 5289155843180661782, guid: 8a04374959e1055428d82a04a39dc12e, type: 3}
-  _plume: {fileID: 2816236958777981558, guid: 5a01a2ea5f932dd4d9f73727622271fa, type: 3}
-  _nozzleX: 1.05
