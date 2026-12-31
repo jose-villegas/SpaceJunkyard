@@ -833,7 +833,7 @@ namespace SpaceJunkyard.Tests
             var ship = GameObject.Find("Mochi").transform;
             var cabin = ship.Find("Flight deck");
             var engine = ship.Find("Port motor");
-            var exhaust = ship.Find("Exhaust").gameObject;
+            var orbit = GameObject.Find("Orbit");
             var material = cabin.GetComponent<MeshRenderer>().sharedMaterial;
             Assert.AreEqual("SpaceJunkyard/Pressed Clay", material.shader.name);
             Assert.IsTrue(material.shader.isSupported);
@@ -841,10 +841,10 @@ namespace SpaceJunkyard.Tests
             yield return CheckTurntable(ship, keyboard, mouse);
             yield return PressKey(keyboard, Key.Space, () => cabin.localPosition.magnitude > 1.8f);
             Assert.Greater(engine.localPosition.magnitude, 1);
-            Assert.IsFalse(exhaust.activeSelf);
+            Assert.IsFalse(orbit.activeSelf);
             yield return PressKey(keyboard, Key.Space, () => cabin.localPosition.Equals(Vector3.zero));
             Assert.AreEqual(Vector3.zero, engine.localPosition);
-            Assert.IsTrue(exhaust.activeSelf);
+            Assert.IsTrue(orbit.activeSelf);
         }
 
         private static IEnumerator CheckWorkshop(Keyboard keyboard, Mouse mouse)

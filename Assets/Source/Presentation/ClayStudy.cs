@@ -18,7 +18,6 @@ namespace SpaceJunkyard.Presentation
         [SerializeField] private Transform _ship;
         [SerializeField] private Transform _sky;
         [SerializeField] private GameObject _scenery;
-        [SerializeField] private GameObject _exhaust;
         [SerializeField] private Module[] _modules;
         [SerializeField, Min(0.1f)] private float _duration = 0.8f;
         [SerializeField, Min(1)] private float _turnSpeed = 85;
@@ -87,7 +86,6 @@ namespace SpaceJunkyard.Presentation
                 module.Part.localPosition = module.Offset * t;
             }
 
-            _exhaust.SetActive(t < 0.01f);
             _scenery.SetActive(t < 0.01f);
             transform.position = _home + transform.TransformDirection(_separatedOffset) * t;
         }
