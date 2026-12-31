@@ -316,7 +316,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 139bfd3b62e2dfa459f1c0086a043fd9, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.Flight.SalvageHud
+  m_EditorClassIdentifier: SpaceJunkyard.Presentation::SpaceJunkyard.Presentation.Flight.SalvageHud
   _resources: {fileID: 1531764638}
   _view:
   - {fileID: 330585543}
@@ -831,7 +831,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0fc3270583e669547b50270d68984914, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.Flight.OrbitGuide
+  m_EditorClassIdentifier: SpaceJunkyard.Presentation::SpaceJunkyard.Presentation.Flight.OrbitGuide
   _material: {fileID: 2100000, guid: 0994164d24bc37749930b13caca20a66, type: 2}
 --- !u!4 &1562840278
 Transform:

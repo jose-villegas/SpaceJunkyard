@@ -4,7 +4,6 @@ using Shared.Localization;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Yard;
-using SpaceJunkyard.Tests.Screens;
 using SpaceJunkyard.World.Saves;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -27,7 +26,7 @@ namespace SpaceJunkyard.Tests.Menu
             {
                 yield return new ExitPlayMode();
             }
-            ShipyardTests.RemoveDraftFolder(ref _folder);
+            SpaceJunkyardTests.RemoveDraftFolder(ref _folder);
             // A launcher left open in the editor would play its ambience in every later test that enters Play Mode.
             if (SceneManager.GetActiveScene().name == SceneNames.Launcher)
             {
@@ -77,7 +76,7 @@ namespace SpaceJunkyard.Tests.Menu
                 Submit(yard, "launch");
                 yield return null;
                 Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
-                StringAssert.Contains("Falta: Propulsor", ShipyardTests.Words(yard));
+                StringAssert.Contains("Falta: Propulsor", SpaceJunkyardTests.Words(yard));
                 Submit(yard, "open");
                 Submit(yard, "design-mochi");
                 Submit(yard, "launch");
@@ -200,7 +199,7 @@ namespace SpaceJunkyard.Tests.Menu
         private VisualElement UseYard()
         {
             var host = GameObject.Find("Shipyard");
-            ShipyardTests.UseDraftFolder(host.GetComponent<Shipyard>(), ref _folder);
+            SpaceJunkyardTests.UseDraftFolder(host.GetComponent<Shipyard>(), ref _folder);
             return host.GetComponent<UIDocument>().rootVisualElement;
         }
 

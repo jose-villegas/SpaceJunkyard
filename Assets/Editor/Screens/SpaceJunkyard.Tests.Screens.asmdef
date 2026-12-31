@@ -1,0 +1,40 @@
+{
+    "name": "SpaceJunkyard.Tests.Screens",
+    "references": [
+        "SpaceJunkyard",
+        "SpaceJunkyard.Labels",
+        "SpaceJunkyard.Clay",
+        "SpaceJunkyard.UI",
+        "SpaceJunkyard.Presentation",
+        "SpaceJunkyard.Presentation.Editor",
+        "SpaceJunkyard.Tests",
+        "Shared.Cheats",
+        "Shared.Haptics",
+        "Shared.Localization",
+        "Shared.Odometer",
+        "Shared.Persistence",
+        "Shared.Press",
+        "Shared.Sound",
+        "Unity.Collections",
+        "Unity.Entities",
+        "Unity.Entities.Graphics",
+        "Unity.InputSystem",
+        "Unity.Mathematics.Extensions",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.Transforms",
+        "UnityEngine.UI",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ]
+}

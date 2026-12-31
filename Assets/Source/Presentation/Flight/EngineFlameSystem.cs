@@ -12,6 +12,7 @@ using UnityEngine.Rendering;
 
 namespace SpaceJunkyard.Presentation.Flight
 {
+    // Not in Models beside EngineExhaustSystem: it asks the UI for reduced motion, which Models does not know.
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     [UpdateAfter(typeof(AutoSaveSystem))]
     internal partial class EngineFlameSystem : SystemBase

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using SpaceJunkyard.Presentation.Flight;
 using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.Presentation.UI.Controls;
 using UnityEngine;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Shared.Localization;
+using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.UI.Messages;
 using SpaceJunkyard.Presentation.Yard.Checks;
 using SpaceJunkyard.World.Ships;
@@ -50,7 +51,7 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             if (Inspection.Over > 0)
             {
-                Add(MessageLevel.Warning, text.Format("yard.over", "amount", ShipyardHud.Dollars(Inspection.Over)));
+                Add(MessageLevel.Warning, text.Format("yard.over", "amount", MoneyText.Dollars(Inspection.Over)));
             }
             if (Bare)
             {

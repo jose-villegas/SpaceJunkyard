@@ -301,7 +301,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cbaae69f657f30d4ab978a058fb9ca1c, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Garbage.CollectorAuthoring
+  m_EditorClassIdentifier: SpaceJunkyard::SpaceJunkyard.World.Garbage.CollectorAuthoring
   _shipName: Mochi
   _cargoCapacity: 24
   _secondsPerPiece: 0.3
@@ -324,7 +324,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 664fd54fd16034d4bb7cbe0cd1fb758a, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.Models.EngineExhaustAuthoring
+  m_EditorClassIdentifier: SpaceJunkyard.Clay::SpaceJunkyard.Presentation.Models.EngineExhaustAuthoring
   _nozzles:
   - {x: 2.2, y: -0.14045237, z: 2.193531}
   - {x: 2.2, y: -0.14030337, z: -2.1963985}
@@ -342,7 +342,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f388cd4b985e05b4b85184981ead24d8, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.Models.ClayShipAuthoring
+  m_EditorClassIdentifier: SpaceJunkyard.Clay::SpaceJunkyard.Presentation.Models.ClayShipAuthoring
   _frame: {fileID: 423182014}
   _replaced:
   - {fileID: 423182018}
