@@ -1,4 +1,5 @@
 using System;
+using SpaceJunkyard.Presentation.Labels;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -31,12 +32,18 @@ namespace SpaceJunkyard.Presentation
         // linear light this looks like 0.72 in the sRGB of a drawing.
         private const float CoveredLight = 0.3f;
         private const float CoveredStrength = 0.88f;
+        private const float ArrowRim = 3.6f;
+        private const float ArrowStroke = 1.5f;
 
         internal static Color CoveredTint => OrbitColors.Tint(CoveredStrength, CoveredLight);
 
         internal sealed class TargetMark : IDisposable
         {
             internal const int All = 0b1111;
+            private const float MapCorner = 5;
+            private const float LargestCorner = 17.5f;
+            private const float MapDot = 1.4f;
+            private const float FlightDot = 2.2f;
             private readonly VisualElement _owner;
             private readonly bool _map;
             private FacePictures.Picture _picture;
@@ -58,15 +65,17 @@ namespace SpaceJunkyard.Presentation
             }
 
             internal void Draw(MeshGenerationContext context, OrbitColors colors, Vector2 center, float radius, Vector2 ship,
-                float clearance, bool joined, bool berth, float pulse, float full = 1)
+                float clearance, bool joined, bool berth, float pulse, float full = 1, float presence = 1)
             {
                 using var _ = FacePictures.Work.Begin();
-                var scale = (_map ? 5 : Math.Min(radius, 17.5f)) * pulse / FaceRows.CornerRadius;
+                var size = LabelPresence.Size(presence, UiMotion.Reduced);
+                var scale = (_map ? MapCorner : Math.Min(radius, LargestCorner)) * pulse * size / FaceRows.CornerRadius;
                 // At the berth leave the gap around the ship alone. Only the rolls give way.
                 if (!joined)
                 {
                     radius *= pulse;
                 }
+                radius *= size;
                 var reach = clearance + FaceRows.CornerArm * scale;
                 var room = Vector2.Distance(center, ship);
                 if (full < 1)
@@ -81,12 +90,13 @@ namespace SpaceJunkyard.Presentation
                 {
                     var dot = colors.Target;
                     dot *= Color.Lerp(CoveredTint, OrbitColors.Tint(1), full);
-                    Dot(context.painter2D, center, _map ? 1.4f : 2.2f, dot);
+                    dot.a *= presence;
+                    Dot(context.painter2D, center, (_map ? MapDot : FlightDot) * size, dot);
                 }
 
                 void Layer(ref FacePictures.Picture picture, string kind, float light, float opacity)
                 {
-                    var tint = OrbitColors.Tint(opacity, light);
+                    var tint = OrbitColors.Tint(opacity * presence, light);
                     var ready = Ready(ref picture, kind, colors.BeadTip);
                     if (ready && !joined && room > 1.415f * radius + reach)
                     {
@@ -184,10 +194,12 @@ namespace SpaceJunkyard.Presentation
             return picture?.Single != null;
         }
 
-        internal static void Pointer(Painter2D pen, OrbitColors colors, LabelPointer pointer)
+        internal static void Pointer(Painter2D pen, OrbitColors colors, LabelPointer pointer, float presence = 1)
         {
+            var size = LabelPresence.Size(presence, UiMotion.Reduced);
+            var tint = OrbitColors.Tint(presence);
             var at = new Vector2(pointer.Point.X, pointer.Point.Y);
-            var forward = new Vector2(pointer.Direction.X, pointer.Direction.Y);
+            var forward = new Vector2(pointer.Direction.X, pointer.Direction.Y) * size;
             var across = new Vector2(-forward.y, forward.x);
             var shoulder = at - forward * 2;
             var tail = at - forward * 9;
@@ -203,11 +215,11 @@ namespace SpaceJunkyard.Presentation
                 pen.LineTo(shoulder - across * 2.4f);
                 pen.LineTo(shoulder - across * 8);
                 pen.ClosePath();
-                pen.lineWidth = pass == 0 ? 3.6f : 1.5f;
-                pen.strokeColor = pass == 0 ? colors.Rim : colors.Target;
+                pen.lineWidth = (pass == 0 ? ArrowRim : ArrowStroke) * size;
+                pen.strokeColor = (pass == 0 ? colors.Rim : colors.Target) * tint;
                 if (pass == 1)
                 {
-                    pen.fillColor = colors.Target;
+                    pen.fillColor = colors.Target * tint;
                     pen.Fill();
                 }
                 pen.Stroke();

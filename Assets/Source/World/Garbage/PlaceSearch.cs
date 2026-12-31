@@ -68,6 +68,7 @@ namespace SpaceJunkyard.World.Garbage
             {
                 Body = body, Mass = manager.GetComponentData<Orbitable>(body).Mass,
                 Orbit = manager.GetComponentData<Orbiter>(ship), Preparation = manager.GetComponentData<ShipEnergy>(ship).OpenSeconds,
+                Trim = manager.GetComponentData<OrbitTransfer>(ship).Trim,
                 Craft = new Craft
                 {
                     Weight = manager.GetComponentData<ShipWeight>(ship), Fuel = manager.GetComponentData<ShipFuel>(ship),

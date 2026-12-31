@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
+using Shared.Localization;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using Unity.Entities;
@@ -19,6 +21,14 @@ namespace SpaceJunkyard.Presentation
         // How far the camera is from the middle of the ship.
         private const float Away = 20;
         private const float FramingSpeed = 4;
+        private const string ResetAsk = "yard.resetAsk";
+        private const string ResetReason = "yard.resetNote";
+        private const string ResetAnswer = "yard.reset";
+        private const string DeleteAsk = "yard.deleteAsk";
+        private const string DeleteReason = "yard.deleteNote";
+        private const string DeleteNewer = "yard.deleteNewer";
+        private const string DeleteAnswer = "yard.delete";
+        private const string DesignName = "name";
 
         // The ship turns around this point.
         internal static readonly Vector3 Middle = ShipPicture.Middle;
@@ -539,10 +549,15 @@ namespace SpaceJunkyard.Presentation
 
         private void AskReset()
         {
-            Ask(new YardQuestion
+            Ask(opener: "reset", text => new QuestionText
             {
-                Ask = "yard.resetAsk", Note = "yard.resetNote", Yes = "yard.reset", Agreed = ResetDraft
-            });
+                Level = MessageLevel.Info,
+                Title = _ => text.Get(ResetAsk),
+                Reason = text.Get(ResetReason),
+                Do = text.Get(ResetAnswer),
+                Role = ButtonRole.TakeLight,
+                Sign = Question.Erase
+            }, ResetDraft);
         }
 
         private void ResetDraft()
@@ -658,7 +673,7 @@ namespace SpaceJunkyard.Presentation
             {
                 Name = ShipName.From(_draft.Blueprint.Name), Specs = specs, Funds = _budget.Left(0)
             };
-            ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh, Photograph());
+            ClayShipSystem.Send(Manager, launch, _draft.Blueprint, _mesh, Photograph(), _inspection.Drive);
             SceneManager.LoadSceneAsync(SceneNames.SampleScene);
         }
 
@@ -678,10 +693,14 @@ namespace SpaceJunkyard.Presentation
             }
             var ask = false;
             AskBeforeSaving(ref ask);
-            if (ask)
+            if (!ask)
             {
-                return;
+                SaveDesign();
             }
+        }
+
+        private void SaveDesign()
+        {
             if (!MayReplace())
             {
                 _hud.Notify("yard.saveFailed", MessageLevel.Error);
@@ -740,19 +759,23 @@ namespace SpaceJunkyard.Presentation
         {
             // This version cannot open it, but the ship may be whole.
             var hope = file.Fault is ShipFault.Newer or ShipFault.UnknownPart;
-            Ask(new YardQuestion
+            Ask(opener: "design-saved-delete", text => new QuestionText
             {
-                ForGood = true,
-                Ask = "yard.deleteAsk", Note = hope ? "yard.deleteNewer" : "yard.deleteNote", Yes = "yard.delete",
-                Agreed = () => Delete(file), Name = name, InList = true
-            });
+                Level = MessageLevel.Warning,
+                Title = written => text.Format(DeleteAsk, DesignName, written),
+                Reason = text.Get(hope ? DeleteNewer : DeleteReason),
+                Do = text.Get(DeleteAnswer),
+                Name = name,
+                Role = ButtonRole.Take,
+                Sign = Question.Bin
+            }, () => Delete(file), fromList: true);
         }
 
-        private void Ask(YardQuestion question)
+        private void Ask(string opener, Func<ILocalizer, QuestionText> words, Action chosen, bool fromList = false)
         {
             LetGo();
             _afterTaps = null;
-            _hud.Ask(question);
+            _hud.Ask(opener, words, chosen, fromList);
         }
 
         private void Delete(ShipFile file)

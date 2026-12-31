@@ -113,7 +113,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenRichYard(3000);
             foreach (var id in new[] { "drive.booster", "tank.standard", "solar.wing", "collector.scoop", "hold.standard", "hold.large", "frame.beam" })
             {
-                StartOver();
+                yield return StartOver();
                 for (var i = 1; i <= 15; i++)
                 {
                     Tap(id);

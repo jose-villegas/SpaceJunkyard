@@ -250,7 +250,8 @@ namespace SpaceJunkyard.Tests
         private static void AssertMarked(VisualElement button, bool marked, string when = "")
         {
             var focus = PaletteTests.Named("focus");
-            Assert.AreEqual(marked, focus.Equals((Color32)button.resolvedStyle.borderBottomColor), $"{button.name} {when}");
+            var ringed = button.customStyle.TryGetValue(FocusRing.Ink, out var ring) && focus.Equals((Color32)ring);
+            Assert.AreEqual(marked, ringed, $"{button.name} {when}");
         }
 
         [UnityTest]

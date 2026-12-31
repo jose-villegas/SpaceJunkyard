@@ -52,11 +52,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Up is the way out of the plane of the orbit, seen from the camera like the place.
-        internal void Show(Vector3 place, Vector3 up, float point, float growth, Color face)
+        internal void Show(Vector3 place, Vector3 up, float point, float growth, Color face, float opacity)
         {
             var turn = Turn(place, up);
-            _far.Show(place, turn, point, growth, face);
-            _near.Show(place, turn, point, growth, face);
+            _far.Show(place, turn, point, growth, face, opacity);
+            _near.Show(place, turn, point, growth, face, opacity);
         }
 
         internal void Grow(float growth)

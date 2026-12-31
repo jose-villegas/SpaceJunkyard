@@ -178,7 +178,6 @@ fleet.buy = Osta ${n}
 tip.paid = Myytyjä kennoja: {n}
 yard.refitCost = Muutoksen hinta
 yard.cancel = Peruuta
-yard.dismiss = Peruuta
 yard.refitHint = Lisää tai vaihda osia. Korvatut osat hyvitetään hinnassa.
 yard.reserve = Polttoaine ei riitä tankkausasemalle
 yard.refused = Asema ei voinut muokata alusta

@@ -22,6 +22,7 @@ namespace SpaceJunkyard.World.Ships
         [NativeDisableContainerSafetyRestriction] private NativeArray<int> _stop;
         // The burn of the strongest engine alone.
         private double _fastest;
+        private CentreOfMass _mass;
 
         internal ShipBalance Result => _result.Value;
         // In the order of the design.
@@ -37,9 +38,9 @@ namespace SpaceJunkyard.World.Ships
             _engines = new NativeArray<Engine>(ShipBlueprint.MaxParts, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             _centres = new NativeArray<double3>(CentreOfMass.Loads, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             _partIndices = new NativeArray<int>(blueprint.Parts.Count, Allocator.Persistent);
-            _throttles = default;
             _result = new NativeReference<ShipBalance>(Allocator.Persistent);
             _stop = new NativeArray<int>(1, Allocator.Persistent);
+            _mass = mass;
             mass.Fill(_centres.AsSpan());
             Engines = Collect(blueprint, catalog, _engines.AsSpan(), out _fastest, _partIndices.AsSpan());
             _throttles = new NativeArray<double>(Engines, Allocator.Persistent);
@@ -64,6 +65,22 @@ namespace SpaceJunkyard.World.Ships
         public void Execute()
         {
             _result.Value = Find(_throttles.AsSpan());
+        }
+
+        internal readonly DriveSetup Drive(bool balanced = true)
+        {
+            var engines = new ShipEngine[Engines];
+            for (var i = 0; i < Engines; i++)
+            {
+                var engine = _engines[i];
+                engines[i] = new ShipEngine
+                {
+                    Part = _partIndices[i], Place = (float3)engine.Place, Direction = (float3)math.normalize(engine.Push),
+                    FullPush = (float)(math.length(engine.Push) / _fastest), Throttle = balanced ? (float)_throttles[i] : 1
+                };
+            }
+            var balance = Result;
+            return new DriveSetup(new ShipDrive { Forward = (float3)balance.Forward, Mass = _mass }, engines, balance);
         }
 
         internal readonly float[] ThrottlesByPart()

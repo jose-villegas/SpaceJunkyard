@@ -263,7 +263,7 @@ namespace SpaceJunkyard.Presentation.Editor
         }
 
         // A hash of the file, with text the same on every checkout whatever its line endings.
-        private static string Contents(string path)
+        internal static string Contents(string path)
         {
             var bytes = File.ReadAllBytes(path);
             return bytes.Contains((byte)0) ? Digest(bytes) : Digest(Encoding.UTF8.GetBytes(
