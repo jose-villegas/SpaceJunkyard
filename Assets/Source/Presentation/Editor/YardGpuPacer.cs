@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using UnityEngine.Rendering;
 
 namespace SpaceJunkyard.Presentation.Editor
@@ -37,14 +38,20 @@ namespace SpaceJunkyard.Presentation.Editor
         internal const double StopMilliseconds = 100;
         internal const double MillisecondsPerSecond = 1000;
         private const double TargetMilliseconds = 15;
+        private const string Beginning = "the start";
         private const int NormalPause = 1;
         private const int LowPause = 3;
         private readonly int[] _next = new int[(int)YardGpuStage.Read];
         private readonly int[] _asked = new int[(int)YardGpuStage.Read];
         private readonly double[] _slowest = new double[(int)YardGpuStage.Read];
+        private readonly double[] _longest = new double[(int)YardGpuStage.Read + 1];
+        private readonly string[] _worst = new string[(int)YardGpuStage.Read + 1];
         private readonly int _pause;
+        private string _place = Beginning;
         private long _nextSubmit;
         internal double Longest { get; private set; }
+        // The slowest dispatch of each stage, with its size and where it was.
+        internal string Report => string.Join("; ", _worst.Where(worst => worst != null));
         internal double Pause { get; private set; }
         internal long FinishedPaths { get; private set; }
         internal bool CanSubmit => Stopwatch.GetTimestamp() >= _nextSubmit;
@@ -63,6 +70,13 @@ namespace SpaceJunkyard.Presentation.Editor
             return Math.Min(remaining, _next[(int)stage]);
         }
 
+        // Another place may be far denser than the last one, so its first work is at most half as large.
+        internal void Enter(string place)
+        {
+            _place = place;
+            _next[(int)YardGpuStage.Trace] = Math.Max(1, _next[(int)YardGpuStage.Trace] / 2);
+        }
+
         internal void CountPaths(int count) => FinishedPaths += count;
 
         internal void Complete(YardGpuWork work)
@@ -77,6 +91,11 @@ namespace SpaceJunkyard.Presentation.Editor
             if (paced)
             {
                 Longest = Math.Max(Longest, elapsed);
+            }
+            if (stage <= YardGpuStage.Read && elapsed > _longest[(int)stage])
+            {
+                _longest[(int)stage] = elapsed;
+                _worst[(int)stage] = FormattableString.Invariant($"{stage} {elapsed:F1} ms for {units} at {_place}");
             }
             if (failed)
             {

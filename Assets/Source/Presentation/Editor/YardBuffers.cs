@@ -29,6 +29,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string StampsBuffer = "stamps";
         private const string PartsBuffer = "parts";
         private const string LightsBuffer = "lights";
+        private const string GlowsBuffer = "glows";
         private const string GlassBuffer = "glasses";
         private const string CellsBuffer = "cells";
         private const string MembersBuffer = "members";
@@ -42,11 +43,13 @@ namespace SpaceJunkyard.Presentation.Editor
         private readonly List<Part> _parts = new();
         private readonly List<Light> _lights = new();
         private readonly List<Glass> _glass = new();
+        private readonly List<Glow> _glows = new();
 
         internal float3 Low { get; private set; }
         internal int3 Dimensions { get; private set; }
         internal int Keys { get; private set; }
         internal int Lamps => _lights.Count;
+        internal int Glows => _glows.Count;
 
         internal YardBuffers(YardDefinition yard, IReadOnlyDictionary<string, BakedPart> parts)
         {
@@ -61,6 +64,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 Upload(PartsBuffer, _parts);
                 Upload(LightsBuffer, _lights);
                 Upload(GlassBuffer, _glass);
+                Upload(GlowsBuffer, _glows);
                 Upload(CellsBuffer, cells);
                 Upload(MembersBuffer, members);
             }
@@ -123,8 +127,10 @@ namespace SpaceJunkyard.Presentation.Editor
                 _shapes.Add(new Shape { At = s.Place, Inner = s.Inner, Step = s.Step, Radius = s.Round,
                     Disc = s.Disc, Ring = s.Ring, Soft = s.Soft, Copies = s.Copies, Cuts = Flag(s.Cuts) });
             }
-            var input = PartDefinition.Read(File.ReadAllText(AssetDatabase.GetAssetPath(part)));
-            foreach (var stamp in input.Stamps ?? Array.Empty<DefinitionStamp>())
+            // Parts that only a test makes have no file, and no stamps.
+            var file = AssetDatabase.GetAssetPath(part);
+            var stamps = string.IsNullOrEmpty(file) ? null : PartDefinition.Read(File.ReadAllText(file)).Stamps;
+            foreach (var stamp in stamps ?? Array.Empty<DefinitionStamp>())
             {
                 _stamps.Add(StampOf(stamp));
             }
@@ -198,6 +204,9 @@ namespace SpaceJunkyard.Presentation.Editor
             DefinitionChecks.Expect(area > 0, $"{lamp.On}: the shining face has no area.");
             var strength = (float)lamp.Strength / area;
             _glass.Add(new Glass { Color = hue * strength, Strong = Flag(strong) });
+            // Strong ones are sampled as rectangles. A ring would need nearly all directions, so it is only met by chance.
+            _glows.Add(new Glow { At = place.At + place.Turn(s.Place) * place.Scale, Reach = math.length(Reach(s)) * place.Scale,
+                Area = area, Flux = strong || s.Ring > 0 ? 0 : math.dot(hue, Luminance) * (float)lamp.Strength });
             if (strong)
             {
                 var front = s.Place + facing * (far - math.dot(s.Place, facing));
@@ -415,6 +424,12 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             public float3 At, U, V, Color, Facing;
             public float Area, Root, Flux;
+        }
+
+        private struct Glow
+        {
+            public float3 At;
+            public float Reach, Area, Flux;
         }
 
         private struct Glass

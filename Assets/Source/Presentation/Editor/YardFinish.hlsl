@@ -26,7 +26,7 @@ void Noise(uint local : SV_GroupIndex, uint3 group : SV_GroupID)
         uint at = ((local + probe * 64) * 503 + tile * 313) % (tileWide * tileHigh);
         Pixel p = picture[tile * tileWide * tileHigh + at];
         // Measure the opaque surface, not the silhouette against the sky.
-        if (p.light.w < pilotShare * .99) continue;
+        if (p.light.w < pilotShare * (airDensity() > 0 ? .001 : .99)) continue;
         const float gamma = 1 / 2.2;
         float mean = dot(p.light.rgb, Luminance) / pilotShare;
         float variance = max(0, p.squaredLight / pilotShare - mean * mean);
@@ -43,13 +43,21 @@ uint4 bytes(float4 value)
     return uint4(saturate(value) * 255 + .5);
 }
 
+// The picture ends at 4. Up to 2, brighter than any lit clay, light stays as it is. Above that all three colours shrink
+// alike, so that a lamp keeps its hue instead of losing it channel by channel.
+float3 intoRange(float3 rgb)
+{
+    float most = max(rgb.r, max(rgb.g, rgb.b));
+    return most <= 2 ? rgb : rgb * ((4 - 2 * exp(1 - most / 2)) / most);
+}
+
 float2 packColor(uint index)
 {
     uint area = tileWide * tileHigh;
     uint2 at = tilePixel(index / area, index % area);
     Pixel p = picture[index];
     float3 rgb = max(p.light.rgb, 0);
-    float3 display = sqrt(rgb) / 2;
+    float3 display = sqrt(intoRange(rgb)) / 2;
     if (preview)
     {
         rgb += float3(.0015, .002, .01) * (1 - p.light.w);

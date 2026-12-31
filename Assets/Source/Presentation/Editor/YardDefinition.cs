@@ -26,6 +26,8 @@ namespace SpaceJunkyard.Presentation.Editor
         public double Turn;
         public YardPicture Picture;
         public YardZone Zone;
+        // None: light goes through empty space.
+        public YardAir Air;
         // Each one multiplies the colours of a whole part.
         public YardColor[] Tints;
         public YardColor[] Lights;
@@ -61,6 +63,21 @@ namespace SpaceJunkyard.Presentation.Editor
     {
         public double[] Reach;
         public double Air;
+    }
+
+    // Thin, even dust that light scatters in. It fills a box along the axes of the yard and ends at its faces, which nothing
+    // shows but the light. The game never needs it: it is in the picture.
+    [Serializable]
+    internal sealed class YardAir
+    {
+        public double[] Low;
+        public double[] High;
+        // How much of the light scatters, and how much is lost, for each unit of the way. One over their sum is the mean
+        // free path.
+        public double Scattering;
+        public double Absorption;
+        // From -1, all light comes back, to 1, all goes on. 0 is even.
+        public double Forward;
     }
 
     // Which piece of the view the picture shows: its middle, and how wide and high it is.

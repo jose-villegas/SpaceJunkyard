@@ -12,15 +12,40 @@ using Debug = UnityEngine.Debug;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
+    // The air of a yard as the tracing needs it. Without a yard's Air nothing scatters.
+    internal readonly struct YardAirBox
+    {
+        internal readonly float3 Low, High;
+        internal readonly float Turn, Scattering, Absorption, Forward;
+
+        internal YardAirBox(float3 low, float3 high, float turn, float scattering, float absorption, float forward) =>
+            (Low, High, Turn, Scattering, Absorption, Forward) = (low, high, turn, scattering, absorption, forward);
+
+        internal YardAirBox(YardDefinition yard)
+        {
+            this = default;
+            Turn = YardCheck.ViewTurn(yard);
+            if (yard.Air != null)
+            {
+                (Low, High) = YardCheck.AirBox(yard.Air);
+                (Scattering, Absorption, Forward) = ((float)yard.Air.Scattering, (float)yard.Air.Absorption, (float)yard.Air.Forward);
+            }
+        }
+    }
+
     // One picture at a time. A small readback fences each tile before another can be submitted.
     internal sealed class YardPictureBake : IDisposable
     {
         internal const int AverageSamples = 40;
         private const int Group = 64;
-        private const int TileWidth = 128;
-        private const int TileHeight = 64;
-        private const int PathStride = 112;
+        internal const int TileWidth = 128;
+        internal const int TileHeight = 64;
+        internal const int PathStride = 164;
         private const int PathBatch = 4;
+        // Half a tile. Cheap places must not grow the work until the next dense one takes far too long.
+        private const int MostPixels = 4096;
+        private const string Pilot = "pilot";
+        private const string Final = "final";
         private const int TransferBytes = 256 * 1024;
         private const int PackGroups = 128;
         private const int PreviewSamples = 8;
@@ -50,6 +75,14 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string Width = "width";
         private const string Height = "height";
         private const string PrintSide = "printSide";
+        private const string AirLow = "airLow";
+        private const string AirHigh = "airHigh";
+        private const string AirTurn = "airTurn";
+        private const string AirScattering = "airScattering";
+        private const string AirAbsorption = "airAbsorption";
+        private const string AirForward = "airForward";
+        private const string GlowRays = "glowRays";
+        private const string GlowCount = "glowCount";
         private const string PixelStart = "pixelStart";
         private const string PixelCount = "pixelCount";
         private const string SampleStart = "sampleStart";
@@ -84,7 +117,7 @@ namespace SpaceJunkyard.Presentation.Editor
         internal byte[] Key { get; private set; }
         internal int TileCount => _tileCount;
 
-        internal YardPictureBake(ComputeShader shader, YardBuffers yard, Texture prints, Vector4 window, Vector2Int size,
+        internal YardPictureBake(ComputeShader shader, YardBuffers yard, Texture prints, YardAirBox air, Vector4 window, Vector2Int size,
             bool preview, bool keepKey, YardGpuPacer pacer, YardTileCheckpoint checkpoint)
         {
             (_shader, _pacer, _checkpoint) = (shader, pacer, checkpoint);
@@ -109,6 +142,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 yard.Bind(shader, _trace);
                 shader.SetTexture(_trace, PrintsTexture, prints);
                 SetScene(yard, prints.width, window);
+                SetAir(shader, air, yard.Glows, true);
                 BindKernels();
             }
             catch
@@ -261,6 +295,7 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             var first = tile * _tile;
             var pilot = start == 0;
+            _pacer.Enter($"{(pilot ? Pilot : Final)} tile {tile} of {_tileCount}");
             var saved = _checkpoint?.Read(pilot, tile, end);
             if (saved != null)
             {
@@ -274,7 +309,7 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 for (var offset = 0; offset < _tile;)
                 {
-                    var count = _pacer.Units(YardGpuStage.Trace, _tile - offset);
+                    var count = _pacer.Units(YardGpuStage.Trace, math.min(MostPixels, _tile - offset));
                     foreach (var request in TraceSlice(first + offset, count, sample, math.min(PathBatch, end - sample)))
                     {
                         yield return request;
@@ -440,6 +475,18 @@ namespace SpaceJunkyard.Presentation.Editor
             _shader.SetInt(TileHigh, TileHeight);
             _shader.SetInt(PilotCount, _preview ? 0 : PilotSamples);
             _shader.SetFloat(PilotWeight, PilotShare);
+        }
+
+        internal static void SetAir(ComputeShader shader, YardAirBox air, int glows, bool glowRays)
+        {
+            shader.SetVector(AirLow, new float4(air.Low, 0));
+            shader.SetVector(AirHigh, new float4(air.High, 0));
+            shader.SetVector(AirTurn, new Vector4(math.cos(air.Turn), math.sin(air.Turn)));
+            shader.SetFloat(AirScattering, air.Scattering);
+            shader.SetFloat(AirAbsorption, air.Absorption);
+            shader.SetFloat(AirForward, air.Forward);
+            shader.SetInt(GlowRays, glowRays ? 1 : 0);
+            shader.SetInt(GlowCount, glows);
         }
 
         private void BindKernels()

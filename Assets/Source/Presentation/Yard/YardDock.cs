@@ -47,6 +47,8 @@ namespace SpaceJunkyard.Presentation.Yard
         private const float ShadeWide = 8.4f;
         // How far from the middle of the top the soft spot can go.
         private const float SpotReach = 6;
+        // How far from the middle of the platform the spot may lie, of its own size.
+        private const float SpotOff = 0.7f;
         // The passes of the shader after the one that draws the picture.
         private const int ShipPass = 1;
         private const int ShadePass = 2;
@@ -286,7 +288,10 @@ namespace SpaceJunkyard.Presentation.Yard
             var from = Vector2.Max(Vector2.Min(low.min, high.min), Vector2.one * -SpotReach);
             var to = Vector2.Min(Vector2.Max(low.max, high.max), Vector2.one * SpotReach);
             var spot = Rect.MinMaxRect(from.x, from.y, to.x, to.y);
-            return new Vector4(spot.center.x, spot.center.y, spot.width / 2, spot.height / 2);
+            // From high up the shadow would fall beside the platform. Some of it stays below the ship, or the ship seems lost.
+            var (middle, half) = (spot.center, Vector2.Max(spot.size / 2, Vector2.one * Mathf.Epsilon));
+            middle /= Mathf.Max(1, new Vector2(middle.x / half.x, middle.y / half.y).magnitude / SpotOff);
+            return new Vector4(middle.x, middle.y, half.x, half.y);
         }
 
         private Rect Thrown(Rect outline, float height)

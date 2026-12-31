@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using NUnit.Framework;
+using SpaceJunkyard.Presentation.Clay;
+using SpaceJunkyard.Presentation.Editor;
+using SpaceJunkyard.Presentation.Yard;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace SpaceJunkyard.Tests.Yard
+{
+    // The air of the yard's bake against answers that are known without it. They run the bake's own shader code, so they need
+    // a device that computes, but take well under a second of it.
+    public sealed class YardAirTests
+    {
+        private const string TracePath = "Assets/Source/Presentation/Editor/YardTrace.compute";
+        private const string AskPath = "Assets/Editor/Yard/YardAirTests.compute";
+        private const int Lanes = 4096;
+        private const int Runs = 32;
+        private const int Repeats = 8;
+        private const float Scattering = 0.12f;
+        private const float Absorption = 0.05f;
+        private const float Forward = 0.45f;
+        private const float LampLight = 8 / 0.6f;
+        private static readonly float3 Wide = 50;
+
+        private readonly List<Object> _made = new();
+        private readonly List<IDisposable> _buffers = new();
+
+        [SetUp]
+        public void NeedsADevice()
+        {
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11 || !SystemInfo.supportsComputeShaders)
+            {
+                Assert.Ignore("The yard's bake needs Direct3D 11.");
+            }
+        }
+
+        [TearDown]
+        public void Clean()
+        {
+            _buffers.ForEach(buffer => buffer.Dispose());
+            _made.ForEach(Object.DestroyImmediate);
+            _buffers.Clear();
+            _made.Clear();
+        }
+
+        [Test]
+        public void ASlabLetsThroughWhatBeerSays()
+        {
+            float3 low = new(-3, -2, -1), high = new(4, 5, 2), from = new(0.5f, 1, 0.3f);
+            const float Far = 9;
+            var shader = Copy(AskPath);
+            YardPictureBake.SetAir(shader, new YardAirBox(low, high, 0, Scattering, Absorption, Forward), 0, false);
+            shader.SetVector("probe", new float4(from, 0));
+            shader.SetFloat("probeFar", Far);
+            foreach (var answer in Ask(shader, "Clear"))
+            {
+                var ends = math.max((low - from) / answer.xyz, (high - from) / answer.xyz);
+                var way = math.min(Far, math.cmin(ends));
+                Assert.AreEqual(math.exp(-(Scattering + Absorption) * way), answer.w, 2e-5f);
+            }
+        }
+
+        [TestCase(0, 1f)]
+        [TestCase(1, 1f)]
+        [TestCase(0, 0.03f)]
+        [TestCase(1, 0.03f)]
+        public void ALampIsScatteredOnceAsTheIntegralSays(int camera, float thin)
+        {
+            var from = new float3(-6, 1.6f, 0);
+            const float Far = 12;
+            var shader = Copy(AskPath);
+            using var yard = Yard(("panel", new float3(0, 2.07f, 0), new float3(1, 0.1f, 0.6f), new float3(0, -1, 0), LampLight));
+            yard.Bind(shader, shader.FindKernel("Once"));
+            shader.SetTexture(shader.FindKernel("Once"), "prints", Flat());
+            SetScene(shader, yard);
+            // The last lamp is the planet, which the integral does not know.
+            shader.SetInt("lamps", yard.Lamps - 1);
+            YardPictureBake.SetAir(shader, new YardAirBox(-Wide, Wide, 0, Scattering * thin, Absorption * thin, Forward), yard.Glows, true);
+            shader.SetVector("probe", new float4(from, 0));
+            shader.SetVector("probeWay", new Vector4(1, 0, 0));
+            shader.SetFloat("probeNear", 0);
+            shader.SetFloat("probeFar", Far);
+            shader.SetInt("probeRuns", Runs * Repeats);
+            shader.SetInt("probeAir", camera);
+            var light = Ask(shader, "Once").Average(answer => (double)answer.x);
+            var expected = ScatteredOnce(from, Far, Scattering * thin, Absorption * thin);
+            Assert.AreEqual(expected, light, expected * 0.015);
+        }
+
+        // Walls that shine 0.2 and give back half of what falls on them see 0.4 everywhere. Air that swallows nothing cannot
+        // change that, however often the light turns in it.
+        [TestCase(0f, 0f)]
+        [TestCase(0.5f, 0f)]
+        [TestCase(2f, 0.6f)]
+        public void AClosedBoxKeepsItsLight(float scattering, float forward)
+        {
+            using var yard = Box();
+            var pixels = Trace(yard, new YardAirBox(-Wide, Wide, 0, scattering, 0, forward));
+            var cover = pixels.Average(pixel => (double)pixel.Light.w);
+            Assert.Greater(cover, 0.9);
+            Assert.AreEqual(0.4, pixels.Average(pixel => (double)pixel.Light.x) / cover, 0.004);
+            Assert.AreEqual(0, pixels.Average(pixel => (double)pixel.Lost), 0.0001);
+        }
+
+        [Test]
+        public void AirElsewhereChangesNothing()
+        {
+            using var yard = Box();
+            var empty = Trace(yard, default);
+            CollectionAssert.AreEqual(empty, Trace(yard, new YardAirBox(Wide, Wide * 2, 0, Scattering, Absorption, Forward)));
+        }
+
+        // The rectangle hangs at a height of 2 and shines down.
+        private static double ScatteredOnce(float3 from, float far, double scattering, double absorption)
+        {
+            const int Steps = 600, Side = 24;
+            const double Width = 1, Depth = 0.6, G = Forward, Height = 2;
+            var sum = 0.0;
+            for (var i = 0; i < Steps; ++i)
+            {
+                var t = (i + 0.5) * far / Steps;
+                for (var j = 0; j < Side * Side; ++j)
+                {
+                    var to = new double3(((j % Side + 0.5) / Side - 0.5) * Width, Height, ((j / Side + 0.5) / Side - 0.5) * Depth) -
+                        new double3(from.x + t, from.y, from.z);
+                    var way = math.length(to);
+                    var turn = to.x / way;
+                    var phase = (1 - G * G) / (4 * math.PI_DBL * math.pow(1 + G * G - 2 * G * turn, 1.5));
+                    sum += LampLight * to.y / way / (way * way) * phase * math.exp(-(scattering + absorption) * (way + t));
+                }
+            }
+            return sum * scattering * far / Steps * Width * Depth / (Side * Side);
+        }
+
+        private YardBuffers Box()
+        {
+            const float Shine = 0.2f;
+            float3 across = new(0.1f, 2.2f, 2.2f), along = new(2, 2.2f, 0.1f), flat = new(2, 0.1f, 2);
+            return Yard(("floor", new float3(0, -0.05f, 0), flat, new float3(0, 1, 0), Shine),
+                ("ceiling", new float3(0, 2.05f, 0), flat, new float3(0, -1, 0), Shine),
+                ("left", new float3(-1.05f, 1, 0), across, new float3(1, 0, 0), Shine),
+                ("right", new float3(1.05f, 1, 0), across, new float3(-1, 0, 0), Shine),
+                ("back", new float3(0, 1, -1.05f), along, new float3(0, 0, 1), Shine),
+                ("front", new float3(0, 1, 1.05f), along, new float3(0, 0, -1), Shine));
+        }
+
+        // Half-white boxes that shine so much for each unit of their face.
+        private YardBuffers Yard(params (string Name, float3 At, float3 Size, float3 Out, float Shine)[] boxes)
+        {
+            var parts = new Dictionary<string, BakedPart>();
+            foreach (var box in boxes)
+            {
+                // Not from a definition: a part of a ship cannot face to its side.
+                var part = ScriptableObject.CreateInstance<BakedPart>();
+                part.Color = 0.5f;
+                part.Out = box.Out;
+                part.Shapes = new[] { new PartShape { Inner = box.Size * 0.5f, Copies = 1 } };
+                (part.Dents, part.Grooves) = (Array.Empty<PartDent>(), Array.Empty<PartDent>());
+                _made.Add(part);
+                parts.Add(box.Name, part);
+            }
+            return new YardBuffers(new YardDefinition
+            {
+                Turn = -YardDock.Yaw,
+                Lights = new[] { new YardColor { Name = "white", Color = new double[] { 1, 1, 1 } } },
+                Parts = boxes.Select(box => new YardPart { Id = box.Name, Name = box.Name, Position = new double[] { box.At.x, box.At.y, box.At.z } })
+                    .ToArray(),
+                Lamps = boxes.Select(box => new YardLamp { On = box.Name, Light = "white",
+                    Strength = box.Shine * math.csum(math.abs(box.Out) * box.Size.yxx * box.Size.zzy) }).ToArray()
+            }, parts);
+        }
+
+        // The kernel of the bake itself, from inside the box.
+        private YardSavedPixel[] Trace(YardBuffers yard, YardAirBox air)
+        {
+            const int Samples = 32, Batch = 4, Group = 64, Pixels = YardPictureBake.TileWidth * YardPictureBake.TileHeight;
+            var shader = Copy(TracePath);
+            var kernel = shader.FindKernel("Path");
+            yard.Bind(shader, kernel);
+            shader.SetTexture(kernel, "prints", Flat());
+            SetScene(shader, yard);
+            YardPictureBake.SetAir(shader, air, yard.Glows, true);
+            var picture = Buffer(Pixels, Marshal.SizeOf<YardSavedPixel>());
+            var active = Buffer(Pixels / Group, sizeof(uint));
+            shader.SetBuffer(kernel, "picture", picture);
+            shader.SetBuffer(kernel, "unfinished", Buffer(Pixels, YardPictureBake.PathStride));
+            shader.SetBuffer(kernel, "activePaths", active);
+            shader.SetVector("camera", new Vector4(0.1f, 0, 0.2f / YardPictureBake.TileWidth, 0.1f / YardPictureBake.TileHeight));
+            shader.SetInt("pixelStart", 0);
+            shader.SetInt("pixelCount", Pixels);
+            shader.SetInt("sampleCount", Batch);
+            shader.SetInt("pilotSamples", 0);
+            shader.SetFloat("sampleWeight", 1f / Samples);
+            var left = new uint[Pixels / Group];
+            for (var sample = 0; sample < Samples; sample += Batch)
+            {
+                shader.SetInt("sampleStart", sample);
+                shader.SetInt("resumePaths", 0);
+                do
+                {
+                    shader.Dispatch(kernel, Pixels / Group, 1, 1);
+                    active.GetData(left);
+                    shader.SetInt("resumePaths", 1);
+                }
+                while (left.Any(count => count != 0));
+            }
+            var pixels = new YardSavedPixel[Pixels];
+            picture.GetData(pixels);
+            return pixels;
+        }
+
+        private static void SetScene(ComputeShader shader, YardBuffers yard)
+        {
+            math.sincos(math.radians(YardDock.Pitch), out var down, out var away);
+            shader.SetVector("gridLow", new float4(yard.Low, 0));
+            shader.SetInts("dimensions", yard.Dimensions.x, yard.Dimensions.y, yard.Dimensions.z);
+            shader.SetInt("keys", yard.Keys);
+            shader.SetInt("lamps", yard.Lamps);
+            shader.SetVector("forward", new Vector4(0, -down, away, 0));
+            shader.SetVector("up", new Vector4(0, away, down, 0));
+            shader.SetFloat("middleHeight", 0.5f);
+            shader.SetFloat("farDistance", 2.2f);
+            shader.SetInt("width", YardPictureBake.TileWidth);
+            shader.SetInt("height", YardPictureBake.TileHeight);
+            shader.SetInt("tileWide", YardPictureBake.TileWidth);
+            shader.SetInt("tileHigh", YardPictureBake.TileHeight);
+            shader.SetInt("printSide", 1);
+        }
+
+        private float4[] Ask(ComputeShader shader, string name)
+        {
+            const int Group = 64;
+            var kernel = shader.FindKernel(name);
+            var results = Buffer(Lanes, Marshal.SizeOf<float4>());
+            shader.SetBuffer(kernel, "results", results);
+            shader.Dispatch(kernel, Lanes / Group, 1, 1);
+            var answers = new float4[Lanes];
+            results.GetData(answers);
+            return answers;
+        }
+
+        private ComputeShader Copy(string path)
+        {
+            var shader = Object.Instantiate(AssetDatabase.LoadAssetAtPath<ComputeShader>(path));
+            _made.Add(shader);
+            return shader;
+        }
+
+        // Clay without any prints of fingers.
+        private Texture2D Flat()
+        {
+            var texture = new Texture2D(1, 1, TextureFormat.RGBAFloat, false, true);
+            texture.SetPixel(0, 0, new Color(0.5f, 0.5f, 0.5f));
+            texture.Apply();
+            _made.Add(texture);
+            return texture;
+        }
+
+        private GraphicsBuffer Buffer(int count, int stride)
+        {
+            var buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, count, stride);
+            buffer.SetData(new byte[count * stride]);
+            _buffers.Add(buffer);
+            return buffer;
+        }
+    }
+}

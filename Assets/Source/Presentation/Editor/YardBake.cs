@@ -49,7 +49,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private static readonly string[] Pictures = { Dock, Around, Lamp };
         private static readonly string[] Sources =
         {
-            ShaderPath, SourceFolder + "YardTrace.hlsl", SourceFolder + "YardFinish.hlsl", Impressions, PartCompiler,
+            ShaderPath, SourceFolder + "YardTrace.hlsl", SourceFolder + "YardAir.hlsl", SourceFolder + "YardFinish.hlsl", Impressions, PartCompiler,
             SourceFolder + "YardBake.cs", SourceFolder + "YardBuffers.cs", SourceFolder + "YardPictureBake.cs",
             SourceFolder + "YardGpuPacer.cs", SourceFolder + "YardGpuCard.cs", SourceFolder + "YardTileCheckpoint.cs",
             SourceFolder + "YardCheck.cs", SourceFolder + "YardDefinition.cs", SourceFolder + "YardImporter.cs",
@@ -100,7 +100,7 @@ namespace SpaceJunkyard.Presentation.Editor
 
         private static void Finish()
         {
-            var report = $"Longest yard compute dispatch (submit to readback): {_pacer.Longest:F1} ms.";
+            var report = $"Longest yard compute dispatch (submit to readback): {_pacer.Longest:F1} ms. By stage: {_pacer.Report}.";
             if (_trial)
             {
                 report = $"Yard GPU trial: {TrialClock.Elapsed.TotalSeconds:F1}s, {_pacer.FinishedPaths:N0} completed paths. {report}";
@@ -223,6 +223,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 throw new InvalidOperationException("The yard changed while it was being read. Start the bake again.");
             }
             using var buffers = new YardBuffers(yard, parts);
+            var air = new YardAirBox(yard);
             var shader = Object.Instantiate(AssetDatabase.LoadAssetAtPath<ComputeShader>(ShaderPath));
             var prints = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
             try
@@ -230,7 +231,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 LoadPrints(prints);
                 if (trial)
                 {
-                    foreach (var request in Trial(shader, buffers, prints, pacer))
+                    foreach (var request in Trial(shader, buffers, prints, air, pacer))
                     {
                         yield return request;
                     }
@@ -240,7 +241,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 var images = new Dictionary<string, byte[]>();
                 var size = preview ? PreviewSize : GameSize;
                 var checkpoint = Path.Combine(PreviewDirectory(asset), preview ? PreviewCheckpointName : CheckpointName);
-                foreach (var request in RenderPictures(windows, images, shader, buffers, prints, size, preview, checkpoint, source, pacer, timer))
+                foreach (var request in RenderPictures(windows, images, shader, buffers, prints, air, size, preview, checkpoint, source, pacer, timer))
                 {
                     yield return request;
                 }
@@ -260,13 +261,14 @@ namespace SpaceJunkyard.Presentation.Editor
             }
         }
 
-        private static IEnumerable<YardGpuWork> Trial(ComputeShader shader, YardBuffers buffers, Texture prints, YardGpuPacer pacer)
+        private static IEnumerable<YardGpuWork> Trial(ComputeShader shader, YardBuffers buffers, Texture prints, YardAirBox air,
+            YardGpuPacer pacer)
         {
             var window = new Vector4(TrialCenter.x, TrialCenter.y,
                 YardDock.Size.x * TrialSize.x / GameSize.x, YardDock.Size.y * TrialSize.y / GameSize.y);
             while (true)
             {
-                using var picture = new YardPictureBake(shader, buffers, prints, window, TrialSize, false, true, pacer, null);
+                using var picture = new YardPictureBake(shader, buffers, prints, air, window, TrialSize, false, true, pacer, null);
                 foreach (var request in picture.Render())
                 {
                     yield return request;
@@ -275,7 +277,7 @@ namespace SpaceJunkyard.Presentation.Editor
         }
 
         private static IEnumerable<YardGpuWork> RenderPictures(Vector4[] windows, Dictionary<string, byte[]> images,
-            ComputeShader shader, YardBuffers buffers, Texture prints, Vector2Int size, bool preview,
+            ComputeShader shader, YardBuffers buffers, Texture prints, YardAirBox air, Vector2Int size, bool preview,
             string checkpoint, string source, YardGpuPacer pacer, Stopwatch timer)
         {
             for (var i = 0; i < windows.Length; ++i)
@@ -290,7 +292,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 Status = $"Baking {name}";
                 Debug.Log(Status);
                 var tiles = checkpoint == null ? null : YardPictureBake.Checkpoint(checkpoint, source, name);
-                using var picture = new YardPictureBake(shader, buffers, prints, windows[i], size, preview, keepKey, pacer, tiles);
+                using var picture = new YardPictureBake(shader, buffers, prints, air, windows[i], size, preview, keepKey, pacer, tiles);
                 foreach (var request in picture.Render())
                 {
                     yield return request;

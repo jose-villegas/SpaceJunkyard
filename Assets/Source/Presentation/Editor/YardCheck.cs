@@ -22,6 +22,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private const double LeastScale = 0.1;
         private const double MostScale = 5;
         private const int MostCopies = 64;
+        private const double MostForward = 0.95;
         private const double Rounding = 0.001;
         // The cosine of a tenth of a degree.
         private const float Straight = 0.9999985f;
@@ -42,6 +43,10 @@ namespace SpaceJunkyard.Presentation.Editor
                 Try(problems, $"Parts[{i}]", () => Lay(yard, entries[i], i, parts, solids));
             }
             Try(problems, nameof(yard.Zone), () => CheckZone(yard, parts, solids, problems));
+            if (yard.Air != null)
+            {
+                Try(problems, nameof(yard.Air), () => AirBox(yard.Air));
+            }
             var lamps = yard.Lamps ?? Array.Empty<YardLamp>();
             for (var i = 0; i < lamps.Length; i++)
             {
@@ -69,6 +74,16 @@ namespace SpaceJunkyard.Presentation.Editor
             Expect(math.all(reach > 0), "Reach needs three positive half sizes.");
             Expect(yard.Zone.Air > 0 && yard.Zone.Air <= Most, "Air must be positive and within the yard.");
             return reach;
+        }
+
+        internal static (float3 Low, float3 High) AirBox(YardAir air)
+        {
+            var low = Vector(air.Low, Most, nameof(air.Low));
+            var high = Vector(air.High, Most, nameof(air.High));
+            Expect(math.all(high > low), "The air's High must lie beyond its Low.");
+            Expect(air.Scattering is >= 0 and <= 1 && air.Absorption is >= 0 and <= 1, "Scattering and Absorption go from 0 to 1.");
+            Expect(math.abs(air.Forward) <= MostForward, "Forward goes from -0.95 to 0.95.");
+            return (low, high);
         }
 
         private static void CheckZone(YardDefinition yard, IReadOnlyDictionary<string, BakedPart> parts,
@@ -156,11 +171,13 @@ namespace SpaceJunkyard.Presentation.Editor
             }
         }
 
+        internal static float ViewTurn(YardDefinition yard) => -math.radians((float)(yard.Turn % FullTurn + YardDock.Yaw));
+
         // The checks and picture use the same placements, with z pointing away along the floor.
         internal static IEnumerable<(float3 Center, float3x3 Turn, float Scale)> Places(YardDefinition yard, YardPart entry)
         {
             Expect(double.IsFinite(yard.Turn), "Turn must be finite.");
-            var view = float3x3.RotateY(-math.radians((float)(yard.Turn % FullTurn + YardDock.Yaw)));
+            var view = float3x3.RotateY(ViewTurn(yard));
             var turn = math.mul(view, Turn(entry));
             var scale = entry.Scale == 0 ? 1 : Within(entry.Scale, LeastScale, MostScale, "Scale");
             var place = Vector(entry.Position, Most, nameof(entry.Position));

@@ -45,30 +45,23 @@ struct Point { float3 at, normal, paint; int glass; };
 struct Pixel
 {
     float4 light;
-#ifdef YARD_UNITY
     float key, squaredLight;
-#else
-    float4 keyPaint, normalWay;
-#endif
     uint seed;
     float lost, transport;
 };
 
-StructuredBuffer<Solid> solids : register(t0);
-StructuredBuffer<Place> places : register(t1);
-StructuredBuffer<Shape> shapes : register(t2);
-StructuredBuffer<Stamp> stamps : register(t3);
-StructuredBuffer<Part> parts : register(t4);
-StructuredBuffer<Light> lights : register(t5);
-StructuredBuffer<Glass> glasses : register(t6);
-StructuredBuffer<Cell> cells : register(t7);
-StructuredBuffer<uint> members : register(t8);
-Texture2D<float4> prints : register(t9);
-RWStructuredBuffer<Pixel> picture : register(u0);
+StructuredBuffer<Solid> solids;
+StructuredBuffer<Place> places;
+StructuredBuffer<Shape> shapes;
+StructuredBuffer<Stamp> stamps;
+StructuredBuffer<Part> parts;
+StructuredBuffer<Light> lights;
+StructuredBuffer<Glass> glasses;
+StructuredBuffer<Cell> cells;
+StructuredBuffer<uint> members;
+Texture2D<float4> prints;
+RWStructuredBuffer<Pixel> picture;
 
-#ifndef YARD_UNITY
-cbuffer Scene : register(b0) {
-#endif
     float3 gridLow;
     uint keys;
     int3 dimensions;
@@ -79,20 +72,10 @@ cbuffer Scene : register(b0) {
     float farDistance;
     float4 camera; // centre x/y, then world units per pixel
     uint width, height, samples, printSide;
-#ifndef YARD_UNITY
-};
-cbuffer Dispatch : register(b1) {
-#endif
     uint pixelStart, pixelCount, sampleStart, sampleCount;
-#ifndef YARD_UNITY
-    uint firstRow;
-};
-#else
     uint tileWide, tileHigh, pilotSamples, resumePaths;
     float sampleWeight, pilotShare;
-#endif
 
-#ifdef YARD_UNITY
 uint2 tilePixel(uint tile, uint pixel)
 {
     uint across = width / tileWide;
@@ -105,7 +88,6 @@ uint pictureIndex(uint2 xy)
     uint tile = (xy.y / tileHigh) * (width / tileWide) + xy.x / tileWide;
     return tile * tileWide * tileHigh + (xy.y % tileHigh) * tileWide + xy.x % tileWide;
 }
-#endif
 
 static const float3 Luminance = float3(.2126, .7152, .0722);
 static const float BrightDot = 9;
@@ -336,6 +318,14 @@ float glint(float3 n, float3 v, float3 l)
     return nl * rough * rough * edge * seen / max(1e-5, 3.14159 * d * d);
 }
 
+float2 rectangleSample(inout uint seed)
+{
+    float vAt = roll(seed), uAt = roll(seed);
+    return float2(uAt, vAt);
+}
+
+#include "YardAir.hlsl"
+
 float3 lightAt(Light light, Point p, float3 v, float weight, bool shiny, float2 uv)
 {
     float du = 2 * uv.x - 1, dv = 2 * uv.y - 1;
@@ -351,14 +341,9 @@ float3 lightAt(Light light, Point p, float3 v, float weight, bool shiny, float2 
     float distance = length(shadow);
     if (distance > .004 && hit(start, shadow / distance, distance - .004, t)) return 0;
     float3 energy = light.color * (weight * outwards * light.area / (way * way));
+    if (airDensity() > 0) energy *= clearAir(p.at, l, way);
     float3 clay = p.paint * energy * (side / 3.14159);
     return shiny ? clay + energy * glint(p.normal, v, l) : clay;
-}
-
-float2 rectangleSample(inout uint seed)
-{
-    float vAt = roll(seed), uAt = roll(seed);
-    return float2(uAt, vAt);
 }
 
 float gives(Light light, Point p)
@@ -406,7 +391,7 @@ struct PathState
 {
     Point p;
     float3 view, throughput, light, key, emission;
-    uint depth;
+    uint depth, air;
 };
 
 PathState startPath(Point p, float3 view)
@@ -422,105 +407,53 @@ PathState startPath(Point p, float3 view)
 bool bounce(inout PathState state, inout uint seed, float pickAt, float4 area)
 {
     Point p = state.p;
-    // Strong emitters already enter through sampled rectangles. Weak emitters have no rectangle.
+    float3 way, start = p.at;
+    // Strong emitters already enter through sampled rectangles, and small ones through sampled directions where they can.
     bool primary = state.depth == 0;
-    if (!primary && p.glass >= 0)
+    if (!state.air)
     {
-        Glass glass = glasses[p.glass];
-        if (!glass.strong) state.light += state.throughput * glass.color;
+        if (!primary && p.glass >= 0)
+        {
+            Glass glass = glasses[p.glass];
+            if (!glass.strong && (!glowRays || glows[p.glass].flux <= 0)) state.light += state.throughput * glass.color;
+        }
+        p.paint = saturate(p.paint);
+        float3 lamp;
+        state.light += state.throughput * direct(p, state.view, primary, seed, lamp, primary ? pickAt : -1, area);
+        if (primary) state.key = lamp;
+        if (glowRays) state.light += state.throughput * glowOn(p, seed);
+        // The cosine-weighted direction cancels the Lambert cosine and PDF.
+        state.throughput *= p.paint;
     }
-    p.paint = saturate(p.paint);
-    float3 lamp;
-    state.light += state.throughput * direct(p, state.view, primary, seed, lamp, primary ? pickAt : -1, area);
-    if (primary) state.key = lamp;
-    // The cosine-weighted direction cancels the Lambert cosine and PDF.
-    state.throughput *= p.paint;
     if (state.depth >= 2)
     {
         float survive = clamp(max(state.throughput.x, max(state.throughput.y, state.throughput.z)), .05, .95);
         if (roll(seed) >= survive) return false;
         state.throughput /= survive;
     }
-    float3 way = scatter(p.normal, seed), start = p.at + p.normal * .03;
+    if (state.air) way = turnInAir(-state.view, seed);
+    else
+    {
+        way = scatter(p.normal, seed);
+        start = p.at + p.normal * .03;
+    }
     float t;
-    if (!hit(start, way, asfloat(0x7f800000u), t)) return false;
-    state.p = pointAt(start + way * t);
-    state.view = -way;
+    bool found = hit(start, way, asfloat(0x7f800000u), t);
     ++state.depth;
+    state.view = -way;
+    Span span = {start, way, 0, found ? t : 1e9, 1};
+    Flight flight = (Flight)0;
+    if (inAir(span)) flight = throughAir(span, seed);
+    state.light += state.throughput * flight.light;
+    if (flight.ends)
+    {
+        state.throughput *= airScattering / airDensity();
+        state.p.at = start + way * flight.t;
+        state.air = 1;
+        return true;
+    }
+    if (!found) return false;
+    state.p = pointAt(start + way * t);
+    state.air = 0;
     return true;
 }
-
-#ifndef YARD_UNITY
-float3 path(Point p, float3 view, inout uint seed, out float3 key, float pickAt = -1, float4 area = 0)
-{
-    PathState state = startPath(p, view);
-    while (bounce(state, seed, pickAt, area)) {}
-    key = state.key;
-    return state.light;
-}
-
-void march(uint3 lane)
-{
-    if (lane.x >= pixelCount) return;
-    uint index = pixelStart + lane.x;
-    uint2 xy = uint2(index % width, firstRow + index / width);
-    uint fromSample = sampleStart;
-    float weight = 1.0 / samples;
-    Pixel pixel;
-    if (sampleStart == 0)
-    {
-        pixel.light = 0;
-        pixel.keyPaint = pixel.normalWay = 0;
-        pixel.lost = pixel.transport = 0;
-        pixel.seed = (xy.y * 73856093u ^ xy.x * 19349663u ^ 0x9e3779b9u) | 1;
-        roll(pixel.seed);
-        roll(pixel.seed);
-        roll(pixel.seed);
-        roll(pixel.seed);
-    }
-    else pixel = picture[index];
-
-    float x = camera.x + (xy.x + .5 - width * .5) * camera.z;
-    float y = camera.y - (xy.y + .5 - height * .5) * camera.w;
-    uint lensSeed = (xy.x * 1597334677u ^ xy.y * 3812015801u ^ 0x85ebca6bu) | 1;
-    roll(lensSeed);
-    roll(lensSeed);
-    float2 rotation = float2(roll(lensSeed), roll(lensSeed));
-    uint lampSeed = (lensSeed ^ 0x94d049bbu) | 1;
-    float pickRotation = roll(lampSeed);
-    float4 areaRotation = float4(roll(lampSeed), roll(lampSeed), roll(lampSeed), roll(lampSeed));
-    for (uint sample = 0; sample < sampleCount; ++sample)
-    {
-        uint sequence = fromSample + sample;
-        // A per-pixel rotated low-discrepancy sequence estimates one pixel box without widening it.
-        float2 offset = frac(rotation + sequence * float2(.754877666, .569840296)) - .5;
-        float across = x + offset.x * camera.z;
-        float along = y + offset.y * camera.w;
-        float3 from = float3(across, middleHeight, 0) + up * along - forward * (farDistance / 2);
-        float way;
-        if (!hit(from, forward, farDistance, way)) continue;
-        Point p = pointAt(from + forward * way);
-        float3 key;
-        // Stratify the primary lamp pick and both rectangles' samples without changing their PDFs.
-        float pick = frac(pickRotation + (reversebits(sequence) >> 8) * (1.0 / 16777216.0));
-        float4 area = frac(areaRotation + sequence * float4(.85667488, .73389186, .62870672, .53859726));
-        float3 light = path(p, -forward, pixel.seed, key, pick, area);
-        float3 emission = p.glass < 0 ? 0 : glasses[p.glass].color;
-        float luminance = dot(Luminance, light);
-        // Preserve the key's share and the hue while suppressing rare, single-sample highlights.
-        float calm = min(1, BrightDot / max(.001, luminance));
-        pixel.lost += max(0, luminance - BrightDot) * weight;
-        pixel.transport += luminance * weight;
-        float3 rgb = light * calm + emission;
-        pixel.light += float4(rgb, 1) * weight;
-        float3 paint = p.glass < 0 ? p.paint : 0;
-        pixel.keyPaint += float4(dot(Luminance, key) * calm, paint) * weight;
-        pixel.normalWay += float4(p.normal, way) * weight;
-    }
-    picture[index] = pixel;
-}
-
-// The standalone workbench compiles this entry point from the same include.
-[numthreads(64, 1, 1)]
-void main(uint3 lane : SV_DispatchThreadID) { march(lane); }
-#endif

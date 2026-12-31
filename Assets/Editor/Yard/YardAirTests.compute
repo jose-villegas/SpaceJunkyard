@@ -1,0 +1,44 @@
+#pragma kernel Clear
+#pragma kernel Once
+#pragma only_renderers d3d11
+
+// Asks the functions of the yard's bake for things that have a known answer. See YardAirTests.
+#include "../../Source/Presentation/Editor/YardTrace.hlsl"
+
+float3 probe, probeWay;
+float probeNear, probeFar;
+uint probeRuns, probeAir;
+RWStructuredBuffer<float4> results;
+
+uint laneSeed(uint lane)
+{
+    uint seed = ((lane + 1) * 747796405u ^ 0x9e3779b9u) | 1;
+    for (uint i = 0; i < 4; ++i) roll(seed);
+    return seed;
+}
+
+// How much light is left between two places, for ways in all directions.
+[numthreads(64, 1, 1)]
+void Clear(uint3 lane : SV_DispatchThreadID)
+{
+    uint seed = laneSeed(lane.x);
+    float3 way = around(float3(0, 0, 1), 1 - 2 * roll(seed), 6.2831853 * roll(seed));
+    results[lane.x] = float4(way, clearAir(probe, way, probeFar));
+}
+
+// The light that reaches the probe after it was scattered once. w is the share of flights that end in the air.
+[numthreads(64, 1, 1)]
+void Once(uint3 lane : SV_DispatchThreadID)
+{
+    uint seed = laneSeed(lane.x);
+    float4 sum = 0;
+    for (uint i = 0; i < probeRuns; ++i)
+    {
+        Span span = {probe, probeWay, probeNear, probeFar, 1};
+        if (!inAir(span)) continue;
+        if (probeAir) span.mass = 1 - exp(-airDensity() * (span.far - span.near));
+        Flight flight = throughAir(span, seed);
+        sum += float4(flight.light, flight.ends);
+    }
+    results[lane.x] = sum / probeRuns;
+}

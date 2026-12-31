@@ -37,7 +37,7 @@ flowchart LR
 | `Name` | Only for a part that shines |
 | `Support` | Only `Platform` and `Arm` may enter the zone, because they carry the ship |
 
-A lamp has no place of its own. It names a part with `On`, and the light leaves the outermost shape of that part, the way its `Out` looks. Below a `Strength` of 5 it only glows, which is all a ring can do. The lamp with `Key` throws the ship's shadow. The game draws that shadow, so the lamp has to be where `YardDock.Lamp` says.
+A lamp has no place of its own. It names a part with `On`, and the light leaves the outermost shape of that part, the way its `Out` looks. Below a `Strength` of 5 it is no rectangle of light but keeps its own shape, and the bake looks for it there. A ring is only found by chance. The lamp with `Key` throws the ship's shadow. The game draws that shadow, so the lamp has to be where `YardDock.Lamp` says.
 
 At build time `YardCheck` refuses an unknown part, tint or lamp colour, a lamp without a part, loose pieces and anything askew without `OffAxis`. The importer checks that `Picture` contains the sharp view.
 
@@ -47,9 +47,29 @@ Select `yard.bay.yard` in the Unity Editor. Start with **20-second GPU trial**. 
 
 Light can bounce across the hall, with Russian roulette ending paths without lowering their average contribution. Pixel samples stay inside one texel, and the light is packed without smoothing. A single-sample luminance limit removes rare bright dots without limiting visible emitters; the log reports how much sampled light it removes. The freshness test compares the inputs and PNGs against the fingerprints recorded at bake time and asks for a rebake when they differ.
 
+### Air
+
+`Air` in the yard's file fills a box along the axes of the yard with thin, even dust:
+
+```json
+"Air": {"Low": [-90, -8.2, -85], "High": [30.5, 66, 24.5], "Scattering": 0.006, "Absorption": 0.00067, "Forward": 0.6}
+```
+
+`Scattering` and `Absorption` say how much of the light that happens to for each unit of the way. One over their sum is the mean free path, 150 here. `Forward` is the g of Henyey and Greenstein. Without `Air` light goes through empty space.
+
+Every way of the light goes through this air: from a lamp to a surface, between two bounces, and to the camera. It can scatter any number of times. No light is added: what shines in the air is missing further on. The box ends without a surface. Its floor should be the deck, because the planet's light is a rectangle just below, and air around that would glow.
+
+- **The ship** stands in front of the picture, so the camera only sees the air behind the middle of the dock. Nothing dims the ship.
+- **Over the opening** the picture is not solid: its alpha is the share of the stars that the air swallows, and its colour is added on top. `Dock.shader` already blends that way.
+- **The key lamp's share** in `Dock lamp.png` is its direct light on a surface after both ways through the air. What it scatters in the air stays when the ship takes that share away, so the ship throws no shadow through the air.
+
+`YardAirTests` compares the shader with answers that are known without it: a slab, one small lamp, and a closed white box. They need Direct3D 11 and are skipped without a graphics device.
+
+Up to a brightness of 2 the pictures hold the light as it is. Above that all three colours shrink alike towards the 4 at which the PNG ends, so a lamp keeps its hue.
+
 The baker uses one compute dispatch at a time. Each kernel starts at the smallest workload and grows or shrinks toward 15 ms, by the slowest dispatch of the last piece of work. A dispatch executes only a few steps of each path; paths still in flight continue in a later dispatch. After a readback, the baker leaves at least as much time idle as that work took. **Lower GPU share** leaves three times as long idle instead; this gives the desktop and other apps more time on the card and takes longer. These pauses are scheduling limits for the baker, not percentages of the GPU reported by Windows. The editor waits for each answer and handles events between two, so it reacts a little slower than usual. Before the first picture each kernel runs once without pixels, so that compiling it is not measured. Asset loading, checkpoint writes, and PNG encoding can still briefly occupy the editor.
 
-If a request takes 100 ms or reports a device or readback error, the baker submits nothing more and names the stage. It cannot retract the one dispatch already on the GPU, so the message comes once that returns or Windows resets the card. A tile, picture or lamp map with empty places is refused. It also refuses to start while scripts are compiling or have errors. Windows' graphics timeout settings stay unchanged. Completed pilot and final tiles are checkpointed in `Library/YardBake`. On retry the baker reuses tiles whose inputs and pixels still match their fingerprints. It updates the game's textures only once all pictures are ready.
+If a request takes 100 ms or reports a device or readback error, the baker submits nothing more and names the stage. The log says for each stage which dispatch was the slowest, how large it was and in which tile. It cannot retract the one dispatch already on the GPU, so the message comes once that returns or Windows resets the card. A tile, picture or lamp map with empty places is refused. It also refuses to start while scripts are compiling or have errors. Windows' graphics timeout settings stay unchanged. Completed pilot and final tiles are checkpointed in `Library/YardBake`. On retry the baker reuses tiles whose inputs and pixels still match their fingerprints. It updates the game's textures only once all pictures are ready.
 
 The [editor baker](../../Assets/Source/Presentation/Editor/YardBake.cs) uses imported parts and a Direct3D 11 GPU with compute and asynchronous readback. It asks Windows for the card with the most memory of its own and stops before the first dispatch if Unity runs on another one, as can happen on a laptop with two. Then start Unity with another `-force-device-index N`; the inspector and Editor log show the card. Baking needs Windows. Without the editor window, run `-batchmode -force-d3d11 -executeMethod SpaceJunkyard.Presentation.Editor.YardBake.Batch -yardTrial` first. The asynchronous batch method exits on its own; omit `-quit` and `-nographics`. After a successful trial, omit `-yardTrial` to bake, or use `-yardPreview` for a preview. `-yardLowShare` selects the lower GPU share. The game's build contains the textures and material.
 

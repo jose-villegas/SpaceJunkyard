@@ -34,6 +34,19 @@ namespace SpaceJunkyard.Tests.Yard
         }
 
         [Test]
+        public void ANewPlaceStartsSmallerAndIsNamed()
+        {
+            var pacer = new YardGpuPacer(false);
+            pacer.Enter("tile 1");
+            pacer.Record(Trace, 800, 15, false);
+            pacer.Enter("tile 2");
+            Assert.AreEqual(400, pacer.Units(Trace, 8192));
+            pacer.Record(Trace, 400, 30, false);
+            pacer.Record(YardGpuStage.Read, 1, 40, false);
+            Assert.AreEqual("Trace 30.0 ms for 400 at tile 2; Read 40.0 ms for 1 at tile 2", pacer.Report);
+        }
+
+        [Test]
         public void PausesAndStops()
         {
             var pacer = new YardGpuPacer(false);
