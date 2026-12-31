@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Shared.Localization;
+using Shared.Odometer;
 using SpaceJunkyard.Presentation;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
@@ -43,6 +44,12 @@ namespace SpaceJunkyard.Tests
         [UnityTearDown]
         public IEnumerator LeaveYard()
         {
+            if (_yard != null)
+            {
+                _yard.FrameAtOnce = false;
+            }
+            _choicesTakeTime?.Invoke();
+            _choicesTakeTime = null;
             if (Application.isPlaying)
             {
                 yield return new ExitPlayMode();
@@ -272,6 +279,7 @@ namespace SpaceJunkyard.Tests
                                 {
                                     Tap("solar.wing");
                                 }
+                                SettleYardNumbers();
                                 yield return null;
                                 yield return null;
                                 yield return Rolled();
@@ -786,6 +794,19 @@ namespace SpaceJunkyard.Tests
             foreach (var part in manager.GetBuffer<ReplacedClay>(ship).ToNativeArray(Allocator.Temp))
             {
                 Assert.IsTrue(manager.Exists(part.Value));
+            }
+        }
+
+        private void SettleYardNumbers()
+        {
+            var hud = Hidden<ShipyardHud>("_hud");
+            var budget = Hidden<YardBudget>("_budget");
+            var cost = _yard.Draft.Specs.Price;
+            Assert.AreEqual(ShipyardHud.Dollars(budget.Cost(cost)), _root.Q<Label>("cost").text);
+            Assert.AreEqual(ShipyardHud.Dollars(budget.Left(cost)), _root.Q<Label>("left").text);
+            foreach (var figure in new[] { "cost", "left", "cargo", "flights" })
+            {
+                Field<NumberDrum>(hud, "_" + figure).Show(_root.Q<Label>(figure).text, direction: 0);
             }
         }
 
