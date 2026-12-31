@@ -243,7 +243,6 @@ MonoBehaviour:
   _ship: {fileID: 8819698026865426746}
   _sky: {fileID: 249781255}
   _scenery: {fileID: 1550380063}
-  _exhaust: {fileID: 8819698026865426752}
   _modules:
   - Part: {fileID: 8819698026865426751}
     Offset: {x: 0.6047959, y: 1.5890218, z: 0.80382323}
@@ -642,11 +641,6 @@ Transform:
 --- !u!4 &8819698026865426751 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6939862887574163559, guid: 91c8fc6646892a54c817763786b09788, type: 3}
-  m_PrefabInstance: {fileID: 8819698026865426745}
-  m_PrefabAsset: {fileID: 0}
---- !u!1 &8819698026865426752 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 9016174984248344116, guid: 91c8fc6646892a54c817763786b09788, type: 3}
   m_PrefabInstance: {fileID: 8819698026865426745}
   m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
