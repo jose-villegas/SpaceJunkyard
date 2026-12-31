@@ -1399,7 +1399,7 @@ namespace SpaceJunkyard.Tests.Screens
             }
             foreach (var label in root.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Shown(item)).ToList())
             {
-                // Words that shrink to fit stop at 11 points, as ShrinkingWordsStopAtElevenPoints makes sure.
+                // Words that shrink to fit stop at 11 points, or at 9 on the ship's tab where the game is enlarged: PanelHeadTests.
                 var smallest = label.resolvedStyle.fontSize;
                 Check(misses, () => Assert.GreaterOrEqual(smallest * dp, 10.95f, $"{where}: '{label.text}' is {smallest} points"));
             }

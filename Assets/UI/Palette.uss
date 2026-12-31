@@ -139,6 +139,8 @@
     --round-row: 15px;
     /* That of the panel, less the 7 between them. */
     --round-avatar: 15px;
+    /* On the tab of a row, 4 inside its corner of 22. */
+    --round-tab: 18px;
     /* A command with its word, and with only its sign. */
     --round-command: 25px;
     --round-command-line: 21px;

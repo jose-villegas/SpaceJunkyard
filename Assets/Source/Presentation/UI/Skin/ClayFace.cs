@@ -34,6 +34,7 @@ namespace SpaceJunkyard.Presentation.UI.Skin
         private IVisualElementScheduledItem _again;
         private IVisualElementScheduledItem _later;
         private Vector2 _stretch = Vector2.one;
+        private FaceShape? _shape;
         private FacePictures.Album _album;
         // The frame from which on it shows its plain colour.
         private int? _flatSince;
@@ -56,6 +57,7 @@ namespace SpaceJunkyard.Presentation.UI.Skin
         internal ClayFace(VisualElement element)
         {
             _element = element;
+            _shape = ClayFaces.ShapeOf(element);
             _draw = Draw;
             _tint = _ => ClayTouch.Tint(_element);
             element.RegisterCallback<CustomStyleResolvedEvent>(_ => Read());
@@ -135,6 +137,15 @@ namespace SpaceJunkyard.Presentation.UI.Skin
             if (_stretch != scale)
             {
                 _stretch = scale;
+                _element.MarkDirtyRepaint();
+            }
+        }
+
+        internal void Shape(FaceShape? shape)
+        {
+            if (!Nullable.Equals(_shape, shape))
+            {
+                _shape = shape;
                 _element.MarkDirtyRepaint();
             }
         }
@@ -258,14 +269,21 @@ namespace SpaceJunkyard.Presentation.UI.Skin
             var flat = _flatSince is { } since ? Time.frameCount - since : 0;
             var refused = false;
             var drawn = album == null ? null
-                : FacePictures.Draw(context, album, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint, _stretch, flat, out refused);
+                : FacePictures.Draw(context, album, _kind, _tone, _face, style.borderTopColor, size, corners, _element.scaledPixelsPerPoint, _stretch, _shape, flat, out refused);
             Refuse(refused);
             if (drawn == null)
             {
                 _flatSince ??= Time.frameCount;
                 var painter = context.painter2D;
                 painter.fillColor = _face;
-                FocusRing.Outline(painter, size, corners);
+                if (_shape is { } shape)
+                {
+                    shape.Outline(painter, size, corners.x);
+                }
+                else
+                {
+                    FocusRing.Outline(painter, size, corners);
+                }
                 painter.Fill();
             }
             else
