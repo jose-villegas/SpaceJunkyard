@@ -91,7 +91,7 @@ namespace SpaceJunkyard.Tests
                     var unit = pe.Q(className: "bead").layout.height / 21;
                     foreach (var far in new[] { 16, 18 })
                     {
-                        pe.Point(pen, centre, centre + Vector2.down * (far * unit), colors, dot: false);
+                        pe.Point(pen, centre, centre + Vector2.down * (far * unit), colors, dot: 0);
                         Assert.AreEqual(PaletteTests.Named("bead-tip"), (Color32)pen.fillColor, "The tip lies on top");
                     }
                 }

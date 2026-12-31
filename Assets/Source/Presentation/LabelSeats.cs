@@ -26,6 +26,8 @@ namespace SpaceJunkyard.Presentation
     internal struct LabelSeat
     {
         internal const float CornerStroke = 4;
+        // The line of Pe or Ap ends here, at the edge of their dot.
+        internal const float DotEdge = 2;
         internal int Key;
         internal LabelSign First;
         internal LabelSign Second;
@@ -80,10 +82,20 @@ namespace SpaceJunkyard.Presentation
             return distance <= stop ? Bead : Mark + delta * (stop / distance);
         }
 
-        // Where the line is drawn to.
-        internal readonly Vector2 LineEnd(bool corners, float markScale)
+        // Where the line is drawn to, and how much of its dot it has there. Pe and Ap are dots already.
+        internal readonly Vector2 LineEnd(bool corners, float markScale, out float dot)
         {
-            return Vector2.Lerp(LeaderEnd(corners, markScale), Letters, LettersShare);
+            var own = LeaderEnd(corners, markScale);
+            var letters = !IsClock && Second == LabelSign.None && (First == LabelSign.Pe || First == LabelSign.Ap);
+            dot = letters ? 0 : 1 - LettersShare;
+            if (LettersShare == 0)
+            {
+                return own;
+            }
+            var other = this;
+            other.Mark = Letters;
+            other.Radius = DotEdge;
+            return Vector2.Lerp(own, other.LeaderEnd(false, markScale), LettersShare);
         }
 
         internal readonly LabelNumber Kind

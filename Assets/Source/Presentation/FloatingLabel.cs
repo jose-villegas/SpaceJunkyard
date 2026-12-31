@@ -367,7 +367,7 @@ namespace SpaceJunkyard.Presentation
 
         // The caller paints this behind the objects the line might cross. A pin is one long tip as far as that will reach.
         internal void Point(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, float scale = 1,
-            float opacity = 1, bool strong = false, bool pin = false, float inkSize = 1, bool dot = true)
+            float opacity = 1, bool strong = false, bool pin = false, float inkSize = 1, float dot = 1)
         {
             if (_tail == null)
             {

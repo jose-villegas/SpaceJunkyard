@@ -341,11 +341,11 @@ namespace SpaceJunkyard.Presentation
             var burning = trip.Phase == TripPhase.Burn || trip.Phase == TripPhase.SecondBurn;
             if (ends.MarkLow)
             {
-                Add(view, Low, LabelSign.Pe, Local(new float3(pe.x, 0, -pe.y)), 0, burning ? ends.Low : null);
+                Add(view, Low, LabelSign.Pe, Local(new float3(pe.x, 0, -pe.y)), LabelSeat.DotEdge, burning ? ends.Low : null);
             }
             if (ends.MarkHigh)
             {
-                Add(view, High, LabelSign.Ap, Local(new float3(ap.x, 0, -ap.y)), 0, burning ? ends.High : null);
+                Add(view, High, LabelSign.Ap, Local(new float3(ap.x, 0, -ap.y)), LabelSeat.DotEdge, burning ? ends.High : null);
             }
         }
 
@@ -608,11 +608,11 @@ namespace SpaceJunkyard.Presentation
                 var size = LabelPresence.Size(_presence[key].Amount, UiMotion.Reduced);
                 var markSize = key == Target ? LabelPresence.Size(TargetInk(seat.Arrow), UiMotion.Reduced) : size;
                 var start = seat.Bead;
-                var stop = seat.LineEnd(key == Target && !seat.Arrow, markSize);
+                var stop = seat.LineEnd(key == Target && !seat.Arrow, markSize, out var dot);
                 if (start != stop)
                 {
                     _labels[key].Point(pen, Point(start), Point(stop), colors, seat.Scale * size, opacity,
-                        _beat.Still && seat.First == _beat.Sign, seat.Pin, inkSize: size);
+                        _beat.Still && seat.First == _beat.Sign, seat.Pin, inkSize: size, dot: dot);
                 }
             }
         }

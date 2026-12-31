@@ -19,7 +19,7 @@ namespace SpaceJunkyard.Presentation
         private const float ShadeSpread = 1.5f;
 
         internal static void Draw(Painter2D pen, Vector2 centre, Vector2 mark, OrbitColors colors, Color face,
-            float scale = 1, float opacity = 1, bool strong = false, bool pin = false, float inkSize = 1, bool dot = true)
+            float scale = 1, float opacity = 1, bool strong = false, bool pin = false, float inkSize = 1, float dot = 1)
         {
             var delta = mark - centre;
             var distance = delta.magnitude;
@@ -39,41 +39,35 @@ namespace SpaceJunkyard.Presentation
                 shade.a *= opacity * (ShadeLayers + 1 - layer) / ShadeDivisor;
                 Tip(pen, centre, direction, side, end, scale, shade, layer * inkSize);
             }
-            if (dot || distance > reach)
+            if (dot > 0 || distance > reach)
             {
                 // Overlap under the opaque tip so its smoothed edge cannot leave a seam.
                 var more = strong ? HighlightWidth : 0;
                 var ink = (InkWidth + more) / 2;
                 var rim = (RimWidth + more) / 2;
-                var round = dot ? DotRadius + more / 2 : 0;
-                Leader(pen, centre, mark, direction, rim * inkSize, (round + rim - ink) * inkSize, dot, colors.Rim * tint);
-                Leader(pen, centre, mark, direction, ink * inkSize, round * inkSize, dot, face * tint);
+                var round = Mathf.Lerp(ink, DotRadius + more / 2, dot);
+                // Without a dot the rim is drawn back, so both reach equally far into the mark and hide little of it.
+                var back = direction * ((rim - ink) * (1 - dot) * inkSize);
+                Leader(pen, centre, mark - back, direction, rim * inkSize, (round + rim - ink) * inkSize, colors.Rim * tint);
+                Leader(pen, centre, mark, direction, ink * inkSize, round * inkSize, face * tint);
             }
             Tip(pen, centre, direction, side, end, scale, colors.BeadTip * tint, 0);
         }
 
-        // Line and dot are one outline. Drawn one over the other, they would show where they meet while the label fades.
+        // The line and its round end are one outline. Drawn one over the other, they would show where they meet while the label fades.
         private static void Leader(Painter2D pen, Vector2 start, Vector2 mark, Vector2 direction, float half, float radius,
-            bool dot, Color color)
+            Color color)
         {
             const int segments = 16;
             var side = new Vector2(-direction.y, direction.x);
             pen.BeginPath();
             pen.MoveTo(start + side * half);
-            if (dot)
+            // From where the edge of the line meets the circle, around its far side.
+            var open = Mathf.Asin(Mathf.Min(1, half / radius));
+            for (var i = 0; i <= segments; i++)
             {
-                // From where the edge of the line meets the dot, around its far side.
-                var open = Mathf.Asin(half / radius);
-                for (var i = 0; i <= segments; i++)
-                {
-                    var angle = Mathf.Lerp(open, 2 * Mathf.PI - open, (float)i / segments);
-                    pen.LineTo(mark - direction * (Mathf.Cos(angle) * radius) + side * (Mathf.Sin(angle) * radius));
-                }
-            }
-            else
-            {
-                pen.LineTo(mark + side * half);
-                pen.LineTo(mark - side * half);
+                var angle = Mathf.Lerp(open, 2 * Mathf.PI - open, (float)i / segments);
+                pen.LineTo(mark - direction * (Mathf.Cos(angle) * radius) + side * (Mathf.Sin(angle) * radius));
             }
             pen.LineTo(start - side * half);
             pen.ClosePath();

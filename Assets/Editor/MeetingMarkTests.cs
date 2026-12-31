@@ -456,7 +456,7 @@ namespace SpaceJunkyard.Tests
             var label = _root.Q("space").Q<FloatingLabel>();
             var board = new VisualElement { pickingMode = PickingMode.Ignore };
             const float mark = 45;
-            var (opacity, dot) = (1f, true);
+            var (opacity, dot) = (1f, 1f);
             try
             {
                 yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 0, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
@@ -488,12 +488,18 @@ namespace SpaceJunkyard.Tests
                 Assert.Less(Light(1.5f, mark - 6), 200, "The rim of the line");
                 Assert.AreEqual(Light(1.5f, mark - 6), Light(2.4f, mark), 8);
 
-                // Where the line ends at a mark, nothing is wider than the line.
-                (opacity, dot) = (1, false);
+                // At a mark that is a dot itself, nothing is wider than the line, and its end is round.
+                (opacity, dot) = (1, 0);
                 board.style.backgroundColor = Color.black;
                 yield return Again();
                 Assert.AreEqual(line, Width(mark - 0.6f), 1.1f / point);
-                Assert.Zero(Width(mark + 1));
+                Assert.Greater(Light(0, mark + 0.2f), 100, "It reaches a little into the mark");
+                Assert.Zero(Width(mark + 1.1f));
+                board.style.backgroundColor = Color.white;
+                yield return Again();
+                Assert.Less(Light(1.9f, mark - 3), 100, "The rim of the line");
+                Assert.Greater(Light(2, mark), 200, "The rim has no corners");
+                Assert.Greater(Light(0, mark + 1.1f), 200, "And reaches no farther than the line");
 
                 IEnumerator Again()
                 {
