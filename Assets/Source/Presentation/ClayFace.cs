@@ -10,8 +10,6 @@ namespace SpaceJunkyard.Presentation
     {
         // The outermost pixels of clay are half clear. What ends this far inside, in points, does not shine through them.
         internal const float Inset = 1;
-        // Between the clay and the frame of what the keys are on, in points.
-        private const float FrameGap = 2;
 
         private static readonly CustomStyleProperty<string> KindName = new("--kind");
         private static readonly CustomStyleProperty<string> ToneName = new("--tone");
@@ -29,6 +27,7 @@ namespace SpaceJunkyard.Presentation
         private FaceKind _kind;
         private FaceTone? _tone;
         private Color _face;
+        private Color _focusRing;
         private bool _pressed;
         private IVisualElementScheduledItem _follow;
         private IVisualElementScheduledItem _again;
@@ -167,6 +166,12 @@ namespace SpaceJunkyard.Presentation
         private void Read()
         {
             var style = _element.customStyle;
+            style.TryGetValue(FocusRing.Ink, out var ring);
+            if (ring != _focusRing)
+            {
+                _focusRing = ring;
+                _element.MarkDirtyRepaint();
+            }
             var face = default(Color);
             var kind = style.TryGetValue(KindName, out var kindName) && style.TryGetValue(FaceName, out face) ? Skin.Find(kindName) : null;
             var tone = kind != null && style.TryGetValue(ToneName, out var toneName) ? Skin.Tone(toneName) : null;
@@ -193,13 +198,15 @@ namespace SpaceJunkyard.Presentation
         {
             size = _element.layout.size;
             var style = _element.resolvedStyle;
-            corners = new Vector4(style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius);
-            if (size.x > 0 && size.y > 0)
-            {
-                corners = Vector4.Min(Vector4.one * (Mathf.Min(size.x, size.y) / 2), corners);
-            }
+            corners = DrawnCorners(size, new Vector4(style.borderTopLeftRadius, style.borderTopRightRadius,
+                style.borderBottomRightRadius, style.borderBottomLeftRadius));
             // A sign on a face has none of its own.
             return _kind != null && _face.a > 0;
+        }
+
+        internal static Vector4 DrawnCorners(Vector2 size, Vector4 corners)
+        {
+            return size.x > 0 && size.y > 0 ? Vector4.Min(Vector4.one * (Mathf.Min(size.x, size.y) / 2), corners) : corners;
         }
 
         private void Prepare()
@@ -241,7 +248,7 @@ namespace SpaceJunkyard.Presentation
                 DrawFace(context, size, corners, style);
             }
             DrawSign(context, size, style, _kind.Broad > 0);
-            DrawEdge(context, size, corners, style);
+            DrawEdge(context.painter2D, size, corners, style);
         }
 
         private void DrawFace(MeshGenerationContext context, Vector2 size, Vector4 corners, IResolvedStyle style)
@@ -257,7 +264,7 @@ namespace SpaceJunkyard.Presentation
                 _flatSince ??= Time.frameCount;
                 var painter = context.painter2D;
                 painter.fillColor = _face;
-                Outline(painter, 0, size, corners);
+                FocusRing.Outline(painter, size, corners);
                 painter.Fill();
             }
             else
@@ -299,32 +306,16 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Its edge is the frame of what the keys are on, and lies around the clay, where it shows on every colour.
-        private static void DrawEdge(MeshGenerationContext context, Vector2 size, Vector4 corners, IResolvedStyle style)
+        private void DrawEdge(Painter2D painter, Vector2 size, Vector4 corners, IResolvedStyle style)
         {
-            var width = style.borderLeftWidth;
-            if (width <= 0 || style.borderLeftColor.a <= 0)
+            if (_focusRing.a > 0)
             {
-                return;
+                FocusRing.Draw(painter, size, corners, _focusRing);
             }
-            var away = FrameGap + width / 2;
-            var painter = context.painter2D;
-            painter.lineWidth = width;
-            painter.strokeColor = style.borderLeftColor;
-            Outline(painter, away, size, corners);
-            painter.Stroke();
-        }
-
-        private static void Outline(Painter2D painter, float away, Vector2 size, Vector4 corners)
-        {
-            var (left, top, right, bottom) = (-away, -away, size.x + away, size.y + away);
-            var round = corners + Vector4.one * away;
-            painter.BeginPath();
-            painter.MoveTo(new Vector2(left + round.x, top));
-            painter.ArcTo(new Vector2(right, top), new Vector2(right, bottom), round.y);
-            painter.ArcTo(new Vector2(right, bottom), new Vector2(left, bottom), round.z);
-            painter.ArcTo(new Vector2(left, bottom), new Vector2(left, top), round.w);
-            painter.ArcTo(new Vector2(left, top), new Vector2(right, top), round.x);
-            painter.ClosePath();
+            else if (style.borderLeftWidth > 0 && style.borderLeftColor.a > 0)
+            {
+                FocusRing.Draw(painter, size, corners, style.borderLeftColor, style.borderLeftWidth);
+            }
         }
 
         private static float Place(BackgroundPosition position, float room)

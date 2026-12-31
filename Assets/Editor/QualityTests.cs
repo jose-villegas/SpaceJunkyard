@@ -258,11 +258,11 @@ namespace SpaceJunkyard.Tests
 #endif
 
         // A second place that decides by the device would not follow the levels. What is listed asks for something else: the
-        // x of a message, the size of touch controls and the safe area, a picture's format, and the level that part pictures
-        // are baked at.
+        // x of a message, the size of touch controls and the safe area, a picture's format, whether the graphics card can draw
+        // the engine flames at all, and the level that part pictures are baked at.
         [TestCase(@"QualitySettings", "PartThumbnailBake.cs", "PictureQuality.cs", "Quality.cs")]
         [TestCase(@"isMobilePlatform", "ClayWorkshop.cs", "PopUp.cs", "Quality.cs", "SafeArea.cs", "UiSize.cs")]
-        [TestCase(@"SystemInfo", "ShipPicture.cs")]
+        [TestCase(@"SystemInfo", "EngineFlameSystem.cs", "ShipPicture.cs")]
         [TestCase(@"(renderScale|shadowDistance|mainLightShadowmapResolution|volumeProfile)", "PictureQuality.cs")]
         [TestCase(@"antialiasing", "ClayWorkshop.cs", "PartThumbnailBake.cs", "ShipPicture.cs", "Shipyard.cs")]
         public void NothingElseDecidesAboutQuality(string word, params string[] files)

@@ -13,6 +13,7 @@ Shader "SpaceJunkyard/Space Mark"
         _CoveredPlace ("Its place on the square", Vector) = (1,1,0,0)
         _CoveredTint ("How much darker", Color) = (1,1,1,1)
         _Ball ("Of a roll: the radius of the dot on its square", Float) = 0
+        _Opacity ("Visibility", Range(0, 1)) = 1
     }
 
     SubShader
@@ -35,6 +36,7 @@ Shader "SpaceJunkyard/Space Mark"
             float4 _CoveredPlace;
             half4 _CoveredTint;
             float _Ball;
+            half _Opacity;
         CBUFFER_END
 
         struct Varyings
@@ -102,8 +104,9 @@ Shader "SpaceJunkyard/Space Mark"
                 half cover;
                 float2 at = Clay(i, cover);
                 half4 clay = SAMPLE_TEXTURE2D(_Full, sampler_Full, at * _FullPlace.xy + _FullPlace.zw);
-                clip(clay.a * cover - 0.01);
-                return Finished(half4(clay.rgb, clay.a * cover));
+                half alpha = clay.a * cover * _Opacity;
+                clip(alpha - 0.01);
+                return Finished(half4(clay.rgb, alpha));
             }
             ENDHLSL
         }
@@ -127,7 +130,7 @@ Shader "SpaceJunkyard/Space Mark"
                 half cover;
                 float2 at = Clay(i, cover);
                 half4 clay = SAMPLE_TEXTURE2D(_Covered, sampler_Covered, at * _CoveredPlace.xy + _CoveredPlace.zw) * _CoveredTint;
-                return Finished(half4(clay.rgb, clay.a * cover));
+                return Finished(half4(clay.rgb, clay.a * cover * _Opacity));
             }
             ENDHLSL
         }

@@ -127,7 +127,7 @@ namespace SpaceJunkyard.Presentation
             var turn = _rig.transform.rotation;
             Look.Step(seconds, Quaternion.Inverse(turn) * planet, _bridge.PlanetRadius);
             Show();
-            _marks.Project(planet - turn * _place);
+            _marks.Project(planet - turn * _place, seconds);
             _labels.Update();
         }
 

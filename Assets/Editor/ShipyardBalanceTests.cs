@@ -33,7 +33,7 @@ namespace SpaceJunkyard.Tests
                 yield return Within(3, () => HasBalancePixels(screen, image));
                 yield return Within(3, () => CommonArrowDrawn(screen, image));
                 Assert.IsTrue(BalanceMark("shaft").GetComponent<Renderer>().enabled);
-                // It can be seen before it has grown to its length.
+                // It has its colour before it has grown to its length.
                 yield return Within(3, () => BalanceMark("tip").localPosition.magnitude + BalanceMark("tip").localScale.x / 2 -
                     YardBalanceMarks.BallSize / 2 > YardBalanceMarks.BallSize);
 

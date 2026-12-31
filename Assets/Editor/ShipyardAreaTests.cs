@@ -589,7 +589,7 @@ namespace SpaceJunkyard.Tests
             {
                 yield return UsePhone(screen);
                 // At the farthest view, a beam pulled from the tray still lands under the finger.
-                StartOver();
+                yield return StartOver();
                 var middle = _root.panel.visualTree.layout.size / 2;
                 for (var i = 0; i < 40; i++)
                 {
@@ -614,7 +614,7 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             Assert.AreEqual("All systems fitted", Status());
             Press("save");
-            StartOver();
+            yield return StartOver();
             OpenSaved();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             yield return Settle();
