@@ -8,7 +8,6 @@ using Shared.Press;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Skin;
 using SpaceJunkyard.Presentation.Yard;
-using SpaceJunkyard.Tests.Screens;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -29,7 +28,7 @@ namespace SpaceJunkyard.Tests.UI.Skin
             {
                 yield return new ExitPlayMode();
             }
-            ShipyardTests.RemoveDraftFolder(ref _folder);
+            SpaceJunkyardTests.RemoveDraftFolder(ref _folder);
         }
 
         [UnityTest]
@@ -88,7 +87,7 @@ namespace SpaceJunkyard.Tests.UI.Skin
             yield return null;
             GameHaptics.Use(new Haptics(_motor, () => Time.realtimeSinceStartupAsDouble));
             var host = GameObject.Find("Shipyard");
-            ShipyardTests.UseDraftFolder(host.GetComponent<Shipyard>(), ref _folder);
+            SpaceJunkyardTests.UseDraftFolder(host.GetComponent<Shipyard>(), ref _folder);
             var root = host.GetComponent<UIDocument>().rootVisualElement;
             var pressed = 0;
             foreach (var button in root.Query<Button>().ToList().Where(Shown))

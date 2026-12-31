@@ -1,3 +1,4 @@
+using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Spacing;
 using Unity.Burst;
 using Unity.Collections;
@@ -8,6 +9,7 @@ using Unity.Transforms;
 namespace SpaceJunkyard.World.Garbage.Spawning
 {
     [UpdateAfter(typeof(GarbagePatchActivatorSystem))]
+    [UpdateBefore(typeof(OrbiterPointUpdateSystem))]
     [UpdateBefore(typeof(TransformSystemGroup))]
     public partial struct GarbageSpawnSystem : ISystem
     {

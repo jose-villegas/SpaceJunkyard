@@ -464,7 +464,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3453059363e2ea242b0a87f6f1338650, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.Yard.Shipyard
+  m_EditorClassIdentifier: SpaceJunkyard.Presentation::SpaceJunkyard.Presentation.Yard.Shipyard
   _shell: {fileID: 654259755309227724}
   _sky: {fileID: 249781255}
   _dockPicture: {fileID: 731204512}

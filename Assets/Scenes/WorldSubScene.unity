@@ -1294,7 +1294,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e172c26606fa67e4b9be086ac3b689ca, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Garbage.ShipSelectionAuthoring
+  m_EditorClassIdentifier: SpaceJunkyard::SpaceJunkyard.World.Garbage.ShipSelectionAuthoring
   _ship: {fileID: 1524346265, guid: b41f6d2a7c0e4d53a9e8c17f52d06b3e, type: 3}
   _body: {fileID: 1616912166}
   _economy: {fileID: 11400000, guid: 7d93e0c4b2a64f1b8c5de6f0a1937b48, type: 2}

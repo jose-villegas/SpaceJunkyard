@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Clay;
-using SpaceJunkyard.Presentation.Flight;
+using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.Yard.Checks;
 using SpaceJunkyard.World.Ships;

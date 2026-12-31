@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d47e57c43f0b427589365a8714339107, type: 3}
   m_Name: Modules
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Ships.ShipCatalog
+  m_EditorClassIdentifier: SpaceJunkyard::SpaceJunkyard.World.Ships.ShipCatalog
   _modules:
   - Id: hull.command
     Root: 1

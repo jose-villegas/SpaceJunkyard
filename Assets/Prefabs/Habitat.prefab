@@ -103,7 +103,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b8e9e884d9cdd7d4da28b147731bedc8, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Garbage.CargoBuyerAuthoring
+  m_EditorClassIdentifier: SpaceJunkyard::SpaceJunkyard.World.Garbage.CargoBuyerAuthoring
   _dockDistance: 3.5
   _economy: {fileID: 11400000, guid: 7d93e0c4b2a64f1b8c5de6f0a1937b48, type: 2}
 --- !u!114 &7340912586617045128
@@ -117,5 +117,5 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1e6fb7d3a94c4c28b05fd8e2790a6c1d, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.World.Ships.ShipBuilderAuthoring
+  m_EditorClassIdentifier: SpaceJunkyard::SpaceJunkyard.World.Ships.ShipBuilderAuthoring
   _economy: {fileID: 11400000, guid: 7d93e0c4b2a64f1b8c5de6f0a1937b48, type: 2}

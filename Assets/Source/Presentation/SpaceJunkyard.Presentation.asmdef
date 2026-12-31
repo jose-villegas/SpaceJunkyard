@@ -1,0 +1,26 @@
+{
+    "name": "SpaceJunkyard.Presentation",
+    "references": [
+        "SpaceJunkyard",
+        "SpaceJunkyard.Labels",
+        "SpaceJunkyard.Clay",
+        "SpaceJunkyard.UI",
+        "Unity.Burst",
+        "Unity.Collections",
+        "Unity.Entities",
+        "Unity.Entities.Graphics",
+        "Unity.InputSystem",
+        "Unity.Mathematics.Extensions",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.Transforms",
+        "Shared.Baiyuandian",
+        "Shared.Cheats",
+        "Shared.IntroVideo",
+        "Shared.Localization",
+        "Shared.Odometer",
+        "Shared.Press",
+        "Shared.Sound",
+        "Shared.Persistence"
+    ]
+}

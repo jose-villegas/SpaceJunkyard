@@ -239,7 +239,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 85119554a1969274b85607ebcef50e50, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceJunkyard.Presentation.Workshop.ClayStudy
+  m_EditorClassIdentifier: SpaceJunkyard.Presentation::SpaceJunkyard.Presentation.Workshop.ClayStudy
   _ship: {fileID: 8819698026865426746}
   _sky: {fileID: 249781255}
   _scenery: {fileID: 1550380063}
