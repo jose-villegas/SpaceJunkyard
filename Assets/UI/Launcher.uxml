@@ -1,7 +1,9 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Palette.uss" />
     <Style src="Buttons.uss" />
+    <Style src="Signs.uss" />
     <Style src="Launcher.uss" />
+    <Style src="Question.uss" />
     <SpaceJunkyard.Presentation.SafeArea name="menu">
         <ui:VisualElement name="home">
             <ui:VisualElement name="title">
@@ -54,20 +56,6 @@
                 <ui:VisualElement name="language-header">
                     <ui:Label name="language-title" />
                     <ui:Button name="language-close" tabindex="1" class="plain" />
-                </ui:VisualElement>
-            </ui:VisualElement>
-        </SpaceJunkyard.Presentation.SafeArea>
-    </ui:VisualElement>
-    <!-- Asked before a new game takes the place of one that is not saved. -->
-    <ui:VisualElement name="question">
-        <SpaceJunkyard.Presentation.SafeArea name="question-safe">
-            <ui:VisualElement name="question-card">
-                <ui:Label name="question-ask" />
-                <ui:Label name="question-note" />
-                <ui:VisualElement name="question-answers">
-                    <ui:Button name="question-save" class="does-go" />
-                    <ui:Button name="question-cancel" class="plain" />
-                    <ui:Button name="question-lose" class="does-take" />
                 </ui:VisualElement>
             </ui:VisualElement>
         </SpaceJunkyard.Presentation.SafeArea>

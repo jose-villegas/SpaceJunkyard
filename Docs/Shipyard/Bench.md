@@ -51,6 +51,8 @@ How they stand on the clay is told in [Parts](Parts.md#copies-on-the-clay).
 - **From picking up to letting go is one undo step.** One that comes to nothing leaves none. There are 64 steps.
 - **A part takes along what hangs on it:** everything that would not reach the hull without it (`ShipLoad`). Places are worked out from where it was picked up, so small moves never add up to an error.
 - **Undo is free.** Reset asks first, and Undo brings the design back. For a new ship it keeps the name.
+- Reset, Delete and the development-only overwrite of a cheated design use the same `Question` card as the launcher and flight. Focus starts on Cancel. Back, Escape or lifting a tap beside the card dismisses it; the keys return to the opener or the row now in its place.
+- The question, launcher choices and part filters use `FocusRing`. It draws outside the clay using the same capped corner radii as the face, so it leaves the layout alone.
 - **While a part is held, the view keeps its size.** Otherwise it would slide out from under the finger.
 - **The view draws back on its own** until every part is clear of the panels. On a small phone the tray and the design panel fold away, one at a time if both do not fit.
 - **The camera shifts, and the ship turns.** The dock is one picture and fits only one direction.

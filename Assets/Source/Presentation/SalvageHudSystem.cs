@@ -305,13 +305,20 @@ namespace SpaceJunkyard.Presentation
 
         private void IncludeStation(Entity station, float3 center)
         {
-            if (!SystemAPI.HasComponent<Disabled>(station) &&
-                SystemAPI.TryGetComponent<RenderBounds>(station, out var bounds) &&
-                SystemAPI.TryGetComponent<LocalToWorld>(station, out var world))
+            if (TryBall(station, out var ball))
             {
-                var radius = math.length(bounds.Value.Extents) * math.length(world.Value.c0.xyz);
-                Stations.Add(new float4(math.transform(world.Value, bounds.Value.Center) - center, radius));
+                Stations.Add(ball - new float4(center, 0));
             }
+        }
+
+        // Around all of a station that is there: its middle in the world, and its radius.
+        private bool TryBall(Entity station, out float4 ball)
+        {
+            // Not &&, as both have to be read for the sum below.
+            var there = !SystemAPI.HasComponent<Disabled>(station) & SystemAPI.TryGetComponent<RenderBounds>(station, out var bounds) &
+                SystemAPI.TryGetComponent<LocalToWorld>(station, out var world);
+            ball = new float4(math.transform(world.Value, bounds.Value.Center), math.length(bounds.Value.Extents) * math.length(world.Value.c0.xyz));
+            return there;
         }
 
         private void UpdateBurn(Entity entity)
@@ -403,7 +410,18 @@ namespace SpaceJunkyard.Presentation
             {
                 trip.TargetBody = target.Body;
                 trip.Destination = ReadDestination(trip.Goal, trip.Anchor, trip.Ship);
+                trip.Reach = trip.Goal == TripGoal.Pocket ? patch.PatchSize : ReachOfStation(trip);
             }
+        }
+
+        private float ReachOfStation(in TripSnapshot trip)
+        {
+            if (!SystemAPI.TryGetComponent<GarbageSpawnControl>(trip.Anchor, out var source) || !TryBall(source.Station, out var ball))
+            {
+                return 0;
+            }
+            var center = SystemAPI.GetComponent<LocalToWorld>(trip.Ship).Position - trip.Orbit.CalculateCurrentEllipticalPosition(default);
+            return math.distance(center + trip.Destination.CalculateCurrentEllipticalPosition(default), ball.xyz) + ball.w;
         }
 
         private Orbiter ReadDestination(TripGoal goal, Entity target, Entity entity)

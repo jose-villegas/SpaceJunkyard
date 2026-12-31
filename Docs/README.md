@@ -23,7 +23,7 @@ flowchart TB
 | **Tests** | [Assets/Editor](../Assets/Editor) | Rules in small ECS worlds, and whole scenes in Play Mode |
 | **Shared packages** | [manifest.json](../Packages/manifest.json) | Sound, vibration, saving, languages, cheats: `com.sharedkit.*` |
 
-There are no assembly definitions, so only review keeps the simulation free of the presentation.
+`SpaceJunkyard.Labels` keeps the shared label motion separate from game code. Elsewhere, review keeps the simulation free of the presentation.
 
 ## One step of the flight
 

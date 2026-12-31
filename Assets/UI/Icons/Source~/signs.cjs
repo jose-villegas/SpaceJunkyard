@@ -1,8 +1,8 @@
 // Draws the signs of the yard's tools, of its filter and of the balance button, white on clear. One sign is 96 x 96. A strip has 16 of
 // them side by side: a tool turning from its first state (left) to its second (right), eased at both ends.
 //
-//   npm install @resvg/resvg-js@2.6.2      in any folder outside the project, named by NODE_PATH
-//   node signs.cjs ..
+//   Install the pinned tools and set NODE_PATH as described in Docs/Setup/Generated.md.
+//   node signs.cjs .. --shipped
 //
 // The six arrows-*.svg beside this file are the approved drawings. Both ends of a strip must be exactly these.
 const { Resvg } = require('@resvg/resvg-js')
@@ -70,10 +70,24 @@ const Balance = { balance: 'balance-gizmo', 'balance-tools': 'visibility-buildin
 
 const inside = name => fs.readFileSync(path.join(__dirname, name + '.svg'), 'utf8').replace(/<!--[^]*?-->/g, '')
   .replace(/^[^]*?<svg[^>]*>|<\/svg>\s*$/g, '').replace(/>\s+</g, '><').trim()
+const shipped = process.argv.includes('--shipped')
 const draw = (file, bodies) => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${24 * bodies.length} 24" fill="none" stroke="#ffffff" color="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">` +
     bodies.map((body, i) => `<g transform="translate(${24 * i} 0)">${body}</g>`).join('') + '</svg>'
   fs.writeFileSync(path.join(process.argv[2], file + '.png'), new Resvg(svg, { fitTo: { mode: 'height', value: 96 } }).render().asPng())
+}
+
+if (process.argv[3] === 'balance') {
+  for (const [file, source] of Object.entries(Balance)) draw(file, [inside(source)])
+  process.exit(0)
+}
+if (process.argv[3] === 'marks') {
+  for (const name of ['ball', 'shaft', 'tip', 'toward', 'away', 'load']) draw(name, [inside(`mark-${name}`)])
+  draw('thrust-fault', [
+    ...['shaft', 'tip', 'gap', 'towards', 'away'].map(name => inside(`mark-thrust-${name}`)),
+    ...['shaft', 'tip', 'toward', 'away', 'idle'].map(name => inside(`mark-${name}`))
+  ])
+  process.exit(0)
 }
 
 for (const [tool, sign] of Object.entries(Tools)) {
@@ -82,6 +96,8 @@ for (const [tool, sign] of Object.entries(Tools)) {
     if (frame !== inside(`arrows-${tool}-${Ends[tool][end]}`)) throw new Error(`${tool}: ${Ends[tool][end]} is not the approved drawing`)
   }
   draw('tool-' + tool, [inside(`arrows-${tool}-${Alone[tool]}`)])
-  draw(`tool-${tool}-turning`, frames)
+  if (!shipped) draw(`tool-${tool}-turning`, frames)
 }
-for (const [file, source] of Object.entries({ ...Balance, funnel: 'funnel' })) draw(file, [inside(source)])
+for (const [file, source] of Object.entries(shipped ? { funnel: 'funnel' } : { ...Balance, funnel: 'funnel' })) {
+  draw(file, [inside(source)])
+}

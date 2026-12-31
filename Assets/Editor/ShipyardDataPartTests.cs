@@ -6,7 +6,6 @@ using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Ships;
 using Unity.Entities;
 using Unity.Mathematics;
-using Unity.Transforms;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -38,6 +37,7 @@ namespace SpaceJunkyard.Tests
             Hands("Count", 2);
             Press(DataParts.Engine);
             Hands("Count", 1);
+            _yard.FinishTaps();
             AssertJoin(true);
             Press("blend");
             AssertJoin(false);
@@ -47,8 +47,8 @@ namespace SpaceJunkyard.Tests
             {
                 Press(id);
             }
-            AssertSpecs("$800", "$200", "24", "3");
             yield return Settle();
+            AssertSpecs("$800", "$200", "24", "3");
             Assert.AreEqual("All systems fitted", Status());
 
             var loose = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint));
@@ -64,7 +64,7 @@ namespace SpaceJunkyard.Tests
             PressFlight("speed-120");
             yield return TestClock.Trip(60, () => _flight.Q("collect").enabledSelf);
             OrderFlight("collect");
-            yield return TestClock.Trip(60, () => Stretch(ship) > 4.99f);
+            yield return TestClock.Trip(60, () => World.GetComponentData<EngineExhaust>(ship).Visible);
             CheckFlames(ship, engines);
             yield return TestClock.Trip(120, () => World.GetComponentData<ShipCargo>(ship).Count > 0 &&
                 World.GetComponentData<Collector>(ship).Phase == CollectionPhase.Idle);
@@ -82,23 +82,17 @@ namespace SpaceJunkyard.Tests
             CheckFlames(ship, refitted.Parts.Where(part => part.Id == DataParts.Engine).ToArray());
         }
 
-        // How long the first flame is, 1 as it is modelled.
-        private static float Stretch(Entity ship)
-        {
-            return World.GetComponentData<PostTransformMatrix>(World.GetBuffer<ExhaustPlume>(ship)[0].Flame).Value.c0.x;
-        }
-
-        // The place where the plume is modelled to leave a nozzle is at the part's own, however long the flame is.
+        // The flame starts at the part's own nozzle, however long it is.
         private static void CheckFlames(Entity ship, ShipPart[] engines)
         {
-            var plumes = World.GetBuffer<ExhaustPlume>(ship);
+            var plumes = World.GetBuffer<EngineNozzle>(ship);
+            var drive = World.GetBuffer<ShipEngine>(ship);
             Assert.AreEqual((2, 2), (engines.Length, plumes.Length));
             for (var i = 0; i < engines.Length; i++)
             {
-                var (engine, flame) = (engines[i], plumes[i].Flame);
-                var pose = math.mul(World.GetComponentData<LocalTransform>(flame).ToMatrix(),
-                    World.GetComponentData<PostTransformMatrix>(flame).Value);
-                AssertNear(engine.Position + engine.Rotation * Vector3.right * DataParts.Nozzle, math.transform(pose, new float3(1.05f, 0, 0)));
+                var (engine, nozzle) = (engines[i], plumes[i]);
+                AssertNear(engine.Position + engine.Rotation * Vector3.right * DataParts.Nozzle, nozzle.Root);
+                Assert.Greater(EngineNozzle.Length(drive[nozzle.Engine].Throttle), 0);
             }
         }
     }

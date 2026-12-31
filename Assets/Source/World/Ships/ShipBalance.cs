@@ -6,7 +6,8 @@ namespace SpaceJunkyard.World.Ships
 {
     // Which way a design flies and how hard each engine pushes. Forward is the direction with the largest balanced push,
     // though the hull's own axes are preferred. Both are set once for the design and are in balance at every load: the
-    // centre of mass always lies between those of four loads, tanks full or empty and holds full or empty.
+    // centre of mass always lies between those of four loads, tanks full or empty and holds full or empty. Only where no
+    // throttles do, the engines lean their push as well, and as little as will do.
     internal struct ShipBalance
     {
         // Both ways along each of the hull's.
@@ -18,6 +19,12 @@ namespace SpaceJunkyard.World.Ships
         private const int Level = 36;
         // Less push than this is rounding.
         private const double Least = 0.01;
+        // Engines that cancel each other out more than this give no direction to begin from.
+        private const double LeastSum = 0.05;
+        // 10 degrees.
+        private const double MostLean = math.PI_DBL / 18;
+        // Each halves what the least lean may still be off by, which ends below a tenth of a degree.
+        private const int LeanSteps = 7;
 
         // From the command hull. Zero without a balanced push.
         internal double3 Forward;
@@ -46,31 +53,72 @@ namespace SpaceJunkyard.World.Ships
         }
 
         // Fastest is the burn of the strongest engine alone. The search gives up between two directions once stop holds
-        // anything but zero, and its answer is then worth nothing.
+        // anything but zero, and its answer is then worth nothing. Ways takes the direction in which each engine pushes.
         internal static ShipBalance Find(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres, double fastest,
-            Span<double> throttles, Span<int> stop)
+            Span<double> throttles, Span<double3> ways, Span<int> stop)
         {
-            var search = new Search(engines, centres, throttles, stackalloc double3[64]);
-            for (var i = 0; i < Axes && !Stopped(stop); i++)
+            var search = new Search(engines, centres, throttles, ways, stackalloc double3[64]);
+            LookEverywhere(ref search, engines, stop);
+            if (!search.Flies() && engines.Length > 0 && !Stopped(stop))
+            {
+                search.Lean(MostLean);
+                LookEverywhere(ref search, engines, stop);
+                LeanLess(ref search, engines, stop);
+            }
+            return Stopped(stop) ? default : search.Finish(fastest);
+        }
+
+        // If any balanced push will do, it ends with the first.
+        private static void LookEverywhere(ref Search search, ReadOnlySpan<Engine> engines, Span<int> stop, bool any = false)
+        {
+            for (var i = 0; i < Axes && !Ends(search, stop, any); i++)
             {
                 var axis = Axis(i, out var favour);
                 search.Look(axis, favour);
             }
             // Different starts lead to different directions, and a ship that only just balances is found from few of them.
             var sum = search.Sum(false);
-            if (math.length(sum) > 0.05 && !Stopped(stop))
+            if (math.length(sum) > LeastSum && !Ends(search, stop, any))
             {
                 search.Climb(math.normalize(sum));
             }
-            for (var i = 0; i < engines.Length && !Stopped(stop); i++)
+            for (var i = 0; i < engines.Length && !Ends(search, stop, any); i++)
             {
                 search.Climb(math.normalize(engines[i].Push));
             }
-            for (var i = 0; i < Around + Level && !Stopped(stop); i++)
+            for (var i = 0; i < Around + Level && !Ends(search, stop, any); i++)
             {
                 search.Climb(Start(i));
             }
-            return Stopped(stop) ? default : search.Finish(fastest);
+        }
+
+        private static bool Ends(in Search search, Span<int> stop, bool any)
+        {
+            return Stopped(stop) || any && search.Flies();
+        }
+
+        // The direction found last mostly still does with less lean. Where it does not, another one may, such as that of fewer
+        // engines, so a lean is only too little once all directions have failed.
+        private static void LeanLess(ref Search search, ReadOnlySpan<Engine> engines, Span<int> stop)
+        {
+            var (little, enough) = (0.0, MostLean);
+            for (var i = 0; i < LeanSteps && search.Flies() && !Stopped(stop); i++)
+            {
+                var lean = (little + enough) / 2;
+                var before = search;
+                search.Follow(lean);
+                LookEverywhere(ref search, engines, stop, any: true);
+                if (search.Flies())
+                {
+                    enough = lean;
+                }
+                else
+                {
+                    little = lean;
+                    search = before;
+                }
+            }
+            search.Lean(enough);
         }
 
         // A quick look along the hull's axes and along the engines, all together and the first ones alone. A ship that only just
@@ -97,6 +145,24 @@ namespace SpaceJunkyard.World.Ships
             return math.length(sum) > Least && Throttles.Solve(engines, centres, math.normalize(sum), throttles) > Least;
         }
 
+        // The same with engines that lean. No direction is known beforehand then, so it follows the push from there.
+        internal static bool FliesLeaningAtOnce(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres)
+        {
+            var search = new Search(engines, centres, stackalloc double[engines.Length], stackalloc double3[engines.Length],
+                stackalloc double3[FewEngines + 1]);
+            search.Lean(MostLean);
+            var sum = search.Sum(false);
+            if (math.length(sum) > Least)
+            {
+                search.Climb(math.normalize(sum));
+            }
+            for (var i = 0; i < math.min(engines.Length, FewEngines) && !search.Flies(); i++)
+            {
+                search.Climb(math.normalize(engines[i].Push));
+            }
+            return search.Flies();
+        }
+
         private static bool Stopped(Span<int> stop)
         {
             return Volatile.Read(ref stop[0]) != 0;
@@ -121,14 +187,19 @@ namespace SpaceJunkyard.World.Ships
             private readonly ReadOnlySpan<Engine> _engines;
             private readonly ReadOnlySpan<double3> _centres;
             private readonly Span<double> _throttles;
+            private readonly Span<double3> _ways;
             // Where climbs have ended. Another that comes there is done.
             private readonly Span<double3> _seen;
             private int _count;
             private double3 _best;
             private double _score;
+            private double _lean;
 
-            internal Search(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres, Span<double> throttles, Span<double3> seen)
+            internal Search(ReadOnlySpan<Engine> engines, ReadOnlySpan<double3> centres, Span<double> throttles, Span<double3> ways,
+                Span<double3> seen)
             {
+                _ways = ways;
+                _lean = 0;
                 _engines = engines;
                 _centres = centres;
                 _throttles = throttles;
@@ -138,9 +209,28 @@ namespace SpaceJunkyard.World.Ships
                 _score = 0;
             }
 
+            internal readonly bool Flies()
+            {
+                return _score > 0;
+            }
+
+            // From now on the engines may lean this far.
+            internal void Lean(double lean)
+            {
+                (_lean, _count) = (lean, 0);
+            }
+
+            // Begins again with this lean, from the best direction so far.
+            internal void Follow(double lean)
+            {
+                Lean(lean);
+                _score = 0;
+                Climb(_best);
+            }
+
             internal void Look(double3 forward, double favour)
             {
-                var push = Throttles.Solve(_engines, _centres, forward, _throttles);
+                var push = Solve(forward, false);
                 if (push > Least && push * favour > _score + 1e-6)
                 {
                     _best = forward;
@@ -155,7 +245,7 @@ namespace SpaceJunkyard.World.Ships
                 var last = 0.0;
                 for (var i = 0; i < MostSteps; i++)
                 {
-                    Throttles.Solve(_engines, _centres, forward, _throttles, true);
+                    Solve(forward, true);
                     var sum = Sum(true);
                     var push = math.length(sum);
                     if (push < Least)
@@ -189,12 +279,18 @@ namespace SpaceJunkyard.World.Ships
                 return false;
             }
 
+            private readonly double Solve(double3 forward, bool drift)
+            {
+                return Throttles.Solve(_engines, _centres, forward, _throttles, drift, _lean, _lean > 0 ? _ways : default);
+            }
+
             internal readonly double3 Sum(bool throttled)
             {
                 double3 sum = 0;
                 for (var i = 0; i < _engines.Length; i++)
                 {
-                    sum += _engines[i].Push * (throttled ? _throttles[i] : 1);
+                    var push = throttled && _lean > 0 ? _ways[i] * math.length(_engines[i].Push) : _engines[i].Push;
+                    sum += push * (throttled ? _throttles[i] : 1);
                 }
                 return sum;
             }
@@ -202,12 +298,35 @@ namespace SpaceJunkyard.World.Ships
             internal readonly ShipBalance Finish(double fastest)
             {
                 _throttles.Clear();
-                if (_score == 0)
+                var push = Flies() ? Solve(_best, false) : 0;
+                push *= _lean > 0 ? OpenUp() : 1;
+                for (var i = 0; i < _engines.Length; i++)
                 {
-                    return default;
+                    if (_lean == 0 || _throttles[i] <= 0)
+                    {
+                        _ways[i] = math.normalize(_engines[i].Push);
+                    }
                 }
-                var push = Throttles.Solve(_engines, _centres, _best, _throttles);
-                return new ShipBalance { Forward = _best, Push = push, BurnSeconds = (float)(fastest / push) };
+                return Flies() ? new ShipBalance { Forward = _best, Push = push, BurnSeconds = (float)(fastest / push) } : default;
+            }
+
+            // At the very least lean, rounding can hold all engines back. They stay in balance if all of them give more alike.
+            private readonly double OpenUp()
+            {
+                var most = 0.0;
+                foreach (var throttle in _throttles)
+                {
+                    most = math.max(most, throttle);
+                }
+                if (most <= 0)
+                {
+                    return 1;
+                }
+                foreach (ref var throttle in _throttles)
+                {
+                    throttle /= most;
+                }
+                return 1 / most;
             }
         }
     }

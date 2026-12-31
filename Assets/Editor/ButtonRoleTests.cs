@@ -98,8 +98,7 @@ namespace SpaceJunkyard.Tests
             {
                 yield return OpenLanguages(menu);
                 AssertRoles(menu, "the menu");
-                CollectionAssert.AreEqual(new[] { "question-lose" }, menu.Query(className: ButtonRole.Take).ToList().Select(button => button.name),
-                    "Only an answer takes away for good");
+                Assert.IsEmpty(menu.Query(className: ButtonRole.Take).ToList(), "No question has been asked");
                 Assert.IsTrue(menu.Q("play").ClassListContains(ButtonRole.Go), "A new player has only this way on");
             }
         }
@@ -564,7 +563,7 @@ namespace SpaceJunkyard.Tests
             foreach (var (name, role) in new[]
                 {
                     ("continue", ButtonRole.Go), ("play", ButtonRole.Plain), ("settings", ButtonRole.Plain),
-                    ("question-save", ButtonRole.Go), ("question-cancel", ButtonRole.Plain), ("question-lose", lose)
+                    ("ask-save", ButtonRole.Go), ("ask-cancel", ButtonRole.Plain), ("ask-yes", lose)
                 })
             {
                 Assert.IsTrue(menu.Q(name).ClassListContains(role), $"{where}: {name} is {role}");

@@ -12,18 +12,15 @@
     left: 0;
     height: 21px;
 }
-/* Turn the ink and its ground together. With opacity the ink disappears first. */
 #space .floating-label {
     height: 21px;
-    scale: 1 0;
-    transition-property: scale;
-    transition-duration: 0.15s;
+    visibility: hidden;
 }
 #space .floating-label.shown {
-    scale: 1 1;
+    visibility: visible;
 }
-#space .floating-label.still {
-    transition-duration: 0s;
+#space .floating-label.leans-left {
+    justify-content: flex-end;
 }
 #space .floating-label > .tail {
     position: absolute;
@@ -36,6 +33,14 @@
 }
 #space .floating-label .bead.numbered {
     margin-right: 4px;
+}
+#space .floating-label.leans-left .bead.numbered {
+    margin-right: 0;
+    margin-left: 4px;
+}
+#space .floating-label.leans-left > .prefix {
+    margin-right: 0;
+    margin-left: 1px;
 }
 #space .floating-label .fraction {
     width: 8px;

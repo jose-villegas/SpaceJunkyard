@@ -7,7 +7,7 @@ using Object = UnityEngine.Object;
 
 namespace SpaceJunkyard.Presentation
 {
-    // The foot of the clock's pin: a roll of clay lying around the meeting point in the plane of the orbit. The orbits run through
+    // Where the line of the clock ends: a roll of clay lying around the meeting point in the plane of the orbit. The orbits run through
     // it. Its far part is drawn before them and its near part after them, so the order decides who covers whom, whatever the depth
     // says once the ring has been raised.
     internal sealed class MeetingRing : IDisposable
@@ -24,6 +24,8 @@ namespace SpaceJunkyard.Presentation
         // The near part goes a little past the widest places, so that a line from the side ends under the roll. This is the sine of
         // the angle.
         private const float Cut = 0.3f;
+        private const string FarName = "Rendezvous behind";
+        private const string NearName = "Rendezvous";
         private const int Around = 56;
         private const int Across = 16;
 
@@ -33,8 +35,8 @@ namespace SpaceJunkyard.Presentation
 
         internal MeetingRing(VisualElement owner, Transform camera, Material material)
         {
-            _far = new SpaceMark("Rendezvous behind", owner, camera, material, FarOrder, _farMesh);
-            _near = new SpaceMark("Rendezvous", owner, camera, material, NearOrder, _nearMesh);
+            _far = new SpaceMark(FarName, owner, camera, material, FarOrder, _farMesh, true);
+            _near = new SpaceMark(NearName, owner, camera, material, NearOrder, _nearMesh, true);
         }
 
         public void Dispose()
@@ -52,11 +54,11 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Up is the way out of the plane of the orbit, seen from the camera like the place.
-        internal void Show(Vector3 place, Vector3 up, float point, float growth, Color face)
+        internal void Show(Vector3 place, Vector3 up, float point, float growth, Color face, float opacity)
         {
             var turn = Turn(place, up);
-            _far.Show(place, turn, point, growth, face);
-            _near.Show(place, turn, point, growth, face);
+            _far.Show(place, turn, point, growth, face, opacity);
+            _near.Show(place, turn, point, growth, face, opacity);
         }
 
         internal void Grow(float growth)

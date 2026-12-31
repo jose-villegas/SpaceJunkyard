@@ -166,13 +166,6 @@
     left: 0;
     opacity: 0;
 }
-#tracks.live > .floating-label {
-    transition-property: opacity;
-    transition-duration: 0.15s;
-}
-#tracks > .floating-label.shown {
-    opacity: 1;
-}
 /* The number away from the orbit, 5 beyond its bead on either side. */
 #tracks > .floating-label.leans-left > .numbered {
     margin-right: 0;

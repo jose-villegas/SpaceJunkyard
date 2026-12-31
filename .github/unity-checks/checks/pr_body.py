@@ -154,7 +154,7 @@ def visual_change(base):
     return [name for name in names if VISUAL.search(name)]
 
 
-def check(file, base, visual):
+def check(file, base, visual, *, feature=False, draft=False):
     text = Path(file).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
     problems = []
     if re.search(r"<!--\s*(fill|block)", text):
@@ -162,12 +162,20 @@ def check(file, base, visual):
     summary = next((part for part in re.split(r"\n\s*\n", text.strip())
                     if part.strip() and not part.lstrip().startswith(("<", "#", "|", "!["))), "")
     sentences = len(re.findall(r"[.!?](\s|$)", summary))
-    if not summary or sentences > 3 or words(summary) > SUMMARY_WORDS:
+    if feature:
+        if sentences != 1 or words(summary) > SUMMARY_WORDS or "\n" in summary:
+            problems.append("open with one sentence on what the player gets")
+        ticks = re.findall(r"^- \[([ xX])\] \S", text, re.M)
+        if draft and not ticks:
+            problems.append("list what is missing with '- [ ]' items")
+        if not draft and " " in ticks:
+            problems.append("finish the unchecked items before review")
+    elif not summary or sentences > 3 or words(summary) > SUMMARY_WORDS:
         problems.append(f"open with one paragraph of 1-3 sentences, at most {SUMMARY_WORDS} words "
                         f"(found {sentences} sentences, {words(summary)} words)")
     sizes = table_rows(text)
     rows = sum(sizes)
-    if not sizes:
+    if not sizes and not feature:
         problems.append("add a table (Piece | Before | After)")
     elif 0 in sizes:
         problems.append("a table needs its head, the line under it and a row")
@@ -187,7 +195,9 @@ def check(file, base, visual):
     loose = [url for url in urls if not re.search(r"/[0-9a-f]{40}/", url)]
     if loose:
         problems.append(f"pin pictures to a commit (use `media`): {loose[0]}")
-    touched = visual_change(base) if visual is None else (["(flag)"] if visual else [])
+    touched = ["(flag)"] if visual else []
+    if visual is None and not draft:
+        touched = visual_change(base)
     if touched and not urls:
         problems.append(f"visible change ({touched[0]}) without a picture; add before/after pictures")
     if re.search(r"^\s*```+\s*mermaid", text, re.M):
@@ -215,6 +225,8 @@ def main():
     ck.add_argument("--base", default="origin/main")
     ck.add_argument("--visual", dest="visual", action="store_true", default=None)
     ck.add_argument("--no-visual", dest="visual", action="store_false")
+    ck.add_argument("--feature", action="store_true")
+    ck.add_argument("--draft", action="store_true")
     args = parser.parse_args()
     # A Windows console may lack the letters of a file name.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -224,7 +236,7 @@ def main():
         return 0
     if args.mode == "media":
         return media(args.key, args.files)
-    return check(args.file, args.base, args.visual)
+    return check(args.file, args.base, args.visual, feature=args.feature or args.draft, draft=args.draft)
 
 
 if __name__ == "__main__":

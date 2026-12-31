@@ -1090,13 +1090,16 @@ namespace SpaceJunkyard.Tests
             seen = _camera.transform.rotation;
             var (way, gone, still) = (Turned(opening), 0f, 0);
             Flight.Restore();
-            yield return TestClock.Trip(3, () =>
+            // The view turns in real time, however many frames this machine draws in it.
+            var patience = new Patience(10);
+            while (still <= 30)
             {
+                patience.Check("The view did not come back");
+                yield return null;
                 gone += Turned(seen);
                 seen = _camera.transform.rotation;
                 still = Turned(opening) < 0.1f ? still + 1 : 0;
-                return still > 30;
-            });
+            }
             Assert.Less(gone, 1.2f * way + 1, "A swing on the way back");
             Assert.AreEqual(Quaternion.identity, _camera.transform.parent.rotation, "Fixed in space again");
         }

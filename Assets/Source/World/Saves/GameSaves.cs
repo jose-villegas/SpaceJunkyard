@@ -10,7 +10,7 @@ namespace SpaceJunkyard.World.Saves
     // What makes a saved game one that can be loaded.
     internal static class GameSaves
     {
-        internal const int Version = 3;
+        internal const int Version = 4;
 
         internal static SaveType<GameSave> Named(string name)
         {
@@ -139,13 +139,19 @@ namespace SpaceJunkyard.World.Saves
 
         private static bool IsSound(in SavedFlight flight)
         {
-            if (!Finite(flight.Speed, flight.Heading, flight.Shape.Axis, flight.Shape.Eccentricity, flight.Shape.Angle))
+            if (!Finite(flight.Speed, flight.Heading, flight.Shape.Axis, flight.Shape.Eccentricity, flight.Shape.Angle) ||
+                !AttitudeAngle(flight.TurnFrom) || !AttitudeAngle(flight.TurnTrim))
             {
                 return false;
             }
             return flight.Duration == 0 || (IsSound(flight.Arrival) && flight.Axis > 0 && math.abs(flight.Eccentricity) < 1 &&
                 NotNegative(flight.Duration, flight.HalfBurn) && Finite(flight.Elapsed, flight.Departure, flight.Axis,
                     flight.Sweep, flight.FirstImpulse, flight.SecondImpulse));
+        }
+
+        private static bool AttitudeAngle(double angle)
+        {
+            return angle >= 0 && angle <= math.PI_DBL;
         }
 
         private static string CheckPlaces(GameSave save)

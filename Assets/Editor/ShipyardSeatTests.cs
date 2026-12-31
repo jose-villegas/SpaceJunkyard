@@ -221,7 +221,7 @@ namespace SpaceJunkyard.Tests
             yield return Settle();
             AssertStray();
             Press("save");
-            StartOver();
+            yield return StartOver();
             OpenSaved();
             AssertNear(place, Part(tank).Position);
             Assert.Less(Quaternion.Angle(turn, Part(tank).Rotation), 0.1f);
@@ -416,6 +416,7 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_root.Q("parts-count").ClassListContains("active"));
             Assert.AreEqual("\u00d72 $300", price.text);
             Press("tank.standard");
+            _yard.FinishTaps();
             Assert.AreEqual(3, Count());
             Assert.AreNotEqual(0, Part(1).Group);
             Assert.IsFalse(chain.enabledSelf, "It has as many already");

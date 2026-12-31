@@ -12,8 +12,7 @@ namespace SpaceJunkyard.Presentation
     internal sealed partial class ShipyardHud : IDisposable
     {
         private const long NameShown = 1600;
-        // Of the words in #ask-box, which has no layout yet when the question is written.
-        private const float QuestionWidth = 284;
+        private const string UndoButton = "undo";
         // Holding a part this long only names it.
         private const long LongPress = 450;
         private const int Keys = -1;
@@ -34,6 +33,7 @@ namespace SpaceJunkyard.Presentation
         private const float SameSpot = 24;
         private static readonly string[] Buttons = { "save", "open", "launch", "cancel" };
         private static readonly string[] Tools = { "place", "offset", "turn" };
+        private static readonly string[] BalancePictures = { "balance-tools", "balance-always", "balance-off" };
         // The style of Launch in each state.
         private static readonly Dictionary<LaunchState, string> Looks = new()
         {
@@ -74,9 +74,10 @@ namespace SpaceJunkyard.Presentation
         private readonly List<FingerArea> _areas;
         private readonly Glide _growth;
         private readonly IconDrum _joins;
-        private readonly VisualElement _ask;
+        private readonly Question _question;
         private readonly TextField _name;
         private readonly ScrollView _details;
+        private readonly VisualElement _designActions;
         private readonly DesignList _designs;
         private readonly VisualElement _status;
         private readonly MessageBox _messages;
@@ -91,6 +92,10 @@ namespace SpaceJunkyard.Presentation
         private readonly PartsCount _count;
         private readonly ChoiceRow _tools;
         private readonly Label _tag;
+        private readonly PartNameLabel _partLabel;
+        private readonly PartNameLabel _cardLabel;
+        private readonly PartLabelPlace _cardPlace = new();
+        private readonly IVisualElementScheduledItem _cardTurn;
         private readonly Label _tip;
         private readonly IVisualElementScheduledItem _tipEnd;
         private readonly Label _nameTip;
@@ -100,6 +105,9 @@ namespace SpaceJunkyard.Presentation
         private readonly NumberDrum _left;
         private readonly NumberDrum _cargo;
         private readonly NumberDrum _flights;
+        private readonly Button _balanceButton;
+        private readonly StateSign _balanceSign;
+        private readonly Action _askBalance;
         private readonly List<(ShipModule Module, Button Card)> _cards = new();
         // The latest press of each finger or mouse on a card or an icon, kept until that pointer presses again.
         private readonly Dictionary<int, ButtonPress> _presses = new();
@@ -121,11 +129,10 @@ namespace SpaceJunkyard.Presentation
         private ShipSpecs? _aboard;
         // What came of the last press, until the next edit.
         private (Func<string> Words, MessageLevel Level)? _notice;
+        private VisualElement _namedCard;
         private (string Id, int Count) _tagged;
         // How big the name was last laid out, or zero before the first time.
         private Vector2 _tagSize;
-        // The question over the yard, or the last one.
-        private YardQuestion _question;
         // The pointer whose release is activating a card or an icon, or keys.
         private int _activatedBy = Keys;
         private bool _compact;
@@ -141,6 +148,8 @@ namespace SpaceJunkyard.Presentation
         private int _revealFrame;
 
         internal VisualElement Space { get; }
+        internal float TagHead => _partLabel.Head;
+        internal bool TagPlaced => _partLabel.Placed;
         internal bool Compact => _compact;
         // Changes whenever the screen or a panel changes size or place, so the free space needs measuring again.
         internal int Layout { get; private set; }
@@ -189,13 +198,16 @@ namespace SpaceJunkyard.Presentation
                 return Rect.MinMaxRect(box.xMin, box.yMin - BadgeRim, box.xMax + BadgeRim, box.yMax);
             }
         }
-        internal bool Asking => _ask.ClassListContains("shown");
+        internal YardBalanceMode.Visibility BalanceVisibility { get; private set; }
+        internal bool BalanceError => _shown is { Inspection: { Unbalanced: true } };
 
         internal event Action TagMeasured;
         internal event Action<string> Tapped;
         // How many of a part the list gives from now on, and that the chosen part shall have as many.
         internal event Action<int> Counted;
         internal event Action Linked;
+        internal event Action BalanceAsked;
+        internal event Action BalanceModeChanged;
         internal event Action<string, int, Vector2> DraggedOut;
         internal event Action<string> Renamed;
         internal event Action<ShipFile> Opened
@@ -229,7 +241,6 @@ namespace SpaceJunkyard.Presentation
             _growth = new Glide(_actions, DrawActions);
             _joins = new IconDrum(root.Q("join-sign"), root.Q("joins-hard"), root.Q("joins-soft"), UiMotion.Long);
             _joins.Show(false, false);
-            _ask = root.Q("ask");
             // After the safe area has marked itself compact or not.
             _yard.RegisterCallback<GeometryChangedEvent>(_ => Arrange());
             On("tray-toggle", () => Fold("tray"));
@@ -250,10 +261,12 @@ namespace SpaceJunkyard.Presentation
             }
             _name = root.Q<TextField>("ship-name");
             _details = root.Q<ScrollView>("details");
+            _designActions = root.Q("design-actions");
             EdgeFades.Watch(_details);
             _edge = _details.Q(className: "fade-bottom");
             _status = root.Q("status");
             _messages = new MessageBox(_status);
+            _askBalance = () => BalanceAsked?.Invoke();
             _revealEnd = _status.schedule.Execute(EndReveal).Every(0);
             _revealEnd.Pause();
             _keepEnd = _launch.schedule.Execute(ShowLatest);
@@ -262,6 +275,10 @@ namespace SpaceJunkyard.Presentation
             _details.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _details.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => RevealStatus());
             _tag = root.Q<Label>("tag");
+            _partLabel = new PartNameLabel(root, _tag);
+            _cardLabel = new PartNameLabel(root, new Label { name = "card-name", pickingMode = PickingMode.Ignore });
+            _cardTurn = root.schedule.Execute(PlaceCardName).Every(0);
+            _cardTurn.Pause();
             _tag.RegisterCallback<GeometryChangedEvent>(MeasureTag);
             _tip = root.Q<Label>("tool-tip");
             _tipEnd = _tip.schedule.Execute(() => _tip.RemoveFromClassList("shown"));
@@ -274,12 +291,18 @@ namespace SpaceJunkyard.Presentation
             }
             _tools = new ChoiceRow(root.Q("modes"), Tools.Select(name => root.Q<Button>(name)));
             _nameTip = root.Q<Label>("name-tip");
-            _nameEnd = _nameTip.schedule.Execute(() => _nameTip.RemoveFromClassList("shown"));
+            _nameEnd = _nameTip.schedule.Execute(HideName);
             _nameEnd.Pause();
             foreach (var name in Glyphs.Keys)
             {
                 NameOnRequest(root.Q<Button>(name));
             }
+            _balanceButton = root.Q<Button>("balance");
+            _balanceSign = new StateSign(_balanceButton, still: "balance-picture", pictures: BalancePictures);
+            BalanceVisibility = YardBalanceMode.Read();
+            _balanceSign.Show((int)BalanceVisibility);
+            NameOnRequest(_balanceButton);
+            Connect(_balanceButton, CycleBalance);
             root.Q<Button>("remove").clickable.clickedWithEventInfo += evt =>
             {
                 // Not if it was only named.
@@ -288,21 +311,6 @@ namespace SpaceJunkyard.Presentation
                     Spend(evt);
                 }
             };
-            // Reset and Delete ask first. Cancel, Back or Escape, or a tap beside the question, leave the design as it is.
-            root.Q<Button>("ask-cancel").clicked += () => GameSound.Press(StopAsking);
-            root.Q<Button>("ask-yes").clicked += () =>
-            {
-                StopAsking();
-                GameSound.Press(_question.Agreed);
-            };
-            _ask.RegisterCallback<PointerDownEvent>(evt =>
-            {
-                if (evt.target == _ask)
-                {
-                    GameSound.Press(StopAsking);
-                }
-            });
-            _ask.RegisterCallback<NavigationMoveEvent>(MoveWithinQuestion, TrickleDown.TrickleDown);
             _designs = new DesignList(root, Space, (button, pressed) =>
             {
                 NameOnRequest(button);
@@ -319,17 +327,7 @@ namespace SpaceJunkyard.Presentation
             // Before anything else hears it.
             root.RegisterCallback<PointerDownEvent>(StopRepeat, TrickleDown.TrickleDown);
             root.RegisterCallback<PointerOverEvent>(evt => Name(evt.target as VisualElement));
-            root.RegisterCallback<FocusInEvent>(evt =>
-            {
-                var item = evt.target as VisualElement;
-                if (Asking && !_ask.Contains(item))
-                {
-                    // The yard behind the question gets no keys.
-                    _ask.Q("ask-cancel").Focus();
-                    return;
-                }
-                Name(item);
-            });
+            root.RegisterCallback<FocusInEvent>(evt => Name(evt.target as VisualElement));
             _cost = new NumberDrum(root.Q<Label>("cost"));
             _left = new NumberDrum(root.Q<Label>("left"));
             _cargo = new NumberDrum(root.Q<Label>("cargo"));
@@ -355,12 +353,17 @@ namespace SpaceJunkyard.Presentation
                 Counted?.Invoke(count);
                 ShowPrices();
             }, () => Linked?.Invoke());
+            _question = new Question(root);
             _language = GameLanguage.Watch(Translate);
         }
 
         public void Dispose()
         {
+            HideName();
+            _partLabel.Dispose();
+            _cardLabel.Dispose();
             _language.Dispose();
+            _question.Dispose();
             _tools.Dispose();
             _joins.Dispose();
             _keys.UnregisterCallback<NavigationCancelEvent>(CloseOnCancel);
@@ -370,6 +373,7 @@ namespace SpaceJunkyard.Presentation
             _left.Dispose();
             _cargo.Dispose();
             _flights.Dispose();
+            _balanceSign.Dispose();
         }
 
         // The bench now holds a ship in service. Compare every change with it.
@@ -449,7 +453,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // A held part gets its check only once it is dropped, so the last verdict stays for as long.
-        internal void Show(ShipDraft draft, in ShipInspection inspection, int selected, bool held)
+        internal void Show(ShipDraft draft, in ShipInspection inspection, int selected, bool held, bool waits)
         {
             _notice = null;
             var last = _specs;
@@ -469,7 +473,7 @@ namespace SpaceJunkyard.Presentation
             ShowPrices();
             _count.Show(selected < 0 ? 0 : draft.Blueprint.Copies(selected).Count, selected >= 0 && draft.Blueprint.HasGap(selected));
             _name.SetValueWithoutNotify(draft.Blueprint.Name);
-            Allow("undo", draft.CanUndo);
+            Allow(UndoButton, draft.CanUndo || waits);
             ShowChosen(draft, selected);
             // What is missing is known at once, and ends an error about the balance. Loose parts and blocked wings would come and go.
             var known = inspection.Missing != ShipNeeds.None && _shown is { Inspection: var shown } &&
@@ -561,23 +565,11 @@ namespace SpaceJunkyard.Presentation
             GameSound.Act(GameSound.Book.Refuse);
         }
 
-        // What cannot be taken back lightly asks first, with Cancel taking the keys so that Enter or a stray key changes
-        // nothing. Every button and list of the yard lets go of the fingers on it.
-        internal void Ask(YardQuestion question)
+        internal void Ask(string opener, Func<ILocalizer, QuestionText> words, Action chosen, bool fromList = false)
         {
-            _question = question;
-            PutQuestion();
             CloseChoices();
-            for (var pointer = 0; pointer < PointerId.maxPointers; pointer++)
-            {
-                if (_root.panel.GetCapturingElement(pointer) is VisualElement held && _yard.Contains(held))
-                {
-                    held.ReleasePointer(pointer);
-                }
-            }
             HideNames();
-            _ask.AddToClassList("shown");
-            _ask.Q("ask-cancel").Focus();
+            _question.Ask(_root.Q(opener), () => words(_text), chosen, returnFocus: fromList ? _designs.Focus : null);
         }
 
         // Mochi and the player's own, if there is one, in place of the figures.
@@ -597,26 +589,33 @@ namespace SpaceJunkyard.Presentation
             {
                 _tagged = (id, count);
                 _tag.text = count > 1 ? $"{ModuleName(id)} \u00d7{count}" : ModuleName(id);
-                _tag.style.display = DisplayStyle.Flex;
+                foreach (var (module, card) in _cards)
+                {
+                    if (module.Id == id)
+                    {
+                        _partLabel.Show(Effect(module).Icon);
+                        break;
+                    }
+                }
             }
-            size = _tagSize;
-            return size != Vector2.zero;
+            size = _partLabel.Size;
+            return _partLabel.Measured;
         }
 
         private void MeasureTag(GeometryChangedEvent evt)
         {
             // On a screen with few pixels one of them is more than half a point. Each new place would ask for the next.
-            if (evt.newRect.width > 0 && !YardTag.SameSize(evt.newRect.size, _tagSize, 1 / _tag.scaledPixelsPerPoint))
+            var size = _partLabel.Size;
+            if (size.x > 0 && !PartLabelPlace.SameSize(size, _tagSize, 1 / _tag.scaledPixelsPerPoint))
             {
-                _tagSize = evt.newRect.size;
+                _tagSize = size;
                 TagMeasured?.Invoke();
             }
         }
 
-        internal void PlaceTag(Vector2 position)
+        internal void PlaceTag(Vector2 bead, Vector2 mark, bool left, float opacity, float fold)
         {
-            _tag.style.left = position.x;
-            _tag.style.top = position.y;
+            _partLabel.Place(bead, mark, left, opacity, fold);
         }
 
         internal void HideTag()
@@ -624,7 +623,7 @@ namespace SpaceJunkyard.Presentation
             if (_tagged != default)
             {
                 _tagged = default;
-                _tag.style.display = DisplayStyle.None;
+                _partLabel.Hide();
             }
         }
 
@@ -694,6 +693,7 @@ namespace SpaceJunkyard.Presentation
                 thumb.style.backgroundImage = new StyleBackground(picture);
             }
             card.Add(thumb);
+            card.Add(new WaitingDots { name = "placing" });
             // Its icon is drawn in front of the value.
             var effect = new Label { name = "effect" };
             effect.AddToClassList("effect");
@@ -704,6 +704,20 @@ namespace SpaceJunkyard.Presentation
             card.RegisterCallback<FocusEvent>(_ => Reveal(card));
             _root.Q("modules").Add(card);
             _cards.Add((module, card));
+        }
+
+        // The part whose place is still looked for, or none.
+        internal void ShowWaiting(string id)
+        {
+            foreach (var (module, card) in _cards)
+            {
+                var dots = card.Q<WaitingDots>("placing");
+                if (dots.Waiting != (module.Id == id))
+                {
+                    dots.Waiting = module.Id == id;
+                    card.EnableInClassList("placing", dots.Waiting);
+                }
+            }
         }
 
         private void Take(Button card, string id)
@@ -928,7 +942,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 // Losing the pointer also cancels the button's tap.
                 card.ReleasePointer(evt.pointerId);
-                _nameTip.RemoveFromClassList("shown");
+                HideName();
                 DraggedOut?.Invoke(id, evt.pointerId, evt.position);
             }
         }
@@ -985,6 +999,7 @@ namespace SpaceJunkyard.Presentation
         // its sizes.
         private void Arrange()
         {
+            PlaceDesignActions(_yard.ClassListContains("slim"));
             var compact = _yard.ClassListContains("compact");
             if (compact == _compact)
             {
@@ -996,10 +1011,25 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             _compact = compact;
-            _ask.EnableInClassList("compact", compact);
             _yard.RemoveFromClassList("tray-shut");
             _yard.EnableInClassList("design-shut", compact && _yard.layout.width < RoomForBoth);
             MarkFolds();
+        }
+
+        private void PlaceDesignActions(bool scroll)
+        {
+            var parent = scroll ? _details.contentContainer : _design;
+            if (_designActions.parent == parent)
+            {
+                return;
+            }
+            var focused = _designActions.focusController.focusedElement as VisualElement;
+            var keepFocus = focused != null && _designActions.Contains(focused);
+            parent.Insert(scroll ? parent.childCount : _design.IndexOf(_details) + 1, _designActions);
+            if (keepFocus)
+            {
+                focused.Focus();
+            }
         }
 
         // Opens or folds a side panel. Where there is no room for both, opening one folds the other.
@@ -1061,28 +1091,6 @@ namespace SpaceJunkyard.Presentation
             return reach;
         }
 
-        // The keys go back and forth between the two answers, and nowhere else.
-        private void MoveWithinQuestion(NavigationMoveEvent evt)
-        {
-            var cancel = _ask.Q("ask-cancel");
-            var yes = _ask.Q("ask-yes");
-            evt.StopPropagation();
-            _root.focusController.IgnoreEvent(evt);
-            switch (evt.direction)
-            {
-                case NavigationMoveEvent.Direction.Left:
-                    cancel.Focus();
-                    break;
-                case NavigationMoveEvent.Direction.Right:
-                    yes.Focus();
-                    break;
-                case NavigationMoveEvent.Direction.Next:
-                case NavigationMoveEvent.Direction.Previous:
-                    (_root.focusController.focusedElement == cancel ? yes : cancel).Focus();
-                    break;
-            }
-        }
-
         private void CloseOnCancel(NavigationCancelEvent evt)
         {
             if (GoBack())
@@ -1106,11 +1114,6 @@ namespace SpaceJunkyard.Presentation
                 GameSound.Press(() => (_kinds.IsOpen ? _kinds : _counts).Close(true));
                 return true;
             }
-            if (Asking)
-            {
-                GameSound.Press(StopAsking);
-                return true;
-            }
             if (_designs.IsOpen)
             {
                 GameSound.Press(_designs.Close);
@@ -1119,43 +1122,10 @@ namespace SpaceJunkyard.Presentation
             return false;
         }
 
-        private void StopAsking()
-        {
-            if (Asking)
-            {
-                _ask.RemoveFromClassList("shown");
-                if (_question.InList)
-                {
-                    _designs.Focus();
-                }
-                else
-                {
-                    Space.Focus();
-                }
-            }
-        }
-
-        private void PutQuestion()
-        {
-            var label = _root.Q<RoleText>("ask-question");
-            if (_question.Name == null)
-            {
-                label.Say(_text.Get(_question.Ask));
-            }
-            else
-            {
-                label.SayAbout(name => _text.Format(_question.Ask, "name", name), _question.Name, QuestionWidth);
-            }
-            _root.Q<RoleText>("ask-note").Say(_text.Get(_question.Note));
-            var yes = _root.Q<Button>("ask-yes");
-            yes.text = _text.Get(_question.Yes);
-            ButtonRole.Give(yes, _question.ForGood ? ButtonRole.Take : ButtonRole.TakeLight);
-        }
-
         private void HideNames()
         {
             _tip.RemoveFromClassList("shown");
-            _nameTip.RemoveFromClassList("shown");
+            HideName();
         }
 
         // An icon with no words is named while the mouse is over it, while it has the keys, and after a finger rests on it.
@@ -1185,15 +1155,52 @@ namespace SpaceJunkyard.Presentation
             _nameEnd.ExecuteLater(NameShown);
         }
 
+        private void CycleBalance()
+        {
+            BalanceVisibility = YardBalanceMode.Next(BalanceVisibility);
+            BalanceModeChanged?.Invoke();
+            YardBalanceMode.Store(BalanceVisibility);
+            _balanceSign.Show((int)BalanceVisibility);
+            NameBalance();
+            NameGlyph(_balanceButton);
+        }
+
+        private void NameBalance()
+        {
+            _balanceButton.tooltip = _text.Get(BalanceVisibility switch
+            {
+                YardBalanceMode.Visibility.Always => "yard.balanceAlways",
+                YardBalanceMode.Visibility.Off => "yard.balanceOff",
+                _ => "yard.balanceTools"
+            });
+        }
+
         // Under the button, toward the middle: from its left edge on the left, back from its right edge on the right.
         private void ShowGlyphName(Button button)
         {
+            if (button == _balanceButton)
+            {
+                NameBalanceInBench(button);
+                return;
+            }
             if (_actions.Contains(button))
             {
                 NameAction(button);
                 return;
             }
             ShowNameUnder(button, button.worldBound.yMax, button.worldBound.center.x < _yard.worldBound.center.x);
+        }
+
+        private void NameBalanceInBench(Button button)
+        {
+            const float gap = 8;
+            var bench = Bench;
+            var width = Mathf.Max(1, bench.width - 2 * gap);
+            var line = _nameTip.MeasureTextSize(button.tooltip, width, VisualElement.MeasureMode.AtMost, 0,
+                VisualElement.MeasureMode.Undefined);
+            var height = line.y + _nameTip.resolvedStyle.paddingTop + _nameTip.resolvedStyle.paddingBottom;
+            var top = Mathf.Clamp(button.worldBound.yMax + gap, bench.yMin, Mathf.Max(bench.yMin, bench.yMax - height));
+            ShowNameUnder(button.tooltip, new Vector2(bench.xMax - gap, top), false, width);
         }
 
         // Beside those of the chosen part, where it covers neither. Where the other panel or its icons leave it no room, under
@@ -1217,8 +1224,16 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowNameUnder(Button button, float bottom, bool left)
         {
-            var at = _nameTip.parent.WorldToLocal(new Vector2(left ? button.worldBound.xMin : button.worldBound.xMax, bottom + 8));
-            _nameTip.text = button.tooltip;
+            const float nameGap = 8;
+            ShowNameUnder(button.tooltip, new Vector2(left ? button.worldBound.xMin : button.worldBound.xMax, bottom + nameGap), left);
+        }
+
+        private void ShowNameUnder(string name, Vector2 place, bool left, float width = 0)
+        {
+            HideName();
+            var at = _nameTip.parent.WorldToLocal(place);
+            _nameTip.text = name;
+            NameWidth(width);
             _nameTip.style.left = at.x;
             _nameTip.style.top = at.y;
             _nameTip.EnableInClassList("under", left);
@@ -1266,25 +1281,71 @@ namespace SpaceJunkyard.Presentation
             }
         }
 
-        // Beside the panel and what stands there, so the finger that asked does not cover it.
-        private void ShowName(VisualElement item)
-        {
-            var actions = Actions;
-            var height = item.worldBound.center.y;
-            var aside = actions.width > 0 && height < actions.yMax + _nameTip.layout.height / 2;
-            ShowNameAt(item.tooltip, new Vector2(aside ? actions.xMax + 7 : _parts.worldBound.xMax + 10, height));
-        }
-
-        // Its middle at this height, to the right of this place.
         private void ShowNameAt(string name, Vector2 place)
         {
+            HideName();
             var at = _nameTip.parent.WorldToLocal(place);
             _nameTip.text = name;
+            NameWidth(0);
             _nameTip.style.left = at.x;
             _nameTip.style.top = at.y;
             _nameTip.RemoveFromClassList("under");
             _nameTip.RemoveFromClassList("under-end");
             _nameTip.AddToClassList("shown");
+        }
+
+        private void HideName()
+        {
+            _nameTip.RemoveFromClassList("shown");
+            _cardLabel.Hide();
+            _cardPlace.Leave();
+            _cardTurn.Pause();
+            _namedCard = null;
+        }
+
+        // The card is a flat mark. Its name uses the same label as the selected part does.
+        private void ShowName(VisualElement item)
+        {
+            foreach (var (module, card) in _cards)
+            {
+                if (card != item && !card.Contains(item))
+                {
+                    continue;
+                }
+                if (_namedCard != item)
+                {
+                    HideName();
+                    _namedCard = item;
+                    _cardLabel.Text.text = item.tooltip;
+                    _cardLabel.Show(Effect(module).Icon);
+                    _cardTurn.Resume();
+                }
+                return;
+            }
+        }
+
+        private void PlaceCardName()
+        {
+            if (_namedCard?.panel == null || !Shown(_tray) || !Shown(_namedCard))
+            {
+                HideName();
+                return;
+            }
+            if (!_cardLabel.Measured)
+            {
+                return;
+            }
+            var size = _cardLabel.Size;
+            var anchor = _namedCard.worldBound;
+            var around = new PartLabelPlace.Surroundings { Part = anchor, Bench = Bench, Actions = Actions };
+            var marked = _cardPlace.Follow(0, anchor.center, size, _cardLabel.Head, around, Time.unscaledDeltaTime, out _);
+            _cardLabel.Place(_cardPlace.Bead, _cardPlace.End(anchor), _cardPlace.Left, marked ? _cardPlace.Opacity : 0, _cardPlace.Fold);
+        }
+
+        private void NameWidth(float width)
+        {
+            _nameTip.style.maxWidth = width > 0 ? new StyleLength(width) : StyleKeyword.Null;
+            _nameTip.style.whiteSpace = width > 0 ? new StyleEnum<WhiteSpace>(WhiteSpace.Normal) : StyleKeyword.Null;
         }
 
         // Written beside the icon of a figure, and its name for whoever asks for it.
@@ -1314,6 +1375,7 @@ namespace SpaceJunkyard.Presentation
         private void Translate(ILocalizer text)
         {
             _text = text;
+            NameBalance();
             _filter.Translate(text);
             _count.Translate(text);
             _designs.Translate(text);
@@ -1331,14 +1393,10 @@ namespace SpaceJunkyard.Presentation
             {
                 _root.Q(name).tooltip = text.Get(key);
             }
-            if (Asking)
-            {
-                PutQuestion();
-            }
-            _root.Q<Button>("ask-cancel").text = text.Get("yard.dismiss");
+            _question.Refresh();
             _root.Q<Label>("designs-title").text = text.Get("yard.open");
             _root.Q<Label>("design-built-in").text = text.Get("yard.builtIn");
-            _root.Q<Button>("designs-cancel").text = text.Get("yard.dismiss");
+            _root.Q<Button>("designs-cancel").text = text.Get("menu.cancel");
             _tip.RemoveFromClassList("shown");
             _nameTip.RemoveFromClassList("shown");
             _root.Q<Label>("included").text = text.Get("yard.included");
@@ -1361,7 +1419,7 @@ namespace SpaceJunkyard.Presentation
                 }
                 effect.text = value;
             }
-            _tagged = default;
+            HideTag();
             ShowDetails();
         }
 
@@ -1378,7 +1436,14 @@ namespace SpaceJunkyard.Presentation
             _root.Q<Label>("energy").text = $"{_specs.EnergyCapacity:0}";
             _root.Q<Label>("charge").text = _specs.SolarChargePerSecond > 0 ? Charge(_specs.SolarChargePerSecond) : "-";
             _root.Q<Label>("burn").text = _burn > 0 ? Seconds((float)_burn) : "-";
-            _root.Q<Label>("weight").text = Weight();
+            var weight = Weight(_specs);
+            _root.Q<Label>("weight").text = weight;
+            if (_aboard is { } aboard)
+            {
+                var previous = _root.Q<Label>("weight-was");
+                previous.text = Weight(aboard);
+                previous.style.visibility = previous.text == weight ? Visibility.Hidden : Visibility.Visible;
+            }
             ShowGains();
             _root.Q<Label>("collect").text = _specs.SecondsPerPiece > 0 ? Seconds(_specs.SecondsPerPiece) : "-";
             ShowMessages();
@@ -1398,7 +1463,7 @@ namespace SpaceJunkyard.Presentation
 
         private void ShowMessages()
         {
-            var messages = _shown is { } verdict ? verdict.Problems(_text, _catalog, _aboard != null) : new List<YardMessage>();
+            var messages = _shown is { } verdict ? verdict.Problems(_text, _catalog, _aboard != null, _askBalance) : new List<YardMessage>();
             var left = 0;
             if (_notice is { } notice)
             {
@@ -1449,9 +1514,9 @@ namespace SpaceJunkyard.Presentation
         }
 
         // With full tanks and a full hold.
-        private string Weight()
+        private string Weight(in ShipSpecs specs)
         {
-            var weight = _specs.Weight.Total(_specs.CargoCapacity, _specs.FuelCapacity);
+            var weight = specs.Weight.Total(specs.CargoCapacity, specs.FuelCapacity);
             return _text.Format("yard.tonnes", "n", Math.Round(weight, weight < 100 ? 1 : 0));
         }
 

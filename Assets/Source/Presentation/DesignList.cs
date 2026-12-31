@@ -61,7 +61,7 @@ namespace SpaceJunkyard.Presentation
         internal void Translate(ILocalizer text)
         {
             _text = text;
-            _close.tooltip = text.Get("yard.dismiss");
+            _close.tooltip = text.Get("menu.cancel");
             if (IsOpen)
             {
                 Fill();

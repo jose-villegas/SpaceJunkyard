@@ -18,13 +18,15 @@ namespace SpaceJunkyard.Presentation
         // A task that found them blocked, the first as far as the others know.
         private NativeArray<int> _blocked;
         private ShipBalanceJob _balance;
+        private JobHandle _balanceWork;
         private JobHandle _job;
         private bool _stopped;
 
         internal bool Running => _fit.IsCreated;
         internal bool Done => Running && _job.IsCompleted;
+        internal bool BalanceDone => !Running || _balanceWork.IsCompleted;
 
-        internal ShipCheck(ShipBlueprint blueprint, ShipCatalog catalog)
+        internal ShipCheck(ShipBlueprint blueprint, ShipCatalog catalog, JobHandle previousBalance = default)
         {
             _fit = new NativeReference<Fit>(Allocator.Persistent);
             var field = ShipClay.Build(blueprint);
@@ -35,7 +37,8 @@ namespace SpaceJunkyard.Presentation
             var clay = new FitJob { Field = field, Result = _fit }.Schedule();
             _balance = new ShipBalanceJob(blueprint, catalog);
             var verdict = new VerdictJob { Wings = _wings, Result = _fit }.Schedule(JobHandle.CombineDependencies(tasks, clay));
-            _job = JobHandle.CombineDependencies(verdict, _balance.Schedule());
+            _balanceWork = _balance.Schedule(previousBalance);
+            _job = JobHandle.CombineDependencies(verdict, _balanceWork);
             PartLibrary.Watch(_job);
             _stopped = false;
             JobHandle.ScheduleBatchedJobs();
@@ -75,6 +78,8 @@ namespace SpaceJunkyard.Presentation
             _job.Complete();
             var fit = _fit.Value;
             inspection.Balance = _balance.Result;
+            inspection.Drive = _balance.Drive();
+            inspection.Throttles = _balance.ThrottlesByPart();
             Dispose();
             inspection.Loose = ShipAttachment.Loose(blueprint, fit.Attached);
             inspection.WingsBlocked = fit.Blocked;

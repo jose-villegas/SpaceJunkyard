@@ -73,7 +73,6 @@ namespace SpaceJunkyard.Presentation
             _state = _panel.Q<PanelBadge>("fleet-state");
             _row = _panel.Q("fleet-row");
             _list = new FleetList(_panel);
-            _question = new BuyQuestion(top, bridge);
             _again = _row.Q<Button>("again");
             _price = _again.Q<Label>("again-price");
             _picture = _again.Q("again-picture");
@@ -109,6 +108,7 @@ namespace SpaceJunkyard.Presentation
             _refusal.Left += GiveBack;
             _map.Tapped += PreferMap;
             Refresh();
+            _question = new BuyQuestion(top, bridge);
         }
 
         public void Dispose()
@@ -260,7 +260,7 @@ namespace SpaceJunkyard.Presentation
         {
             if (_list.Meant)
             {
-                _question.Ask();
+                _question.Ask(_again);
             }
         }
 

@@ -110,7 +110,7 @@ namespace SpaceJunkyard.Tests
             AssertSpecs("$2150", "$850", "64", "7");
             Assert.AreEqual("-", _root.Q<Label>("burn").text, "Not before its engines are balanced");
             Press("save");
-            StartOver();
+            yield return StartOver();
             OpenSaved();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             yield return Settle();
@@ -125,7 +125,7 @@ namespace SpaceJunkyard.Tests
             ShipBlueprintTests.AssertFliesLike(_specs, World, ship);
             CheckAssembly(World, ship, design, Clay());
             CheckClay(design);
-            Assert.AreEqual(6, World.GetBuffer<ExhaustPlume>(ship).Length);
+            Assert.AreEqual(6, World.GetBuffer<EngineNozzle>(ship).Length);
             yield return CollectPocket();
             OrderFlight("sell");
             yield return AwaitBerth();
@@ -157,7 +157,7 @@ namespace SpaceJunkyard.Tests
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(ShipDesign.Read(World, ship, design.Name)));
             Assert.AreEqual(refused, JsonUtility.ToJson(_yard.Draft.Blueprint));
             SetCash(cash);
-            StartOver();
+            yield return StartOver();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));
             yield return RoomMade();
 
@@ -255,7 +255,7 @@ namespace SpaceJunkyard.Tests
                 OpenDesign(ShipBlueprintTests.Mochi());
                 yield return RoomMade();
                 Assert.AreEqual(usual, _camera.orthographicSize, "Ships that fitted before keep their view");
-                StartOver();
+            yield return StartOver();
                 Tap("tank.standard");
                 var home = Part(1).Position;
                 Press("offset");
@@ -337,7 +337,7 @@ namespace SpaceJunkyard.Tests
                 var count = Count();
                 Drag(At(Part(4).Position), _root.Q("tank.standard").worldBound.center);
                 Assert.AreEqual(count - 1, Count());
-                StartOver();
+                yield return StartOver();
                 yield return RoomMade();
                 Wheel(empty, 1);
                 yield return null;

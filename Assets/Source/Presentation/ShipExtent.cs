@@ -55,14 +55,6 @@ namespace SpaceJunkyard.Presentation
             var hidden = SystemAPI.GetComponentLookup<Disabled>(true);
             var children = SystemAPI.GetBufferLookup<Child>(true);
             var toShip = math.inverse(transforms[ship].Value);
-            var flames = new NativeList<Entity>(4, Allocator.Temp);
-            if (SystemAPI.GetBufferLookup<ExhaustPlume>(true).TryGetBuffer(ship, out var plumes))
-            {
-                foreach (var plume in plumes)
-                {
-                    flames.Add(plume.Flame);
-                }
-            }
             var open = new NativeList<Entity>(32, Allocator.Temp);
             open.Add(ship);
             var radius = 0f;
@@ -70,7 +62,7 @@ namespace SpaceJunkyard.Presentation
             {
                 var entity = open[open.Length - 1];
                 open.RemoveAt(open.Length - 1);
-                if (flames.Contains(entity) || hidden.HasComponent(entity))
+                if (hidden.HasComponent(entity))
                 {
                     continue;
                 }

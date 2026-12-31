@@ -604,24 +604,12 @@ namespace SpaceJunkyard.Tests
 
         internal static List<Vector3> Corners(Entity ship)
         {
-            var flames = new HashSet<Entity>();
-            if (Manager.HasBuffer<ExhaustPlume>(ship))
-            {
-                foreach (var plume in Manager.GetBuffer<ExhaustPlume>(ship, true))
-                {
-                    flames.Add(plume.Flame);
-                }
-            }
             var corners = new List<Vector3>();
             var open = new Stack<Entity>();
             open.Push(ship);
             while (open.Count > 0)
             {
                 var entity = open.Pop();
-                if (flames.Contains(entity))
-                {
-                    continue;
-                }
                 if (Manager.HasComponent<RenderBounds>(entity) && !Manager.HasComponent<Disabled>(entity))
                 {
                     var box = Manager.GetComponentData<RenderBounds>(entity).Value;

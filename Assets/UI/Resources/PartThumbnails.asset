@@ -16,42 +16,42 @@ MonoBehaviour:
   - Id: drive.booster
     Size: 1
     Picture: {fileID: 21300000, guid: 3c9ec5b119e50a840b4721960453b948, type: 3}
-    Source: e7d253d8657323118f36c6fcea1f6a04c19e89147e7d1102e8e3b40a42f8a8ca
+    Source: 0864539e41cc5ddb78446be1e21c94cda60a8ad315febde96c44047ed6863f3e
     PicturePath: Assets/UI/Parts/drive.booster.png
     Output: 7c7afdecffbf290c4e1bfe7a2f76fcaf82218ae9dfffe849eae30853af1800ec
   - Id: tank.standard
     Size: 1
     Picture: {fileID: 21300000, guid: d76c7e3b53ffa544b848818f46a4e190, type: 3}
-    Source: 77249044f0ac78c937729b69af0550ba976ab3fed3968288942f118ab11e05f2
+    Source: c5fffc5b928c3930442b176814beb05953e6057cc8edd648dc236b5f1a8f14e9
     PicturePath: Assets/UI/Parts/tank.standard.png
     Output: 50872602501a610d48fa1665a20a9a860b0041bbe630cb405134f298a0e6a2a0
   - Id: solar.wing
     Size: 1
     Picture: {fileID: 21300000, guid: 3d8895012c4413e47ae4879f003cb443, type: 3}
-    Source: e79d889e06f837331c34dffb08591483b6e423a9d649a964abba1068c02b085b
+    Source: cf2b3f4f4114f4165d048ec6a5408e53b4717c238aef315bd14c44baba808ea3
     PicturePath: Assets/UI/Parts/solar.wing.png
     Output: df0eeec705c5890dd2f7b7476d36b3f8d4136eeed2013e9e2abf04319ffef88e
   - Id: collector.scoop
     Size: 1
     Picture: {fileID: 21300000, guid: d2c772cfcdf29f645b702c72e4c40865, type: 3}
-    Source: 8ff6d5deb1392e56e6fa5fa194c75998546c5e2e9a49c1c519bc9f49f5b8dfff
+    Source: 67ec1520103476110a2054e293f109b231b698f6f9d59b1f47d30c50f3fe4d60
     PicturePath: Assets/UI/Parts/collector.scoop.png
     Output: 3312aa614c4333f8e57dba6c9ec9604a51827b5b94cdef726c53b73fb4f4624d
   - Id: hold.standard
     Size: 1
     Picture: {fileID: 21300000, guid: 9a369b0fcb6ddcd46b40c9557b86e55e, type: 3}
-    Source: 05172c647c0d719d9511fc1e27d88588715036f964b83cd674a23c55b861516c
+    Source: 420a47747f47d39d40510df95e9f1475b5084ccd1d78e6c6570e7b84ec79c9a8
     PicturePath: Assets/UI/Parts/hold.standard.png
     Output: 45beda1573bc56676d19f7dd559db62ff56d2a755ab6caf874c0e273d1c9e5a4
   - Id: hold.large
     Size: 1
     Picture: {fileID: 21300000, guid: 755a6ae1eaba69f4e85404074007e158, type: 3}
-    Source: a12ae5786e6753be5bcbf861a4096df6f0b3e19fec280055c83501548073783a
+    Source: 65f14bf4c7699427bc07054f5dabeb09392a4c5317ccddd01d9126da0fbd0e88
     PicturePath: Assets/UI/Parts/hold.large.png
     Output: 70d2b9f89843af20dfcfe8ea318837cf3ddbb7a702db408b120e6df587d359b3
   - Id: frame.beam
     Size: 1
     Picture: {fileID: 21300000, guid: 40b2f34a1e591d94c8781f1f44eee456, type: 3}
-    Source: 4f3b1cbd5911c43e6129a0dfb9bcf5496c1808dc34e911ec84a6a26060ba6ab5
+    Source: 5302bd1cb220c15946d81879dd42f60bcc3fc28b8bf9f04dd0b6d5af1b6f8cdb
     PicturePath: Assets/UI/Parts/frame.beam.png
     Output: 9d35dac08641df728e64c2e67a9bdbd38c71eaa2b9075965ad69edcf881e01b8

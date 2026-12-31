@@ -14,7 +14,7 @@ namespace SpaceJunkyard.Tests
     {
         private const float Frame = 1 / 60f;
         private const float Planet = 17;
-        // As near as the camera may come to its centre. The highest cloud ends at 19.51.
+        // As near as the camera may come to its centre. No planet of this size reaches above 18.85.
         private const float Clear = 1.15f * Planet - 0.01f;
         // From a third of the ring ahead, a ship goes down to here to wait for its pocket or station. No way is lower.
         private const float Lowest = 23.16f;

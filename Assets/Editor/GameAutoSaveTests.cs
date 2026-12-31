@@ -14,6 +14,7 @@ using SpaceJunkyard.World.Ships;
 using SpaceJunkyard.World.Spacing;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Jobs;
 using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -595,6 +596,73 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(manager.World.GetExistingSystemManaged<ClayShipSystem>().Picture(1) == null, "A picture of the game before");
         }
 
+        [UnityTest]
+        public IEnumerator ContinueGroundsAnUnbalancedDesignUntilItIsRefitted()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            var save = Take(Flying());
+            var design = save.Designs[0];
+            design.Blueprint.Parts[2].Rotation = Quaternion.Euler(0, 180, 0);
+            design.BurnSeconds = 16;
+            save.Ships[0].Cells = 1;
+            save.Cash = 10000;
+            Store(save, GameSaves.Version);
+            yield return OpenMenu();
+            yield return SpaceJunkyardTests.AwaitChange(() => _home.Q("continue").enabledInHierarchy);
+            SpaceJunkyardTests.Submit(_home.Q<Button>("continue"));
+            var manager = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            yield return SpaceJunkyardTests.AwaitChange(() => GameWorld.Has<OwnedClay>(manager) &&
+                GameWorld.Has<ShipSelection>(manager));
+            var ship = GameWorld.Get<ShipSelection>(manager).Ship;
+            Assert.IsTrue(manager.HasComponent<Grounded>(ship));
+            Assert.AreEqual(16, manager.GetComponentData<ShipDesign>(ship).BurnSeconds);
+            yield return FlyToRefit(manager, ship);
+            yield return Repair(manager, ship);
+        }
+
+        private static IEnumerator FlyToRefit(EntityManager manager, Entity ship)
+        {
+            var clock = GameWorld.Get<GameDynamics>(manager);
+            clock.RequestedSpeed = 120;
+            GameWorld.Set(manager, clock);
+            yield return TestClock.Trip(65, () => manager.GetComponentData<OrbitTransfer>(ship).Burning &&
+                manager.GetComponentData<EngineExhaust>(ship).Visible);
+            var engines = manager.GetBuffer<ShipEngine>(ship, true);
+            var nozzles = manager.GetBuffer<EngineNozzle>(ship, true);
+            Assert.AreEqual(2, nozzles.Length);
+            var first = EngineNozzle.Length(engines[nozzles[0].Engine].Throttle);
+            var second = EngineNozzle.Length(engines[nozzles[1].Engine].Throttle);
+            Assert.Greater(first, 0);
+            Assert.AreEqual(first, second, "The borrowed burn lights both existing nozzles equally");
+            yield return TestClock.Trip(65, () => RefitBay.Admits(manager, ship), 0.1f);
+            Assert.IsFalse(manager.GetComponentData<EngineExhaust>(ship).Visible);
+        }
+
+        private static IEnumerator Repair(EntityManager manager, Entity ship)
+        {
+            Assert.IsTrue(RefitBay.TryOpen(manager, ship));
+            var blueprint = ShipBlueprintTests.Mochi();
+            var catalog = ShipBlueprintTests.Catalog();
+            var job = new ShipBalanceJob(blueprint, catalog);
+            var work = job.Schedule();
+            work.Complete();
+            var drive = job.Drive();
+            job.Dispose(work);
+            var specs = ShipBlueprintTests.Derive(blueprint);
+            specs.Balance(drive.Balance.BurnSeconds);
+            var refit = new ShipRefit { Ship = ship, Name = ShipName.From("Repaired"), Specs = specs };
+            Entity request = default;
+            ClayMeshTests.WithLight(ShipClay.Build(blueprint), mesh =>
+                request = ClayShipSystem.Send(manager, refit, blueprint, UnityEngine.Object.Instantiate(mesh), drive: drive));
+            yield return SpaceJunkyardTests.AwaitChange(() => !manager.Exists(request) || manager.GetComponentData<ShipRefit>(request).Refused);
+            Assert.IsFalse(manager.Exists(request), "The repaired ship wears its refit");
+            Assert.IsFalse(manager.HasComponent<Grounded>(ship));
+            Assert.AreEqual(2, manager.GetBuffer<ShipEngine>(ship, true).Length);
+            Assert.AreEqual(1, manager.GetBuffer<ShipEngine>(ship, true)[0].Throttle, 0.001f);
+            RefitBay.Close(manager);
+        }
+
         // A loaded ship can be bought again, but never without clay: such a request would stay and block the next loading.
         private static IEnumerator CheckCopies(EntityManager manager)
         {
@@ -681,12 +749,11 @@ namespace SpaceJunkyard.Tests
             Assert.IsTrue(_home.Q("play").enabledInHierarchy);
         }
 
-        // The studio intro plays first in a fresh editor.
         private IEnumerator AwaitMenu()
         {
             yield return null;
             _home = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement.Q("home");
-            yield return new WaitUntil(() => _home.Q("play").enabledInHierarchy, TimeSpan.FromSeconds(25), () => Assert.Fail("No menu"));
+            Assert.IsTrue(_home.Q("play").enabledInHierarchy, "No menu after entering Launcher directly");
         }
 
         private FleetTests Fleet()
