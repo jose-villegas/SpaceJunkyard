@@ -8,6 +8,13 @@ import numpy as np
 from PIL import Image
 
 
+def resized(field, size, resample):
+    """Resizes a tile with its neighbours around it, so that opposite edges still meet."""
+    margin = 8
+    tile = Image.fromarray(np.pad(field, margin, mode="wrap"))
+    return np.asarray(tile.resize((size, size), resample, box=(margin, margin, margin + field.shape[1], margin + field.shape[0])))
+
+
 def impressions():
     random = Random(827)
     # Preserve the seed sequence from the original scene, where sky stars were drawn first.
@@ -21,8 +28,7 @@ def impressions():
     noise = np.random.default_rng(18)
 
     def bumps(count):
-        field = Image.fromarray(noise.random((count, count)).astype("f"))
-        return (np.asarray(field.resize((size, size), Image.Resampling.BICUBIC)) - .5) * 2
+        return (resized(noise.random((count, count)).astype("f"), size, Image.Resampling.BICUBIC) - .5) * 2
 
     x, y = np.mgrid[0:size, 0:size].astype("f")
     height = sum(bumps(count) * weight for count, weight in
@@ -43,8 +49,8 @@ def impressions():
         a, b = random.randrange(size - 22), random.randrange(size - 22)
         height[a:a + 22, b:b + 22] -= np.exp(-pore / random.uniform(.9, 3.8)**2) * random.uniform(.05, .35)
 
-    brush = Image.fromarray(np.uint8(np.clip((height + .64) * 204, 0, 255)))
-    height = np.asarray(brush.resize((1024, 1024), Image.Resampling.LANCZOS)).astype("f") / 255
+    brush = np.uint8(np.clip((height + .64) * 204, 0, 255))
+    height = resized(brush, 1024, Image.Resampling.LANCZOS).astype("f") / 255
     dx, dy = [(np.roll(height, -1, axis) - np.roll(height, 1, axis)) * .5 for axis in (1, 0)]
     return Image.fromarray(np.uint8(np.clip(np.dstack([.5 + dx * 2.35, .5 - dy * 2.35, height]) * 255, 0, 255)))
 
