@@ -24,8 +24,8 @@ namespace SpaceJunkyard.Presentation.Flight
         // On the tab of the smallest screens, which a larger size of the game always enlarges.
         internal const float LeastNarrow = 9;
         private const float SizeStep = 0.5f;
-        // Small letters on the tab stand closer together.
-        private const float Closer = -0.2f;
+        // Small letters on the tab stand closer together, by 0.2 points. Unity counts in hundredths of their size.
+        private const float Closer = -1.8f;
 
         private readonly Button _button;
         // The picture travels with it, and a press sinks only what lies in it.
@@ -156,29 +156,46 @@ namespace SpaceJunkyard.Presentation.Flight
             {
                 return true;
             }
-            var count = words.text.Length;
-            var width = (RoleText.SizeOf(words, words.text).x - count * words.resolvedStyle.letterSpacing) / now;
-            var size = Size(width, usual, room, least, count * closer);
+            float width;
+            var small = 0f;
+            if (closer < 0)
+            {
+                // Unity measures the last spacing once more if nothing but that has changed, so each has a size of its own.
+                width = Measure(usual, 0);
+                small = width * usual > room ? Measure(LeastSize, closer) : 0;
+            }
+            else
+            {
+                width = RoleText.SizeOf(words, words.text).x / now;
+            }
+            var size = Size(width, usual, room, least, small);
             words.style.fontSize = size < usual ? size : StyleKeyword.Null;
-            words.style.letterSpacing = closer < 0 && size <= LeastSize ? closer : StyleKeyword.Null;
-            return Width(width, size, count * closer) <= room;
+            words.style.letterSpacing = small > 0 && size <= LeastSize ? closer : StyleKeyword.Null;
+            return Width(width, size, small) <= room;
+
+            // At a size of one point.
+            float Measure(float size, float spacing)
+            {
+                (words.style.fontSize, words.style.letterSpacing) = (size, spacing);
+                return RoleText.SizeOf(words, words.text).x / size;
+            }
         }
 
-        // The largest letters that fit, in steps of half a point. The width is that at a size of one point, and closer what the small
-        // letters save in all.
-        internal static float Size(float width, float usual, float room, float least = LeastSize, float closer = 0)
+        // The largest letters that fit, in steps of half a point. The width is that at a size of one point, and small that of the small
+        // letters if they stand closer together.
+        internal static float Size(float width, float usual, float room, float least = LeastSize, float small = 0)
         {
             var size = usual;
-            while (size > least && Width(width, size, closer) > room)
+            while (size > least && Width(width, size, small) > room)
             {
                 size = Mathf.Max(least, size - SizeStep);
             }
             return size;
         }
 
-        private static float Width(float width, float size, float closer)
+        private static float Width(float width, float size, float small)
         {
-            return width * size + (size <= LeastSize ? closer : 0);
+            return size * (small > 0 && size <= LeastSize ? small : width);
         }
 
         private static VisualElement Part(string name)

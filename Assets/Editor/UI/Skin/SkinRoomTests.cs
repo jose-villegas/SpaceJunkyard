@@ -27,7 +27,7 @@ namespace SpaceJunkyard.Tests.UI.Skin
             Assert.GreaterOrEqual(Room(values["--round-panel"], values["--round-avatar"], Place(picture, "left"), Place(picture, "top")), 6.8f);
             // On a tab the curves have one middle, so nothing is nearer in the corner than at the sides.
             var small = Rule(".small-head > .head-seat");
-            Assert.AreEqual((4, 4), (Place(small, "left"), Place(small, "top")));
+            Assert.AreEqual((4f, 4f), (Place(small, "left"), Place(small, "top")));
             Assert.AreEqual(4, Room(values["--round-panel"], values["--round-tab"], 4, 4), 0.01f);
 
             string Rule(string name)

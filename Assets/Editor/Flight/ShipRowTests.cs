@@ -81,10 +81,14 @@ namespace SpaceJunkyard.Tests.Flight
             var misfits = new List<string>();
             var smallest = new Dictionary<bool, float> { [false] = 12, [true] = 12 };
             var (state, hollow) = (_frame.Head.Words, _frame.Head.State);
-            yield return Tap();
             foreach (var screen in new[] { Screens[0], Screens[3], Screens[5], Screens[6] })
             {
                 yield return Use(screen);
+                // Small screens have a choice of their own.
+                while (_toggle.Size != PanelSize.Line)
+                {
+                    yield return Tap();
+                }
                 foreach (var language in languages.All)
                 {
                     GameLanguage.ApplyFont(_area, language);
@@ -93,15 +97,13 @@ namespace SpaceJunkyard.Tests.Flight
                     {
                         Assert.IsTrue(language.Table.TryGet("hud." + name, out var said), $"{language.Code}: {name}");
                         said = RoleText.Bare(said);
-                        // The letters it has now measure those it gets.
                         _frame.Head.ShowState(said, "", false);
-                        var now = state.resolvedStyle;
-                        var one = (RoleText.SizeOf(state, said).x - said.Length * now.letterSpacing) / now.fontSize;
                         var size = state.style.fontSize.keyword == StyleKeyword.Null ? hollow.resolvedStyle.fontSize : state.style.fontSize.value.value;
-                        var wide = one * size - (size <= PanelHead.LeastSize ? 0.2f * said.Length : 0);
+                        var wide = RoleText.SizeOf(state, said).x;
                         var narrow = screen == Screens[0];
                         smallest[narrow] = Mathf.Min(smallest[narrow], size);
-                        if (wide > hollow.layout.width - 15 + 0.1f)
+                        // Up to a pixel is rounding.
+                        if (wide > hollow.layout.width - 15 + 0.34f)
                         {
                             misfits.Add($"{screen}, {language.Code}: '{said}' {wide:F1} at {size} in {hollow.layout.width - 15:F1}");
                         }
@@ -128,7 +130,7 @@ namespace SpaceJunkyard.Tests.Flight
             for (var i = 0; i < 6; i++)
             {
                 var (seen, at) = ((clay.Width, clay.Height, clay.Rise), Centre(picture));
-                var moved = clay.Moves;
+                var (moved, before) = (clay.Moves, _toggle.Size);
                 SpaceJunkyardTests.Submit(_rocket);
                 Assert.IsTrue(clay.Moves);
                 if (moved)
@@ -136,9 +138,10 @@ namespace SpaceJunkyard.Tests.Flight
                     Assert.AreEqual(seen, (clay.Width, clay.Height, clay.Rise), $"Tap {i}");
                 }
                 yield return null;
-                if (moved && i % 3 != 0)
+                // Behind the rocket nothing of it is seen, so there it may be anywhere. A frame takes it no farther than this.
+                if (before != PanelSize.Icon)
                 {
-                    Assert.Less(Vector2.Distance(at, Centre(picture)), 45, $"Tap {i}: the picture jumped");
+                    Assert.Less(Vector2.Distance(at, Centre(picture)), 90, $"Tap {i}: the picture jumped");
                 }
                 clay.Pass(after);
                 Assert.LessOrEqual(clay.Rise, 46 * Mathf.Clamp01((clay.Width - 48) / 44) + 0.01f, "The tab stays beside the rocket");
@@ -184,14 +187,13 @@ namespace SpaceJunkyard.Tests.Flight
             }
         }
 
-        [UnityTearDown]
-        public IEnumerator Close()
+        [TearDown]
+        public void Close()
         {
             _frame?.Dispose();
             _toggle?.Dispose();
             _panel?.Dispose();
             (_frame, _toggle, _panel) = (null, null, null);
-            yield return new ExitPlayMode();
         }
 
         private IEnumerator Open()
@@ -201,7 +203,7 @@ namespace SpaceJunkyard.Tests.Flight
             {
                 Preferences.Store.Delete(key);
             }
-            _panel = new BarePanel();
+            _panel = new BarePanel(3);
             AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Assets/UI/CommandBar.uxml").CloneTree(_panel.Root);
             _area = _panel.Root.Q<SafeArea>();
             _area.style.right = _area.style.bottom = StyleKeyword.Auto;

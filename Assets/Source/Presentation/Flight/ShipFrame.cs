@@ -147,9 +147,11 @@ namespace SpaceJunkyard.Presentation.Flight
             {
                 OpenHeight = Height(area);
             }
+            // Setting out already draws a first step.
+            var seat = _seat;
             if (_slide.Go(_frame.Size != PanelSize.Icon, PanelFrame.LeftSide(area), !List.Shown && _frame.Size == PanelSize.Line, other))
             {
-                _from = _seat;
+                _from = seat;
             }
             Fill();
             Follow();
@@ -193,8 +195,9 @@ namespace SpaceJunkyard.Presentation.Flight
             else
             {
                 _seat = PictureSeat.Between(_from, Rest(), PanelSlide.Ease(_slide.Time), _slide.FromIcon || _slide.ToIcon ? 0 : _wasLine ? -1 : 1);
-                // The tab and what lies on it are above the row, wherever its upper edge is.
-                var up = _wasLine ? _slide.Height - PanelFrame.Icon : 0;
+                // Name and state keep to the upper edge of the tab. From the icon it rises before them, as the commands are there already.
+                var low = _slide.FromIcon ? 0 : PanelSlide.Tab - _slide.Rise;
+                var up = _wasLine ? _slide.Height - PanelFrame.Icon - low : 0;
                 var place = _wasLine ? LineSeat.At + up * Vector2.up : LargeSeat(_slide.Goal).At;
                 var off = _seat.At - place;
                 Head.Carry(up * Vector2.down, _wasLine ? _slide.Rise / PanelSlide.Tab : 1, new Vector2(off.x, -off.y), _seat.Size, _seat.Shown);
