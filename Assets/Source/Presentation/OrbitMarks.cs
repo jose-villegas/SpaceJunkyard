@@ -1,4 +1,5 @@
 using System;
+using SpaceJunkyard.Presentation.Labels;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -31,23 +32,29 @@ namespace SpaceJunkyard.Presentation
         // linear light this looks like 0.72 in the sRGB of a drawing.
         private const float CoveredLight = 0.3f;
         private const float CoveredStrength = 0.88f;
+        private const float ArrowRim = 3.6f;
+        private const float ArrowStroke = 1.5f;
 
         internal static Color CoveredTint => OrbitColors.Tint(CoveredStrength, CoveredLight);
 
+        // On the map. In space they are TargetCorners.
         internal sealed class TargetMark : IDisposable
         {
             internal const int All = 0b1111;
+            private const float Size = 5;
+            private const float DotRadius = 1.4f;
+            // A little more than the root of 2, from the middle of a square to its corner.
+            internal const float Diagonal = 1.415f;
+            internal const string Picture = "corner";
             private readonly VisualElement _owner;
-            private readonly bool _map;
             private FacePictures.Picture _picture;
-            private FacePictures.Picture _ghost;
             private IVisualElementScheduledItem _again;
 
             internal int Visible { get; private set; }
 
-            internal TargetMark(VisualElement owner, bool map)
+            internal TargetMark(VisualElement owner)
             {
-                (_owner, _map) = (owner, map);
+                _owner = owner;
                 FacePictures.Dropped += _owner.MarkDirtyRepaint;
             }
 
@@ -58,10 +65,10 @@ namespace SpaceJunkyard.Presentation
             }
 
             internal void Draw(MeshGenerationContext context, OrbitColors colors, Vector2 center, float radius, Vector2 ship,
-                float clearance, bool joined, bool berth, float pulse, float full = 1)
+                float clearance, bool joined, bool berth, float pulse)
             {
                 using var _ = FacePictures.Work.Begin();
-                var scale = (_map ? 5 : Math.Min(radius, 17.5f)) * pulse / FaceRows.CornerRadius;
+                var scale = Size * pulse / FaceRows.CornerRadius;
                 // At the berth leave the gap around the ship alone. Only the rolls give way.
                 if (!joined)
                 {
@@ -69,41 +76,26 @@ namespace SpaceJunkyard.Presentation
                 }
                 var reach = clearance + FaceRows.CornerArm * scale;
                 var room = Vector2.Distance(center, ship);
-                if (full < 1)
+                var ready = Ready(colors.BeadTip);
+                if (ready && !joined && room > Diagonal * radius + reach)
                 {
-                    Layer(ref _ghost, "corner-ghost", CoveredLight, CoveredStrength * (1 - full * full * full));
+                    Visible = All;
+                    Place(context, _picture, Vector2.zero, center, scale);
                 }
-                if (full > 0)
+                else
                 {
-                    Layer(ref _picture, "corner", 1, full);
+                    Separate(context, colors, center, radius, ship, joined ? 0 : reach, scale, ready ? _picture : null);
                 }
                 if (berth && !joined && room > clearance + 3)
                 {
-                    var dot = colors.Target;
-                    dot *= Color.Lerp(CoveredTint, OrbitColors.Tint(1), full);
-                    Dot(context.painter2D, center, _map ? 1.4f : 2.2f, dot);
-                }
-
-                void Layer(ref FacePictures.Picture picture, string kind, float light, float opacity)
-                {
-                    var tint = OrbitColors.Tint(opacity, light);
-                    var ready = Ready(ref picture, kind, colors.BeadTip);
-                    if (ready && !joined && room > 1.415f * radius + reach)
-                    {
-                        Visible = All;
-                        Place(context, picture, Vector2.zero, center, scale, tint);
-                    }
-                    else
-                    {
-                        Separate(context, colors, center, radius, ship, joined ? 0 : reach, scale, ready ? picture : null, tint);
-                    }
+                    Dot(context.painter2D, center, DotRadius, colors.Target);
                 }
             }
 
             internal static Vector2 Side(int i) => new((i & 1) == 0 ? 1 : -1, i < 2 ? 1 : -1);
 
             private void Separate(MeshGenerationContext context, OrbitColors colors, Vector2 center, float radius,
-                Vector2 ship, float reach, float scale, FacePictures.Picture picture, Color tint)
+                Vector2 ship, float reach, float scale, FacePictures.Picture picture)
             {
                 Visible = 0;
                 for (var i = 0; i < 4; i++)
@@ -117,18 +109,18 @@ namespace SpaceJunkyard.Presentation
                     Visible |= 1 << i;
                     if (picture != null)
                     {
-                        Place(context, picture, side, corner, scale, tint);
+                        Place(context, picture, side, corner, scale);
                     }
                     else
                     {
-                        Plain(context.painter2D, colors, side, corner, scale, tint);
+                        Plain(context.painter2D, colors, side, corner, scale);
                     }
                 }
             }
 
-            private bool Ready(ref FacePictures.Picture picture, string name, Color face)
+            private bool Ready(Color face)
             {
-                if (Find(_owner, ref picture, name, face, _map))
+                if (Find(_owner, ref _picture, Picture, face, map: true))
                 {
                     return true;
                 }
@@ -143,7 +135,7 @@ namespace SpaceJunkyard.Presentation
 
             // Take the quadrant as painted. Even when the mark opens around a ship the light stays at the upper left.
             private static void Place(MeshGenerationContext context, FacePictures.Picture picture, Vector2 side,
-                Vector2 corner, float scale, Color tint)
+                Vector2 corner, float scale)
             {
                 var size = (Vector2)picture.At.size;
                 var middle = new Vector2(picture.Room.Left, picture.Room.Top) + (Vector2)picture.Layout.Held / 2;
@@ -152,17 +144,17 @@ namespace SpaceJunkyard.Presentation
                 var step = scale / picture.Scale;
                 var at = corner - side * (FaceRows.CornerRadius * scale) + (start - middle) * step;
                 FacePictures.Stamp(context, picture.Single, new Rect(at, (end - start) * step),
-                    new Rect(start / size, (end - start) / size), tint);
+                    new Rect(start / size, (end - start) / size), OrbitColors.Tint(1));
             }
 
-            private static void Plain(Painter2D pen, OrbitColors colors, Vector2 side, Vector2 corner, float scale, Color tint)
+            private static void Plain(Painter2D pen, OrbitColors colors, Vector2 side, Vector2 corner, float scale)
             {
                 var arm = side * (FaceRows.CornerArm * scale);
                 var end = corner - new Vector2(0, arm.y);
                 pen.lineCap = LineCap.Round;
                 for (var pass = 0; pass < 2; pass++)
                 {
-                    pen.strokeColor = (pass == 0 ? colors.BeadShadow : colors.BeadTip) * tint;
+                    pen.strokeColor = pass == 0 ? colors.BeadShadow : colors.BeadTip;
                     pen.lineWidth = 2 * FaceRows.CornerWidth * scale + (pass == 0 ? 2 : 0);
                     pen.BeginPath();
                     pen.MoveTo(corner - new Vector2(arm.x, 0));
@@ -184,10 +176,12 @@ namespace SpaceJunkyard.Presentation
             return picture?.Single != null;
         }
 
-        internal static void Pointer(Painter2D pen, OrbitColors colors, LabelPointer pointer)
+        internal static void Pointer(Painter2D pen, OrbitColors colors, LabelPointer pointer, float presence = 1)
         {
+            var size = LabelPresence.Size(presence, UiMotion.Reduced);
+            var tint = OrbitColors.Tint(presence);
             var at = new Vector2(pointer.Point.X, pointer.Point.Y);
-            var forward = new Vector2(pointer.Direction.X, pointer.Direction.Y);
+            var forward = new Vector2(pointer.Direction.X, pointer.Direction.Y) * size;
             var across = new Vector2(-forward.y, forward.x);
             var shoulder = at - forward * 2;
             var tail = at - forward * 9;
@@ -203,11 +197,11 @@ namespace SpaceJunkyard.Presentation
                 pen.LineTo(shoulder - across * 2.4f);
                 pen.LineTo(shoulder - across * 8);
                 pen.ClosePath();
-                pen.lineWidth = pass == 0 ? 3.6f : 1.5f;
-                pen.strokeColor = pass == 0 ? colors.Rim : colors.Target;
+                pen.lineWidth = (pass == 0 ? ArrowRim : ArrowStroke) * size;
+                pen.strokeColor = (pass == 0 ? colors.Rim : colors.Target) * tint;
                 if (pass == 1)
                 {
-                    pen.fillColor = colors.Target;
+                    pen.fillColor = colors.Target * tint;
                     pen.Fill();
                 }
                 pen.Stroke();

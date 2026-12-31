@@ -28,8 +28,7 @@ namespace SpaceJunkyard.Presentation
             _haptics = haptics;
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void Begin()
+        internal static void Begin()
         {
             Use(new Haptics());
         }

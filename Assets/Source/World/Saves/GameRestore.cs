@@ -17,7 +17,8 @@ namespace SpaceJunkyard.World.Saves
         private readonly SavedPlaces _places;
         private readonly Dictionary<int, Fitting> _fittings = new();
 
-        private GameRestore(EntityManager manager, GameSave save, ShipCatalog catalog, Func<ShipBlueprint, float> measure)
+        private GameRestore(EntityManager manager, GameSave save, ShipCatalog catalog, Func<ShipBlueprint, float> measure,
+            Func<int, ShipBalance> balance)
         {
             _manager = manager;
             _save = save;
@@ -26,10 +27,7 @@ namespace SpaceJunkyard.World.Saves
             foreach (var design in save.Designs)
             {
                 design.Blueprint.TryDerive(catalog, out var specs, out _);
-                if (design.BurnSeconds > 0)
-                {
-                    specs.Balance(design.BurnSeconds);
-                }
+                CheckDrive(ref specs, design.BurnSeconds, balance?.Invoke(design.Number));
                 var reach = measure(design.Blueprint);
                 var grounded = !specs.Flightworthy || !FirstTrip.CanFinish(specs, reach);
                 specs = grounded ? specs.Borrow(ShipSpecs.Of(manager, prefab)) : specs;
@@ -41,6 +39,20 @@ namespace SpaceJunkyard.World.Saves
                 {
                     Blueprint = design.Blueprint, Reach = reach, BurnSeconds = design.BurnSeconds, Grounded = grounded, Specs = specs
                 });
+            }
+        }
+
+        private static void CheckDrive(ref ShipSpecs specs, float savedTime, ShipBalance? balance)
+        {
+            if (balance is { Flies: false })
+            {
+                specs.Unbalance();
+                return;
+            }
+            var time = savedTime > 0 ? savedTime : balance?.BurnSeconds ?? 0;
+            if (time > 0)
+            {
+                specs.Balance(time);
             }
         }
 
@@ -61,7 +73,8 @@ namespace SpaceJunkyard.World.Saves
 
         // Only for a save without a problem or a fault, see GameSaves. Ships and cells that are there make way. Measure says how
         // far the clay of a design reaches in orbit, see ShipDesign.Reach.
-        internal static void Apply(EntityManager manager, GameSave save, ShipCatalog catalog, Func<ShipBlueprint, float> measure)
+        internal static void Apply(EntityManager manager, GameSave save, ShipCatalog catalog, Func<ShipBlueprint, float> measure,
+            Func<int, ShipBalance> balance = null)
         {
             if (!IsReady(manager))
             {
@@ -72,7 +85,7 @@ namespace SpaceJunkyard.World.Saves
                 throw new ArgumentException($"This game cannot be loaded: {fault}.", nameof(save));
             }
             // What a design turns out to be is worked out here. If that fails, the running game is still whole.
-            var restore = new GameRestore(manager, save, catalog, measure);
+            var restore = new GameRestore(manager, save, catalog, measure, balance);
             restore.RestoreLedger();
             restore._places.Restore(save);
             restore.RestoreShips();
@@ -162,7 +175,7 @@ namespace SpaceJunkyard.World.Saves
             {
                 order.Finish();
                 // Once ignited, both burns are committed.
-                flight = flight.AwaitsIgnition ? default : flight;
+                flight = flight.AwaitsIgnition ? flight.StopWaiting() : flight;
             }
             // Also what a save before the next step would find.
             order.Berthed = saved.Berthed && order.Phase == CollectionPhase.Idle && flight.Remaining <= 0;

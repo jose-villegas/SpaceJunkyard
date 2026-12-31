@@ -42,15 +42,22 @@ namespace SpaceJunkyard.Crowd
         private const string Argument = "crowd-flight";
         private static CrowdSpec? _run;
         private static bool _requested;
+#if UNITY_EDITOR
+        internal static string EditorStartupArgument { get; set; }
+#endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
         private static void ReadStartup()
         {
-            if (Application.isEditor)
+            _run = null;
+            _requested = false;
+            SceneManager.sceneLoaded -= SceneLoaded;
+#if UNITY_EDITOR
+            if (EditorStartupArgument != null)
             {
-                return;
+                Request(() => EditorStartupArgument);
             }
-#if UNITY_ANDROID && !UNITY_EDITOR
+#elif UNITY_ANDROID
             using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
             using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
             using var intent = activity.Call<AndroidJavaObject>("getIntent");
@@ -70,9 +77,9 @@ namespace SpaceJunkyard.Crowd
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void SkipLauncher()
+        private static void SkipFirstScene()
         {
-            if (_requested && SceneManager.GetActiveScene() is { } first && (!_run.HasValue || first.name != "SampleScene"))
+            if (_requested && SceneManager.GetActiveScene() is { } first && (!_run.HasValue || first.name != SceneNames.SampleScene))
             {
                 foreach (var root in first.GetRootGameObjects())
                 {
@@ -83,7 +90,7 @@ namespace SpaceJunkyard.Crowd
 
         private static void SceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (scene.name == "Shipyard" && UnityEngine.Object.FindFirstObjectByType<Shipyard>() is { } yard)
+            if (scene.name == SceneNames.Shipyard && UnityEngine.Object.FindFirstObjectByType<Shipyard>() is { } yard)
             {
                 yard.DraftPath = Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N"), "draft.json");
             }
@@ -105,9 +112,9 @@ namespace SpaceJunkyard.Crowd
             simulation.AddSystemToUpdateList(world.GetOrCreateSystemManaged<CrowdSpawn>());
             simulation.SortSystems();
             GameStore.Catalog = Resources.Load<ShipCatalog>("Modules");
-            if (scene.name != "SampleScene")
+            if (scene.name != SceneNames.SampleScene)
             {
-                SceneManager.LoadSceneAsync("SampleScene");
+                SceneManager.LoadSceneAsync(SceneNames.SampleScene);
             }
         }
 
@@ -149,6 +156,7 @@ namespace SpaceJunkyard.Crowd
         private static void Request(Func<string> read)
         {
             _requested = true;
+            GameOpening.SkipStudio();
             IsolateStores();
             SceneManager.sceneLoaded += SceneLoaded;
             try

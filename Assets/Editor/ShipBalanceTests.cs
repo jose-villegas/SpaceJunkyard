@@ -1,6 +1,8 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.World.Ships;
+using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools.Constraints;
@@ -109,20 +111,21 @@ namespace SpaceJunkyard.Tests
             }
             var catalog = ShipBlueprintTests.Catalog();
             var throttles = new double[ShipBlueprint.MaxParts];
+            var ways = new double3[ShipBlueprint.MaxParts];
             var job = new ShipBalanceJob(ship, catalog);
             try
             {
                 Assert.AreEqual(127, job.Engines);
-                var first = job.Find(throttles);
+                var first = job.Find(throttles, ways);
                 Assert.Greater(first.Push, 60);
                 var again = new double[ShipBlueprint.MaxParts];
                 var second = default(ShipBalance);
-                Assert.That(() => { second = job.Find(again); }, Is.Not.AllocatingGCMemory());
+                Assert.That(() => { second = job.Find(again, ways); }, Is.Not.AllocatingGCMemory());
                 Assert.AreEqual((first.Forward, first.Push, first.BurnSeconds), (second.Forward, second.Push, second.BurnSeconds));
                 CollectionAssert.AreEqual(throttles, again);
 
                 job.Stop();
-                Assert.IsFalse(job.Find(again).Flies, "Stopped");
+                Assert.IsFalse(job.Find(again, ways).Flies, "Stopped");
             }
             finally
             {
@@ -135,9 +138,9 @@ namespace SpaceJunkyard.Tests
         public void AShipThatOnlyJustBalancesStillFindsItsWay()
         {
             var ship = Boosted((-1.5f, 0, -3, 255), (-1.5f, 0.5f, 2, 90), (2, -0.5f, -1.5f, 345));
-            var balance = Of(ship, out var throttles);
+            var balance = Of(ship, out var throttles, out var ways);
             Assert.AreEqual(1.316, balance.Push, 5e-3);
-            AssertBalancedAtEveryLoad(ship, balance, throttles);
+            AssertBalancedAtEveryLoad(ship, balance, throttles, ways);
         }
 
         // On its own, each load would allow another push: 1.14, 1.35, 1.08 and 1.
@@ -145,9 +148,9 @@ namespace SpaceJunkyard.Tests
         public void OneSetOfThrottlesHoldsAtEveryLoadAndAnEngineThatPointsBackMayHelp()
         {
             var ship = Boosted((1, 0.5f, -2, 270), (-2, 1, -3, 315), (0, 1, 4, 45));
-            var balance = Of(ship, out var throttles);
+            var balance = Of(ship, out var throttles, out var ways);
             Assert.AreEqual(1.005, balance.Push, 5e-3);
-            AssertBalancedAtEveryLoad(ship, balance, throttles);
+            AssertBalancedAtEveryLoad(ship, balance, throttles, ways);
             var engines = Engines(ship);
             Assert.Less(math.dot(engines[2].Push, balance.Forward), -0.3);
             Assert.Greater(throttles[2], 0.3);
@@ -158,6 +161,31 @@ namespace SpaceJunkyard.Tests
                 Assert.GreaterOrEqual(alone[i], balance.Push - 5e-3);
             }
             Assert.Greater(math.max(math.cmax(new double3(alone[0], alone[1], alone[2])), alone[3]), 1.3);
+        }
+
+        [Test]
+        public void TheScheduledResultKeepsTheBackwardsEnginesThrottleOnItsOwnPart()
+        {
+            var ship = Boosted((1, 0.5f, -2, 270), (-2, 1, -3, 315), (0, 1, 4, 45));
+            var job = new ShipBalanceJob(ship, ShipBlueprintTests.Catalog());
+            var work = job.Schedule();
+            try
+            {
+                work.Complete();
+                var setup = job.Drive();
+                var powers = setup.Engines.Select(engine => engine.Throttle).ToArray();
+                var backward = ship.Parts[^1].Rotation * Vector3.left;
+                Assert.Less(math.dot((double3)(float3)backward, job.Result.Forward), -0.3);
+                Assert.Greater(powers[^1], 0.3);
+                Assert.Greater(powers.Max() - powers.Min(), 0.1f);
+                Assert.AreEqual(ship.Parts.Count - 1, setup.Engines[^1].Part);
+                Assert.AreEqual(1f / 16, setup.Engines[^1].FullPush, 0.0001f);
+                AssertNear(Mass(ship).Filled(1, 1), setup.Drive.Mass.Filled(1, 1));
+            }
+            finally
+            {
+                job.Dispose(work);
+            }
         }
 
         // One tap must not ground the ship that everybody begins with.
@@ -194,7 +222,8 @@ namespace SpaceJunkyard.Tests
         {
             var ship = Boosted((4, 0, 0, 90));
             Assert.AreEqual(0, Of(ship, out _).Push);
-            Assert.LessOrEqual(TapHold(ship).Tried, 220);
+            // Two looks that end after 200 places each, and one that takes the first good place.
+            Assert.LessOrEqual(TapHold(ship).Tried, 420);
             Assert.AreEqual(0, Of(ship, out _).Push);
         }
 
@@ -238,18 +267,22 @@ namespace SpaceJunkyard.Tests
         }
 
         // The hull, engines and one more part are the most that a ship can have. So many engines pull the centre of mass to them, so
-        // they are far out: across, their push has to miss it.
-        [Test]
-        public void EveryEngineOfAFullShipCountsForATap([Values] bool across)
+        // they are far out. They push past it, but for one that alone lets the ship fly, wherever it is in the list.
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(64)]
+        [TestCase(ShipBlueprint.MaxParts - 2)]
+        public void EveryEngineOfAFullShipCountsForATap(int straight)
         {
             var ship = ShipBlueprintTests.Mochi();
             ship.Parts.RemoveAll(part => part.Id != "hull.command");
             while (ship.Parts.Count < ShipBlueprint.MaxParts - 1)
             {
-                ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(40, 0, 0), Quaternion.Euler(0, across ? 90 : 0, 0)));
+                var turn = ship.Parts.Count == straight ? 0 : 90;
+                ship.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(40, 0, 0), Quaternion.Euler(0, turn, 0)));
             }
             Assert.IsTrue(ShipBlueprintTests.Catalog().TryFind("hold.large", out var hold));
-            Assert.AreEqual(!across, PushKeeper.Of(ship, ShipBlueprintTests.Catalog(), hold).Keeps(Pose.identity, default));
+            Assert.AreEqual(straight > 0, PushKeeper.Of(ship, ShipBlueprintTests.Catalog(), hold).Keeps(Pose.identity, default));
         }
 
         private static Presentation.SpotSearch.Spot TapHold(ShipBlueprint ship)
@@ -309,12 +342,12 @@ namespace SpaceJunkyard.Tests
                 {
                     most = math.max(most, Throttles.Solve(engines, centres, engine.Push, room));
                 }
-                var balance = Of(ship, out var throttles);
+                var balance = Of(ship, out var throttles, out var ways);
                 Assert.GreaterOrEqual(balance.Push, 0.95 * most / 1.3, $"Ship {seed}");
                 if (balance.Flies)
                 {
                     flying++;
-                    AssertBalancedAtEveryLoad(ship, balance, throttles);
+                    AssertBalancedAtEveryLoad(ship, balance, throttles, ways);
                 }
             }
             Assert.Greater(flying, 20);
@@ -359,11 +392,16 @@ namespace SpaceJunkyard.Tests
             }).ToArray();
         }
 
-        private static void AssertBalancedAtEveryLoad(ShipBlueprint ship, ShipBalance balance, double[] throttles)
+        private static void AssertBalancedAtEveryLoad(ShipBlueprint ship, ShipBalance balance, double[] throttles, double3[] ways)
         {
+            var engines = Engines(ship);
+            for (var i = 0; i < engines.Length; i++)
+            {
+                engines[i].Push = ways[i];
+            }
             for (var i = 0; i < 9; i++)
             {
-                AssertBalanced(Engines(ship), throttles, Mass(ship).Filled(i / 3 / 2.0, i % 3 / 2.0), balance.Forward, balance.Push);
+                AssertBalanced(engines, throttles, Mass(ship).Filled(i / 3 / 2.0, i % 3 / 2.0), balance.Forward, balance.Push);
             }
         }
 
@@ -392,11 +430,17 @@ namespace SpaceJunkyard.Tests
 
         private static ShipBalance Of(ShipBlueprint ship, out double[] throttles)
         {
+            return Of(ship, out throttles, out _);
+        }
+
+        private static ShipBalance Of(ShipBlueprint ship, out double[] throttles, out double3[] ways)
+        {
             var job = new ShipBalanceJob(ship, ShipBlueprintTests.Catalog());
             throttles = new double[job.Engines];
+            ways = new double3[job.Engines];
             try
             {
-                return job.Find(throttles);
+                return job.Find(throttles, ways);
             }
             finally
             {

@@ -28,6 +28,8 @@ namespace SpaceJunkyard.Presentation
         internal Entity TargetBody;
         internal TripGoal Goal;
         internal Orbiter Destination;
+        // How far its debris, or the station beside the berth, reaches from there.
+        internal float Reach;
         // Nobody flies it. It is planned anew in every frame, always from now. Its paths are kept: see TripPrediction.StillFits.
         internal bool Previewed;
 
@@ -232,6 +234,7 @@ namespace SpaceJunkyard.Presentation
         };
         internal bool Active => Phase != TripPhase.None && Phase != TripPhase.Lost;
         internal bool Approaching => UntilMeeting > 0;
+        internal float TargetReach => _last.Reach;
         internal double TargetRadius => Active ? _last.Destination.Radius : 0;
         // Once braking starts the live apoapsis takes over from the full transfer ellipse.
         internal double PlannedReach => Phase == TripPhase.SecondBurn ? TargetRadius : math.max(TargetRadius, ShipPath.Reach);

@@ -4,6 +4,7 @@
     <Style src="Buttons.uss" />
     <Style src="Shipyard.uss" />
     <Style src="PartsFilter.uss" />
+    <Style src="Question.uss" />
     <!-- A tabindex comes before everything without one, so the bench needs it too, to stay ahead of the buttons above the parts. -->
     <ui:VisualElement name="space" focusable="true" tabindex="1" />
     <ui:Label name="tag" picking-mode="Ignore" />
@@ -94,29 +95,32 @@
                             <ui:Label class="caption" picking-mode="Ignore" />
                         </ui:VisualElement>
                     </ui:VisualElement>
-                    <!-- Alone on its line, for its long caption. -->
+                    <ui:VisualElement class="row pair travel-pair">
+                        <ui:VisualElement name="weight-row" class="spec kind-weight">
+                            <ui:Label name="weight-was" class="was" />
+                            <ui:VisualElement class="row">
+                                <ui:VisualElement class="icon weight" picking-mode="Ignore" />
+                                <ui:Label name="weight" class="value" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="row weight-controls">
+                                <ui:Label class="caption" picking-mode="Ignore" />
+                                <ui:Button name="balance" class="plain" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="burn-row" class="spec kind-time">
+                            <ui:VisualElement class="row">
+                                <ui:VisualElement class="icon timer" picking-mode="Ignore" />
+                                <ui:Label name="burn" class="value" />
+                            </ui:VisualElement>
+                            <ui:Label class="caption" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
                     <ui:VisualElement class="row pair">
                         <ui:VisualElement name="flights-row" class="spec kind-fuel">
                             <ui:VisualElement class="row">
                                 <ui:VisualElement class="icon tank" picking-mode="Ignore" />
                                 <ui:Label name="flights-was" class="was" />
                                 <ui:Label name="flights" class="value" />
-                            </ui:VisualElement>
-                            <ui:Label class="caption" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:VisualElement class="row pair">
-                        <ui:VisualElement name="weight-row" class="spec kind-weight">
-                            <ui:VisualElement class="row">
-                                <ui:VisualElement class="icon weight" picking-mode="Ignore" />
-                                <ui:Label name="weight" class="value" />
-                            </ui:VisualElement>
-                            <ui:Label class="caption" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                        <ui:VisualElement name="burn-row" class="spec kind-time">
-                            <ui:VisualElement class="row">
-                                <ui:VisualElement class="icon timer" picking-mode="Ignore" />
-                                <ui:Label name="burn" class="value" />
                             </ui:VisualElement>
                             <ui:Label class="caption" picking-mode="Ignore" />
                         </ui:VisualElement>
@@ -139,12 +143,12 @@
                     </ui:VisualElement>
                     <!-- What the design still needs, or what came of the last press. -->
                     <ui:VisualElement name="status" />
-                    <ui:VisualElement class="row">
-                        <ui:Button name="open" class="plain" />
-                        <ui:Button name="save" class="sign-go" />
-                        <ui:Button name="cancel" class="plain" />
-                    </ui:VisualElement>
                 </ui:ScrollView>
+                <ui:VisualElement name="design-actions" class="row">
+                    <ui:Button name="open" class="plain" />
+                    <ui:Button name="save" class="sign-go" />
+                    <ui:Button name="cancel" class="plain" />
+                </ui:VisualElement>
                 <!-- Open: the designs to choose from, in place of the figures while it is open. Mochi first, built in. -->
                 <ui:VisualElement name="designs">
                     <ui:ScrollView name="choices" mode="Vertical" horizontal-scroller-visibility="Hidden">
@@ -170,16 +174,4 @@
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.SafeArea>
     <ui:Label name="name-tip" picking-mode="Ignore" />
-    <!-- Reset and Delete ask first. Cancel, Back, Escape or a tap beside the question leave everything as it is. -->
-    <ui:VisualElement name="ask">
-        <!-- Takes the keys when tapped, so that they stay on the question. -->
-        <ui:VisualElement name="ask-box" class="panel" focusable="true">
-            <SpaceJunkyard.Presentation.RoleText name="ask-question" />
-            <SpaceJunkyard.Presentation.RoleText name="ask-note" />
-            <ui:VisualElement class="row">
-                <ui:Button name="ask-cancel" class="plain" />
-                <ui:Button name="ask-yes" class="sign-take" />
-            </ui:VisualElement>
-        </ui:VisualElement>
-    </ui:VisualElement>
 </ui:UXML>

@@ -19,6 +19,9 @@ namespace SpaceJunkyard.Presentation
         partial void NoteDrag(bool changed);
 
 #if UNITY_ENABLE_CHECKS || CHEATS_IN_RELEASE
+        private const string ReplaceTrial = "Replace the saved design?";
+        private const string TrialReason = "This ship came from a cheat.";
+        private const string ReplaceAnswer = "Replace";
         private static readonly int[] Sizes = { 16, 64, 128 };
         private CheatScreen _cheats;
         // The revision that the last drag left.
@@ -58,11 +61,22 @@ namespace SpaceJunkyard.Presentation
 
         partial void AskBeforeSaving(ref bool ask)
         {
-            // Pressing Save again only counts while the question still stands.
-            ask = _draft.Trial && !_hud.Cautioned;
+            ask = _draft.Trial;
             if (ask)
             {
-                _hud.Caution("This ship came from a cheat. Press Save again to save it over your own.");
+                var revision = _draft.Revision;
+                var path = DraftPath;
+                Ask(opener: "save", _ => new QuestionText
+                {
+                    Level = MessageLevel.Warning, Title = _ => ReplaceTrial, Reason = TrialReason,
+                    Do = ReplaceAnswer, Role = ButtonRole.Take, Sign = Question.Disk
+                }, () =>
+                {
+                    if (!Closed && _draft.Revision == revision && DraftPath == path)
+                    {
+                        SaveDesign();
+                    }
+                });
             }
         }
 

@@ -57,7 +57,7 @@ namespace SpaceJunkyard.Tests
             yield return OpenYard();
             foreach (var id in new[] { "drive.booster" })
             {
-                StartOver();
+                yield return StartOver();
                 Tap(id);
                 // A turned part still moves along the ship.
                 Press("turn");

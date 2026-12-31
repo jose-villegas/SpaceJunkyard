@@ -85,8 +85,14 @@ namespace SpaceJunkyard.Presentation
         private Held[] _best = Array.Empty<Held>();
         private Pose[] _poses = Array.Empty<Pose>();
         private HandStop _stop;
-        private readonly YardTag _tag = new();
+        private readonly PartLabelPlace _tag = new();
         private readonly List<Rect> _neighbours = new();
+        private (int Part, int Revision, Matrix4x4 Camera, Matrix4x4 Projection, Matrix4x4 Ship, Vector2 Size) _tagPointKey;
+        private Vector2 _tagPoint;
+        private Rect _tagOutline;
+        private int _tagSpot = -1;
+        private (int Part, int Revision) _tagCopiesKey = (-1, -1);
+        private int _tagCopies;
 
         private YardHand First => _hands[0];
 
@@ -172,7 +178,7 @@ namespace SpaceJunkyard.Presentation
                 PickUp(false);
                 _holding = true;
                 GameSound.Act(GameSound.Book.Pick);
-                _hud.Show(_draft, _inspection, _selected, _holding);
+                _hud.Show(_draft, _inspection, _selected, _holding, Placing);
             }
         }
 
@@ -183,7 +189,7 @@ namespace SpaceJunkyard.Presentation
             PickUp(false);
             (_holding, _stroke, _afar, _inland) = (true, true, afar, !afar);
             _early = Time.unscaledTime + EarlySeconds;
-            _hud.Show(_draft, _inspection, _selected, _holding);
+            _hud.Show(_draft, _inspection, _selected, _holding, Placing);
         }
 
         private void TakeFromTray(string id, int pointer, Vector2 position)
@@ -591,6 +597,7 @@ namespace SpaceJunkyard.Presentation
         {
             _two.CatchUp(float.PositiveInfinity);
             _zoom = 1;
+            _returnTo = _opening;
             _returning = true;
             LookAt(Middle);
         }
@@ -603,10 +610,10 @@ namespace SpaceJunkyard.Presentation
                 return;
             }
             var step = ReturnSpeed * Time.unscaledDeltaTime;
-            _pitch = Mathf.MoveTowards(_pitch, _opening.x, step);
-            var left = Mathf.DeltaAngle(_yaw, _opening.y);
-            _yaw = Mathf.Abs(left) <= step ? _opening.y : _yaw + Mathf.Sign(left) * step;
-            _returning = _pitch != _opening.x || _yaw != _opening.y;
+            _pitch = Mathf.MoveTowards(_pitch, _returnTo.x, step);
+            var left = Mathf.DeltaAngle(_yaw, _returnTo.y);
+            _yaw = Mathf.Abs(left) <= step ? _returnTo.y : _yaw + Mathf.Sign(left) * step;
+            _returning = _pitch != _returnTo.x || _yaw != _returnTo.y;
         }
 
         // A part carried to the edge of the free space slides the view that way, as long as the part can follow.
@@ -815,7 +822,7 @@ namespace SpaceJunkyard.Presentation
         }
 
         // Where the other parts show, as far as the name of the chosen one could come to them.
-        private List<Rect> Neighbours()
+        private void FindNeighbours()
         {
             _neighbours.Clear();
             var middle = SpotOf(_draft.Blueprint.Parts[_selected].Position);
@@ -827,7 +834,45 @@ namespace SpaceJunkyard.Presentation
                     _neighbours.Add(OutlineOf(part));
                 }
             }
-            return _neighbours;
+        }
+
+        private Vector2 PartLabelPoint(ShipPart part, Rect outline)
+        {
+            var middle = SpotOf(part.Position);
+            var last = _tagSpot < 0 ? middle : OutlineSpot(outline, _tagSpot);
+            if (PartAt(last))
+            {
+                return last;
+            }
+            if (_tagSpot >= 0 && PartAt(middle))
+            {
+                _tagSpot = -1;
+                return middle;
+            }
+            // Look for a visible piece when another part covers the centre.
+            for (var i = 0; i < LabelBox.Around.Length; i++)
+            {
+                var point = OutlineSpot(outline, i);
+                if (i != _tagSpot && PartAt(point))
+                {
+                    _tagSpot = i;
+                    return point;
+                }
+            }
+            return middle;
+        }
+
+        private static Vector2 OutlineSpot(Rect outline, int index)
+        {
+            const float Quarter = 0.25f;
+            var side = LabelBox.Around[index];
+            return outline.center + new Vector2(side.X * outline.width, side.Y * outline.height) * Quarter;
+        }
+
+        private bool PartAt(Vector2 point)
+        {
+            var ray = RayAt(point);
+            return InSight(ray, _selected) && Pick(ray) == _selected;
         }
 
         private void ShowTag(float seconds)
@@ -836,14 +881,38 @@ namespace SpaceJunkyard.Presentation
             if (_selected >= 0 && !_ghost.MarkVisible && !(_holding && _carried && _handle < 0))
             {
                 var part = _draft.Blueprint.Parts[_selected];
-                if (_hud.ShowTag(part.Id, _draft.Blueprint.Copies(_selected).Count, out var size))
+                var copiesKey = (_selected, _draft.Revision);
+                if (_tagCopiesKey != copiesKey)
                 {
-                    var around = new YardTag.Surroundings
+                    _tagCopies = _draft.Blueprint.Copies(_selected).Count;
+                    _tagCopiesKey = copiesKey;
+                }
+                if (_hud.ShowTag(part.Id, _tagCopies, out var size))
+                {
+                    var key = (_selected, _draft.Revision, _camera.worldToCameraMatrix, _camera.projectionMatrix,
+                        _ship.localToWorldMatrix, PanelSize());
+                    if (!_tagPointKey.Equals(key))
                     {
-                        Part = OutlineOf(part), Others = Neighbours(), Bench = _hud.Bench, Actions = _hud.Actions, Handles = _gizmo.Center,
-                        Arrow = _gizmo.ArrowRoom, Ring = _gizmo.RingRoom
+                        if (_tagPointKey.Part != _selected)
+                        {
+                            _tagSpot = -1;
+                        }
+                        _tagOutline = OutlineOf(part);
+                        _tagPoint = PartLabelPoint(part, _tagOutline);
+                        FindNeighbours();
+                        _tagPointKey = key;
+                    }
+                    var around = new PartLabelPlace.Surroundings
+                    {
+                        Part = _tagOutline, Others = _neighbours, Bench = _hud.Bench, Actions = _hud.Actions,
+                        Handles = _gizmo.LabelStrokes()
                     };
-                    _hud.PlaceTag(_tag.Follow(_selected, _hud.Layout, size, around, seconds));
+                    var mark = _tagPoint;
+                    var placed = _tag.Follow(_selected, mark, size, _hud.TagHead, around, seconds, out _);
+                    if (_tag.Changed || !_hud.TagPlaced)
+                    {
+                        _hud.PlaceTag(_tag.Bead, mark, _tag.Left, placed ? _tag.Opacity : 0, _tag.Fold);
+                    }
                 }
             }
             else

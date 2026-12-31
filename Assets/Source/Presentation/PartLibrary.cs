@@ -13,6 +13,9 @@ namespace SpaceJunkyard.Presentation
     // Files keep the id of a part, never its place.
     internal static class PartLibrary
     {
+        internal const string CatalogResource = "Modules";
+        private const string PartsResource = "Parts";
+
         private static Dictionary<string, ushort> _places = new();
         private static Dictionary<string, float> _nozzles = new();
         private static Dictionary<string, SolarMast> _masts = new();
@@ -20,7 +23,6 @@ namespace SpaceJunkyard.Presentation
         private static JobHandle _reading;
 
         // The Editor has done this before, unless parts could not be loaded then.
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         internal static void LoadOnce()
         {
             if (_places.Count == 0)
@@ -31,7 +33,7 @@ namespace SpaceJunkyard.Presentation
 
         internal static void Load()
         {
-            Use(Resources.Load<ShipCatalog>("Modules"), Resources.LoadAll<BakedPart>("Parts"));
+            Use(Resources.Load<ShipCatalog>(CatalogResource), Resources.LoadAll<BakedPart>(PartsResource));
         }
 
         // In the order of the catalogue, whatever order the parts were loaded in.

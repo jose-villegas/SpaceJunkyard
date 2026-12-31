@@ -65,7 +65,7 @@ The same signs stand in space and on the small map:
 | Sign | Means |
 |---|---|
 | Four corners | The pocket or berth the ship is bound for |
-| Ring, in space with the clock as a pin in it | Where they meet |
+| Ring, in space with the clock at it | Where they meet |
 | Dashed path, amber path | The way of the ship, and that of its target |
 | Flame, clock | Time until the engines start, and until they meet |
 | **Pe**, **Ap** | Lowest and highest point of the orbit |
@@ -73,8 +73,22 @@ The same signs stand in space and on the small map:
 - **Long dashes are sunlight, short ones shadow,** for where planets and moons are now. A shadow can move before the ship gets there.
 - **Both paths are cut from one set of points** and shorten as the ship flies. They are only worked out again when trip, light or bodies change.
 - **In space the ring lies around the paths,** in the plane of the orbit and 33 points wide at any distance (`MeetingRing`). In a low view it is raised, so that it never looks flatter than 1 to 4. The paths run over its far side and under its near side: the order of drawing decides that, not the depth. The map has a small round ring.
-- **The clock stands above the ring where there is room,** and its point ends in the middle. Another side it had to take is kept for a second (`LabelSeats`).
-- **What is covered turns dark and does not go.** That is the part of the ring or of the dots of Pe and Ap behind a planet, a ship or a station, and the part of a path behind a planet. The corners turn dark as a whole, and only behind a planet. Labels stay as they are. For this [the shader of a planet marks its pixels](../Clay/README.md#what-the-shader-of-a-planet-has-to-write).
+- **The clock stands above the ring where there is room,** and its line ends in the middle. When it moves aside, it turns around the ring instead of moving straight across it.
+- **Tip and line always come out of the first sign,** on every side: the target, Pe or Ap, or else the clock or flame alone. That sign runs on the circle, and what belongs to it stands on its side away from the point. Above or below the point it may lean either way. So the line never runs behind another sign of its label. Pe or Ap joins the clock or flame within 10 points and leaves beyond 14. It takes over the place on the circle, and the rest folds out beside it.
+- **What is covered turns dark and does not go.** That is the part of the ring, of the corners or of a dot behind a planet, a ship or a station, and the part of a path behind a planet. Only the small direction marks still turn dark as a whole, and only behind a planet. Labels stay as they are. For the paths, [the shader of a planet marks its pixels](../Clay/README.md#what-the-shader-of-a-planet-has-to-write).
+- **The target never covers its own corners.** `TargetCorners` draws them as near as its front: the reach of a pocket's debris, or of the station beside a berth. There is one exception: while the ship is seen flying in before them, they go back to just behind its hull, so that it covers them, and then debris or a station in front can too. Not when the station beside the berth hides the ship. Once they have met, the corners are at the front again, and at the end of the burn they open around the ship. Both changes take 0.2 seconds of real time, also in a pause (`UiMotion.Middle`).
+
+Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`, `LabelCircle`). A label follows its point, with a straight piece of line after the tip. It turns and changes distance in real time, including in a pause. The yard points to the selected part or to a card that was held.
+
+**The line closes on a small dot,** 3.2 points wide inside its dark rim. Only at Pe and Ap, which are dots already, does it add none: there the line has a round end that reaches 0.6 points past the edge of their dot, so it closes without a gap where the dot is dark. The line of a flame that has taken their letters ends there too, and its own dot shrinks away on the way. Line and dot are one outline, so they fade without a seam.
+
+**In flight a label does not turn across one that ranks before it** (`LabelSeats`, in the order target, clock, burn, Pe, Ap):
+
+- **It stays or turns where the way is free.** If the short way round is not, it takes the other one, which also has to be free of ships and panels. Where a label ranking before it moves in and they already overlap, it may turn out of the overlap.
+- **With no way free it first looks up to 56 points farther out,** then fades out, changes its place unseen and fades in, 0.15 seconds each.
+- **One clock is shown while a trip is counted.** It joins the target as soon as the meeting point is within 6 points of the corners, or of the arrow of a target beyond the edge, because no line could end there without crossing them. It leaves again 4 points farther out. The label that takes over has the clock from the same frame on. It is missing in two cases: for a moment in the middle of a fade over, and while a target squeezed between panels has no room for it. The map still counts.
+
+Flight labels and numbers on the map plot shrink evenly toward their beads and fade with their marks over 0.15 seconds (`LabelPresence`). In flight a departing label still follows its point while it can be projected, but frees its seat and stops accepting taps immediately. At the edge the target keeps its label while the corners and arrow trade places; a four-point return margin prevents flicker. With reduced motion, only opacity changes as a label comes or goes.
 
 ## The view
 
@@ -82,7 +96,7 @@ The same signs stand in space and on the small map:
 - **Two frames.** The usual view stands still in space and the ship turns under it. Once hands turn or move it, it keeps its angle to the ship all the way round (`CameraTracker.Rides`), until two taps, **Home** or a tap on the ship's picture. A zoom changes neither.
 - **Only hands turn the view.** Another ship keeps the angle, unless the planet would hide it and no hand holds the view.
 - **The camera stays out of the planet.** Where it comes between, a turn gets heavier and the camera slides along it.
-- **Limits follow the ship and the ring** (`FlightView`): near enough for any ship to fit, far enough to see the whole orbit and all stations.
+- **Limits follow the ship and the ring of stations** (`FlightView`): near enough for any ship to fit, far enough to see the whole orbit and all stations.
 - **Two fingers either zoom or move,** until one is lifted. A finger that lands in space takes over those on buttons, so a pinch never presses one.
 
 | Keys | |
@@ -109,7 +123,7 @@ The same signs stand in space and on the small map:
 | Messages, low fuel and energy | `MessageListTests.cs`, `MessageTimeTests.cs`, `LowPulseTests.cs` |
 | Fleet | `FleetListTests.cs`, `ShipyardFleetTests.cs` |
 | Paths and numbers of the map | `TripPredictionTests.cs`, `OrbitBeadTests.cs`, `OrbitBeadPanelTests.cs` |
-| Ring, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `LabelSeatsTests.cs`, `LabelTapTests.cs` |
+| Ring, corners, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `TargetCornerTests.cs`, `LabelSeatsTests.cs`, `LabelWayTests.cs`, `LabelTapTests.cs` |
 | View and hands | `FlightViewTests.cs`, `FlightTurnTests.cs`, `FlightLookTests.cs`, `FlightZoomLimitTests.cs` |
 | Whether all of it fits | `FlightPanelTests.cs`, `PhoneSizeTests.cs` |
 
