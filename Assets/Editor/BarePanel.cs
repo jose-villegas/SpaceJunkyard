@@ -15,8 +15,10 @@ namespace SpaceJunkyard.Tests
 
         internal VisualElement Root { get; }
 
-        internal BarePanel()
+        // A phone has two or three pixels to a point, and words and layout are rounded to those.
+        internal BarePanel(float pixels = 1)
         {
+            _settings.scale = pixels;
             _settings.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(
                 AssetDatabase.GUIDToAssetPath(AssetDatabase.FindAssets("t:ThemeStyleSheet", new[] { "Assets" }).First()));
             var document = _holder.AddComponent<UIDocument>();

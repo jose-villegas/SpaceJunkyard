@@ -577,8 +577,10 @@ namespace SpaceJunkyard.Tests.Screens
             HoldBattery(ship);
             SetSale(ship);
             yield return Within(5, () => Lines().Any(each => Mathf.Abs(each.worldBound.xMin - each.parent.worldBound.xMin) < 0.01f && each.parent.layout.height > 48));
-            yield return LayoutSettles();
             var line = Lines().Single();
+            // Until the very end of its way it is cut, with its shadow.
+            yield return Within(2, () => !line.Strays);
+            yield return LayoutSettles();
             var list = _root.Q<ScrollView>("messages");
             var window = Seen(list, line);
             Assert.AreEqual(list.worldBound.xMin, line.worldBound.xMin, 0.5f, "It stays in its place");

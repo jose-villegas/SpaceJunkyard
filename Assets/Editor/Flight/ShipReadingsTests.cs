@@ -30,7 +30,7 @@ namespace SpaceJunkyard.Tests.Flight
         }
 
         [UnityTest]
-        public IEnumerator TheThreeLineUpInEveryLanguage([Values(236, 206, 276)] int wide)
+        public IEnumerator TheThreeLineUpInEveryLanguage([Values(236, 206, 224, 276)] int wide)
         {
             yield return new EnterPlayMode();
             // It knows the fonts from the first screen on that asks for its words.
@@ -48,7 +48,7 @@ namespace SpaceJunkyard.Tests.Flight
             }
             // Its size alone says which phone it is.
             var area = new SafeArea();
-            var screen = wide switch { 206 => new Vector2(451, 254), 236 => new Vector2(845, 391), _ => new Vector2(1013, 635) };
+            var screen = wide switch { 206 => new Vector2(451, 254), 224 => new Vector2(586, 330), 236 => new Vector2(845, 391), _ => new Vector2(1013, 635) };
             area.style.right = area.style.bottom = StyleKeyword.Auto;
             area.style.width = screen.x;
             area.style.height = screen.y;
@@ -61,7 +61,7 @@ namespace SpaceJunkyard.Tests.Flight
             readings.ShowEnergy(100, true, false, false);
             yield return null;
             yield return null;
-            Assert.AreEqual((wide < 276, wide == 206), (area.ClassListContains("compact"), area.ClassListContains("slim")));
+            Assert.AreEqual((wide < 276, wide <= 224), (area.ClassListContains("compact"), area.ClassListContains("slim")));
             var languages = LanguageSet.Load(Resources.Load<LocalizationSettings>("GameLanguages"));
             foreach (var language in languages.All)
             {

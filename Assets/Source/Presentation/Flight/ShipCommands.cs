@@ -38,12 +38,12 @@ namespace SpaceJunkyard.Presentation.Flight
             return _buttons[action];
         }
 
-        // The order of a button, or none if it is another one.
+        // The order of a button, or none if it is another one. On their way out they say nothing any more.
         internal OrderAction OrderOf(VisualElement control)
         {
             foreach (var (action, button) in _buttons)
             {
-                if (button == control)
+                if (button == control && Panel.enabledSelf)
                 {
                     return action;
                 }
