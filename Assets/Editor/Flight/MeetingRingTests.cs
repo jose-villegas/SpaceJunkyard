@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation.Flight;
 using SpaceJunkyard.Presentation.UI.Controls;
@@ -35,9 +36,11 @@ namespace SpaceJunkyard.Tests.Flight
                 Object.DestroyImmediate(part.sharedMesh);
             }
             Object.DestroyImmediate(_eye);
-            LogAssert.ignoreFailingMessages = true;
+            for (var mesh = 0; mesh < 3; mesh++)
+            {
+                LogAssert.Expect(LogType.Error, new Regex("^Destroy may not be called from edit mode"));
+            }
             _ring.Dispose();
-            LogAssert.ignoreFailingMessages = false;
         }
 
         [Test]
@@ -148,25 +151,61 @@ namespace SpaceJunkyard.Tests.Flight
             Assert.AreEqual((1f, 1f), (_ring.Opened, Field("_seen")));
         }
 
-        // The worst there is: it opens while the view turns. And at rest no mesh is touched.
+        // The worst there is: it opens while the view turns.
         [Test]
         public void AnOpenRingMakesNoGarbage()
         {
             Run(Opening(100), 1);
             Show(0);
-            NoGarbage.InFrames(600, Show);
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            for (var i = 0; i < 600; i++)
-            {
-                Show(i);
-            }
-            TestContext.WriteLine($"{watch.Elapsed.TotalMilliseconds / 600:F3} ms for a frame while the view turns");
-
-            void Show(int i)
+            NoGarbage.InFrames(600, i =>
             {
                 _ring.Follow(Opening(100), Points, Frame / 10);
-                _ring.Show(new Vector3(0, 0, 50), Quaternion.Euler(-40, i, 0), 500, 1, Color.white, Color.red);
+                Show(i);
+            });
+        }
+
+        [Test]
+        public void OnlyWhatChangesItsShapeIsWrittenAnew()
+        {
+            var arrow = Parts("_arrowMesh");
+            var all = Parts("_arrowMesh", "_farMesh", "_nearMesh");
+            Run(Opening(100), 1.5f);
+            Show(0);
+            Written(all);
+            Show(0);
+            Assert.Zero(Written(all), "Nothing has changed");
+            Run(Opening(100), Frame);
+            Show(0);
+            Assert.AreEqual(3, Written(all), "The gap and the arrow grow");
+            Run(Opening(100), 2);
+            Assert.AreEqual(1, _ring.Opened);
+            Show(0);
+            Written(all);
+            for (var turn = 1; turn <= 360; turn++)
+            {
+                Show(turn);
+                Assert.Zero(Written(arrow), $"The arrow only turns, here by {turn}");
             }
+        }
+
+        private void Show(int turn) => _ring.Show(new Vector3(0, 0, 50), Quaternion.Euler(-40, turn, 0), 500, 1, Color.white, Color.red);
+
+        private Mesh[] Parts(params string[] names) => System.Array.ConvertAll(names, name =>
+            (Mesh)typeof(MeetingRing).GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(_ring));
+
+        // How many since the last time. A point far away stays in each until then.
+        private static int Written(Mesh[] meshes)
+        {
+            var away = 1000 * Vector3.one;
+            var count = 0;
+            foreach (var mesh in meshes)
+            {
+                var points = mesh.vertices;
+                count += points[0] == away ? 0 : 1;
+                points[0] = away;
+                mesh.vertices = points;
+            }
+            return count;
         }
 
         private void Run(in MeetingRing.Goal goal, float seconds)

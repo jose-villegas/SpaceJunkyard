@@ -232,14 +232,14 @@ namespace SpaceJunkyard.Tests.Screens
                     var heading = text.Get(key + "Heading");
                     Assert.AreEqual((heading, text.Get(key)), Sign(sign).Explain(text, ellipse, false));
                     Assert.AreEqual((text.Get("label.roundHeading"), text.Get("label.round")), Sign(sign).Explain(text, round, false));
-                    Assert.AreEqual((heading, text.Get(key) + "\n" + text.Get("label.meet")),
+                    Assert.AreEqual((heading, text.Get(key) + "\n" + text.Get("label.burn")),
                         Sign(sign, LabelSign.Timer).Explain(text, ellipse, false));
                     Assert.AreEqual((heading, text.Get(key) + "\n" + text.Get("yard.burn")),
                         Sign(sign, LabelSign.Flame).Explain(text, ellipse, true));
                 }
-                Assert.AreEqual(("", text.Get("label.debris") + "\n" + text.Get("label.meetTarget")),
+                Assert.AreEqual(("", text.Get("label.debris") + "\n" + text.Get("label.burn")),
                     Sign(LabelSign.Magnet, LabelSign.Timer).Explain(text, ellipse, false));
-                Assert.AreEqual(("", text.Get("label.meetTarget")), Sign(LabelSign.Timer, map: true).Explain(text, ellipse, false));
+                Assert.AreEqual(("", text.Get("label.burn")), Sign(LabelSign.Timer, map: true).Explain(text, ellipse, false));
                 Assert.AreEqual(("", text.Get("label.burn")), Sign(LabelSign.Flame).Explain(text, ellipse, false));
                 Assert.AreEqual(("", text.Get("label.depot")), Sign(LabelSign.Fuel).Explain(text, ellipse, false));
                 Assert.AreEqual(("", text.Get("label.buyer")), Sign(LabelSign.Coins).Explain(text, ellipse, false));
@@ -359,7 +359,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return LayoutSettles();
                 Assert.IsTrue(tag.Shown);
                 Assert.IsFalse(Shown(heading));
-                StringAssert.Contains(LocalizerHost.Current.Get("label.meetTarget"), body.Words);
+                StringAssert.Contains(LocalizerHost.Current.Get("label.burn"), body.Words);
                 Assert.AreEqual(1, _root.Query<PopUp>("orbit-note").ToList().Count);
                 Assert.IsFalse(_root.ClassListContains(InputInUse.Keys));
                 var sign = CheckSpaceClock(_root.Q("space"), clock);

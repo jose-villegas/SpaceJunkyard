@@ -254,66 +254,50 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
-            var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
-            yield return Within(60, () => bridge.Can(OrderAction.Collect) && Shown(_root.Q("ap")));
+            yield return Within(60, () => FlightBridge.Can(OrderAction.Collect) && Shown(_root.Q("ap")));
             yield return LayoutSettles();
             var row = _root.Q("ap");
             var mark = row.Q(className: "bead");
-            var capture = Time.captureDeltaTime;
-            var failures = new List<string>();
-            // Hold the scene switch until both animations are running, even on a slow first load.
-            var load = SceneManager.LoadSceneAsync(SceneNames.Shipyard, LoadSceneMode.Single);
-            load.allowSceneActivation = false;
-            try
-            {
-                yield return Within(60, () => load.progress >= 0.9f);
-                Time.captureDeltaTime = 0.02f;
-                var fading = false;
-                var caughtBoth = false;
-                mark.RegisterCallback<TransitionStartEvent>(_ =>
-                {
-                    fading = true;
-                    if (!load.allowSceneActivation)
-                    {
-                        Application.logMessageReceived += RecordFailure;
-                        load.allowSceneActivation = true;
-                    }
-                });
-                mark.RegisterCallback<TransitionEndEvent>(_ => fading = false);
-                mark.RegisterCallback<DetachFromPanelEvent>(_ => caughtBoth = fading && Rolling(row));
-                var ship = bridge.Selected;
-                var orbit = World.GetComponentData<Orbiter>(ship);
-                var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
-                var flight = OrbitTransfer.Plan(orbit, new Orbiter(44, 1.48), mass);
-                flight.Advance(ref orbit, mass, flight.UntilBurn + 4);
-                World.SetComponentData(ship, orbit);
-                World.SetComponentData(ship, flight);
-                yield return Within(5, () => load.allowSceneActivation);
-                yield return Within(60, () => load.isDone);
-                Assert.IsNull(mark.panel);
-                Assert.IsNull(row.panel);
-                Assert.IsTrue(caughtBoth, "The scene must detach during both the fade and the roll");
-                yield return EnterYard();
-                yield return Seconds(0.3f);
-                Assert.IsEmpty(failures, string.Join("\n", failures));
-            }
-            finally
-            {
-                Application.logMessageReceived -= RecordFailure;
-                if (!load.isDone)
-                {
-                    load.allowSceneActivation = true;
-                }
-                Time.captureDeltaTime = capture;
-            }
+            var fading = false;
+            var left = 0;
+            // It certainly still fades in when a digit rolls.
+            mark.style.transitionDuration = new List<TimeValue> { new(60) };
+            mark.RegisterCallback<TransitionStartEvent>(_ => fading = true);
+            mark.RegisterCallback<TransitionEndEvent>(_ => fading = false);
+            mark.RegisterCallback<DetachFromPanelEvent>(_ => left++);
+            BurnNow(FlightBridge);
+            yield return Within(5, () => fading && Rolling(row));
+            row.RemoveFromHierarchy();
+            Assert.AreEqual((1, true), (left, mark.panel == null));
+            yield return Seconds(0.3f);
+        }
 
-            void RecordFailure(string message, string stack, LogType type)
-            {
-                if (type is LogType.Error or LogType.Exception or LogType.Assert)
-                {
-                    failures.Add($"{message}\n{stack}");
-                }
-            }
+        // Any error on the way fails it.
+        [UnityTest]
+        public IEnumerator LeaveFlightInTheMiddleOfABurn()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit();
+            yield return Within(60, () => FlightBridge.Can(OrderAction.Collect) && Shown(_root.Q("ap")));
+            var row = _root.Q("ap");
+            BurnNow(FlightBridge);
+            yield return Within(5, () => Rolling(row));
+            var load = SceneManager.LoadSceneAsync(SceneNames.Shipyard, LoadSceneMode.Single);
+            yield return Within(60, () => load.isDone);
+            Assert.IsNull(row.panel);
+            yield return EnterYard();
+            yield return Seconds(0.3f);
+        }
+
+        private static void BurnNow(SalvageHudSystem bridge)
+        {
+            var ship = bridge.Selected;
+            var orbit = World.GetComponentData<Orbiter>(ship);
+            var mass = World.GetComponentData<Orbitable>(World.GetComponentData<OrbiterPoint>(ship).Body).Mass;
+            var flight = OrbitTransfer.Plan(orbit, new Orbiter(44, 1.48), mass);
+            flight.Advance(ref orbit, mass, flight.UntilBurn + 4);
+            World.SetComponentData(ship, orbit);
+            World.SetComponentData(ship, flight);
         }
 
         private static bool Rolling(VisualElement row)

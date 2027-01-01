@@ -97,11 +97,14 @@ namespace SpaceJunkyard.Presentation.Flight
         // Its arrow is out, or on its way.
         internal bool Opening { get; private set; }
         internal bool Visible => _seen > 0;
+        // And it does not fade from an earlier trip.
+        internal bool Current => Visible && !_another && _leaving == 0;
         internal float Opened => Gap(Even(_open));
         internal float3 Place => _held.Place + _slip * Mathf.SmoothStep(0, 1, _slipLeft);
         // The push along the ground of the orbit, which is a circle around the planet, as long as its arrow.
         internal Vector3 Way => math.normalizesafe(new float3(_held.Place.z, 0, -_held.Place.x)) *
-            (math.sign(_held.Push) * math.clamp(ArrowScale * math.abs(_held.Push), ShortestArrow, LongestArrow));
+            (math.sign(_held.Push) * Length);
+        private float Length => math.clamp(ArrowScale * math.abs(_held.Push), ShortestArrow, LongestArrow);
 
         internal MeetingRing(string name, VisualElement owner, Transform camera, Material material)
         {
@@ -211,7 +214,8 @@ namespace SpaceJunkyard.Presentation.Flight
             _near.Show(place, turn, point, growth, face, opacity);
             if (_open > 0)
             {
-                Grow(push.magnitude);
+                // Not as long as the push in the view: turning rounds it, and the mesh would be written anew.
+                Grow(Length);
                 _arrow.Show(place, turn * Quaternion.AngleAxis(-angle * Mathf.Rad2Deg, Vector3.up), point, growth, flame, opacity * Mathf.Min(1, _open / ArrowSeen));
             }
             else

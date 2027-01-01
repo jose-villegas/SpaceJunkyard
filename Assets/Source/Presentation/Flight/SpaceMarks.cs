@@ -20,6 +20,8 @@ namespace SpaceJunkyard.Presentation.Flight
         {
             // How far it has gone over from its ring to the ship.
             internal float Aboard;
+            // Where it stood until the engines started.
+            internal float3 From;
             // Of the arrow.
             internal float Side;
             // How near the corners of the target are.
@@ -33,6 +35,7 @@ namespace SpaceJunkyard.Presentation.Flight
         private const int Low = 3;
         private const int High = 4;
         private const int Capacity = 5;
+        private const int MostLabels = 4;
         private const float TargetRadius = 14;
         // At their diagonal the corners reach this much farther out, and a little more.
         private const float PastCorners = 1.5f;
@@ -84,6 +87,7 @@ namespace SpaceJunkyard.Presentation.Flight
         private V2 _middle;
         private float _shipRadius;
         private int _sample = -1;
+        private double _time;
         private OrbitColors _colors;
         private string _separator;
         private Quaternion _turn;
@@ -231,14 +235,14 @@ namespace SpaceJunkyard.Presentation.Flight
             {
                 _places.Reset();
                 Array.Clear(_columns, 0, _columns.Length);
+                Array.Clear(_burns, 0, _burns.Length);
             }
             var view = View();
-            var now = Time.unscaledTimeAsDouble;
             var snap = !_drawn || trip.Changed;
             _drawn = true;
             var opening = _corners.OpenUp(trip.Phase == TripPhase.Arrived, seconds, snap);
             Candidates(view, trip, seconds);
-            var seats = _places.Place(view, _candidates.AsSpan(0, _count), 4, now,
+            var seats = _places.Place(view, _candidates.AsSpan(0, _count), MostLabels, _time += seconds,
                 _pair ? (Pair(_here), Pair(_there)) : null, seconds);
             if (_pair && (!ClearOfLabels(_places.Goals, _here) || !ClearOfLabels(_places.Goals, _there) || NearStation(view)))
             {
@@ -410,7 +414,7 @@ namespace SpaceJunkyard.Presentation.Flight
             var first = trip.Phase == TripPhase.Burn;
             AddBurn(view, Burn, LabelSign.Flame, _first, trip.Departure, trip.UntilBurn > 0, first, trip.BurnSeconds, seconds);
             var second = trip.Phase == TripPhase.SecondBurn;
-            var clock = !second && !_second.Opening;
+            var clock = !second && !_second.Opening && _burns[Clock].Aboard == 0;
             // On one orbit it has to share the first ring, but not with the arrow in it.
             var waits = trip.MeetingSeconds > 0 && !(trip.OneOrbit && _first.Opening);
             if (clock)
@@ -436,10 +440,13 @@ namespace SpaceJunkyard.Presentation.Flight
             int seconds, float frame)
         {
             ref var burn = ref _burns[key];
-            var seen = _presence[key].Amount > 0;
+            // What is seen of another trip does not count.
+            var seen = _presence[key].Amount > 0 && !_bridge.Trip.Changed;
+            // At a high speed the burn is over before it has got there. Then it goes on, and only leaves at the ship.
+            var late = seen && !waiting && !burning && burn.Aboard is > 0 and < 1;
             // With less motion it does not glide, but goes at the ring and comes at the ship.
             var leaves = burning && burn.Aboard < 1 && seen && UiMotion.Reduced;
-            if (!waiting && !burning || leaves)
+            if (!waiting && !burning && !late || leaves)
             {
                 _columns[key] = 0;
                 if (!seen)
@@ -448,16 +455,20 @@ namespace SpaceJunkyard.Presentation.Flight
                 }
                 else if (burn.Aboard > 0)
                 {
-                    // It stood for the ship, or was on its way there, and does so until it is gone.
-                    _spots[key] = OnTheWay(ring.Place, burn.Aboard);
+                    // It stands for the ship until it is gone.
+                    _spots[key] = OnTheWay(burn);
                 }
                 return;
             }
             var before = burn.Aboard;
-            burn.Aboard = !burning ? 0 : !seen ? 1 : Mathf.MoveTowards(before, 1, LabelPresence.Frame(frame) / UiMotion.Long);
+            burn.Aboard = waiting ? 0 : !seen ? 1 : Mathf.MoveTowards(before, 1, LabelPresence.Frame(frame) / UiMotion.Long);
             _gliding |= before != burn.Aboard;
             var aboard = Mathf.SmoothStep(0, 1, burn.Aboard);
-            var spot = OnTheWay(burning || ring.Visible ? ring.Place : place, burn.Aboard);
+            if (waiting)
+            {
+                burn.From = ring.Current ? ring.Place : place;
+            }
+            var spot = OnTheWay(burn);
             var at = Local(spot);
             var mark = view.Project(at);
             var apart = Vector2.Distance(Point(mark), _target);
@@ -467,10 +478,10 @@ namespace SpaceJunkyard.Presentation.Flight
             var radius = Mathf.Lerp(MeetingRing.Edge, _clearance, aboard);
             radius = Mathf.Lerp(radius, Mathf.Max(radius, room + apart), burn.Corners * Mathf.Max(ring.Opened, aboard));
             Add(view, key, sign, spot, radius, seconds);
-            if (burning || ring.Opening)
+            if (!waiting || ring.Opening)
             {
                 Beside(view, ref burn.Side, ring, at, ref _candidates[_count - 1]);
-                _candidates[_count - 1].KeepSide = !burning;
+                _candidates[_count - 1].KeepSide = waiting;
             }
             else
             {
@@ -478,7 +489,7 @@ namespace SpaceJunkyard.Presentation.Flight
             }
         }
 
-        private float3 OnTheWay(float3 ring, float aboard) => math.lerp(ring, _bridge.Trip.Ship.Local, Mathf.SmoothStep(0, 1, aboard));
+        private float3 OnTheWay(in BurnLabel burn) => math.lerp(burn.From, _bridge.Trip.Ship.Local, Mathf.SmoothStep(0, 1, burn.Aboard));
 
         // Of the arrow, and for the whole burn on the side where the label was at first. So neither covers the other.
         private void Beside(LabelView view, ref float side, MeetingRing ring, V3 at, ref LabelCandidate label)
@@ -510,7 +521,9 @@ namespace SpaceJunkyard.Presentation.Flight
             var line = seat.Bead - seat.Mark;
             var way = line.LengthSquared() > 0 ? V2.Abs(V2.Normalize(line)) : V2.UnitX;
             var corners = (_radius + LabelSeat.CornerStroke + LineGap) / Mathf.Max(way.X, way.Y);
-            return Mathf.Lerp(ring.Opened * (MeetingRing.Edge + LineGap), Mathf.Lerp(_clearance, Mathf.Max(_clearance, corners), burn.Corners),
+            // A ring that fades from an earlier trip lies elsewhere.
+            var open = ring.Current || burn.Aboard > 0 ? ring.Opened : 0;
+            return Mathf.Lerp(open * (MeetingRing.Edge + LineGap), Mathf.Lerp(_clearance, Mathf.Max(_clearance, corners), burn.Corners),
                 Mathf.SmoothStep(0, 1, burn.Aboard));
         }
 
@@ -641,6 +654,8 @@ namespace SpaceJunkyard.Presentation.Flight
             {
                 seat.FollowMark(view.Project(point));
             }
+            // The ship goes on while it fades, and its wings open.
+            seat.Stop = Stop(seat);
             _labels[key].PlaceInSpace(seat, presence);
         }
 

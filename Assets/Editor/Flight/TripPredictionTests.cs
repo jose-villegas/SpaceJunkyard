@@ -38,6 +38,7 @@ namespace SpaceJunkyard.Tests.Flight
             Assert.AreEqual(math.ceil(windows.z), view.MeetingSeconds, "To the second ignition");
             var middle = trip;
             Step(ref middle, (windows.x + windows.y) / 2);
+            Assert.IsTrue(view.BeforeDeparture);
             Assert.Less(math.distance(view.Departure, middle.Orbit.CalculateCurrentEllipticalPosition(default)), 0.03f, "Where the ship is in the middle of its burn");
             if (burn > 0)
             {
@@ -60,7 +61,11 @@ namespace SpaceJunkyard.Tests.Flight
             Assert.IsFalse(view.Changed);
             Assert.AreEqual(0, view.UntilBurn);
             Assert.AreEqual(7.9, view.ToCutoff, 1e-8);
-            Step(ref trip, 8);
+            Assert.IsTrue(view.BeforeDeparture, "The engines are on, but the ship is not in the ring yet");
+            Step(ref trip, 4);
+            view.Update(trip);
+            Assert.AreEqual((TripPhase.Burn, false), (view.Phase, view.BeforeDeparture));
+            Step(ref trip, 4);
             view.Update(trip);
             Assert.AreEqual(TripPhase.Coast, view.Phase);
             Assert.AreEqual(cached.Local, view.ShipPath[80].Local);

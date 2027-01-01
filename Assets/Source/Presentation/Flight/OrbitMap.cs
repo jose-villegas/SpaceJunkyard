@@ -551,7 +551,7 @@ namespace SpaceJunkyard.Presentation.Flight
             DrawRoute(pen, true);
             var meeting = Project(_trip.Meeting.Local);
             Ring(pen, _colors, meeting, _beat.Scale(LabelSign.Timer));
-            if (_phase == TripPhase.Waiting)
+            if (_trip.BeforeDeparture)
             {
                 // The same ring as in space, with the flame in it, as here no label stands beside it.
                 var departure = Project(_trip.Departure);

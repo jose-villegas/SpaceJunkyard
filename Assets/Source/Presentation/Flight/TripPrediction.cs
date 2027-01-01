@@ -249,6 +249,8 @@ namespace SpaceJunkyard.Presentation.Flight
         internal TripPoint Meeting { get; private set; }
         // The place of the first burn.
         internal float3 Departure { get; private set; }
+        // The ring goes at the middle of the burn, on the map as in space.
+        internal bool BeforeDeparture { get; private set; }
         // It turns once around the planet and meets where it left.
         internal bool OneOrbit => _last.Flight.Phasing;
         internal TripPoint ShipMark { get; private set; }
@@ -281,6 +283,7 @@ namespace SpaceJunkyard.Presentation.Flight
             UntilMeeting = Active ? math.max(0, flight.UntilArrival) : 0;
             UntilBurn = phase == TripPhase.Waiting ? flight.UntilBurn : 0;
             var windows = flight.BurnWindows();
+            BeforeDeparture = UntilMeeting > 0 && (windows.x + windows.y) / 2 > MeetingRing.LeaveLead;
             ToCutoff = phase == TripPhase.SecondBurn ? flight.Remaining : phase == TripPhase.Burn ? windows.y : 0;
             MeetingSeconds = UntilMeeting > 0 ? (int)math.ceil(math.max(0, windows.z)) : 0;
             BurnSeconds = (int)math.ceil(UntilBurn > 0 ? UntilBurn : ToCutoff);
