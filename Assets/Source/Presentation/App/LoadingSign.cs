@@ -126,6 +126,8 @@ namespace SpaceJunkyard.Presentation.App
             document.visualTreeAsset = Resources.Load<VisualTreeAsset>(Layout);
             _root = document.rootVisualElement;
             _root.pickingMode = PickingMode.Ignore;
+            _root.RegisterCallback<AttachToPanelEvent>(evt => IgnorePanelRoot(evt.destinationPanel));
+            IgnorePanelRoot(_root.panel);
             UiSize.Track(_settings);
             _root.Query<VisualElement>().ForEach(element => element.pickingMode = PickingMode.Ignore);
             _safe = _root.Q<SafeArea>();
@@ -152,6 +154,14 @@ namespace SpaceJunkyard.Presentation.App
         {
             channel.Word.text = text.Get(key);
             GameLanguage.ApplyFont(channel.Word, text.Language);
+        }
+
+        private static void IgnorePanelRoot(IPanel panel)
+        {
+            if (panel != null)
+            {
+                panel.visualTree.pickingMode = PickingMode.Ignore;
+            }
         }
 
         private void Draw(double now)

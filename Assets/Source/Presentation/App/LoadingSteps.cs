@@ -31,16 +31,23 @@ namespace SpaceJunkyard.Presentation.App
         private static readonly string[] Names =
             { "save", "parts", "ships", "backdrop", "sound", "way-in", "running-game", "own-save", "design", "delete" };
         private static readonly string[] Effects = { "none", "1s", "5s", "never", "fails" };
+        private static IPreferences _previousStore;
+        private static SessionPreferences _freshStore;
 
         internal static Func<double> Clock { private get; set; } = RealTime;
-        internal static bool Fresh { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
         {
             Overrides.Clear();
             Clock = RealTime;
-            Fresh = false;
+            if (_freshStore != null && ReferenceEquals(Preferences.Store, _freshStore))
+            {
+                Preferences.Store = _previousStore;
+            }
+            _freshStore = null;
+            _previousStore = null;
+            GameStore.EndFresh();
         }
 
         internal static void Begin()
@@ -50,11 +57,12 @@ namespace SpaceJunkyard.Presentation.App
                 return;
             }
             var args = Environment.GetCommandLineArgs();
-            Fresh = args.Contains(FreshArgument);
-            if (Fresh)
+            var fresh = args.Contains(FreshArgument);
+            if (fresh)
             {
                 GameStore.UseFresh();
-                Preferences.Store = new SessionPreferences();
+                _previousStore = Preferences.Store;
+                Preferences.Store = _freshStore = new SessionPreferences();
             }
             var loading = Array.IndexOf(args, LoadingArgument);
             if (loading >= 0 && loading + 1 < args.Length)
@@ -63,7 +71,7 @@ namespace SpaceJunkyard.Presentation.App
             }
             var active = Steps.Where(step => Chosen(step) != LoadingEffect.None)
                 .Select(step => $"{Names[(int)step]}={Effects[(int)Chosen(step)]}");
-            Debug.Log($"Loading cheats: {string.Join(", ", active.DefaultIfEmpty(Effects[0]))}; fresh: {Fresh}");
+            Debug.Log($"Loading cheats: {string.Join(", ", active.DefaultIfEmpty(Effects[0]))}; fresh: {fresh}");
         }
 
         internal static LoadingEffect Chosen(LoadingStep step)

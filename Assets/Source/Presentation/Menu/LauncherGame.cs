@@ -48,6 +48,7 @@ namespace SpaceJunkyard.Presentation.Menu
         private CancellationTokenSource _screen;
         private Coroutine _rest;
         private bool _partsReady;
+        private bool _partsFailed;
         private bool _shipsAllowed;
         private bool _shipsFailed;
         private bool _wayFailed;
@@ -102,6 +103,7 @@ namespace SpaceJunkyard.Presentation.Menu
             _refused = _leaving = false;
             _wayFailed = false;
             _partsReady = PartLibrary.Loaded && (!Debug.isDebugBuild || LoadingSteps.Chosen(LoadingStep.PartTables) == LoadingEffect.None);
+            _partsFailed = false;
             _screen = new CancellationTokenSource();
             _opening = LoadingSign.StartLoading();
             _wanted = Way.None;
@@ -114,15 +116,14 @@ namespace SpaceJunkyard.Presentation.Menu
         // One after another, once the first picture is out.
         private IEnumerator LoadRest()
         {
-            if (!_partsReady)
-            {
-                yield return null;
-                yield return GameOpening.LoadParts(_screen.Token);
-                _partsReady = !GameOpening.PartsFailed;
-                ShowGame();
-            }
+            yield return null;
             GameOpening.LoadSound();
             GameSound.StartAmbience();
+            if (!_partsReady)
+            {
+                yield return GameOpening.LoadParts(_screen.Token, ready => (_partsReady, _partsFailed) = (ready, !ready));
+                ShowGame();
+            }
         }
 
         private void LeaveGame()
@@ -247,6 +248,9 @@ namespace SpaceJunkyard.Presentation.Menu
         {
             var roots = Array.FindAll(gameObject.scene.GetRootGameObjects(),
                 root => root != gameObject && root != _camera.gameObject && root.GetComponent<Light>() == null && root.activeSelf);
+            var sky = _sky.gameObject;
+            var wasOn = sky.activeSelf;
+            sky.SetActive(false);
             foreach (var root in roots)
             {
                 root.SetActive(false);
@@ -256,15 +260,28 @@ namespace SpaceJunkyard.Presentation.Menu
                 await Awaitable.NextFrameAsync(token);
                 if (await LoadingSteps.Before(LoadingStep.Backdrop, token))
                 {
-                    foreach (var root in roots)
-                    {
-                        root.SetActive(true);
-                    }
+                    RestoreBackdrop(roots, sky, wasOn);
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                // The launcher has gone.
+                RestoreBackdrop(roots, sky, wasOn);
+            }
+        }
+
+        private static void RestoreBackdrop(GameObject[] roots, GameObject sky, bool wasOn)
+        {
+            if (sky == null)
+            {
+                return;
+            }
+            sky.SetActive(wasOn);
+            foreach (var root in roots)
+            {
+                if (root != null)
+                {
+                    root.SetActive(true);
+                }
             }
         }
 
@@ -289,11 +306,11 @@ namespace SpaceJunkyard.Presentation.Menu
             }
             var coming = _stored == null && !_unread && _mayHold;
             var offered = reason != null || loadable || coming;
-            if (GameOpening.PartsFailed)
+            if (_partsFailed)
             {
                 reason = NotLoaded;
             }
-            if (GameOpening.PartsFailed || (_wanted == Way.Continue && (reason != null || !offered)))
+            if (_partsFailed || (_wanted == Way.Continue && (reason != null || !offered)))
             {
                 _wanted = Way.None;
             }
@@ -305,11 +322,11 @@ namespace SpaceJunkyard.Presentation.Menu
             _reason.text = reason == null ? "" : text.Get(reason);
             _reason.style.display = reason == null || !offered ? DisplayStyle.None : DisplayStyle.Flex;
             _play.text = text.Get(offered ? "menu.newGame" : "menu.play");
-            ButtonLock.Set(_play, !GameOpening.PartsFailed);
+            ButtonLock.Set(_play, !_partsFailed);
             var playReason = _home.Q<Label>("play-reason");
-            playReason.text = GameOpening.PartsFailed ? text.Get(NotLoaded) : "";
-            playReason.style.display = GameOpening.PartsFailed ? DisplayStyle.Flex : DisplayStyle.None;
-            _playWaits.Waiting = !NewGameReady && !GameOpening.PartsFailed;
+            playReason.text = _partsFailed ? text.Get(NotLoaded) : "";
+            playReason.style.display = _partsFailed ? DisplayStyle.Flex : DisplayStyle.None;
+            _playWaits.Waiting = !NewGameReady && !_partsFailed;
             // Beside a stored game it is not the way on.
             ButtonRole.Give(_play, offered ? ButtonRole.Plain : ButtonRole.Go);
         }
@@ -363,12 +380,12 @@ namespace SpaceJunkyard.Presentation.Menu
 
         private void FinishOpening()
         {
-            if (_opening == null || !GameOpening.PartsFailed && (!_partsReady || _searching ||
+            if (_opening == null || !_partsFailed && (!_partsReady || _searching ||
                 _fleet != null && !ContinueReady && !_shipsFailed))
             {
                 return;
             }
-            _opening.End(!GameOpening.PartsFailed && !_unread && !_shipsFailed && !_refused);
+            _opening.End(!_partsFailed && !_unread && !_shipsFailed && !_refused);
             _opening = null;
         }
 

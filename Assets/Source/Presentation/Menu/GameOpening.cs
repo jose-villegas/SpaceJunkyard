@@ -16,15 +16,11 @@ namespace SpaceJunkyard.Presentation.Menu
         private static bool begun;
         private static bool skipStudio;
 
-        // Even after another try. Nothing can be built or flown then.
-        internal static bool PartsFailed { get; private set; }
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
         {
             begun = false;
             skipStudio = false;
-            PartsFailed = false;
         }
 
         // Development startup routes can bypass the studio before Unity loads the first scene.
@@ -74,9 +70,8 @@ namespace SpaceJunkyard.Presentation.Menu
             LoadLauncher();
         }
 
-        internal static IEnumerator LoadParts(CancellationToken token)
+        internal static IEnumerator LoadParts(CancellationToken token, Action<bool> ready)
         {
-            PartsFailed = false;
             for (var attempt = 0; attempt < 2; attempt++)
             {
                 var allowed = LoadingSteps.Before(LoadingStep.PartTables, token);
@@ -89,12 +84,13 @@ namespace SpaceJunkyard.Presentation.Menu
                     yield return Run(PartLibrary.LoadLater());
                     if (PartLibrary.Loaded)
                     {
+                        ready(true);
                         yield break;
                     }
                 }
                 yield return null;
             }
-            PartsFailed = true;
+            ready(false);
         }
 
         internal static async void LoadSound()

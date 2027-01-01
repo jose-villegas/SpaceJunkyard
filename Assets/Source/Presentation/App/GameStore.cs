@@ -31,7 +31,7 @@ namespace SpaceJunkyard.Presentation.App
         internal static event Action OldGameChanged;
 
         // Only for the first picture of the menu, before anything is read. It never allows a write.
-        internal static bool MayHoldGame => !LoadingSteps.Fresh && (_replaced || MayHold(Folder));
+        internal static bool MayHoldGame => _replaced || MayHold(Folder);
 
         internal static string DataPath { get; private set; }
         internal static string DataFolder => DataPath ?? Application.persistentDataPath;
@@ -43,6 +43,15 @@ namespace SpaceJunkyard.Presentation.App
         {
             Use(null);
             DataPath = Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N"));
+        }
+
+        internal static void EndFresh()
+        {
+            if (DataPath != null)
+            {
+                DataPath = null;
+                Use(null);
+            }
         }
 
         // Null for the real one.

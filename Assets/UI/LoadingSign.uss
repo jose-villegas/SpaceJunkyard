@@ -4,7 +4,6 @@
     top: 8px;
     width: 32px;
     height: 48px;
-    --work-ink: rgb(255, 244, 214);
 }
 .work-row {
     position: absolute;
@@ -23,10 +22,10 @@
     top: 5px;
 }
 .loading-image {
-    background-image: url("Icons/load-hourglass.svg");
+    background-image: url("Icons/load-hourglass.png");
 }
 .saving-image {
-    background-image: url("Icons/save-disk.svg");
+    background-image: url("Icons/save-disk.png");
 }
 #sign-position .badge {
     top: -4px;
@@ -61,7 +60,7 @@
     top: 0;
     left: 0;
     background-image: url("Icons/loading-glow.png");
-    -unity-background-image-tint-color: rgb(8, 11, 29);
+    -unity-background-image-tint-color: var(--work-glow);
     -unity-slice-right: 62;
     -unity-slice-bottom: 62;
     -unity-slice-scale: 1.21;
