@@ -142,14 +142,18 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenYard();
             try
             {
-                // What a new ship needs first is longer than the smallest row, and begins with its first word.
-                UiSize.Choose(130);
-                yield return UseScreen(1280, 720, 320);
-                yield return Open("messages");
-                var news = _root.Q("news");
-                var first = _root.Q("status").Query(className: "message").ToList().Last(Shown);
-                Assert.Greater(first.worldBound.height, news.worldBound.height);
-                Assert.AreEqual(news.worldBound.yMin, first.worldBound.yMin, 1);
+                // A new ship lacks more than there is room for. The list begins with that, whole, and the hint comes after it.
+                var status = _root.Q<ScrollView>("status");
+                foreach (var (width, height, dpi, size) in new[] { (2360, 1640, 264f, 100), (2074, 960, 360f, 100), (1280, 720, 320f, 130) })
+                {
+                    UiSize.Choose(size);
+                    yield return UseScreen(width, height, dpi);
+                    yield return Open("messages");
+                    yield return LayoutSettles();
+                    Assert.AreEqual("info warning", Levels());
+                    Assert.Greater(Reach(status.contentContainer), status.contentViewport.layout.height, $"{width}");
+                    Assert.AreEqual(0, status.scrollOffset.y, $"{width}");
+                }
                 UiSize.Choose(100);
 
                 LoadMochi();
@@ -163,6 +167,8 @@ namespace SpaceJunkyard.Tests.Screens
                     Assert.AreEqual(rows * PanelFrame.Icon, _root.Q("messages").layout.height, 1, $"{width}");
                     var last = _root.Q("status").Query(className: "message").ToList().Last(Shown);
                     Assert.IsTrue(last.ClassListContains("error"));
+                    Assert.IsTrue(status.Query(className: "message").ToList().Any(row =>
+                        Mathf.Abs(row.worldBound.yMin - status.contentViewport.worldBound.yMin) < 1), $"{width}: begins with a whole one");
                     Assert.IsTrue(Inside(Grown(_root.Q("news").worldBound, 1), last.worldBound), $"{width}: {last.worldBound} in {_root.Q("news").worldBound}");
                     Assert.AreEqual(_root.Q("messages").worldBound.yMax, _root.Q("messages-toggle").worldBound.yMax, 1, "Beside the lowest");
                 }

@@ -9,9 +9,14 @@ namespace SpaceJunkyard.Presentation.Yard
     // Everything that the design still needs. The most important stands at the end, next to the icon, and the others above it.
     internal sealed class MessageBox
     {
+        // Layouts are rounded to pixels.
+        private const float Slack = 0.5f;
+
         private readonly List<MessageRow> _rows = new();
         private readonly ScrollView _list;
         private int _last;
+        // The most important of the worst level: what is wrong comes before a hint.
+        private int _worst;
 
         internal MessageBox(ScrollView list)
         {
@@ -31,12 +36,16 @@ namespace SpaceJunkyard.Presentation.Yard
                 _rows.Add(row);
                 _list.Add(row);
             }
-            _last = messages.Count - 1;
+            _last = _worst = messages.Count - 1;
             for (var i = 0; i < _rows.Count; i++)
             {
                 if (i < messages.Count)
                 {
                     var message = messages[messages.Count - 1 - i];
+                    if (message.Level >= messages[messages.Count - 1 - _worst].Level)
+                    {
+                        _worst = i;
+                    }
                     _rows[i].Show(message.Level, message.Text);
                     _rows[i].FocusOnTap(message.Focus);
                 }
@@ -48,14 +57,25 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
-        // The most important one, from its first word on where it is higher than the list.
+        // As many as there is room for, but from the worst on in any case. The list always begins with a whole message, so there is
+        // some free room at its end where the one before does not fit.
         internal void ShowFirst()
         {
-            var beyond = _list.contentContainer.layout.height - _list.contentViewport.layout.height;
-            if (beyond > 0 && _last >= 0)
+            var room = _list.contentViewport.layout.height;
+            var end = _last < 0 ? 0 : _rows[_last].layout.yMax;
+            // Without a layout these are no numbers.
+            if (!(room > 0 && end > 0))
             {
-                _list.scrollOffset = new Vector2(0, Mathf.Min(beyond, _rows[_last].layout.y));
+                return;
             }
+            var first = 0;
+            while (first < _worst && end - _rows[first].layout.y > room + Slack)
+            {
+                first++;
+            }
+            var start = _rows[first].layout.y;
+            _list.contentContainer.style.paddingBottom = first > 0 ? Mathf.Max(0, start + room - end) : 0;
+            _list.scrollOffset = new Vector2(0, start);
         }
     }
 }
