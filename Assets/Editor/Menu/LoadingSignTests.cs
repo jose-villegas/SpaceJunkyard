@@ -165,7 +165,8 @@ namespace SpaceJunkyard.Tests.Menu
                 var sign = overlay.rootVisualElement.Q("loading").Q<Label>();
                 foreach (var title in menu.Q("title").Children())
                 {
-                    Assert.AreEqual(0, SafeArea.Overlap(sign.worldBound, title.worldBound));
+                    Assert.AreEqual(0, SafeArea.Overlap(sign.worldBound, title.worldBound),
+                        $"{scale}% at {width} x {height}: {title.name}");
                 }
             }
             finally

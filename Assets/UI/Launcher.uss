@@ -397,31 +397,31 @@
 #menu.compact .offered #play.has-wait {
     font-size: 18px;
 }
-/* On a short screen the offered menu leaves the sign a row of its own. */
-#menu.compact.slim #home.offered {
+/* The offered phone menu leaves the sign a row of its own. */
+#menu.compact #home.offered {
     margin-top: 52px;
 }
-#menu.compact.slim .offered #title {
+#menu.compact .offered #title {
     flex-direction: row;
     flex-shrink: 0;
 }
-#menu.compact.slim .offered #space,
-#menu.compact.slim .offered #title #junkyard {
+#menu.compact .offered #space,
+#menu.compact .offered #title #junkyard {
     font-size: 31px;
     height: 38px;
 }
-#menu.compact.slim .offered #space {
+#menu.compact .offered #space {
     margin-right: 8px;
 }
-#menu.compact.slim .offered #continue {
+#menu.compact .offered #continue {
     font-size: 24px;
     height: 48px;
     min-width: 240px;
 }
-#menu.compact.slim .offered #play {
+#menu.compact .offered #play {
     height: 48px;
 }
-#menu.compact.slim .offered Button {
+#menu.compact .offered Button {
     margin-top: 3px;
     margin-bottom: 3px;
 }
