@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -22,12 +23,41 @@ namespace SpaceJunkyard.Presentation.Clay
         private static Dictionary<string, PartStand> _stands = new();
         private static JobHandle _reading;
 
+        internal static bool Loaded => _places.Count > 0;
+
         // The Editor has done this before, unless parts could not be loaded then.
         internal static void LoadOnce()
         {
-            if (_places.Count == 0)
+            if (!Loaded)
             {
                 Load();
+            }
+        }
+
+        // The same as a coroutine, for a screen that is shown already and needs no clay yet.
+        internal static IEnumerator LoadLater()
+        {
+            if (Loaded)
+            {
+                yield break;
+            }
+            var asked = Resources.LoadAsync<ShipCatalog>(CatalogResource);
+            yield return asked;
+            var catalog = (ShipCatalog)asked.asset;
+            var parts = new List<BakedPart>();
+            // Unity loads a whole folder only in one go. One that is missing is named by Use.
+            foreach (var module in catalog != null ? catalog.Modules.ToArray() : Array.Empty<ShipModule>())
+            {
+                var part = Resources.LoadAsync<BakedPart>($"{PartsResource}/{module.Id}");
+                yield return part;
+                if (part.asset != null)
+                {
+                    parts.Add((BakedPart)part.asset);
+                }
+            }
+            if (!Loaded)
+            {
+                Use(catalog, parts);
             }
         }
 

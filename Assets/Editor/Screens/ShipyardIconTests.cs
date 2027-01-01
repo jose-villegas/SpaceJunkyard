@@ -220,9 +220,11 @@ namespace SpaceJunkyard.Tests.Screens
                 {
                     var soft = blend.ClassListContains("active");
                     var sign = _root.Q(soft ? "joins-soft" : "joins-hard");
+                    var other = _root.Q(soft ? "joins-hard" : "joins-soft");
+                    yield return Within(3, () => sign.resolvedStyle.opacity >= 0.98f && other.resolvedStyle.opacity <= 0.02f);
                     Assert.AreEqual(sign.name, sign.resolvedStyle.backgroundImage.texture?.name, $"soft {soft}");
                     Assert.AreEqual(1, sign.resolvedStyle.opacity, 0.02f, $"soft {soft}");
-                    Assert.AreEqual(0, _root.Q(soft ? "joins-hard" : "joins-soft").resolvedStyle.opacity, 0.02f, $"soft {soft}");
+                    Assert.AreEqual(0, other.resolvedStyle.opacity, 0.02f, $"soft {soft}");
                     AssertColour(soft ? PaletteTests.Named("chosen-ink") : ink, sign.resolvedStyle.unityBackgroundImageTintColor, $"soft {soft}");
                     AssertColour(PaletteTests.Named(soft ? "chosen" : "button"), PaletteTests.Face(blend.Q(className: "cell-face")),
                         $"soft {soft}");
@@ -355,6 +357,7 @@ namespace SpaceJunkyard.Tests.Screens
             LoadMochi();
             Tap("tank.standard");
             Press("save");
+            yield return DesignStored();
             var saved = File.ReadAllBytes(_yard.DraftPath);
             // Saving again would write another design.
             Tap("drive.booster");
@@ -738,6 +741,7 @@ namespace SpaceJunkyard.Tests.Screens
             Press("save");
             yield return CheckMochiAndSaved(mochi, renamed, "another design renamed Mochi");
 
+            yield return DesignStored();
             var old = ShipBlueprintTests.Mochi();
             old.Parts.RemoveAt(old.Parts.Count - 1);
             Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, old, ShipBlueprintTests.Catalog(), out var error), error);

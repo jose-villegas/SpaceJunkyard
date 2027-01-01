@@ -110,11 +110,6 @@ namespace SpaceJunkyard.Presentation.Menu
             EnterCheats();
         }
 
-        private void Start()
-        {
-            GameSound.StartAmbience();
-        }
-
         private void OnDisable()
         {
             LeaveCheats();
@@ -354,6 +349,8 @@ namespace SpaceJunkyard.Presentation.Menu
 
         private void OpenSettings()
         {
+            // Nothing opens over the settings by itself.
+            _wanted = Way.None;
             _home.style.display = DisplayStyle.None;
             _sheet.style.display = DisplayStyle.Flex;
         }

@@ -1,0 +1,21 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="../Palette.uss" />
+    <Style src="../Signs.uss" />
+    <Style src="../LoadingSign.uss" />
+    <ui:VisualElement name="sign-glow" />
+    <SpaceJunkyard.Presentation.UI.Controls.SafeArea>
+        <ui:VisualElement name="sign-position">
+            <ui:VisualElement name="saving" class="work-row">
+                <ui:VisualElement class="work-image saving-image" />
+                <SpaceJunkyard.Presentation.UI.Messages.PanelBadge />
+                <ui:Label class="work-word" />
+            </ui:VisualElement>
+            <ui:VisualElement name="loading" class="work-row">
+                <ui:VisualElement class="work-image loading-image" />
+                <SpaceJunkyard.Presentation.UI.Messages.PanelBadge />
+                <ui:Label class="work-word" />
+            </ui:VisualElement>
+            <SpaceJunkyard.Presentation.UI.Controls.WaitingDots />
+        </ui:VisualElement>
+    </SpaceJunkyard.Presentation.UI.Controls.SafeArea>
+</ui:UXML>

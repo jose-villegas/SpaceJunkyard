@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Shared.Persistence;
 using SpaceJunkyard.World.Ships;
@@ -14,9 +15,11 @@ namespace SpaceJunkyard.World.Saves
         private readonly ISaves _saves;
         private readonly ISaveDocument<GameSave> _document;
         private SaveAnswer<GameSave> _seen;
+        private Task<SaveAnswer<GameSave>> _writing;
 
         // The next save may take the place of what was last seen here.
         internal bool IsFree { get; private set; }
+        internal bool Writing => _writing is { IsCompleted: false };
 
         internal AutoSlot(ISaveBackend backend)
         {
@@ -24,10 +27,11 @@ namespace SpaceJunkyard.World.Saves
             _document = _saves.Open(GameSaves.Named(Name));
         }
 
-        // For a screen that offers the game to the player.
-        internal async Task<StoredGame> LoadAsync(ShipCatalog catalog)
+        // For a screen that offers the game to the player. Once that screen has gone on without the answer, it cancels: a late
+        // one must not free the slot for the game that came after.
+        internal async Task<StoredGame> LoadAsync(ShipCatalog catalog, bool onWorker = false, CancellationToken ct = default)
         {
-            var stored = await ReadAsync(catalog);
+            var stored = await ReadAsync(catalog, onWorker, ct);
             if (stored.Loadable)
             {
                 GiveUp();
@@ -70,7 +74,8 @@ namespace SpaceJunkyard.World.Saves
                 throw new InvalidOperationException("The automatic slot is not free.");
             }
             var seen = _seen;
-            var answer = await _document.SaveAsync(save);
+            _writing = _document.SaveAsync(save);
+            var answer = await _writing;
             if (answer.Status == SaveStatus.Done)
             {
                 return null;
@@ -87,9 +92,15 @@ namespace SpaceJunkyard.World.Saves
             _saves.FlushAsync();
         }
 
-        private async Task<StoredGame> ReadAsync(ShipCatalog catalog)
+        private async Task<StoredGame> ReadAsync(ShipCatalog catalog, bool onWorker = false, CancellationToken ct = default)
         {
-            _seen = await _document.LoadAsync();
+            // What was seen before says nothing about what is stored now.
+            _seen = null;
+            IsFree = false;
+            ct.ThrowIfCancellationRequested();
+            var answer = await (onWorker ? _document.LoadOnWorkerAsync() : _document.LoadAsync(ct));
+            ct.ThrowIfCancellationRequested();
+            _seen = answer;
             IsFree = _seen.Status == SaveStatus.Missing;
             return StoredGame.Read(_seen, catalog);
         }

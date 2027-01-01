@@ -18,6 +18,8 @@ namespace SpaceJunkyard.Presentation.App
         private static bool _pressing;
         private static bool _answered;
         private static bool _unsaved;
+        private static bool _loaded;
+        private static bool _ambient;
 
         // Raised for every sound that really starts.
         internal static event Action<Sound> Played;
@@ -92,9 +94,10 @@ namespace SpaceJunkyard.Presentation.App
             _answered = false;
         }
 
-        // Every scene asks for it. It starts once and carries on.
+        // Every scene asks for it. It starts once and carries on. Before its clip is there, it starts with that.
         internal static void StartAmbience()
         {
+            _ambient = true;
             Player?.Play(Book.Ambience);
         }
 
@@ -123,7 +126,52 @@ namespace SpaceJunkyard.Presentation.App
         // Loads the game's clips before its first scene needs them.
         internal static void Begin()
         {
+            BeginSilent();
+#if UNITY_EDITOR
+            Take(ReadBook());
+#else
+            Take(LoadBook());
+#endif
+        }
+
+        // Behind a screen that is shown already. It belongs to no screen, so the clips also come if the player goes on before.
+        internal static void LoadLater()
+        {
+            if (_loaded)
+            {
+                return;
+            }
+            _loaded = true;
+#if UNITY_EDITOR
+            if (ReadBook != LoadBook)
+            {
+                Take(ReadBook());
+                return;
+            }
+#endif
+            var asked = Resources.LoadAsync<SoundBook>(BookResource);
+            asked.completed += _ => Take((SoundBook)asked.asset);
+        }
+
+        private static void Take(SoundBook book)
+        {
+            _loaded = true;
+            if (book == null)
+            {
+                return;
+            }
+            Book = book;
+            if (_ambient)
+            {
+                StartAmbience();
+            }
+        }
+
+        // Volumes and ears, but no clips yet.
+        internal static void BeginSilent()
+        {
             Played = null;
+            _loaded = _ambient = false;
             try
             {
                 Use(null);
@@ -146,15 +194,6 @@ namespace SpaceJunkyard.Presentation.App
             SceneManager.sceneLoaded += ListenAfterLoad;
             SceneManager.sceneUnloaded -= ListenAfterUnload;
             SceneManager.sceneUnloaded += ListenAfterUnload;
-#if UNITY_EDITOR
-            var book = ReadBook();
-#else
-            var book = LoadBook();
-#endif
-            if (book != null)
-            {
-                Book = book;
-            }
         }
 
         private static SoundBook LoadBook() => Resources.Load<SoundBook>(BookResource);

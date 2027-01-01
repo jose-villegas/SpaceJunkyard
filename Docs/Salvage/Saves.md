@@ -33,9 +33,23 @@ flowchart TB
 | Written over | By the next save | By the same game. One that is damaged or of an earlier version makes way once its place is needed |
 | Opened | **Continue** in the launcher | No screen for it yet |
 
-**New game** asks first if the automatic save holds something that no save of the player has. Time alone does not count, only deals, orders, cargo and fuel (`OwnSaves.HoldsAsync`). It also asks if the automatic save cannot be read, after one more try (`Launcher.Play`).
+**New game** asks first if the automatic save holds something that no save of the player has. Time alone does not count, only deals, orders, cargo and fuel (`OwnSaves.HoldsAsync`). It also asks if the automatic save cannot be read, after one more try (`Launcher.StartNewGame`).
 
-The shared `Question` card puts Save, Cancel and Don't save in that order. Cancel starts with focus and still works while Save is waiting. The launcher owns the save and the scene change; the card owns input and dismissal. An unreadable slot has only Cancel and New game.
+**The menu is there before anything is read.** A worker reads the automatic save and then the player's own. Until then a button shows dots and remembers a tap, and **Settings** works (`TheMenuShowsWhatIsStillLoadingAndSettingsWork`).
+
+- **Both wait for the part tables,** which come behind the first picture on the way through the studio scene (`GameOpening.LoadParts`). **Continue** also waits for the ships.
+- **Without a file of the automatic save** there is no Continue, and Play waits only for the parts. `GameStore.MayHoldGame` only decides what the menu shows, never what may be written (`OnlyAStoredGameMakesTheMenuExpectOne`).
+- **A store that has not answered after 10 seconds** no longer holds up New game, which then asks as for a save that cannot be read. That save stays, even if the answer still comes (`AfterTenSecondsANewGameGoesOnAndTheSaveStays`).
+- **An abandoned automatic-slot read** can still be running in storage. Pause does not join it, and flight waits for it to clear before trying the slot again. If storage keeps refusing, even on a fresh install, flight says it cannot save. A read of the player's own saves does not hold up the automatic slot. Pause still flushes writes already started.
+- **The backdrop** starts as plain sky. A sky-coloured layer behind the menu fades away when the 3D picture is ready, without holding up either button. With reduced motion the picture appears at once.
+
+The development cheat menu (**Checked** or **Debug** managed code) has a **Loading** group. Each choice is kept between starts. `-loading all=5s` or `-loading ships=5s,backdrop=never` overrides those choices for one run. `-fresh` uses a separate temporary directory and in-memory settings. These arguments work only in development builds. The startup log records these choices; use a run with all cheats off for timing measurements.
+
+`LoadingSign` keeps one non-interactive panel above the other screens, eight points from the top left of the safe area. Loading and automatic saves appear after 0.4 seconds; saves the player asks for appear immediately. Successful jobs finish with a badge after at least 0.6 seconds of dots. A failure fades without a badge. The first appearance spells out the sign; only after the word has been visible for 2.5 seconds is it marked as seen. The panel and its real-time animation survive scene changes without delaying input.
+
+The shared `Question` card puts Save, Cancel and Don't save in that order. Cancel starts with focus. The launcher finds a destination while it checks whether the player already has this state; if none is available, the question says why. Save queues the old state and opens the yard immediately. `PreservedGame` prevents the next automatic save from replacing the old state until its own write is confirmed. A failed write is retried in flight and on pause. If it never works, the old game remains the automatic save. An unreadable slot has only Cancel and New game.
+
+The yard and flight warn while a failed Save first write blocks the new game's automatic save. The warning survives edits and other storage messages and clears when the old game is stored.
 
 The files are in the folder `Games` of Unity's persistent data path (`GameStore`).
 
