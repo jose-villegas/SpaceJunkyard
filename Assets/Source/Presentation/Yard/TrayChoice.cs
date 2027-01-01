@@ -210,8 +210,9 @@ namespace SpaceJunkyard.Presentation.Yard
                 return;
             }
             Close(true);
-            // A press that dismisses the options over a card or the ship ends here.
-            if (target.name == Space || target == _panel || target == _tray || _tray.Contains(target))
+            // A press that dismisses the options over a card, the ship or the button that removes a part ends here.
+            if (target.name == Space || target == _panel || target == _tray || _tray.Contains(target) ||
+                target.GetFirstOfType<Button>()?.name == ShipyardHud.RemoveButton)
             {
                 End(evt);
             }
@@ -382,8 +383,7 @@ namespace SpaceJunkyard.Presentation.Yard
         // Pressed clay goes this far aside, and the window of the choices must not cut it.
         internal const int Rim = 3;
         internal const int Highest = 48;
-        // Its sign and its word need this much.
-        internal const int Lowest = 41;
+        internal const int Lowest = (int)UiSize.SmallestButton;
         // What the choices leave free at either side at least.
         private const int Side = 6;
         // Between the choices and the cards.

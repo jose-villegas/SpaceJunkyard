@@ -47,31 +47,39 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly PanelBadge _launchBadge;
         private readonly ScreenToast _toast;
         private MessageLevel? _worst;
+        private Rect _bench;
+        private (int Layout, Rect Left, Rect Right) _benchFor = (-1, default, default);
 
         // What the panels leave free for a ship, in points and within the margins of the columns. At each side that is all beside the
-        // column, or all beside its icons but above and below what is open there: whichever shows the ship larger.
+        // column, or all beside its icons but above and below what is open there: whichever shows the ship larger. It is read every
+        // frame, and worked out again only after something moved.
         internal Rect Bench
         {
             get
             {
                 var (left, right) = (_leftSide.worldBound, _rightSide.worldBound);
-                var best = Rect.zero;
-                var size = float.NegativeInfinity;
-                foreach (var from in new[] { left.xMin + PanelFrame.Icon, left.xMax })
+                var key = (Layout, left, right);
+                if (key != _benchFor)
                 {
-                    foreach (var to in new[] { right.xMax - PanelFrame.Icon, right.xMin })
-                    {
-                        var free = Between(from, to);
-                        var ship = Mathf.Min(free.width / ShipShape, free.height);
-                        // Alike, the wider one stays.
-                        if (ship > size + 0.5f)
-                        {
-                            (best, size) = (free, ship);
-                        }
-                    }
+                    _benchFor = key;
+                    var (from, to) = (left.xMin + PanelFrame.Icon, right.xMax - PanelFrame.Icon);
+                    _bench = Larger(Between(from, to), Between(from, right.xMin));
+                    _bench = Larger(_bench, Between(left.xMax, to));
+                    _bench = Larger(_bench, Between(left.xMax, right.xMin));
                 }
-                return best;
+                return _bench;
             }
+        }
+
+        // Alike, the wider one stays, which comes first.
+        private static Rect Larger(Rect best, Rect next)
+        {
+            return ShipIn(next) > ShipIn(best) + 0.5f ? next : best;
+        }
+
+        private static float ShipIn(Rect free)
+        {
+            return Mathf.Min(free.width / ShipShape, free.height);
         }
 
         private Rect Between(float from, float to)

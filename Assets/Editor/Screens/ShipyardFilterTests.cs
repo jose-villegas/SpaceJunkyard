@@ -35,7 +35,7 @@ namespace SpaceJunkyard.Tests.Screens
                         Assert.That(grid.Row, Is.InRange(FilterGrid.Lowest, FilterGrid.Highest));
                         Assert.AreEqual(Mathf.Min(rows * (grid.Row + 4) - 4, height), grid.Height);
                         Assert.AreEqual(height - grid.Room < 40, grid.Covers, $"{count} in {width} x {height}");
-                        Assert.AreEqual(rows * 45 - 4 > height, grid.Scrolls, $"{count} in {width} x {height}");
+                        Assert.AreEqual(rows * 48 - 4 > height, grid.Scrolls, $"{count} in {width} x {height}");
                     }
                 }
             }
@@ -257,12 +257,54 @@ namespace SpaceJunkyard.Tests.Screens
             MoveFilterFocus(NavigationMoveEvent.Direction.Right);
             yield return null;
             AssertMarked(_root.Q(names[(Array.IndexOf(names, "filter-holds") + 1) % names.Length]), true);
+            Key(KeyCode.Escape);
+            yield return Rested();
+            _root.Q("parts-count").Focus();
+            yield return null;
+            AssertMarked(_root.Q("parts-count"), true);
+            AssertMarked(button, false, "The next one has it");
+        }
+
+        // Rows that do not fit scroll, and never get too low for a finger.
+        [UnityTest]
+        public IEnumerator ChoicesKeepTheSizeOfAFingerOnTheSmallestPhone()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            ChoicesTakeNoTime();
+            try
+            {
+                UiSize.Choose(130);
+                yield return UseScreen(1280, 720, 320);
+                yield return Open("parts");
+                foreach (var (handle, name) in new[] { ("parts-filter", "filter-options"), ("parts-count", "count-options") })
+                {
+                    Press(handle);
+                    yield return Rested();
+                    yield return PressesRest();
+                    var options = _root.Q<ScrollView>(name);
+                    CheckFingers(options, name);
+                    var last = options.Query<Button>().ToList().Last();
+                    options.ScrollTo(last);
+                    yield return LayoutSettles();
+                    Assert.IsTrue(Inside(Grown(options.contentViewport.worldBound, 1), last.worldBound), $"{last.name} {last.worldBound} in {options.contentViewport.worldBound}");
+                    Key(KeyCode.Escape);
+                    yield return Rested();
+                }
+            }
+            finally
+            {
+                LeavePhone(null);
+            }
         }
 
         private static void AssertMarked(VisualElement button, bool marked, string when = "")
         {
             var focus = PaletteTests.Named("focus");
-            var ringed = button.customStyle.TryGetValue(FocusRing.Ink, out var ring) && focus.Equals((Color32)ring);
+            // The ring is drawn with the clay.
+            var clay = button.Q(className: "cell-face") ?? button;
+            Assert.IsNotNull(ClayFaces.Colour(clay), $"{button.name} {when}");
+            var ringed = clay.customStyle.TryGetValue(FocusRing.Ink, out var ring) && focus.Equals((Color32)ring);
             Assert.AreEqual(marked, ringed, $"{button.name} {when}");
         }
 

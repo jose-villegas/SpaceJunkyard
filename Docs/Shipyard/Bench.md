@@ -41,7 +41,7 @@ Every panel shrinks to its icon, and the icon never moves. It uses the parts of 
 - **Design starts shut on the smallest phones only.** All else starts open.
 - **What acts at once lies on the panel itself,** in equal cells with the gap to the edge between them. A groove means choose one.
 - **The rocket never launches.** It only changes the size of its panel.
-- **The most important message stands last,** beside the icon. There is room for one, on a higher phone for two and on a large screen for four; the rest scrolls. The list begins with a whole message, and never after the worst one (`MessageBox.ShowFirst`). A press on a grey Launch opens them.
+- **The most important message stands last,** beside the icon. There is room for one, on a higher phone for two and on a large screen for four; the rest scrolls. The list begins with the first line of a message, clear of the soft edge, and never after the worst one (`MessageBox.ShowFirst`). A press on a grey Launch opens them.
 - **What is grey says why** (`ExplainLocked`), such as Reset while there is nothing to reset. These answers and those to Save are toasts. Where no other place is free, they stand over the messages.
 - **Sculpt is locked** until sculpting is built.
 

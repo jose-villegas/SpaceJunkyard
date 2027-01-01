@@ -850,7 +850,8 @@ Button.glyph {
     right: 8px;
     width: 216px;
 }
-/* The smallest phones have a list of one row, and nothing of the next peeks out. */
+/* The smallest phones have a list of one row, and nothing of the next peeks out. So the rows lie further apart, and the last one
+   ends with the list. */
 .compact.narrow .side {
     top: 5px;
     bottom: 5px;
@@ -889,11 +890,14 @@ Button.glyph {
     margin-bottom: 6px;
     padding: 2px;
 }
+.compact.narrow #modules {
+    margin-top: -12px;
+}
 .compact.narrow .card {
     width: 80px;
     height: 82px;
+    margin: 12px 0 0;
 }
-/* The last row ends with the list. */
 .compact.narrow .thumb {
     height: 40px;
 }
@@ -968,6 +972,7 @@ Button.glyph {
 .compact.narrow #modules #included {
     width: 80px;
     height: 82px;
+    margin: 12px 0 0;
 }
 .compact .design-row {
     height: 48px;

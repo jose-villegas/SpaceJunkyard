@@ -11,6 +11,8 @@ namespace SpaceJunkyard.Presentation.Yard
     {
         // Layouts are rounded to pixels.
         private const float Slack = 0.5f;
+        // As high as the fades of the list in Shipyard.uss.
+        private const float SoftEdge = 9;
 
         private readonly List<MessageRow> _rows = new();
         private readonly ScrollView _list;
@@ -55,10 +57,12 @@ namespace SpaceJunkyard.Presentation.Yard
                     _rows[i].FocusOnTap(null);
                 }
             }
+            // The same lines may matter differently now. Others are laid out first, and come here by themselves.
+            ShowFirst();
         }
 
-        // As many as there is room for, but from the worst on in any case. The list always begins with a whole message, so there is
-        // some free room at its end where the one before does not fit.
+        // As many as there is room for, but from the worst on in any case. The list always begins with the first line of a message, so
+        // there is some free room at its end where the one before does not fit.
         internal void ShowFirst()
         {
             var room = _list.contentViewport.layout.height;
@@ -69,13 +73,19 @@ namespace SpaceJunkyard.Presentation.Yard
                 return;
             }
             var first = 0;
-            while (first < _worst && end - _rows[first].layout.y > room + Slack)
+            while (first < _worst && end - StartOf(first) > room + Slack)
             {
                 first++;
             }
-            var start = _rows[first].layout.y;
+            var start = StartOf(first);
             _list.contentContainer.style.paddingBottom = first > 0 ? Mathf.Max(0, start + room - end) : 0;
             _list.scrollOffset = new Vector2(0, start);
+        }
+
+        // Where the list has to begin for the first line of this message to stand clear of the soft edge.
+        private float StartOf(int row)
+        {
+            return row == 0 ? 0 : _rows[row].layout.y - Mathf.Max(0, SoftEdge - _rows[row].Lead);
         }
     }
 }

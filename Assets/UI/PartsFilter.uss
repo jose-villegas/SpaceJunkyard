@@ -34,7 +34,8 @@
     align-items: center;
     justify-content: center;
 }
-.with-keys .filter-choice:focus, .with-keys #parts-filter:focus, .with-keys #parts-count:focus {
+/* The ring goes around the clay, which the buttons above the list have on their face. */
+.with-keys .filter-choice:focus, .with-keys #parts-filter:focus > .cell-face, .with-keys #parts-count:focus > .cell-face {
     --focus-ring: var(--focus);
 }
 .filter-choice Label {

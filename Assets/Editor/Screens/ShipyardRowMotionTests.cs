@@ -227,6 +227,26 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(1, reached, "Later it is a tap like any other");
         }
 
+        // A press that is only meant to put the choices away must not cost a part.
+        [UnityTest]
+        public IEnumerator ATapOnRemoveOnlyClosesTheFilter()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            Hold(1);
+            yield return Rested();
+            var count = Count();
+            Press("parts-filter");
+            yield return Rested();
+            Tap(_root.Q("remove").worldBound.center);
+            yield return Rested();
+            Assert.IsFalse(Shown(_root.Q("filter-options")));
+            Assert.AreEqual(count, Count());
+            Tap(_root.Q("remove").worldBound.center);
+            Assert.AreEqual(count - 1, Count());
+        }
+
         [UnityTest]
         public IEnumerator NothingMovesOnThePartsPanelForAnotherLanguageOrSize()
         {

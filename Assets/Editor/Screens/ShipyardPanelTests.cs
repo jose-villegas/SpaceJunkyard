@@ -1,5 +1,7 @@
+using System;
 using System.Collections;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation.App;
@@ -9,7 +11,9 @@ using SpaceJunkyard.Presentation.Yard.Checks;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.TestTools.Constraints;
 using UnityEngine.UIElements;
+using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace SpaceJunkyard.Tests.Screens
 {
@@ -167,9 +171,9 @@ namespace SpaceJunkyard.Tests.Screens
                     Assert.AreEqual(rows * PanelFrame.Icon, _root.Q("messages").layout.height, 1, $"{width}");
                     var last = _root.Q("status").Query(className: "message").ToList().Last(Shown);
                     Assert.IsTrue(last.ClassListContains("error"));
-                    Assert.IsTrue(status.Query(className: "message").ToList().Any(row =>
-                        Mathf.Abs(row.worldBound.yMin - status.contentViewport.worldBound.yMin) < 1), $"{width}: begins with a whole one");
-                    Assert.IsTrue(Inside(Grown(_root.Q("news").worldBound, 1), last.worldBound), $"{width}: {last.worldBound} in {_root.Q("news").worldBound}");
+                    AssertBeginsClear($"{width}");
+                    // Where it is alone, it may have a second line that scrolls.
+                    Assert.IsTrue(rows == 1 || Inside(Grown(_root.Q("news").worldBound, 1), last.worldBound), $"{width}: {last.worldBound} in {_root.Q("news").worldBound}");
                     Assert.AreEqual(_root.Q("messages").worldBound.yMax, _root.Q("messages-toggle").worldBound.yMax, 1, "Beside the lowest");
                 }
                 Judge(new ShipInspection());
@@ -179,6 +183,168 @@ namespace SpaceJunkyard.Tests.Screens
             }
             finally
             {
+                LeavePhone(null);
+            }
+        }
+
+        // In every language, whether the messages were there before or the refusal comes after Launch was pressed.
+        [UnityTest]
+        public IEnumerator MessagesBeginClearOfTheSoftEdge()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Settle();
+            var text = (Localizer)LocalizerHost.Current;
+            var hud = Hidden<ShipyardHud>("_hud");
+            try
+            {
+                foreach (var size in new[] { 100, 130 })
+                {
+                    UiSize.Choose(size);
+                    yield return UseScreen(1280, 720, 320);
+                    yield return Open("messages");
+                    foreach (var language in text.Set.All)
+                    {
+                        text.Use(language);
+                        Judge(new ShipInspection { WingsBlocked = true, Over = 150 });
+                        yield return LayoutSettles();
+                        AssertBeginsClear($"{language.Code} at {size} %");
+                    }
+                    Judge(new ShipInspection { Checking = true });
+                    yield return Shut("messages");
+                    hud.ShowReasons();
+                    Judge(new ShipInspection { WingsBlocked = true, Over = 150 });
+                    yield return Open("messages");
+                    yield return LayoutSettles();
+                    AssertBeginsClear($"refused at {size} %");
+                }
+            }
+            finally
+            {
+                text.Use(text.Source);
+                LeavePhone(null);
+            }
+        }
+
+        // The first line that can be read is whole, between the soft edges.
+        private void AssertBeginsClear(string where)
+        {
+            var status = _root.Q<ScrollView>("status");
+            var clear = status.contentViewport.worldBound;
+            var (top, bottom) = (status.Q(className: "fade-top"), status.Q(className: "fade-bottom"));
+            clear.yMin = top.ClassListContains("shown") ? top.worldBound.yMax : clear.yMin;
+            clear.yMax = bottom.ClassListContains("shown") ? bottom.worldBound.yMin : clear.yMax;
+            var words = status.Query(className: "message").ToList().First(row => Shown(row) && row.worldBound.yMax > clear.yMin + 1)
+                .Q<Label>(className: "words");
+            var line = RoleText.SizeOf(words, "A").y;
+            Assert.GreaterOrEqual(words.worldBound.yMin, clear.yMin - 0.5f, $"{where}: '{words.text}' {words.worldBound} in {clear}");
+            Assert.LessOrEqual(words.worldBound.yMin + line, clear.yMax + 0.5f, $"{where}: '{words.text}' {words.worldBound} in {clear}");
+        }
+
+        // The ship is framed every frame, also while nothing happens.
+        [UnityTest]
+        public IEnumerator FramingTheShipMakesNoGarbage()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            yield return Settle();
+            var hud = Hidden<ShipyardHud>("_hud");
+            var frame = (Action)Delegate.CreateDelegate(typeof(Action), _yard,
+                typeof(Shipyard).GetMethod("MakeRoom", BindingFlags.Instance | BindingFlags.NonPublic));
+            yield return Shut("parts");
+            frame();
+            Assert.That(() => frame(), Is.Not.AllocatingGCMemory());
+            var before = hud.Bench;
+            Press("design-toggle");
+            var after = before;
+            Assert.That(() => { after = hud.Bench; }, Is.Not.AllocatingGCMemory());
+            Assert.AreNotEqual(before, after, "Worked out again, at once");
+        }
+
+        // Whole cards, and on the smallest phones nothing of the next row, at either end of the list.
+        [UnityTest]
+        public IEnumerator TheListShowsWholeCards()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var slide = (Action<float>)Delegate.CreateDelegate(typeof(Action<float>), Hidden<ShipyardHud>("_hud"),
+                typeof(ShipyardHud).GetMethod("Slide", BindingFlags.Instance | BindingFlags.NonPublic));
+            try
+            {
+                foreach (var (width, height, dpi, size, count) in new[]
+                         {
+                             (2360, 1640, 264f, 100, 6), (2360, 1640, 264f, 130, 6), (2074, 960, 360f, 100, 4), (2074, 960, 360f, 130, 2),
+                             (1334, 750, 326f, 130, 2), (1280, 720, 320f, 130, 2)
+                         })
+                {
+                    UiSize.Choose(size);
+                    yield return UseScreen(width, height, dpi);
+                    yield return Open("parts");
+                    yield return LayoutSettles();
+                    var where = $"{width} at {size} %";
+                    slide(-1000);
+                    CheckCardsInSight(count, where);
+                    slide(1000);
+                    yield return LayoutSettles();
+                    CheckCardsInSight(0, where + ", at the end");
+                    var last = _root.Q("modules").Children().Last(Shown);
+                    Assert.IsTrue(Inside(Grown(_root.Q("shelf").worldBound, 1), last.worldBound), where);
+                }
+            }
+            finally
+            {
+                LeavePhone(null);
+            }
+        }
+
+        private void CheckCardsInSight(int count, string where)
+        {
+            var window = _root.Q("shelf").worldBound;
+            var seen = _root.Q("modules").Children().Where(card => Shown(card) && card.worldBound.yMax > window.yMin + 0.5f &&
+                card.worldBound.yMin < window.yMax - 0.5f).ToList();
+            var whole = seen.Where(card => Inside(Grown(window, 1), card.worldBound)).ToList();
+            Assert.GreaterOrEqual(whole.Count, count, where);
+            Assert.IsTrue(!_root.Q("yard").ClassListContains("narrow") || whole.Count == seen.Count, $"{where}: a row peeks out");
+        }
+
+        // With everything open nothing is free, so it stands over the messages, and their icon stays within reach.
+        [UnityTest]
+        public IEnumerator TheAnswerOfSculptHasAPlaceOnTheSmallestPhone()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var text = (Localizer)LocalizerHost.Current;
+            var sculpt = _root.Q("sculpt");
+            try
+            {
+                UiSize.Choose(130);
+                yield return UseScreen(1280, 720, 320);
+                foreach (var name in YardPanels)
+                {
+                    yield return Open(name);
+                }
+                Tap(sculpt.worldBound.center);
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    Hidden<ShipyardHud>("_hud").ExplainLocked(sculpt);
+                    yield return LayoutSettles();
+                    Assert.AreEqual(text.Get("yard.sculptSoon"), Toast(), language.Code);
+                    var toast = _root.Q("screen-toast");
+                    var icon = _root.Q("messages-toggle");
+                    Assert.IsTrue(Inside(Grown(_root.Q("messages").worldBound, 1), Box(toast)), $"{language.Code}: {Box(toast)} over {_root.Q("messages").worldBound}");
+                    Assert.IsTrue(Inside(Grown(Box(toast), 1), toast.Q<Label>(className: "words").worldBound), language.Code);
+                    CheckFit(toast, language.Code);
+                    Assert.IsFalse(Box(toast).Overlaps(icon.worldBound), language.Code);
+                    var found = _root.panel.Pick(icon.worldBound.center);
+                    Assert.IsTrue(found == icon || icon.Contains(found), $"{language.Code}: {found} is over the icon");
+                }
+            }
+            finally
+            {
+                text.Use(text.Source);
                 LeavePhone(null);
             }
         }

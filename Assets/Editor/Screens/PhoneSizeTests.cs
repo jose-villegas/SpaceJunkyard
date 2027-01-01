@@ -1293,8 +1293,8 @@ namespace SpaceJunkyard.Tests.Screens
             return Hidden<ShipyardHud>("_hud").Bench;
         }
 
-        // Every button and field at least 44 dp both ways, and every word at least 11 dp tall. The x of a message is only for the
-        // mouse.
+        // Every button and field at least 44 points of the layout and 48 dp on the glass both ways, and every word at least 11 dp
+        // tall. The x of a message is only for the mouse.
         private void CheckFingers(VisualElement root, string where, List<string> misses = null)
         {
             var dp = DpPerPoint;
@@ -1303,8 +1303,10 @@ namespace SpaceJunkyard.Tests.Screens
                 Shown(item) && !(item.ClassListContains("slim-head") && item.pickingMode == PickingMode.Ignore)).ToList())
             {
                 // Its own size: a pressed button shrinks for a moment, but not where a finger finds it.
-                var size = control.layout.size * dp;
-                Check(misses, () => Assert.GreaterOrEqual(Mathf.Min(size.x, size.y), UiSize.SmallestButton - 0.5f, $"{where}: {control.name} is {size} dp"));
+                var size = control.layout.size;
+                var least = Mathf.Min(size.x, size.y);
+                Check(misses, () => Assert.GreaterOrEqual(least, UiSize.SmallestButton - 0.5f, $"{where}: {control.name} is {size} points"));
+                Check(misses, () => Assert.GreaterOrEqual(least * dp, UiSize.FingerDp - 0.5f, $"{where}: {control.name} is {size * dp} dp"));
             }
             foreach (var label in root.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Shown(item)).ToList())
             {

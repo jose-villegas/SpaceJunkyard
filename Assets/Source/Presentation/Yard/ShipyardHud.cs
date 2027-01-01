@@ -19,7 +19,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private const long NameShown = 1600;
         private const string UndoButton = "undo";
         private const string ResetButton = "reset";
-        private const string RemoveButton = "remove";
+        internal const string RemoveButton = "remove";
         private const string JoinButton = "blend";
         private const string LaunchButton = "launch";
         private const string CancelButton = "cancel";
