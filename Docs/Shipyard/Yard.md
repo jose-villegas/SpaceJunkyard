@@ -55,13 +55,13 @@ The pictures from before the denoiser are kept in `Library/YardBake/Raw`. **Use 
 
 ### Air
 
-`Air` in the yard's file fills a box along the axes of the yard with thin, even dust:
+`Air` in the yard's file fills a box along the axes of the yard with even dust:
 
 ```json
-"Air": {"Low": [-90, -8.2, -85], "High": [30.5, 66, 24.5], "Scattering": 0.006, "Absorption": 0.00067, "Forward": 0.6, "ShipFade": 14, "DeckFade": 6}
+"Air": {"Low": [-90, -8.2, -85], "High": [30.5, 66, 24.5], "Scattering": 0.0225, "Absorption": 0.0025, "Forward": 0.6, "ShipFade": 14, "DeckFade": 6}
 ```
 
-`Scattering` and `Absorption` say how much of the light that happens to for each unit of the way. One over their sum is the mean free path, 150 here. `Forward` is the g of Henyey and Greenstein. Without `Air` light goes through empty space.
+`Scattering` and `Absorption` say how much of the light that happens to for each unit of the way. One over their sum is the mean free path, 40 here. `Forward` is the g of Henyey and Greenstein. Without `Air` light goes through empty space.
 
 Every way of the light goes through this air: from a lamp to a surface, between two bounces, and to the camera. It can scatter any number of times. No light is added: what shines in the air is missing further on. Towards the floor of the box the dust thins out over the height `DeckFade`, so that nobody sees it end. That floor should be the deck, because the planet's light is a rectangle just below, and air around that would glow.
 
