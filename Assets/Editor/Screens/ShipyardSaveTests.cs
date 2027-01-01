@@ -264,7 +264,7 @@ namespace SpaceJunkyard.Tests.Screens
 
         private IEnumerator DesignStored()
         {
-            Assert.IsTrue(LoadingSign.SavingShown, "A player save always has a sign.");
+            Assert.IsTrue(LoadingWork.Saving.Visible, "A player save always has a sign.");
             yield return Within(4, () => !DesignWrites.Find(_yard.DraftPath, out _, out _));
             Assert.IsTrue(ShipBlueprintFile.TryLoad(_yard.DraftPath, ShipBlueprintTests.Catalog(), out var saved, out var error), error);
             Assert.AreEqual(JsonUtility.ToJson(_yard.Draft.Blueprint), JsonUtility.ToJson(saved));
