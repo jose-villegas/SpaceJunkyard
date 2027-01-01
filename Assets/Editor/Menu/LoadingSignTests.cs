@@ -73,22 +73,22 @@ namespace SpaceJunkyard.Tests.Menu
                 Assert.AreSame(overlay, Object.FindAnyObjectByType<LoadingSign>().GetComponent<UIDocument>());
                 now = 2.1;
                 yield return Until(() => loading.Q<PanelBadge>().style.display.value == DisplayStyle.Flex);
-                now = 2.4;
+                now = 2.5;
                 yield return Capture("loading-check-in-the-yard", overlay);
-                now = 3.1;
+                now = 3.5;
                 yield return Until(() => Preferences.Store.Has(LoadingSeen));
 
                 var yard = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
                 LoadingSteps.Choose(LoadingStep.Design, LoadingEffect.Never);
                 SpaceJunkyardTests.Submit(yard.Q<Button>("save"));
                 yield return Until(() => LoadingSign.SavingNow && saving.style.display.value == DisplayStyle.Flex);
-                now = 3.4;
+                now = 3.8;
                 yield return Capture("saving-a-design", overlay);
                 Assert.AreEqual(DisplayStyle.None, saving.Q<PanelBadge>().style.display.value);
                 LoadingSteps.Choose(LoadingStep.Design, LoadingEffect.None);
-                now = 3.8;
+                now = 4.2;
                 yield return Until(() => saving.Q<PanelBadge>().style.display.value == DisplayStyle.Flex);
-                now = 4.1;
+                now = 4.6;
                 yield return Capture("saving-check-in-the-yard", overlay);
             }
             finally

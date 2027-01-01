@@ -10,7 +10,6 @@
     left: 0;
     right: 0;
     height: 24px;
-    transition: top 0.25s;
 }
 .work-image, #sign-position .waiting-dots {
     position: absolute;
@@ -50,7 +49,6 @@
 }
 #sign-position .waiting-dots {
     top: 27px;
-    transition: translate 0.25s;
 }
 #sign-position .dot {
     background-color: var(--work-ink);
@@ -64,8 +62,4 @@
     -unity-slice-right: 62;
     -unity-slice-bottom: 62;
     -unity-slice-scale: 1.21;
-    transition: width 0.25s, height 0.25s;
-}
-#sign-position.still .work-row, #sign-position.still .waiting-dots, #sign-glow.still {
-    transition-duration: 0s;
 }

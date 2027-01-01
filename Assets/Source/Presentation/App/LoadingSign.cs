@@ -19,6 +19,7 @@ namespace SpaceJunkyard.Presentation.App
         private const string LoadingKey = "sign.loading.seen";
         private const string SavingKey = "sign.saving.seen";
         private const float Row = 24;
+        private const float BoxHeight = 48;
         private const float GlowWidth = 105;
         private const float GlowHeight = 119;
         private const float WordGlowWidth = 112;
@@ -42,6 +43,8 @@ namespace SpaceJunkyard.Presentation.App
         private VisualElement _position;
         private WaitingDots _dots;
         private IDisposable _language;
+        private Travel _rows;
+        private Travel _width;
 
         internal static bool SavingNow => Saving.Pending > 0;
         internal static bool SavingShown => Saving.Visible;
@@ -171,12 +174,15 @@ namespace SpaceJunkyard.Presentation.App
             if (!visible)
             {
                 _dots.Waiting = false;
+                _rows = default;
+                _width = default;
                 enabled = Loading.Pending > 0 || Saving.Pending > 0;
                 return;
             }
-            var lower = Loading.Visible && Saving.Visible ? Row : 0;
+            var lower = _rows.To(Loading.Visible && Saving.Visible ? Row : 0, now);
             Loading.Draw(now, lower);
             Saving.Draw(now, 0);
+            _position.style.height = BoxHeight + lower;
             var dots = Mathf.Max(Loading.Dots(now), Saving.Dots(now));
             var moving = dots > 0;
             if (_dots.Waiting != moving)
@@ -187,15 +193,33 @@ namespace SpaceJunkyard.Presentation.App
             _dots.style.translate = new Translate(0, lower);
             _glow.style.opacity = Mathf.Max(Loading.Glow(now), Saving.Glow(now));
             var word = Mathf.Max(Loading.WordWidth(), Saving.WordWidth());
-            _glow.style.width = (word > 0 ? WordGlowWidth + word : GlowWidth) + InsetOf(_safe.resolvedStyle.left);
+            _glow.style.width = GlowWidth + _width.To(word > 0 ? WordGlowWidth + word - GlowWidth : 0, now)
+                + InsetOf(_safe.resolvedStyle.left);
             _glow.style.height = GlowHeight + lower + InsetOf(_safe.resolvedStyle.top);
-            _position.EnableInClassList("still", UiMotion.Reduced);
-            _glow.EnableInClassList("still", UiMotion.Reduced);
         }
 
         private static float Progress(double elapsed, float duration) => Mathf.Clamp01((float)(elapsed / duration));
         private static float InsetOf(float value) => float.IsFinite(value) ? value : 0;
         private static double RealTime() => Time.realtimeSinceStartupAsDouble;
+
+        private struct Travel
+        {
+            private float _from;
+            private float _to;
+            private double _since;
+
+            internal float To(float target, double now)
+            {
+                var part = UiMotion.Reduced ? 1 : Progress(now - _since, UiMotion.Long);
+                var place = Mathf.SmoothStep(_from, _to, part);
+                if (_to == target)
+                {
+                    return place;
+                }
+                (_from, _to, _since) = (place, target, now);
+                return UiMotion.Reduced ? target : place;
+            }
+        }
 
         internal sealed class Job : IDisposable
         {
@@ -250,6 +274,7 @@ namespace SpaceJunkyard.Presentation.App
             internal void Attach(VisualElement row, Label word, PanelBadge badge)
             {
                 _row = row;
+                row.style.display = DisplayStyle.None;
                 Word = word;
                 _badge = badge;
             }
