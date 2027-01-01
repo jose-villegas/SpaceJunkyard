@@ -7,6 +7,7 @@ using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.UI.Messages;
 using SpaceJunkyard.Presentation.UI.Skin;
 using SpaceJunkyard.Tests.UI.Skin;
+using SpaceJunkyard.Tools.Camera;
 using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Spacing;
@@ -563,10 +564,12 @@ namespace SpaceJunkyard.Tests.Screens
             var (first, second) = (Field<MeetingRing>(marks, "_first"), Field<MeetingRing>(marks, "_second"));
             var burns = Field<SpaceMarks.BurnLabel[]>(marks, "_burns");
             var steps = new MarkSteps(space);
+            var tracker = Camera.main.GetComponentInParent<CameraTracker>();
             var ends = new (Vector2 Mark, Vector2 End, bool OnPlace, float Aboard, float Presence, float Ink, float Clearance, bool Line)[seats.Length];
             // For each burn on its own, by the key of its label.
             var (waiting, there) = (new int[3], new int[3]);
             string wrong = null;
+            tracker.enabled = false;
             space.generateVisualContent += Paint;
             RenderPipelineManager.beginCameraRendering += Measure;
             try
@@ -585,6 +588,7 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 space.generateVisualContent -= Paint;
                 RenderPipelineManager.beginCameraRendering -= Measure;
+                tracker.enabled = true;
                 bridge.RequestSpeed(1);
             }
 
