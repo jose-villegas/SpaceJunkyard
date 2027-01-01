@@ -159,7 +159,7 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
-        internal void DeliverStorageNotice() => DesignWrites.Deliver(_toast);
+        internal void DeliverStorageNotice() => _toast.DeliverDesignFailure();
 
         private void OldGameChanged()
         {

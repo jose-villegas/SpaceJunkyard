@@ -64,7 +64,7 @@ namespace SpaceJunkyard.Presentation.App
             var stored = false;
             try
             {
-                stored = await LoadingSign.Save(true, () => LoadingSteps.Write(LoadingStep.OwnSave, Store, false), answer => answer);
+                stored = await LoadingWork.Save(true, () => LoadingSteps.Write(LoadingStep.OwnSave, Store, false), answer => answer);
             }
             catch (Exception problem) when (problem is not OperationCanceledException)
             {

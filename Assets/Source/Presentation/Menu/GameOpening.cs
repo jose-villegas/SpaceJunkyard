@@ -4,6 +4,7 @@ using System.Threading;
 using Shared.Baiyuandian;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Clay;
+using SpaceJunkyard.Presentation.UI;
 using SpaceJunkyard.Presentation.UI.Skin;
 using UnityEngine;
 using UnityEngine.SceneManagement;
