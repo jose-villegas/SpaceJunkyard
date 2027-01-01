@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation.App;
@@ -99,8 +100,8 @@ namespace SpaceJunkyard.Tests.Menu
             yield return new ExitPlayMode();
         }
 
-        private static WaitUntil Until(Func<bool> done) =>
-            new(done, TimeSpan.FromSeconds(4), () => Assert.Fail("The loading sign or scene did not reach its expected state."));
+        private static WaitUntil Until(Func<bool> done, [CallerLineNumber] int line = 0) =>
+            new(done, TimeSpan.FromSeconds(4), () => Assert.Fail($"The loading sign or scene did not reach the state at line {line}."));
 
         private static IEnumerator Capture(string name, UIDocument overlay)
         {
@@ -121,9 +122,10 @@ namespace SpaceJunkyard.Tests.Menu
                 yield return null;
                 RenderTexture.active = target;
                 picture.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
-                var output = Path.Combine("Temp", "LoadingSignPictures");
+                var output = Path.Combine("Library", "LoadingSignPictures");
                 Directory.CreateDirectory(output);
                 File.WriteAllBytes(Path.Combine(output, name + ".png"), picture.EncodeToPNG());
+                TestContext.WriteLine($"Captured {name}.");
             }
             finally
             {

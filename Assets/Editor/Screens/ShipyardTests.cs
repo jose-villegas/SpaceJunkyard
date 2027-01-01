@@ -249,6 +249,7 @@ namespace SpaceJunkyard.Tests.Screens
             Directory.CreateDirectory(_yard.DraftPath + ".tmp");
             LogAssert.Expect(LogType.Warning, new Regex("Could not save the draft"));
             Press("save");
+            yield return Within(4, () => Status() == "Could not save the design");
             Assert.AreEqual("Could not save the design", Status());
             Press("undo");
             Assert.AreEqual(saved, JsonUtility.ToJson(_yard.Draft.Blueprint));
