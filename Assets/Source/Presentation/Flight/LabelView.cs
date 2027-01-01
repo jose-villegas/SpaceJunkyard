@@ -25,6 +25,7 @@ namespace SpaceJunkyard.Presentation.Flight
         private readonly float _focal;
         private readonly float _usualDepth;
         private readonly ReadOnlySpan<LabelBox> _panels;
+        // First the ship, then the rings of its burns.
         private readonly ReadOnlySpan<LabelBox> _ship;
         private readonly ReadOnlySpan<(Vector3 Center, float Radius)> _balls;
         internal readonly LabelBox Sky;
@@ -53,6 +54,9 @@ namespace SpaceJunkyard.Presentation.Flight
         }
 
         internal bool OverShip(LabelBox box, float gap) => !ClearOf(box, _ship, gap);
+
+        // That a flame has left for the ship.
+        internal bool OverRing(LabelBox box, float gap) => _ship.Length > 1 && !ClearOf(box, _ship[1..], gap);
 
         internal bool CanPointTo(LabelSeat seat) => ClearLine(_panels, seat.Bead, seat.Mark);
 

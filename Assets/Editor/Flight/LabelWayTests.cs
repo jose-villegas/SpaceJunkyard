@@ -255,8 +255,13 @@ namespace SpaceJunkyard.Tests.Flight
             var joined = seats[0].LineEnd(false, 1, out var dot);
             Assert.AreEqual(LabelSeat.DotEdge, Vector2.Distance(joined, at + new Vector2(5, 6)), Slack);
             Assert.Zero(dot, "The letters have a dot already");
+            // In an open ring, or on the ship, the line ends at the edge.
+            var open = seats[0];
+            open.Stop = 20;
+            Assert.AreEqual(open.Stop, Vector2.Distance(open.LineEnd(false, 1, out dot), at), Slack);
+            Assert.Zero(dot);
 
-            // When the letters go, the end glides back to the edge of the ship.
+            // When the letters go, the end glides back to the place of the flame.
             labels[1].Point = At(at + new Vector2(200, 0));
             var last = joined;
             var before = 0f;
@@ -271,7 +276,7 @@ namespace SpaceJunkyard.Tests.Flight
                 Assert.Less(Vector2.Distance(last, end), 5, $"Frame {i}");
                 last = end;
             }
-            Assert.AreEqual(20, Vector2.Distance(last, at), Slack);
+            Assert.AreEqual(0, Vector2.Distance(last, at), Slack);
             Assert.AreEqual(1, before);
             Assert.IsFalse(_places.Moving);
 
@@ -279,6 +284,43 @@ namespace SpaceJunkyard.Tests.Flight
             var alone = _places.Place(View(), new[] { labels[1] }, 4, 2)[0];
             Assert.AreEqual(LabelSeat.DotEdge, Vector2.Distance(alone.LineEnd(false, 1, out dot), alone.Mark), Slack);
             Assert.Zero(dot);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ANumberThatKeepsItsSideStaysThereWhileItsSignTurns(bool keep)
+        {
+            var label = new[] { new LabelCandidate { Key = 2, Sign = LabelSign.Flame, Point = At(new Vector2(400, 300)), Radius = 20, Number = 68, KeepSide = keep } };
+            var flips = 0;
+            bool? left = null;
+            for (var i = 0; i <= 180; i++)
+            {
+                // From above and a little to the right over to the left.
+                label[0].Outward = 40 * LabelCircle.Ray(-1.3f - 1.2f * i / 180);
+                var seat = _places.Place(View(), label, 4, i / 60.0, frame: 1 / 60f)[0];
+                flips += left.HasValue && left != seat.Left ? 1 : 0;
+                left = seat.Left;
+            }
+            Assert.AreEqual(keep ? 0 : 1, flips);
+        }
+
+        [Test]
+        public void PeStaysOffARingThatAFlameHasLeft()
+        {
+            var sky = new LabelBox(new Vector2(400, 300), new Vector2(800, 600));
+            var at = new Vector2(250, 300);
+            var ring = new LabelBox(at + new Vector2(28, 0), new Vector2(2 * MeetingRing.Edge));
+            // The ship covers every near place, so without the ring it would rest to the right, as it wishes.
+            var ship = new LabelBox(at, new Vector2(200));
+            var label = new[] { new LabelCandidate { Key = 3, Sign = LabelSign.Pe, Point = new Vector3((at - sky.Center) * (10 / Focal), 10), Radius = LabelSeat.DotEdge, Number = 260, Outward = 40 * Vector2.UnitX } };
+            Assert.IsTrue(Seat(new[] { ship }).Box.Overlaps(ring));
+            Assert.IsFalse(Seat(new[] { ship, ring }).Box.Overlaps(ring));
+
+            LabelSeat Seat(LabelBox[] inWay)
+            {
+                _places.Reset();
+                return _places.Place(new LabelView(sky, sky.Center, Focal, 10, default, inWay, default), label, 4, 0)[0];
+            }
         }
 
         private static int Clocks(ReadOnlySpan<LabelSeat> seats)
