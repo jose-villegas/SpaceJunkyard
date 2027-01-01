@@ -60,7 +60,7 @@ namespace SpaceJunkyard.Tests.Flight
             var flight = new OrbitTransfer(saved);
             Assert.IsTrue(flight.Burning);
             var exhaust = new EngineExhaust { Duration = 1.6f };
-            exhaust.Relight(flight);
+            exhaust.Relight(ShipFlight.Of(flight, default));
             Assert.IsTrue(exhaust.Retrograde);
             Assert.AreEqual(1, exhaust.Shape(false).y);
         }
@@ -81,8 +81,9 @@ namespace SpaceJunkyard.Tests.Flight
             {
                 flight.Advance(ref orbit, Mass, gameStep);
                 time += gameStep;
-                exhaust.Advance((float)(gameStep / At120), flight.BurnDeltaV, flight.Burning, false);
-                exhaust.EndTail(flight, false);
+                var stage = ShipFlight.Of(flight, default);
+                exhaust.Advance((float)(gameStep / At120), flight.BurnDeltaV, stage.Burning, false);
+                exhaust.EndTail(stage.Burning, flight.Trim, false);
                 Assert.AreEqual(flight.Burning, exhaust.Visible);
             } while (time < 2);
 
@@ -100,10 +101,11 @@ namespace SpaceJunkyard.Tests.Flight
             flight.Advance(ref orbit, Mass, flight.Remaining);
             Assert.AreEqual(math.PI_DBL, flight.Trim);
             var exhaust = new EngineExhaust { Duration = 1.6f };
-            exhaust.Advance(Frame, flight.BurnDeltaV, flight.Burning, false);
-            exhaust.EndTail(flight, false);
+            var stage = ShipFlight.Of(flight, default);
+            exhaust.Advance(Frame, flight.BurnDeltaV, stage.Burning, false);
+            exhaust.EndTail(stage.Burning, flight.Trim, false);
             Assert.IsTrue(exhaust.Visible, "The ship still points as it did at cutoff");
-            exhaust.EndTail(flight, true);
+            exhaust.EndTail(stage.Burning, flight.Trim, true);
             Assert.IsFalse(exhaust.Visible);
             Assert.Greater(exhaust.Remaining, 0);
         }

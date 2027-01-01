@@ -99,7 +99,7 @@ namespace SpaceJunkyard.Presentation.Models
                 if (EntityManager.HasComponent<EngineExhaust>(ship))
                 {
                     var exhaust = EntityManager.GetComponentData<EngineExhaust>(ship);
-                    exhaust.Relight(EntityManager.GetComponentData<OrbitTransfer>(ship));
+                    exhaust.Relight(ShipFlight.Of(EntityManager.GetComponentData<OrbitTransfer>(ship), default));
                     EntityManager.SetComponentData(ship, exhaust);
                 }
             }

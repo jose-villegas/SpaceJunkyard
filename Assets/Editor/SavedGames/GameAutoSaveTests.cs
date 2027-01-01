@@ -448,7 +448,7 @@ namespace SpaceJunkyard.Tests.SavedGames
                 var flight = fleet.Manager.GetComponentData<OrbitTransfer>(ship);
                 ignition = flight.BurnDeltaV != 0 ? flight.BurnDeltaV : ignition;
                 var exhaust = new EngineExhaust { Duration = 2, Remaining = 1 };
-                exhaust.Relight(flight);
+                exhaust.Relight(ShipFlight.Of(flight, default));
                 Assert.AreEqual(flight.Burning ? 2 : 0, exhaust.Remaining);
                 // A trip on one ring is at its first burn as soon as it is planned, and ignites in the next step.
                 if (flight.Burning && flight.Committed)

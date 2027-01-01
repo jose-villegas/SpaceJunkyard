@@ -852,11 +852,12 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 steps.StepFromAfar(() => steps.Trip.Departure);
             }
-            Assert.AreEqual((TripPhase.Waiting, 1f, 0f), (steps.Trip.Phase, steps.Shown(2), steps.Burns[2].Aboard));
+            Assert.Greater(steps.Trip.UntilBurn, 0);
+            Assert.AreEqual((1f, 0f), (steps.Shown(2), steps.Burns[2].Aboard));
             using var selection = World.CreateEntityQuery(typeof(ShipSelection));
             selection.SetSingleton(new ShipSelection { Ship = other });
             steps.StepFromAfar(() => steps.Trip.Ship.Local);
-            Assert.AreEqual((other, TripPhase.Burn), (steps.Bridge.Selected, steps.Trip.Phase));
+            Assert.AreEqual((other, FlightStage.Departure), (steps.Bridge.Selected, steps.Trip.Burn));
             Assert.AreEqual((1f, 1f), (steps.Shown(2), steps.Burns[2].Aboard));
             Assert.Less(Vector2.Distance(steps.Mark(2), steps.Seen(steps.Trip.Ship.Local)), 0.5f);
         }

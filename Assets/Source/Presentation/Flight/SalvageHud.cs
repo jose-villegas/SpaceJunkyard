@@ -433,7 +433,7 @@ namespace SpaceJunkyard.Presentation.Flight
                     _map.Translate(_text);
                 }
                 _targetKey.style.display = _bridge.Trip.Approaching ? DisplayStyle.Flex : DisplayStyle.None;
-                _map.Show(orbit, flight, _bridge.Trip, _bridge.Exposure, _bridge.Sunlit);
+                _map.Show(orbit, flight, _bridge.Trip, _bridge.Exposure, _bridge.Sunlit, _bridge.Flight);
             }
             else
             {

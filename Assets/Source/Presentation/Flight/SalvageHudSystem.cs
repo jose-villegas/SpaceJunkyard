@@ -332,7 +332,7 @@ namespace SpaceJunkyard.Presentation.Flight
             SystemAPI.TryGetComponent<EngineExhaust>(entity, out var exhaust);
             var flight = SystemAPI.GetComponent<OrbitTransfer>(entity);
             Running = SystemAPI.GetSingleton<GameDynamics>().DeltaTime > 0;
-            Burning = Running && (flight.Burning || exhaust.Remaining > 0);
+            Burning = Running && (Flight.Burning || exhaust.Remaining > 0);
             Ignition = flight.BurnDeltaV;
         }
 
@@ -405,7 +405,7 @@ namespace SpaceJunkyard.Presentation.Flight
             {
                 Preview(ref trip);
             }
-            Trip.Update(trip, Speed);
+            Trip.Update(trip, Speed, trip.Previewed ? null : Flight);
         }
 
         // At the place of its anchor, if that is still there.

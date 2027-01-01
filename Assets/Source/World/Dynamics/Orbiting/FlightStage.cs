@@ -30,14 +30,21 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         internal readonly double UntilMiddle;
         // Until the ship begins to fold or turn for it. Zero from then on.
         internal readonly double UntilPreparing;
+        // Effects start at ignition, even when the compass has already reached it within rounding.
+        internal readonly FlightStage Burn;
+        internal bool Burning => Burn != FlightStage.Orbit;
+        internal double Countdown => Stage is FlightStage.Departure or FlightStage.Arrival ? 0 : Seconds;
+        internal bool BeforeDeparture => Stage is FlightStage.Wait or FlightStage.PrepareDeparture ||
+            Stage == FlightStage.Departure && !Burning;
 
-        private ShipFlight(FlightStage stage, double seconds, double push, double untilMiddle, double untilPreparing = 0)
+        private ShipFlight(FlightStage stage, double seconds, double push, double untilMiddle, double untilPreparing, bool burning = false)
         {
             Stage = stage;
             Seconds = seconds;
             Push = push;
             UntilMiddle = untilMiddle;
             UntilPreparing = untilPreparing;
+            Burn = burning ? stage : FlightStage.Orbit;
         }
 
         // Both as they are after the same step.
@@ -55,7 +62,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             // A step can end right at ignition.
             if (ignition <= Rounding)
             {
-                return new ShipFlight(departing ? FlightStage.Departure : FlightStage.Arrival, cutoff, push, middle);
+                return new ShipFlight(departing ? FlightStage.Departure : FlightStage.Arrival, cutoff, push, middle, 0, ignition <= 0);
             }
             // The wings need as long to fold as they took to open.
             var needed = math.max(ShipTurn.Seconds(flight.Trim, ShipTurn.ForImpulse(push)), energy.OpenSeconds);
