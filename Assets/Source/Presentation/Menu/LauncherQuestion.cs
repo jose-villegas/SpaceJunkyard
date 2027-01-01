@@ -6,7 +6,6 @@ using SpaceJunkyard.Presentation.UI.Messages;
 using SpaceJunkyard.Presentation.UI.Skin;
 using SpaceJunkyard.World.Saves;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation.Menu
@@ -81,7 +80,8 @@ namespace SpaceJunkyard.Presentation.Menu
             OwnSaveResult result;
             try
             {
-                result = await GameStore.Own.SaveAsync(stored.Save, _catalog);
+                result = await LoadingSteps.Write(LoadingStep.OwnSave, () => GameStore.Own.SaveAsync(stored.Save, _catalog),
+                    OwnSaveResult.Failed);
             }
             catch (Exception problem)
             {
@@ -138,16 +138,17 @@ namespace SpaceJunkyard.Presentation.Menu
         private void OpenYard()
         {
             _question.KeepCovered();
-            Leave();
-            if (_keeps)
+            EnterScene(SceneNames.Shipyard, () =>
             {
-                GameStore.Auto.Refuse();
-            }
-            else
-            {
-                GameStore.Auto.GiveUp();
-            }
-            SceneManager.LoadSceneAsync(SceneNames.Shipyard);
+                if (_keeps)
+                {
+                    GameStore.Auto.Refuse();
+                }
+                else
+                {
+                    GameStore.Auto.GiveUp();
+                }
+            });
         }
     }
 }

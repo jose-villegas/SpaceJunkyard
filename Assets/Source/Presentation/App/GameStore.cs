@@ -28,10 +28,19 @@ namespace SpaceJunkyard.Presentation.App
         internal static OwnSaves Own => _own ??= new OwnSaves(Backend);
 
         // Only for the first picture of the menu, before anything is read. It never allows a write.
-        internal static bool MayHoldGame => _replaced || MayHold(Folder);
+        internal static bool MayHoldGame => !LoadingSteps.Fresh && (_replaced || MayHold(Folder));
 
-        private static string Folder => Path.Combine(Application.persistentDataPath, Games);
+        internal static string DataPath { get; private set; }
+        internal static string DataFolder => DataPath ?? Application.persistentDataPath;
+
+        private static string Folder => Path.Combine(DataFolder, Games);
         private static ISaveBackend Backend => _backend ??= new FileBackend(Folder);
+
+        internal static void UseFresh()
+        {
+            Use(null);
+            DataPath = Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N"));
+        }
 
         // Null for the real one.
         internal static void Use(ISaveBackend backend)

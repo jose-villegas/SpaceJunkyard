@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Shared.Localization;
 using UnityEngine;
 
@@ -31,6 +32,25 @@ namespace SpaceJunkyard.Presentation.App
     internal static class Preferences
     {
         internal static IPreferences Store { get; set; } = new PlayerPreferences();
+    }
+
+    internal sealed class SessionPreferences : IPreferences
+    {
+        private readonly Dictionary<string, object> _values = new();
+
+        public bool Has(string key) => _values.ContainsKey(key);
+        public int GetInt(string key, int fallback) => Get(key, fallback);
+        public float GetFloat(string key, float fallback) => Get(key, fallback);
+        public string GetString(string key, string fallback) => Get(key, fallback);
+        public void SetInt(string key, int value) => _values[key] = value;
+        public void SetFloat(string key, float value) => _values[key] = value;
+        public void SetString(string key, string value) => _values[key] = value;
+        public void Delete(string key) => _values.Remove(key);
+        public void Save()
+        {
+        }
+
+        private T Get<T>(string key, T fallback) => _values.TryGetValue(key, out var value) && value is T typed ? typed : fallback;
     }
 
     internal sealed class PlayerPreferences : IPreferences

@@ -45,6 +45,12 @@ namespace SpaceJunkyard.Presentation.Menu
         private Way _wanted;
         private bool _leaving;
         private CancellationTokenSource _search;
+        private CancellationTokenSource _screen;
+        private Coroutine _rest;
+        private bool _partsReady;
+        private bool _shipsAllowed;
+        private bool _shipsFailed;
+        private bool _wayFailed;
         // Until it is known what is stored and whether the player has it in a save.
         private bool _searching;
         private double _since;
@@ -60,7 +66,7 @@ namespace SpaceJunkyard.Presentation.Menu
 
         private bool ContinueReady => _fleet is { Ready: true };
         // Without a file there is nothing to ask about.
-        private bool NewGameReady => PartLibrary.Loaded && (!_searching || _late || (_stored == null && !_mayHold));
+        private bool NewGameReady => _partsReady && (!_searching || _late || (_stored == null && !_mayHold));
 
         private static GameLoadSystem Loading =>
             Unity.Entities.World.DefaultGameObjectInjectionWorld?.GetExistingSystemManaged<GameLoadSystem>();
@@ -76,13 +82,9 @@ namespace SpaceJunkyard.Presentation.Menu
                 _late = true;
                 ShowGame();
             }
-            if (_fleet is { Ready: false } && PartLibrary.Loaded)
+            if (_shipsAllowed && _fleet is { Ready: false } && _partsReady)
             {
-                _fleet.Update();
-                if (_fleet.Ready)
-                {
-                    ShowGame();
-                }
+                BuildShips();
             }
             GoOn();
         }
@@ -96,19 +98,24 @@ namespace SpaceJunkyard.Presentation.Menu
             _playWaits = _play.Q<WaitingDots>("play-loading");
             _continue.clicked += Continue;
             _refused = _leaving = false;
+            _wayFailed = false;
+            _partsReady = PartLibrary.Loaded && (!Debug.isDebugBuild || LoadingSteps.Chosen(LoadingStep.PartTables) == LoadingEffect.None);
+            _screen = new CancellationTokenSource();
             _wanted = Way.None;
             _mayHold = GameStore.MayHoldGame;
             FindGame();
-            StartCoroutine(LoadRest());
+            _rest = StartCoroutine(LoadRest());
+            ShowBackdrop(_screen.Token);
         }
 
         // One after another, once the first picture is out.
         private IEnumerator LoadRest()
         {
-            if (!PartLibrary.Loaded)
+            if (!_partsReady)
             {
                 yield return null;
-                yield return GameOpening.LoadParts();
+                yield return GameOpening.LoadParts(_screen.Token);
+                _partsReady = !GameOpening.PartsFailed;
                 ShowGame();
             }
             GameOpening.LoadSound();
@@ -119,6 +126,10 @@ namespace SpaceJunkyard.Presentation.Menu
         {
             _continue.clicked -= Continue;
             _search.Cancel();
+            _search.Dispose();
+            _screen.Cancel();
+            _screen.Dispose();
+            StopCoroutine(_rest);
             _wanted = Way.None;
             _fleet?.Dispose();
             _fleet = null;
@@ -127,16 +138,24 @@ namespace SpaceJunkyard.Presentation.Menu
         private async void FindGame()
         {
             _search?.Cancel();
+            _search?.Dispose();
             _search = new CancellationTokenSource();
             var ct = _search.Token;
             _stored = null;
+            _shipsAllowed = _shipsFailed = false;
             _unsaved = _unread = _late = false;
             _searching = true;
             _since = Clock();
             ShowGame();
             try
             {
-                var stored = await GameStore.Auto.LoadAsync(_catalog, true, ct);
+                var stored = await LoadingSteps.Read(LoadingStep.SaveFile, () => GameStore.Auto.LoadAsync(_catalog, true, ct),
+                    default(StoredGame), ct);
+                if (stored == null)
+                {
+                    _unread = true;
+                    return;
+                }
                 _refused = stored.Revision != null && stored.Revision == Loading?.Refused;
                 if (_refused)
                 {
@@ -155,6 +174,7 @@ namespace SpaceJunkyard.Presentation.Menu
                 ShowGame();
                 if (_unsaved)
                 {
+                    AllowShips(ct);
                     var holds = await GameStore.Own.HoldsAsync(stored.Save, _catalog, ct);
                     ct.ThrowIfCancellationRequested();
                     _unsaved = !holds;
@@ -170,8 +190,71 @@ namespace SpaceJunkyard.Presentation.Menu
                 Debug.LogException(problem, this);
                 _unread = _stored == null;
             }
-            _searching = _late = false;
-            ShowGame();
+            finally
+            {
+                if (!ct.IsCancellationRequested)
+                {
+                    _searching = _late = false;
+                    ShowGame();
+                }
+            }
+        }
+
+        private async void AllowShips(CancellationToken token)
+        {
+            try
+            {
+                _shipsAllowed = await LoadingSteps.Before(LoadingStep.Ships, token);
+                _shipsFailed = !_shipsAllowed;
+                ShowGame();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // The answer belongs to a different visit.
+            }
+        }
+
+        private void BuildShips()
+        {
+            try
+            {
+                _fleet.Update();
+            }
+            catch (Exception problem)
+            {
+                Debug.LogException(problem, this);
+                _shipsAllowed = false;
+                _shipsFailed = true;
+            }
+            if (_shipsFailed || _fleet.Ready)
+            {
+                ShowGame();
+            }
+        }
+
+        private async void ShowBackdrop(CancellationToken token)
+        {
+            var roots = Array.FindAll(gameObject.scene.GetRootGameObjects(),
+                root => root != gameObject && root != _camera.gameObject && root.GetComponent<Light>() == null && root.activeSelf);
+            foreach (var root in roots)
+            {
+                root.SetActive(false);
+            }
+            try
+            {
+                await Awaitable.NextFrameAsync(token);
+                if (await LoadingSteps.Before(LoadingStep.Backdrop, token))
+                {
+                    foreach (var root in roots)
+                    {
+                        root.SetActive(true);
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // The launcher has gone.
+            }
         }
 
         private Texture2D Photograph(ShipBlueprint design, Mesh clay)
@@ -189,7 +272,7 @@ namespace SpaceJunkyard.Presentation.Menu
             }
             var loadable = _stored is { Loadable: true };
             var reason = _stored == null ? null : Reason(_stored);
-            if (_unread || (_refused && loadable))
+            if (_unread || (_refused && loadable) || _shipsFailed || _wayFailed)
             {
                 reason = NotLoaded;
             }
@@ -209,9 +292,12 @@ namespace SpaceJunkyard.Presentation.Menu
             _continueWaits.Waiting = offered && reason == null && !ContinueReady;
             ButtonRole.Give(_continue, _continueWaits.Waiting ? ButtonRole.Plain : ButtonRole.Go);
             _reason.text = reason == null ? "" : text.Get(reason);
-            _reason.style.display = reason == null ? DisplayStyle.None : DisplayStyle.Flex;
+            _reason.style.display = reason == null || !offered ? DisplayStyle.None : DisplayStyle.Flex;
             _play.text = text.Get(offered ? "menu.newGame" : "menu.play");
             ButtonLock.Set(_play, !GameOpening.PartsFailed);
+            var playReason = _home.Q<Label>("play-reason");
+            playReason.text = GameOpening.PartsFailed ? text.Get(NotLoaded) : "";
+            playReason.style.display = GameOpening.PartsFailed ? DisplayStyle.Flex : DisplayStyle.None;
             _playWaits.Waiting = !NewGameReady && !GameOpening.PartsFailed;
             // Beside a stored game it is not the way on.
             ButtonRole.Give(_play, offered ? ButtonRole.Plain : ButtonRole.Go);
@@ -244,10 +330,11 @@ namespace SpaceJunkyard.Presentation.Menu
         {
             if (_wanted == Way.Continue && ContinueReady)
             {
-                Leave();
-                Loading.Await(_fleet, _catalog);
-                _fleet = null;
-                SceneManager.LoadSceneAsync(SceneNames.SampleScene);
+                EnterScene(SceneNames.SampleScene, () =>
+                {
+                    Loading.Await(_fleet, _catalog);
+                    _fleet = null;
+                });
             }
             else if (_wanted == Way.NewGame && NewGameReady)
             {
@@ -260,8 +347,32 @@ namespace SpaceJunkyard.Presentation.Menu
         {
             _wanted = Way.None;
             _leaving = true;
-            _search.Cancel();
             ButtonLock.Set(_menu, false);
+        }
+
+        private async void EnterScene(string scene, Action enter)
+        {
+            Leave();
+            var token = _screen.Token;
+            try
+            {
+                if (!await LoadingSteps.Before(LoadingStep.WayIn, token))
+                {
+                    _wayFailed = true;
+                    _leaving = false;
+                    _question.Close();
+                    ButtonLock.Set(_menu, true);
+                    ShowGame();
+                    return;
+                }
+                _search.Cancel();
+                enter();
+                SceneManager.LoadSceneAsync(scene);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // The launcher has gone.
+            }
         }
     }
 }

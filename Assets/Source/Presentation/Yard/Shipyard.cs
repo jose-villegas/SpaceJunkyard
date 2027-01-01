@@ -28,6 +28,8 @@ namespace SpaceJunkyard.Presentation.Yard
         // How far the camera is from the middle of the ship.
         private const float Away = 20;
         private const float FramingSpeed = 4;
+        private const string DesignsFolder = "Ships";
+        private const string DraftFile = "draft.json";
         private const string ResetAsk = "yard.resetAsk";
         private const string ResetReason = "yard.resetNote";
         private const string ResetAnswer = "yard.reset";
@@ -124,7 +126,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private void Awake()
         {
-            DraftPath = Path.Combine(Folder ?? Path.Combine(Application.persistentDataPath, "Ships"), "draft.json");
+            DraftPath = Path.Combine(Folder ?? Path.Combine(GameStore.DataFolder, DesignsFolder), DraftFile);
             GameStore.Catalog = _catalog;
             _camera = GetComponent<Camera>();
             _size = _view = _camera.orthographicSize;

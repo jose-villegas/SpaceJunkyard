@@ -65,7 +65,7 @@
     width: 22px;
     height: 22px;
 }
-#continue-reason {
+#continue-reason, #play-reason {
     font-size: 18px;
     color: var(--text);
     margin: 0;

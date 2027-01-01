@@ -38,8 +38,10 @@ flowchart TB
 **The menu is there before anything is read.** A worker reads the automatic save and then the player's own. Until then a button shows dots and remembers a tap, and **Settings** works (`TheMenuShowsWhatIsStillLoadingAndSettingsWork`).
 
 - **Both wait for the part tables,** which come behind the first picture on the way through the studio scene (`GameOpening.LoadParts`). **Continue** also waits for the ships.
-- **Without a file of the automatic save** there is no Continue, and Play waits for nothing. `GameStore.MayHoldGame` only decides what the menu shows, never what may be written (`OnlyAStoredGameMakesTheMenuExpectOne`).
+- **Without a file of the automatic save** there is no Continue, and Play waits only for the parts. `GameStore.MayHoldGame` only decides what the menu shows, never what may be written (`OnlyAStoredGameMakesTheMenuExpectOne`).
 - **A store that has not answered after 10 seconds** no longer holds up New game, which then asks as for a save that cannot be read. That save stays, even if the answer still comes (`AfterTenSecondsANewGameGoesOnAndTheSaveStays`).
+
+Development builds have a **Loading** group in the cheat menu. Each choice is kept between starts. `-loading all=5s` or `-loading ships=5s,backdrop=never` overrides those choices for one run. `-fresh` uses a separate temporary directory and in-memory settings. The startup log records these choices; use a run with all cheats off for timing measurements.
 
 The shared `Question` card puts Save, Cancel and Don't save in that order. Cancel starts with focus and still works while Save is waiting. The launcher owns the save and the scene change; the card owns input and dismissal. An unreadable slot has only Cancel and New game.
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Threading;
 using Shared.Baiyuandian;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Clay;
@@ -32,6 +33,7 @@ namespace SpaceJunkyard.Presentation.Menu
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void BeforeFirstScene()
         {
+            LoadingSteps.Begin();
             // Entities still creates its default world at startup. Direct entry initializes
             // the game before Awake and OnEnable in the first gameplay scene.
             if (skipStudio || SceneManager.GetActiveScene().path != StudioScene)
@@ -72,20 +74,42 @@ namespace SpaceJunkyard.Presentation.Menu
             LoadLauncher();
         }
 
-        internal static IEnumerator LoadParts()
+        internal static IEnumerator LoadParts(CancellationToken token)
         {
-            yield return Run(PartLibrary.LoadLater());
-            if (!PartLibrary.Loaded)
+            PartsFailed = false;
+            for (var attempt = 0; attempt < 2; attempt++)
             {
+                var allowed = LoadingSteps.Before(LoadingStep.PartTables, token);
+                while (!allowed.IsCompleted)
+                {
+                    yield return null;
+                }
+                if (allowed.IsCompletedSuccessfully && allowed.Result)
+                {
+                    yield return Run(PartLibrary.LoadLater());
+                    if (PartLibrary.Loaded)
+                    {
+                        yield break;
+                    }
+                }
                 yield return null;
-                StartStep(PartLibrary.LoadOnce);
             }
-            PartsFailed = !PartLibrary.Loaded;
+            PartsFailed = true;
         }
 
-        internal static void LoadSound()
+        internal static async void LoadSound()
         {
-            StartStep(GameSound.LoadLater);
+            try
+            {
+                if (await LoadingSteps.Before(LoadingStep.Sound, Application.exitCancellationToken))
+                {
+                    StartStep(GameSound.LoadLater);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The app is closing.
+            }
         }
 
         // A game-owned loading delay can hold this operation's activation without changing the intro.

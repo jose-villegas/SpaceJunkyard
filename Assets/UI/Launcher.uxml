@@ -17,6 +17,7 @@
             <ui:Button name="play" class="does-go">
                 <SpaceJunkyard.Presentation.UI.Controls.WaitingDots name="play-loading" />
             </ui:Button>
+            <ui:Label name="play-reason" />
             <ui:Button name="settings" class="plain" />
         </ui:VisualElement>
         <ui:VisualElement name="sheet">
