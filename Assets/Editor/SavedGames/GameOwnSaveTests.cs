@@ -661,6 +661,8 @@ namespace SpaceJunkyard.Tests.SavedGames
                 GameWorld.Set(manager, new GameResources { Cash = cash });
                 now += SaveRhythm.Soon + 1;
                 yield return SpaceJunkyardTests.AwaitChange(() => Load(new AutoSlot(_disk)).Save.Cash == cash);
+                var elapsed = GameWorld.Get<GameDynamics>(manager).ElapsedTime;
+                yield return SpaceJunkyardTests.AwaitChange(() => GameWorld.Get<GameDynamics>(manager).ElapsedTime > elapsed);
                 GameWorld.Set(manager, new GameResources { Cash = cash + 100 });
                 Object.FindAnyObjectByType<SalvageHud>().SendMessage("OnApplicationPause", true);
                 Assert.IsTrue(GameStore.ReadingOwn, "Pause does not join the own-save read.");
@@ -709,6 +711,7 @@ namespace SpaceJunkyard.Tests.SavedGames
                 yield return SpaceJunkyardTests.AwaitChange(() => !GameStore.ReadingAuto);
                 _disk.Slow = false;
                 save.SaveNow();
+                yield return SpaceJunkyardTests.AwaitChange(() => save.Problem == null);
                 save.Update();
                 Assert.IsFalse(save.Failing);
                 Assert.AreEqual(Take(flight).Game, Load(new AutoSlot(_disk)).Save.Game);
