@@ -22,6 +22,8 @@ namespace SpaceJunkyard.Presentation.Flight
         // Seconds or tenths, so the caller need not format text to find it a place.
         internal int? Number;
         internal int Places;
+        // The number stays on its side of the sign as long as it has room there.
+        internal bool KeepSide;
     }
 
     internal struct LabelSeat
@@ -41,6 +43,7 @@ namespace SpaceJunkyard.Presentation.Flight
         internal float Scale;
         internal bool Arrow;
         internal LabelWay Way;
+        internal bool KeepSide;
         // The point of the Pe or Ap that a flame has taken, and how far its line has moved over to it.
         internal Vector2 Letters;
         internal float LettersShare;
@@ -160,6 +163,8 @@ namespace SpaceJunkyard.Presentation.Flight
         // How much farther out a label looks where panels or other labels are in the way. Only squeezed between panels it goes on.
         private const float NearbyReach = 34;
         private const float FoldCost = 0.35f;
+        // More than any turn, but less than to lie over the ship.
+        private const float SideCost = 5;
         // More than any turn: at the same distance sky always comes before the ship.
         private const float ShipCost = 20;
         // It comes down from the ship only when there is this much more sky than it needs.
@@ -311,7 +316,7 @@ namespace SpaceJunkyard.Presentation.Flight
                 _inView[slot] = mark.Visible;
                 var seat = new LabelSeat
                 {
-                    Key = item.Key, Mark = point, Radius = item.Radius, First = item.Sign, Number = item.Number
+                    Key = item.Key, Mark = point, Radius = item.Radius, First = item.Sign, Number = item.Number, KeepSide = item.KeepSide
                 };
                 if (item.Number is int value)
                 {
@@ -570,6 +575,11 @@ namespace SpaceJunkyard.Presentation.Flight
             if (cost >= bestCost)
             {
                 return;
+            }
+            var slot = Slot(seat.Key);
+            if (seat.KeepSide && _scales[slot] > 0 && left != _folds[slot].Left)
+            {
+                cost += SideCost;
             }
             var ray = LabelCircle.Ray(angle);
             // Leaning towards its point, it needs a line steep enough not to run behind its own second sign or number.

@@ -286,6 +286,24 @@ namespace SpaceJunkyard.Tests.Flight
             Assert.Zero(dot);
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ANumberThatKeepsItsSideStaysThereWhileItsSignTurns(bool keep)
+        {
+            var label = new[] { new LabelCandidate { Key = 2, Sign = LabelSign.Flame, Point = At(new Vector2(400, 300)), Radius = 20, Number = 68, KeepSide = keep } };
+            var flips = 0;
+            bool? left = null;
+            for (var i = 0; i <= 180; i++)
+            {
+                // From above and a little to the right over to the left.
+                label[0].Outward = 40 * LabelCircle.Ray(-1.3f - 1.2f * i / 180);
+                var seat = _places.Place(View(), label, 4, i / 60.0, frame: 1 / 60f)[0];
+                flips += left.HasValue && left != seat.Left ? 1 : 0;
+                left = seat.Left;
+            }
+            Assert.AreEqual(keep ? 0 : 1, flips);
+        }
+
         [Test]
         public void PeStaysOffARingThatAFlameHasLeft()
         {

@@ -470,6 +470,7 @@ namespace SpaceJunkyard.Presentation.Flight
             if (burning || ring.Opening)
             {
                 Beside(view, ref burn.Side, ring, at, ref _candidates[_count - 1]);
+                _candidates[_count - 1].KeepSide = !burning;
             }
             else
             {

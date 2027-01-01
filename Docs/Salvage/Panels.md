@@ -104,7 +104,7 @@ flowchart LR
 - **Three values decide when:** `OpenSeconds`, `OpenLead` and `LeaveLead` in `MeetingRing`. The last one is how long before the middle of the burn the ring goes, and is 0.
 - **The stage comes from the ship** (`SalvageHudSystem.Flight`), not from the trip that is drawn, which may only be looked at. A later stage than the ring's own also counts as passed, as a long step can skip the burn.
 - **Any other end is no arrival.** When the trip is lost or another ship is chosen, the ring closes and fades where it is. Planned anew it glides over to a place within 24 points.
-- **The label stands beside the arrow,** on one side for the whole burn. The clock of the second ring turns into its flame as the ring opens, with the same number, as both count to ignition.
+- **The label stands beside the arrow,** on one side for the whole burn. From the opening to ignition its number also stays on its side of the sign, as long as it has room there. The clock of the second ring turns into its flame as the ring opens, with the same number, as both count to ignition.
 - **Never both open at once.** On one orbit both burns share a place, so the second ring comes when the first is gone, and the clock leaves while the first is open.
 - **With less motion** the ring fades out, changes out of sight and fades in again. The label goes at the ring and comes at the ship.
 
