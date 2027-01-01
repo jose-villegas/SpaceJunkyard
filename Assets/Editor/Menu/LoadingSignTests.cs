@@ -26,18 +26,21 @@ namespace SpaceJunkyard.Tests.Menu
         public IEnumerator AFirstStartOnlyWaitsForWhatPlayNeeds(
             [Values] bool wayIn)
         {
+            yield return new EnterPlayMode();
             yield return FreshStart(wayIn ? LoadingStep.WayIn : LoadingStep.SaveFile, LoadingEffect.Fails);
+            yield return new ExitPlayMode();
         }
 
         [UnityTest]
         public IEnumerator AnUnansweredReadOnAFirstStartDoesNotHoldTheSign()
         {
+            yield return new EnterPlayMode();
             yield return FreshStart(LoadingStep.SaveFile, LoadingEffect.Never);
+            yield return new ExitPlayMode();
         }
 
         private static IEnumerator FreshStart(LoadingStep step, LoadingEffect effect)
         {
-            yield return new EnterPlayMode();
             var previous = Preferences.Store;
             Preferences.Store = new SessionPreferences();
             GameStore.UseFresh();
@@ -61,10 +64,13 @@ namespace SpaceJunkyard.Tests.Menu
                 yield return Until(() => !play.Q<WaitingDots>().Waiting);
                 now = 1.2;
                 yield return Until(() => loading.Q<PanelBadge>().style.display.value == DisplayStyle.Flex);
+                now += 5;
+                yield return Until(() => overlay.style.display.value == DisplayStyle.None);
                 AssertFresh(menu);
                 SpaceJunkyardTests.Submit(play);
                 if (step == LoadingStep.WayIn)
                 {
+                    yield return Until(() => menu.Q("play-reason").resolvedStyle.display == DisplayStyle.Flex);
                     Assert.AreEqual(SceneNames.Launcher, SceneManager.GetActiveScene().name);
                     AssertFresh(menu);
                     LoadingSteps.Choose(step, LoadingEffect.None);
@@ -80,7 +86,6 @@ namespace SpaceJunkyard.Tests.Menu
                 GameStore.EndFresh();
                 GameStore.Use(new MemoryBackend());
             }
-            yield return new ExitPlayMode();
         }
 
         private static void AssertFresh(VisualElement menu)
@@ -156,6 +161,11 @@ namespace SpaceJunkyard.Tests.Menu
                         area.height, VisualElement.MeasureMode.Undefined);
                     Assert.LessOrEqual(dots.worldBound.xMax, play.LocalToWorld(area).xMin, language.Code);
                     Assert.LessOrEqual(words.y, area.height + 0.5f, language.Code);
+                }
+                var sign = overlay.rootVisualElement.Q("loading").Q<Label>();
+                foreach (var title in menu.Q("title").Children())
+                {
+                    Assert.AreEqual(0, SafeArea.Overlap(sign.worldBound, title.worldBound));
                 }
             }
             finally

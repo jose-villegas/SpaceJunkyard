@@ -300,6 +300,7 @@ namespace SpaceJunkyard.Tests.Screens
             Press("save");
             yield return DesignStored();
             CollectionAssert.AreNotEqual(old, File.ReadAllBytes(_yard.DraftPath));
+            SpaceJunkyardTests.Submit(_root.Q("screen-toast").Q<Button>(className: "out"));
 
             WriteBrokenShip("damaged");
             Press("open");

@@ -397,6 +397,34 @@
 #menu.compact .offered #play.has-wait {
     font-size: 18px;
 }
+/* On a short screen the offered menu leaves the sign a row of its own. */
+#menu.compact.slim #home.offered {
+    margin-top: 52px;
+}
+#menu.compact.slim .offered #title {
+    flex-direction: row;
+    flex-shrink: 0;
+}
+#menu.compact.slim .offered #space,
+#menu.compact.slim .offered #title #junkyard {
+    font-size: 31px;
+    height: 38px;
+}
+#menu.compact.slim .offered #space {
+    margin-right: 8px;
+}
+#menu.compact.slim .offered #continue {
+    font-size: 24px;
+    height: 48px;
+    min-width: 240px;
+}
+#menu.compact.slim .offered #play {
+    height: 48px;
+}
+#menu.compact.slim .offered Button {
+    margin-top: 3px;
+    margin-bottom: 3px;
+}
 #menu.compact #sheet {
     width: 94%;
     max-height: 96%;

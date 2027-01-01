@@ -71,7 +71,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenYard();
             var path = _yard.DraftPath;
             var catalog = ShipBlueprintTests.Catalog();
-            File.WriteAllText(path, "damaged");
+            WriteBrokenShip("damaged");
             var stale = ShipFile.Find(path, catalog);
             var gates = new[] { NewGate(), NewGate(), NewGate(), NewGate() };
             var written = 0;
@@ -111,6 +111,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.AreEqual("Two", ShipFile.Find(path, catalog).Name, "A delete may not remove the design that took its place.");
                 Assert.IsFalse(last.IsCompleted);
 
+                LogAssert.Expect(LogType.Warning, new Regex("Could not save the draft"));
                 gates[3].SetResult(false);
                 yield return Within(4, () => last.IsCompleted);
                 Assert.IsNotNull(last.Result);
