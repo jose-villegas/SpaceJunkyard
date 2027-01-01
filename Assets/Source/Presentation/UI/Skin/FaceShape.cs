@@ -86,6 +86,13 @@ namespace SpaceJunkyard.Presentation.UI.Skin
             return Mathf.Max(past.x, past.y) - round;
         }
 
+        // The line along which both curves of a tab meet runs from this far before its start, below, to as far behind it, above.
+        internal float Cross(float corner)
+        {
+            var curve = Curve(corner);
+            return curve.x - corner * curve.y / curve.x;
+        }
+
         // As one line, for the moment in which there is no picture yet.
         internal void Outline(Painter2D painter, Vector2 body, float corner)
         {
@@ -94,9 +101,7 @@ namespace SpaceJunkyard.Presentation.UI.Skin
             painter.ArcTo(Vector2.zero, new Vector2(corner, 0), corner);
             if (Rise > 0)
             {
-                var curve = Curve(corner);
-                // The straight lines along the ends of a curve cross this far from both.
-                var cross = curve.x - corner * curve.y / curve.x;
+                var cross = Cross(corner);
                 painter.ArcTo(new Vector2(Start - cross, 0), new Vector2(Start + cross, -Rise), corner);
                 painter.ArcTo(new Vector2(Start + cross, -Rise), new Vector2(body.x, -Rise), corner);
             }

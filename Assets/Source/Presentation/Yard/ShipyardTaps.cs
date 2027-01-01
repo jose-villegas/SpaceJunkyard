@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SpaceJunkyard.Presentation.App;
+using SpaceJunkyard.Presentation.UI.Messages;
 using SpaceJunkyard.Presentation.Yard.Checks;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
@@ -100,7 +101,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 // Without the part it is not the ship that was to leave.
                 _afterTaps = _afterTaps == Launch ? null : _afterTaps;
                 Inspect();
-                _hud.NotifyFull();
+                _hud.Notify("yard.full", MessageLevel.Warning);
             }
             ShowTaps();
             if (Placing)

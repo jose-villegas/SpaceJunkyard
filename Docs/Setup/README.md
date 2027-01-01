@@ -22,7 +22,7 @@ The standalone **Baiyuandian** studio scene is first in a player build. It picks
 
 **Play** opens the yard: build a ship, then **Launch**. Once a game has been saved, **Continue** stands above it and Play becomes **New game**. What is saved and when is told in [Saved games](../Salvage/Saves.md).
 
-**Settings** has a volume for effects and one for the [ambience](../Sound/), each with [minus and plus in five steps](../Clay/README.md#controls-of-clay). **UI size** draws every panel at 100, 115 or 130 %. On a phone, buttons stay at least 48 dp and words at least 11 points at every size, and small screens fold panels instead of covering the ship. **Language** offers 19 languages and regional variants. **Automatic** follows the device, with English as fallback. The game remembers manual choices.
+**Settings** has a volume for effects and one for the [ambience](../Sound/), each with [minus and plus in five steps](../Clay/README.md#controls-of-clay). **UI size** draws every panel at 100, 115 or 130 %. On a phone, buttons stay at least 48 dp and words at least 11 points at every size, and small screens fold panels instead of covering the ship. Outside the flight, a button also has at least 44 points of the layout. **Language** offers 19 languages and regional variants. **Automatic** follows the device, with English as fallback. The game remembers manual choices.
 
 <img src="launcher.webp" width="49%" alt="Mochi in the launcher with Play and Settings">
 <img src="language.webp" width="49%" alt="Language choices shown in their native scripts">

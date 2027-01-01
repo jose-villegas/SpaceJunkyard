@@ -33,7 +33,7 @@ namespace SpaceJunkyard.Presentation.UI.Controls
         }
 
         // In place of the one it had.
-        internal static void Give(Button button, string role)
+        internal static void Give(VisualElement button, string role)
         {
             if (button.ClassListContains(role))
             {

@@ -3,174 +3,250 @@
     <Style src="Signs.uss" />
     <Style src="Buttons.uss" />
     <Style src="Shipyard.uss" />
+    <Style src="Fold.uss" />
     <Style src="PartsFilter.uss" />
     <Style src="Question.uss" />
-    <!-- A tabindex comes before everything without one, so the bench needs it too, to stay ahead of the buttons above the parts. -->
+    <!-- A tabindex comes before everything without one, so the bench needs it too, to stay ahead of the icon and the buttons above the parts. -->
     <ui:VisualElement name="space" focusable="true" tabindex="1" />
     <ui:Label name="tag" picking-mode="Ignore" />
     <SpaceJunkyard.Presentation.UI.Controls.SafeArea name="yard">
-        <!-- Building: the parts, the modes of the hands, and what can be done with the chosen part. -->
+        <!-- Each panel has a place in its column, and is as large as that or only its icon: YardPanel.cs. -->
         <ui:VisualElement name="side-left" class="side" picking-mode="Ignore">
-            <!-- One panel: what the list shows, then the list. It keeps its room while the list is folded. -->
-            <ui:VisualElement name="parts" class="panel">
-                <ui:VisualElement name="tray">
-                    <!-- On a small screen the cards slide up and down behind this window. -->
-                    <ui:VisualElement name="shelf" class="press-slides" usage-hints="DynamicTransform">
-                        <ui:VisualElement name="stock">
-                            <ui:VisualElement name="modules" />
-                            <ui:Label name="included" />
+            <!-- What the ship can get. -->
+            <ui:VisualElement name="parts-place" class="place" picking-mode="Ignore">
+                <ui:VisualElement name="parts" class="panel fold left">
+                    <ui:VisualElement class="frame-body" picking-mode="Ignore">
+                        <ui:VisualElement name="tray">
+                            <!-- On a small screen the cards slide up and down behind this window. -->
+                            <ui:VisualElement name="shelf" class="press-slides" usage-hints="DynamicTransform">
+                                <ui:VisualElement name="stock">
+                                    <ui:VisualElement name="modules" />
+                                    <ui:Label name="included" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <!-- The kinds of parts, above the cards while the filter is open, and over those still on their way. -->
+                            <ui:ScrollView name="filter-options" mode="Vertical" horizontal-scroller-visibility="Hidden" />
+                            <!-- In the same place, how many of a part the list gives. -->
+                            <ui:ScrollView name="count-options" mode="Vertical" horizontal-scroller-visibility="Hidden" />
+                        </ui:VisualElement>
+                        <!-- Above the list, but after it, so that its shadow lies on what slides below. The keys still come here first. -->
+                        <ui:VisualElement name="build" class="cells" picking-mode="Ignore">
+                            <ui:Button name="parts-filter" tabindex="2" class="choice cell"><ui:VisualElement class="cell-face press-face choice" picking-mode="Ignore" /></ui:Button>
+                            <ui:Button name="parts-count" tabindex="2" class="choice cell"><ui:VisualElement class="cell-face press-face choice" picking-mode="Ignore" /></ui:Button>
+                            <!-- Still to come, and says so. -->
+                            <ui:Button name="sculpt" tabindex="2" class="plain cell"><ui:VisualElement class="cell-face press-face plain" picking-mode="Ignore"><ui:VisualElement class="sign" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
                         </ui:VisualElement>
                     </ui:VisualElement>
-                    <!-- The kinds of parts, above the cards while the filter is open, and over those still on their way. -->
-                    <ui:ScrollView name="filter-options" mode="Vertical" horizontal-scroller-visibility="Hidden" />
-                    <!-- In the same place, how many of a part the list gives. -->
-                    <ui:ScrollView name="count-options" mode="Vertical" horizontal-scroller-visibility="Hidden" />
-                </ui:VisualElement>
-                <!-- Above the list, but after it, so that its shadow lies on what slides below. The keys still come here first. -->
-                <ui:VisualElement name="build" class="icons" picking-mode="Ignore">
-                    <!-- Only in the compact layout, where the side panels fold away. -->
-                    <ui:Button name="tray-toggle" tabindex="1" class="choice fold glyph" />
-                    <ui:Button name="parts-filter" tabindex="1" class="choice glyph" />
-                    <ui:Button name="parts-count" tabindex="1" class="choice glyph" />
+                    <ui:Button name="parts-toggle" tabindex="1" class="choice fold-icon drum">
+                        <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                            <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                            <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:Button>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement name="modes">
-                <ui:Button name="place" class="choice" usage-hints="DynamicColor" />
-                <ui:Button name="offset" class="choice" usage-hints="DynamicColor" />
-                <ui:Button name="turn" class="choice" usage-hints="DynamicColor" />
+            <!-- What becomes of the chosen part, and the step back. -->
+            <ui:VisualElement name="edit-place" class="place" picking-mode="Ignore">
+                <ui:VisualElement name="edit" class="panel fold left">
+                    <ui:VisualElement class="frame-body" picking-mode="Ignore">
+                        <ui:VisualElement class="cells" picking-mode="Ignore">
+                            <ui:Button name="blend" class="choice cell"><ui:VisualElement class="cell-face press-face choice" picking-mode="Ignore"><ui:VisualElement name="join-sign" picking-mode="Ignore"><ui:VisualElement name="joins-hard" picking-mode="Ignore" /><ui:VisualElement name="joins-soft" picking-mode="Ignore" /></ui:VisualElement></ui:VisualElement></ui:Button>
+                            <ui:Button name="undo" class="plain cell"><ui:VisualElement class="cell-face press-face plain" picking-mode="Ignore"><ui:VisualElement class="sign" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
+                            <ui:Button name="remove" class="sign-take cell"><ui:VisualElement class="cell-face press-face sign-take" picking-mode="Ignore"><ui:VisualElement class="sign" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:Button name="edit-toggle" class="choice fold-icon drum">
+                        <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                            <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                            <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:Button>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <!-- What the hands do. One of three, so they lie in a groove. -->
+            <ui:VisualElement name="tools-place" class="place" picking-mode="Ignore">
+                <ui:VisualElement name="tools" class="panel fold left">
+                    <ui:VisualElement class="frame-body" picking-mode="Ignore">
+                        <ui:VisualElement name="modes">
+                            <ui:Button name="place" class="choice" usage-hints="DynamicColor" />
+                            <ui:Button name="offset" class="choice" usage-hints="DynamicColor" />
+                            <ui:Button name="turn" class="choice" usage-hints="DynamicColor" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:Button name="tools-toggle" class="choice fold-icon drum">
+                        <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                            <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                            <ui:VisualElement name="tool-now" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                            <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:Button>
+                </ui:VisualElement>
             </ui:VisualElement>
             <ui:Label name="tool-tip" picking-mode="Ignore" />
-            <!-- For the chosen part, over the bench beside the panel: how it joins, and taking it away. -->
-            <ui:VisualElement name="actions" picking-mode="Ignore" usage-hints="DynamicTransform">
-                <ui:Button name="blend" class="choice glyph">
-                    <ui:VisualElement name="join-sign" picking-mode="Ignore">
-                        <ui:VisualElement name="joins-hard" picking-mode="Ignore" />
-                        <ui:VisualElement name="joins-soft" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                </ui:Button>
-                <ui:Button name="remove" class="sign-take glyph" />
-            </ui:VisualElement>
         </ui:VisualElement>
-        <!-- The whole design: going back, starting over, its figures and Launch. -->
         <ui:VisualElement name="side-right" class="side" picking-mode="Ignore">
-            <ui:VisualElement name="history" class="icons" picking-mode="Ignore">
-                <ui:Button name="undo" class="plain glyph" />
-                <ui:Button name="reset" class="sign-take glyph" />
-                <ui:Button name="design-toggle" class="choice fold glyph" />
-            </ui:VisualElement>
-            <ui:VisualElement name="design" class="panel">
-                <ui:TextField name="ship-name" is-delayed="true" max-length="61" />
-                <ui:ScrollView name="details" mode="Vertical" horizontal-scroller-visibility="Hidden">
-                    <!-- Money, then what the ship hauls, how far it goes and its power: a number first, its words under it. -->
-                    <ui:VisualElement class="row pair money">
-                        <ui:VisualElement name="cost-row" class="spec kind-money">
-                            <ui:VisualElement class="row">
-                                <ui:VisualElement class="icon coins" picking-mode="Ignore" />
-                                <ui:Label name="cost" class="value" />
+            <!-- The whole design: its name, its figures, and at the foot what becomes of all of it. -->
+            <ui:VisualElement name="design-place" class="place" picking-mode="Ignore">
+                <ui:VisualElement name="design" class="panel fold">
+                    <ui:VisualElement class="frame-body" picking-mode="Ignore">
+                        <ui:TextField name="ship-name" is-delayed="true" max-length="61" />
+                        <ui:ScrollView name="details" mode="Vertical" horizontal-scroller-visibility="Hidden">
+                            <!-- Money, then what the ship hauls, how far it goes and its power: a number first, its words under it. -->
+                            <ui:VisualElement class="row pair money">
+                                <ui:VisualElement name="cost-row" class="spec kind-money">
+                                    <ui:VisualElement class="row">
+                                        <ui:VisualElement class="icon coins" picking-mode="Ignore" />
+                                        <ui:Label name="cost" class="value" />
+                                    </ui:VisualElement>
+                                    <ui:Label class="caption" picking-mode="Ignore" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="left-row" class="spec kind-money">
+                                    <ui:VisualElement class="row">
+                                        <ui:VisualElement class="icon wallet" picking-mode="Ignore" />
+                                        <ui:Label name="left" class="value" />
+                                    </ui:VisualElement>
+                                    <ui:Label class="caption" picking-mode="Ignore" />
+                                </ui:VisualElement>
                             </ui:VisualElement>
-                            <ui:Label class="caption" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                        <ui:VisualElement name="left-row" class="spec kind-money">
-                            <ui:VisualElement class="row">
-                                <ui:VisualElement class="icon wallet" picking-mode="Ignore" />
-                                <ui:Label name="left" class="value" />
+                            <ui:VisualElement class="row pair rule">
+                                <ui:VisualElement name="cargo-row" class="spec kind-cargo">
+                                    <ui:VisualElement class="row">
+                                        <ui:VisualElement class="icon package" picking-mode="Ignore" />
+                                        <ui:Label name="cargo-was" class="was" />
+                                        <ui:Label name="cargo" class="value" />
+                                    </ui:VisualElement>
+                                    <ui:Label class="caption" picking-mode="Ignore" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="collect-row" class="spec kind-collect">
+                                    <ui:VisualElement class="row">
+                                        <ui:VisualElement class="icon magnet" picking-mode="Ignore" />
+                                        <ui:Label name="collect" class="value" />
+                                    </ui:VisualElement>
+                                    <ui:Label class="caption" picking-mode="Ignore" />
+                                </ui:VisualElement>
                             </ui:VisualElement>
-                            <ui:Label class="caption" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:VisualElement class="row pair rule">
-                        <ui:VisualElement name="cargo-row" class="spec kind-cargo">
-                            <ui:VisualElement class="row">
-                                <ui:VisualElement class="icon package" picking-mode="Ignore" />
-                                <ui:Label name="cargo-was" class="was" />
-                                <ui:Label name="cargo" class="value" />
-                            </ui:VisualElement>
-                            <ui:Label class="caption" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                        <ui:VisualElement name="collect-row" class="spec kind-collect">
-                            <ui:VisualElement class="row">
-                                <ui:VisualElement class="icon magnet" picking-mode="Ignore" />
-                                <ui:Label name="collect" class="value" />
-                            </ui:VisualElement>
-                            <ui:Label class="caption" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:VisualElement class="row pair travel-pair">
-                        <ui:VisualElement name="weight-row" class="spec kind-weight">
-                            <ui:Label name="weight-was" class="was" />
-                            <ui:VisualElement class="row">
-                                <ui:VisualElement class="icon weight" picking-mode="Ignore" />
-                                <ui:Label name="weight" class="value" />
-                            </ui:VisualElement>
-                            <ui:VisualElement class="row weight-controls">
+                            <ui:VisualElement name="flights-row" class="spec pair wide kind-fuel">
+                                <ui:VisualElement class="row">
+                                    <ui:VisualElement class="icon tank" picking-mode="Ignore" />
+                                    <ui:Label name="flights-was" class="was" />
+                                    <ui:Label name="flights" class="value" />
+                                </ui:VisualElement>
                                 <ui:Label class="caption" picking-mode="Ignore" />
-                                <ui:Button name="balance" class="plain" />
                             </ui:VisualElement>
+                            <ui:VisualElement name="weight-row" class="spec pair wide kind-weight">
+                                <ui:Label name="weight-was" class="was" />
+                                <ui:VisualElement class="row">
+                                    <ui:VisualElement class="icon weight" picking-mode="Ignore" />
+                                    <ui:Label name="weight" class="value" />
+                                </ui:VisualElement>
+                                <ui:Label class="caption" picking-mode="Ignore" />
+                                <ui:Button name="balance" class="plain cell"><ui:VisualElement class="cell-face press-face plain" picking-mode="Ignore" /></ui:Button>
+                            </ui:VisualElement>
+                            <ui:VisualElement name="burn-row" class="spec pair wide kind-time">
+                                <ui:VisualElement class="row">
+                                    <ui:VisualElement class="icon timer" picking-mode="Ignore" />
+                                    <ui:Label name="burn" class="value" />
+                                </ui:VisualElement>
+                                <ui:Label class="caption" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="row pair">
+                                <ui:VisualElement name="energy-row" class="spec kind-energy">
+                                    <ui:VisualElement class="row">
+                                        <ui:VisualElement class="icon battery" picking-mode="Ignore" />
+                                        <ui:Label name="energy" class="value" />
+                                    </ui:VisualElement>
+                                    <ui:Label class="caption" picking-mode="Ignore" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="charge-row" class="spec kind-sunlight">
+                                    <ui:VisualElement class="row">
+                                        <ui:VisualElement class="icon sun" picking-mode="Ignore" />
+                                        <ui:Label name="charge" class="value" />
+                                    </ui:VisualElement>
+                                    <ui:Label class="caption" picking-mode="Ignore" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                        </ui:ScrollView>
+                        <ui:VisualElement name="design-actions" class="cells" picking-mode="Ignore">
+                            <ui:Button name="open" class="plain cell"><ui:VisualElement class="cell-face press-face plain" picking-mode="Ignore"><ui:VisualElement class="sign" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
+                            <ui:Button name="save" class="sign-go cell"><ui:VisualElement class="cell-face press-face sign-go" picking-mode="Ignore"><ui:VisualElement class="sign" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
+                            <!-- In the place of both on a refit. -->
+                            <ui:Button name="cancel" class="plain cell"><ui:VisualElement class="cell-face press-face plain" picking-mode="Ignore"><ui:Label class="cell-word" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
+                            <ui:Button name="reset" class="sign-take cell"><ui:VisualElement class="cell-face press-face sign-take" picking-mode="Ignore"><ui:VisualElement class="sign" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
                         </ui:VisualElement>
-                        <ui:VisualElement name="burn-row" class="spec kind-time">
-                            <ui:VisualElement class="row">
-                                <ui:VisualElement class="icon timer" picking-mode="Ignore" />
-                                <ui:Label name="burn" class="value" />
-                            </ui:VisualElement>
-                            <ui:Label class="caption" picking-mode="Ignore" />
+                        <!-- Open: the designs to choose from, in place of the figures while it is open. Mochi first, built in. -->
+                        <ui:VisualElement name="designs">
+                            <ui:Label name="designs-title" />
+                            <ui:ScrollView name="choices" mode="Vertical" horizontal-scroller-visibility="Hidden">
+                                <ui:Button name="design-mochi" class="plain design-row">
+                                    <ui:Label name="design-mochi-name" class="design-name" picking-mode="Ignore" />
+                                    <ui:Label name="design-built-in" picking-mode="Ignore" />
+                                </ui:Button>
+                                <!-- The player's own, a row each. -->
+                                <ui:VisualElement name="design-files" />
+                            </ui:ScrollView>
+                            <!-- One way out, always in sight: Cancel under the list, or in the compact layout a tab on its side. -->
+                            <ui:Button name="designs-cancel" class="plain" />
+                            <ui:Button name="designs-close" class="plain glyph" />
                         </ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:VisualElement class="row pair">
-                        <ui:VisualElement name="flights-row" class="spec kind-fuel">
-                            <ui:VisualElement class="row">
-                                <ui:VisualElement class="icon tank" picking-mode="Ignore" />
-                                <ui:Label name="flights-was" class="was" />
-                                <ui:Label name="flights" class="value" />
-                            </ui:VisualElement>
-                            <ui:Label class="caption" picking-mode="Ignore" />
+                    <ui:Button name="design-toggle" class="choice fold-icon drum">
+                        <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                            <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                            <ui:Label class="fold-value" picking-mode="Ignore" />
                         </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:VisualElement class="row pair">
-                        <ui:VisualElement name="energy-row" class="spec kind-energy">
-                            <ui:VisualElement class="row">
-                                <ui:VisualElement class="icon battery" picking-mode="Ignore" />
-                                <ui:Label name="energy" class="value" />
-                            </ui:VisualElement>
-                            <ui:Label class="caption" picking-mode="Ignore" />
+                        <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                            <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
                         </ui:VisualElement>
-                        <ui:VisualElement name="charge-row" class="spec kind-sunlight">
-                            <ui:VisualElement class="row">
-                                <ui:VisualElement class="icon sun" picking-mode="Ignore" />
-                                <ui:Label name="charge" class="value" />
-                            </ui:VisualElement>
-                            <ui:Label class="caption" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <!-- What the design still needs, or what came of the last press. -->
-                    <ui:VisualElement name="status" />
-                </ui:ScrollView>
-                <ui:VisualElement name="design-actions" class="row">
-                    <ui:Button name="open" class="plain" />
-                    <ui:Button name="save" class="sign-go" />
-                    <ui:Button name="cancel" class="plain" />
-                </ui:VisualElement>
-                <!-- Open: the designs to choose from, in place of the figures while it is open. Mochi first, built in. -->
-                <ui:VisualElement name="designs">
-                    <ui:ScrollView name="choices" mode="Vertical" horizontal-scroller-visibility="Hidden">
-                        <ui:Label name="designs-title" />
-                        <ui:Button name="design-mochi" class="plain design-row">
-                            <ui:Label name="design-mochi-name" class="design-name" picking-mode="Ignore" />
-                            <ui:Label name="design-built-in" picking-mode="Ignore" />
-                        </ui:Button>
-                        <!-- The player's own, a row each. -->
-                        <ui:VisualElement name="design-files" />
-                    </ui:ScrollView>
-                    <!-- One way out, always in sight: Cancel under the list, or in the compact layout a tab on its side. -->
-                    <ui:Button name="designs-cancel" class="plain" />
-                    <ui:Button name="designs-close" class="plain glyph" />
+                    </ui:Button>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Button name="launch" class="plain">
-                <SpaceJunkyard.Presentation.UI.Controls.WaitingDots name="launch-checking" />
-                <ui:VisualElement name="launch-mark" class="sign" picking-mode="Ignore" />
-                <!-- The money that is missing. -->
-                <ui:Label name="launch-over" picking-mode="Ignore" />
-            </ui:Button>
+            <!-- What the design still needs. There only while it needs something, the most important next to the icon. -->
+            <ui:VisualElement name="messages-place" class="place" picking-mode="Ignore">
+                <ui:VisualElement name="messages" class="panel fold low">
+                    <ui:VisualElement class="frame-body" picking-mode="Ignore">
+                        <ui:VisualElement name="news" picking-mode="Ignore">
+                            <ui:ScrollView name="status" mode="Vertical" horizontal-scroller-visibility="Hidden" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:Button name="messages-toggle" class="choice fold-icon drum">
+                        <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                            <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                            <ui:Label class="fold-value" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                            <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:Button>
+                    <SpaceJunkyard.Presentation.UI.Messages.PanelBadge name="messages-state" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <!-- The word launches. The rocket only makes the panel smaller. -->
+            <ui:VisualElement name="launch-place" class="place" picking-mode="Ignore">
+                <ui:VisualElement name="launch-panel" class="panel fold">
+                    <ui:VisualElement class="frame-body" picking-mode="Ignore">
+                        <ui:VisualElement class="cells" picking-mode="Ignore">
+                            <ui:Button name="launch" class="plain cell"><ui:VisualElement class="cell-face press-face plain" picking-mode="Ignore"><ui:Label class="cell-word" picking-mode="Ignore" /><SpaceJunkyard.Presentation.UI.Controls.WaitingDots name="launch-checking" /></ui:VisualElement></ui:Button>
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:Button name="launch-toggle" class="choice fold-icon drum">
+                        <ui:VisualElement class="face closed-face" picking-mode="Ignore">
+                            <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="face open-face" picking-mode="Ignore">
+                            <ui:VisualElement class="fold-picture" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:Button>
+                    <SpaceJunkyard.Presentation.UI.Messages.PanelBadge name="launch-state">
+                        <SpaceJunkyard.Presentation.UI.Controls.WaitingDots name="launch-waits" />
+                    </SpaceJunkyard.Presentation.UI.Messages.PanelBadge>
+                </ui:VisualElement>
+            </ui:VisualElement>
         </ui:VisualElement>
     </SpaceJunkyard.Presentation.UI.Controls.SafeArea>
     <ui:Label name="name-tip" picking-mode="Ignore" />

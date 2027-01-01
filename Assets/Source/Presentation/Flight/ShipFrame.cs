@@ -212,7 +212,8 @@ namespace SpaceJunkyard.Presentation.Flight
                     : _slide.ToIcon ? _left.Tab > 0 ? _left.Commands * _slide.Rise / _left.Tab : 0
                     : _slide.FromIcon ? 1 : PanelSlide.Ease(CommandsCome * _slide.Time);
             }
-            Commands.Panel.style.opacity = _commands < 1 ? _commands : StyleKeyword.Null;
+            // Also while all of them is seen: what cannot be used would be dimmed by its sheet.
+            Commands.Panel.style.opacity = _slide.Moves ? _commands : StyleKeyword.Null;
             Moved?.Invoke();
         }
 

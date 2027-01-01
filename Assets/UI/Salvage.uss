@@ -240,16 +240,6 @@
     width: 22px;
     height: 22px;
 }
-.drum {
-    overflow: hidden;
-}
-.face {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    bottom: 0;
-}
 #selection-panel .fold-icon {
     height: 48px;
 }
@@ -416,126 +406,16 @@
     height: 2px;
     background-color: var(--target);
 }
-/* A panel that shrinks to its icon, and then has no clay of its own. The icon keeps its corner; open, the panel is as wide as the
-   others on its side. */
-.panel.fold {
-    width: 48px;
-    height: 48px;
-    border-radius: var(--round-panel);
-    --kind: "none";
-}
+/* Open, the panel is as wide as the others on its side. Fold.uss says the rest. */
 .panel.fold.open {
     width: 276px;
-    --kind: "panel";
 }
-/* At the left and at the bottom the icon stands in that corner of its panel, with its badge. */
-.fold.left > .fold-icon {
-    left: 0;
-    right: auto;
-}
-.fold.low > .fold-icon {
-    top: auto;
-    bottom: 0;
-}
-.fold.low > .badge {
-    top: auto;
-    bottom: 35px;
-}
-.badge-area {
-    position: absolute;
-    top: -3px;
-    right: -3px;
-    width: 16px;
-    height: 16px;
-}
-.fold.left > .badge {
-    left: 35px;
-    right: auto;
-}
-.fold-icon {
-    position: absolute;
-    right: 0;
-    top: 0;
-    width: 48px;
-    height: 48px;
-    margin: 0;
-    padding: 0;
-    border-width: 0;
-    border-radius: var(--round-button);
-}
-/* Two pictures turn in it. What hides outside its edge would hide its shadow too, so a window in it does. */
-.panel > .fold-icon {
-    overflow: visible;
-}
-.fold-window {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    border-radius: var(--round-button);
-}
-.fold-window.turning {
-    overflow: hidden;
-}
-.closed-face, .open-face {
-    align-items: center;
-    justify-content: center;
-}
-.closed-face > .fold-picture {
-    width: 22px;
-    height: 22px;
-    -unity-background-image-tint-color: var(--sign);
-}
-/* Pushed in, the sign lies a little lower and further away. */
-.open-face > .fold-picture {
-    width: 24.7px;
-    height: 24.7px;
-    top: 1px;
-}
-.fold-picture {
-    --kind: "sign";
-    --face: rgba(0, 0, 0, 0);
-}
-.fold-sum {
-    /* Digits end above their line, so the pair would stand too high. */
-    margin-bottom: -2.5px;
-    flex-direction: row;
-    align-items: center;
-    color: var(--sign);
-}
-/* Below the digits a line is empty, which would push the pair up. */
-.fold-value {
-    margin: 0 0 -2px;
-    padding: 0;
-    color: var(--sign);
-    font-size: 11px;
-}
-/* Phones have no margin at a label, so these two have none anywhere: their pair stands the same in every layout. */
-.fold-sum > .fold-value, #fleet-toggle .fold-value {
-    margin-bottom: 0;
-}
-/* The button has its new colour from the first moment of a turn, so what leaves it has the ink of that too: light on the shut one,
-   dark on mint. */
-.open-face > .fold-picture {
-    -unity-background-image-tint-color: var(--button-ink);
-}
-.open-face > .fold-value {
-    color: var(--button-ink);
-}
-.open > .fold-icon .fold-picture, #resources-panel.open .closed-face > .fold-picture,
-#orbit-panel.open .closed-face > .fold-picture {
+#resources-panel.open .closed-face > .fold-picture, #orbit-panel.open .closed-face > .fold-picture {
     -unity-background-image-tint-color: var(--chosen-ink);
     --kind: "none";
 }
-.open > .fold-icon .fold-sum, .open > .fold-icon .fold-value, #resources-panel.open .fold-value, #orbit-panel.open #folded-clock {
+#resources-panel.open .fold-value, #orbit-panel.open #folded-clock {
     color: var(--chosen-ink);
-}
-.fold-body {
-    display: none;
-}
-.open > .fold-body {
-    display: flex;
 }
 #simulation-panel {
     right: 18px;

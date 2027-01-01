@@ -149,7 +149,7 @@ namespace SpaceJunkyard.Tests.Screens
             Press("offset");
             _root.Q("space").Focus();
             AssertStray();
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             // Too deep already, it may come out of the hull above it, but not go farther in.
             var motor = new ClayTouchTests.Motor();
             GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));

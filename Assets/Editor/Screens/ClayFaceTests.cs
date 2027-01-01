@@ -55,7 +55,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenYard();
             LoadMochi();
             yield return Within(60, () => _yard.Settled);
-            yield return AssertClay(_root, "undo", "open", "design", "designs", "ask-box", "status", "ship-name", "tag", "name-tip", "tool-tip", "design-built-in");
+            yield return AssertClay(_root, "parts", "edit", "tools", "design", "messages", "news", "launch-panel", "ask-box", "ship-name", "tag", "name-tip", "tool-tip", "design-built-in");
         }
 
         [UnityTest]
@@ -77,6 +77,8 @@ namespace SpaceJunkyard.Tests.Screens
             var (pictures, wide) = (FacePictures.CountOf(face), Wide());
             PressFlight("speed-20");
             yield return Seconds(0.5f);
+            // On a busy machine the lump is longer on its way.
+            yield return Within(5, () => !_flight.Q("speed-1").ClassListContains("under-lump") && _flight.Q("speed-20").ClassListContains("under-lump"));
             Assert.AreEqual(pictures + (Wide() == wide ? 0 : 1), FacePictures.CountOf(face), $"Pictures of the lump, which was {wide} and is {Wide()} pixels wide");
             foreach (var (name, colour) in new[] { ("speed-1", "groove-dent-light"), ("speed-20", "dent-light"), ("ship-toggle", "dent-light") })
             {
@@ -172,9 +174,9 @@ namespace SpaceJunkyard.Tests.Screens
             try
             {
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                yield return Open("tray");
+                yield return Open("parts");
                 var space = _root.Q("space");
-                var order = new[] { space, _root.Q("tray-toggle"), _root.Q("parts-filter"), _root.Q("parts-count"), _root.Q("modules").Query<Button>().First() };
+                var order = new[] { space, _root.Q("parts-toggle"), _root.Q("parts-filter"), _root.Q("parts-count"), _root.Q("modules").Query<Button>().First() };
                 space.Focus();
                 for (var i = 1; i < order.Length; i++)
                 {
@@ -484,7 +486,7 @@ namespace SpaceJunkyard.Tests.Screens
                 foreach (var phone in Phones)
                 {
                     yield return UseScreen(phone.Width, phone.Height, phone.Dpi);
-                    yield return Open("tray");
+                    yield return Open("parts");
                     yield return Seconds(0.4f);
                     Assert.IsNotNull(ClayFaces.Colour(handle.Q<FilterIcon>()), $"{phone.Name}: shut, the funnel is pressed in");
                     Assert.IsTrue(Drawn(handle, "button-ink"), $"{phone.Name}: the shut funnel");
@@ -535,15 +537,13 @@ namespace SpaceJunkyard.Tests.Screens
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Within(60, () => _yard.Settled);
-                yield return Open("tray");
+                yield return Open("parts");
                 yield return AssertGone(_root.Q("shelf"), _root.Q("stock"), by => slide.Invoke(Hidden<ShipyardHud>("_hud"), new object[] { by }), "parts");
-                Press("tray-toggle");
-                yield return Seconds(0.3f);
-                yield return AssertGoneOnceOpen(_root.Q("shelf"), () => Press("tray-toggle"), "parts");
+                yield return Shut("parts");
+                yield return AssertGoneOnceOpen(_root.Q("shelf"), () => Press("parts-toggle"), "parts");
                 yield return Open("design");
                 yield return AssertGone(_root.Q<ScrollView>("details"), "figures", 1.5f);
-                Press("design-toggle");
-                yield return Seconds(0.3f);
+                yield return Shut("design");
                 yield return AssertGoneOnceOpen(_root.Q("details"), () => Press("design-toggle"), "figures");
                 Press("open");
                 // One ship does not make the list scroll, so its row is there four times.
@@ -788,6 +788,7 @@ namespace SpaceJunkyard.Tests.Screens
         {
             Assert.IsFalse(Shown(list), $"{what}: folded");
             open();
+            yield return Within(2, () => _root.Q(className: PanelSlide.Moving) == null);
             yield return TwoFrames();
             var fades = new[] { list.Q("fade-top"), list.Q("fade-bottom") };
             var rows = Mathf.FloorToInt(2 * _screen.height / _root.panel.visualTree.layout.height);
@@ -888,14 +889,11 @@ namespace SpaceJunkyard.Tests.Screens
             LoadMochi();
             yield return Within(60, () => _yard.Settled);
             yield return UseScreen(2402, 1082, 420);
-            if (Shown(_root.Q("tray")))
-            {
-                Press("tray-toggle");
-            }
+            yield return Shut("parts");
             // Another number of pixels to a point, so that no picture from before fits, with the tray folded.
             yield return UseScreen(2340, 1080, 440);
-            yield return Watch(slow, "Parts", () => Press("tray-toggle"));
-            AssertWork("Parts", 3);
+            yield return Watch(slow, "Parts", () => Press("parts-toggle"));
+            AssertWork("Parts", 5);
             yield return Watch(slow, "Designs", () => Press("open"));
             AssertWork("Designs", 1);
             LeavePhone(null);

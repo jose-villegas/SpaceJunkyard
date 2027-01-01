@@ -169,7 +169,7 @@ namespace SpaceJunkyard.Tests.Screens
                     foreach (var (name, picture) in orders)
                     {
                         var button = _root.Q(name);
-                        var (face, sign, word) = (button.Q(className: "command-face"), button.Q(className: "sign"), button.Q<Label>());
+                        var (face, sign, word) = (button.Q(className: "cell-face"), button.Q(className: "sign"), button.Q<Label>());
                         var where = $"{screen.Item1} at {screen.Item6}%, {language.Code}: '{word.text}'";
                         Assert.IsTrue(Shown(sign) && Shown(word), $"{where} is hidden");
                         // Lower only where the whole panel has to be.
@@ -328,7 +328,7 @@ namespace SpaceJunkyard.Tests.Screens
                 foreach (var other in icon.panel.visualTree.Query<Button>().Where(button => Shown(button) && button != icon).ToList())
                 {
                     // Some have a face smaller than what a finger may hit.
-                    var seen = other.Q(className: "head-face") ?? other.Q(className: "command-face") ?? other;
+                    var seen = other.Q(className: "head-face") ?? other.Q(className: "cell-face") ?? other;
                     if (Shown(seen))
                     {
                         Assert.Greater(Between(badge, seen), 0, $"{at}: the badge at {badge.worldBound} is on {other.name} at {seen.worldBound}");

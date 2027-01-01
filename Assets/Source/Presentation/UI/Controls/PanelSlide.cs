@@ -25,6 +25,7 @@ namespace SpaceJunkyard.Presentation.UI.Controls
 
         private readonly VisualElement _panel;
         private readonly VisualElement _body;
+        private readonly VisualElement _room;
         private readonly VisualElement _window = new() { pickingMode = PickingMode.Ignore };
         private readonly Glide _glide;
         private (float Width, float Height, float Rise) _from;
@@ -43,14 +44,15 @@ namespace SpaceJunkyard.Presentation.UI.Controls
         internal float Height { get; private set; }
         internal float Rise { get; private set; }
         // How high it will be, by the last layout.
-        private float Goal => _open ? Known(_body.layout.height) : PanelFrame.Icon;
+        private float Goal => _open ? Known((_room ?? _body).layout.height) : PanelFrame.Icon;
 
         // It is a step further, or there.
         internal event Action Moved;
 
-        internal PanelSlide(VisualElement panel, VisualElement body)
+        // Open, it fills the room if it has one. Otherwise its body says how high it is.
+        internal PanelSlide(VisualElement panel, VisualElement body, VisualElement room = null)
         {
-            (_panel, _body) = (panel, body);
+            (_panel, _body, _room) = (panel, body, room);
             _window.AddToClassList("frame-window");
             panel.Insert(panel.IndexOf(body), _window);
             _window.Add(body);
@@ -127,6 +129,10 @@ namespace SpaceJunkyard.Presentation.UI.Controls
             _panel.style.height = Height;
             _window.style.top = -Rise;
             _body.style.width = _width;
+            if (_room != null)
+            {
+                _body.style.height = Known(_room.layout.height);
+            }
             ClayFaces.Shape(_panel, new FaceShape(TabStart, Rise));
         }
 
@@ -134,7 +140,7 @@ namespace SpaceJunkyard.Presentation.UI.Controls
         {
             (Moves, Time, Rise) = (false, 1, _tab);
             _panel.RemoveFromClassList(Moving);
-            _panel.style.width = _panel.style.height = _window.style.top = _body.style.width = StyleKeyword.Null;
+            _panel.style.width = _panel.style.height = _window.style.top = _body.style.width = _body.style.height = StyleKeyword.Null;
             ClayFaces.Shape(_panel, _tab > 0 ? new FaceShape(TabStart, _tab) : null);
         }
 
