@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Shared.Localization;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Controls;
 using UnityEngine;
@@ -69,6 +70,15 @@ namespace SpaceJunkyard.Presentation.UI.Messages
                 panel.UnregisterCallback<GeometryChangedEvent>(Measure);
             }
             _seat.RemoveFromHierarchy();
+        }
+
+        internal void DeliverDesignFailure()
+        {
+            if (DesignWrites.NextFailure is { } key && LocalizerHost.Current is { } text &&
+                Say(MessageLevel.Error, text.Get(key)))
+            {
+                DesignWrites.AcceptFailure();
+            }
         }
 
         internal bool Say(MessageLevel level, string words, Func<bool> stillTrue = null, object owner = null)

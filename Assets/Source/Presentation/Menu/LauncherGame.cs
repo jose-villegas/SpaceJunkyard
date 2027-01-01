@@ -53,7 +53,7 @@ namespace SpaceJunkyard.Presentation.Menu
         private bool _shipsAllowed;
         private bool _shipsFailed;
         private bool _wayFailed;
-        private LoadingSign.Job _opening;
+        private LoadingWork.Job _opening;
         private BackdropReveal _backdrop;
         private ScreenToast _storageNotice;
         // Until it is known what is stored and whether the player has it in a save.
@@ -85,7 +85,7 @@ namespace SpaceJunkyard.Presentation.Menu
         private void Update()
         {
             _backdrop.Step(Time.unscaledDeltaTime);
-            DesignWrites.Deliver(_storageNotice);
+            _storageNotice.DeliverDesignFailure();
             if (_leaving)
             {
                 return;
@@ -116,7 +116,7 @@ namespace SpaceJunkyard.Presentation.Menu
             _partsReady = PartLibrary.Loaded && (!Debug.isDebugBuild || LoadingSteps.Chosen(LoadingStep.PartTables) == LoadingEffect.None);
             _partsFailed = false;
             _screen = new CancellationTokenSource();
-            _opening = LoadingSign.StartLoading();
+            _opening = LoadingWork.StartLoading();
             _backdrop = new BackdropReveal(_menu.parent.Q("launcher-backdrop"), _camera.backgroundColor);
             _storageNotice = new ScreenToast(_menu, _home, _sheet, _popup);
             _wanted = Way.None;
@@ -424,7 +424,7 @@ namespace SpaceJunkyard.Presentation.Menu
             {
                 return;
             }
-            using var way = LoadingSign.StartLoading();
+            using var way = LoadingWork.StartLoading();
             _opening?.End(true);
             _opening = null;
             Leave();
