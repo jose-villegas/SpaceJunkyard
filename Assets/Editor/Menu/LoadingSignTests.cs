@@ -7,6 +7,7 @@ using Shared.Persistence;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.UI.Messages;
+using SpaceJunkyard.Presentation.Yard;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -28,6 +29,7 @@ namespace SpaceJunkyard.Tests.Menu
             Preferences.Store = new SessionPreferences();
             GameStore.Use(new MemoryBackend());
             var now = 0d;
+            var designFolder = Path.GetFullPath(Path.Combine("Library", $"StatusDesign-{Guid.NewGuid():N}"));
             LoadingSign.Clock = () => now;
             LoadingSteps.Choose(LoadingStep.SaveFile, LoadingEffect.Never);
             try
@@ -78,17 +80,21 @@ namespace SpaceJunkyard.Tests.Menu
                 now = 3.5;
                 yield return Until(() => Preferences.Store.Has(LoadingSeen));
 
-                var yard = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
+                var yard = GameObject.Find("Shipyard");
+                var draft = yard.GetComponent<Shipyard>();
+                draft.DraftPath = Path.Combine(designFolder, "draft.json");
                 LoadingSteps.Choose(LoadingStep.Design, LoadingEffect.Never);
-                SpaceJunkyardTests.Submit(yard.Q<Button>("save"));
+                SpaceJunkyardTests.Submit(yard.GetComponent<UIDocument>().rootVisualElement.Q<Button>("save"));
                 yield return Until(() => LoadingSign.SavingNow && saving.style.display.value == DisplayStyle.Flex);
-                now = 3.8;
+                now = 4.8;
+                yield return Until(() => loading.style.display.value == DisplayStyle.None);
+                now = 5.1;
                 yield return Capture("saving-a-design", overlay);
                 Assert.AreEqual(DisplayStyle.None, saving.Q<PanelBadge>().style.display.value);
                 LoadingSteps.Choose(LoadingStep.Design, LoadingEffect.None);
-                now = 4.2;
                 yield return Until(() => saving.Q<PanelBadge>().style.display.value == DisplayStyle.Flex);
-                now = 4.6;
+                Assert.IsTrue(File.Exists(draft.DraftPath), "The badge confirms a stored design.");
+                now = 5.5;
                 yield return Capture("saving-check-in-the-yard", overlay);
             }
             finally
@@ -96,6 +102,11 @@ namespace SpaceJunkyard.Tests.Menu
                 LoadingSteps.ChooseAll(LoadingEffect.None);
                 LoadingSign.Clock = () => Time.realtimeSinceStartupAsDouble;
                 Preferences.Store = previous;
+                GameStore.Flush();
+                if (Directory.Exists(designFolder))
+                {
+                    Directory.Delete(designFolder, true);
+                }
             }
             yield return new ExitPlayMode();
         }
