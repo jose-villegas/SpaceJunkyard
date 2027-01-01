@@ -27,8 +27,8 @@ namespace SpaceJunkyard.Tests.Orbiting
                 Step(ref flight, ref orbit, ref energy, step);
                 var now = ShipFlight.Of(flight, energy);
                 Assert.GreaterOrEqual(now.Stage, before, "Never back");
-                Assert.AreEqual(flight.Burning, now.Stage is Departure or Arrival);
-                Assert.AreEqual(flight.Coasting, now.Stage is Wait or PrepareDeparture);
+                Assert.AreEqual(!flight.Burning ? Orbit : flight.Circularizing ? Arrival : Departure, now.Burn);
+                Assert.AreEqual(flight.Coasting, now.BeforeDeparture);
                 Assert.IsFalse(now.Stage is Wait or Coast && energy.OpenSeconds < wings, "Folding is preparing");
                 // Only a stage that was the same before the step: a burn within it turns the ship too.
                 Assert.IsFalse(now.Stage is Wait or Coast && before == now.Stage && flight.Trim != trim, "So is turning");
