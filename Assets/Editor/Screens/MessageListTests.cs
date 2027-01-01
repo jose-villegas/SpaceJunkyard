@@ -238,6 +238,93 @@ namespace SpaceJunkyard.Tests.Screens
             }
         }
 
+        // While a line opens, the list gets to the height from which on it only has room for one. The layout rounds that height to
+        // pixels, so whatever followed from it changed it again, and Unity gave up with an error.
+        [UnityTest]
+        public IEnumerator TheLayoutSettlesWhileALineOpens()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            try
+            {
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                yield return SetCharge(ship, 0);
+                SetSale(ship);
+                yield return Within(5, () => Said() == Sold);
+                SpaceJunkyardTests.Submit(MessageIcon);
+                yield return Within(5, () => Lines().Count == 2);
+                yield return Arrive();
+                var room = ShipRoom.Room(_root.Q<SafeArea>().layout.size, _root.Q("selection-panel").layout.height);
+                Assert.That(room, Is.InRange(54, 106), "Room for one line, and not for two");
+                var place = Lines()[1].parent;
+                var others = _root.Q("message-lines").layout.height - place.layout.height;
+                place.style.transitionDuration = new List<TimeValue> { 0 };
+                // Its limit lies between these, as there are 6 points below the list, and 4 above each line. An error ends the test.
+                for (var height = room - 4 - others; height <= room - others; height += 0.06f)
+                {
+                    place.style.height = height;
+                    yield return null;
+                }
+            }
+            finally
+            {
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(null);
+            }
+        }
+
+        // The line of one ship goes as that of another comes, and the list is as high as before. The one that is gone counts no more:
+        // a single line has its shadow, and a swipe up or down on it is for the game.
+        [UnityTest]
+        public IEnumerator ALineThatTakesThePlaceOfAnotherStandsAlone([Values] bool still)
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            HoldBattery(ship);
+            var other = AddShip(ship);
+            HoldBattery(other);
+            var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            try
+            {
+                UiMotion.Reduced = still;
+                yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Fold(resources, "ship-toggle", PanelSize.Open);
+                yield return SetCharge(other, 0);
+                SetSale(ship);
+                yield return Within(5, () => Said() == Sold);
+                using var selection = World.CreateEntityQuery(typeof(ShipSelection));
+                selection.SetSingleton(new ShipSelection { Ship = other });
+                yield return Within(5, () => Said() == "" && MessageCount == "1");
+                SpaceJunkyardTests.Submit(MessageIcon);
+                yield return Within(5, () => Said() == Flat);
+                yield return LayoutSettles();
+                selection.SetSingleton(new ShipSelection { Ship = ship });
+                yield return Within(5, () => Said() == Sold);
+                yield return LayoutSettles();
+                Assert.AreEqual(1, Lines().Count);
+                Assert.AreEqual(PanelSize.Open, SizeOf(_root.Q("selection-panel")), "With room for one line");
+                Assert.AreEqual(PickingMode.Ignore, _root.Q("message-lines").pickingMode, "Nothing to scroll");
+                Assert.Greater(_root.Q<ScrollView>("messages").contentViewport.resolvedStyle.paddingBottom, 0, "Its shadow");
+            }
+            finally
+            {
+                UiMotion.Reduced = false;
+                commands.panelSettings.targetTexture = null;
+                Camera.main.targetTexture = null;
+                LeavePhone(null);
+            }
+        }
+
         // The yard has just covered the flight, which goes with a message on it. The list changes no looks then: Unity would begin a
         // transition on an element that is leaving, never end it, and report it again and again, also on later screens.
         [UnityTest]

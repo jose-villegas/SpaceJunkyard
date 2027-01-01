@@ -25,6 +25,8 @@ namespace SpaceJunkyard.Presentation.UI.Messages
         private const float ShadowTop = 10;
         private const float ShadowRight = 18;
         private const float ShadowBottom = 22;
+        // How far the layout rounds a height, and a little more for the sum.
+        private const float OnePixel = 1.1f;
         private const long FadeMilliseconds = 200;
         // Longer than one frame, and shorter than anyone needs to do something.
         private const long AtOnceMilliseconds = 100;
@@ -125,7 +127,20 @@ namespace SpaceJunkyard.Presentation.UI.Messages
         internal bool Speaks => _lends || _lines.Exists(line => line.Shown || line.Waits);
 
         private float Most => Mathf.Max(Row, Share * _area.layout.height);
-        private float Content => _stack.layout.height;
+        // Of all lines once they stand, also while one opens or closes. Not from the layout: that rounds the height to pixels by where
+        // the lines are, which is up to the limit that follows from this, so the two would change each other without end.
+        private float Content
+        {
+            get
+            {
+                var height = 0f;
+                foreach (var line in _lines)
+                {
+                    height += line.Takes ? line.Footprint : 0;
+                }
+                return height;
+            }
+        }
 
         internal MessageList(VisualElement panel)
         {
@@ -314,8 +329,7 @@ namespace SpaceJunkyard.Presentation.UI.Messages
         private void Arrange()
         {
             var most = _tight ? TightHeight() : Most + Gap;
-            // Only the limit: the layout makes the list as high as its lines. A height taken from them here would move them by
-            // a part of a pixel, which rounds their height anew and asks for another one, without end.
+            // Only the limit: the layout makes the list as high as its lines.
             _rows.style.maxHeight = most;
             // While everything is in sight there is nothing to scroll, so what misses a line is for the game.
             _scrolls = Content > most + 0.5f;
@@ -360,7 +374,7 @@ namespace SpaceJunkyard.Presentation.UI.Messages
         private void ScrollToLatest()
         {
             // With all of them in sight, nothing is left of the way they scrolled while they came.
-            if (Content <= _rows.layout.height + 0.5f)
+            if (!_scrolls)
             {
                 _rows.scrollOffset = Vector2.zero;
             }
@@ -392,7 +406,8 @@ namespace SpaceJunkyard.Presentation.UI.Messages
             private bool _owed;
             private string _words;
             private string _value;
-            private float _receiptHeight = Row;
+            // Of its words in as many rows as they need: a receipt, or any line with less motion.
+            private float _height = Row;
 
             internal VisualElement Place { get; } = new() { pickingMode = PickingMode.Ignore };
             internal MessageLevel Level { get; private set; }
@@ -404,13 +419,16 @@ namespace SpaceJunkyard.Presentation.UI.Messages
             internal PopUp View => _popUp;
             internal double SecondsLeft => _popUp.SecondsLeft;
             // Rounded to pixels, its height alone cannot tell.
-            internal bool Opened => !_moves && Place.layout.height >= OpenHeight - 0.5f;
+            internal bool Opened => !_moves && Place.layout.height >= OpenHeight - Rounding;
             internal bool Missing => Counts && !Shown;
             // It would be in sight if the list had room.
             internal bool Waits { get; private set; }
-            internal float OpenHeight => _receipt ? _receiptHeight + Gap :
-                UiMotion.Reduced ? (_popUp.layout.height > Row ? _popUp.layout.height : Row) : Row + Gap;
+            // It has a place in the list, until that has closed.
+            internal bool Takes { get; private set; }
+            internal float OpenHeight => _receipt ? _height + Gap : UiMotion.Reduced ? Mathf.Max(Row, _height) : Row + Gap;
             internal float Footprint => OpenHeight + (UiMotion.Reduced && !_receipt ? Gap : 0);
+
+            private float Rounding => OnePixel / _popUp.scaledPixelsPerPoint;
 
             // Whether something else in sight says it now, for whoever has such a thing.
             internal Func<bool> Elsewhere { private get; set; }
@@ -431,10 +449,8 @@ namespace SpaceJunkyard.Presentation.UI.Messages
                 Place.RegisterCallback<TransitionRunEvent>(evt => Move(evt, true));
                 Place.RegisterCallback<TransitionEndEvent>(evt => Move(evt, false));
                 Place.RegisterCallback<TransitionCancelEvent>(evt => Move(evt, false));
-                if (receipt)
-                {
-                    _popUp.RegisterCallback<GeometryChangedEvent>(MeasureReceipt);
-                }
+                Place.RegisterCallback<GeometryChangedEvent>(MeasurePlace);
+                _popUp.RegisterCallback<GeometryChangedEvent>(MeasureWords);
                 _popUp.Left += Leave;
                 _popUp.Moved += Cut;
                 _over = list._panel.schedule.Execute(Expire);
@@ -589,6 +605,7 @@ namespace SpaceJunkyard.Presentation.UI.Messages
                 _popUp.Closable = PopUp.UnderAMouse && UiSize.TouchDpi <= 0;
                 _popUp.Show(Level, _words, value: _value, atOnce: _list._atOnce);
                 Place.AddToClassList("taken");
+                Takes = true;
                 if (_receipt)
                 {
                     Place.style.height = OpenHeight;
@@ -604,12 +621,34 @@ namespace SpaceJunkyard.Presentation.UI.Messages
                 _list.Came?.Invoke();
             }
 
-            private void MeasureReceipt(GeometryChangedEvent evt)
+            // Once its place is gone. It only ever closes here, and opens with its words.
+            private void Close()
             {
-                if (Shown && evt.newRect.height > 0 && Mathf.Abs(evt.newRect.height - _receiptHeight) > 0.5f)
+                Takes &= Place.ClassListContains("taken") || Place.layout.height > 0.5f;
+            }
+
+            // The list hears nothing of it when another line opens in the same layout, as it stays as high as before.
+            private void MeasurePlace(GeometryChangedEvent evt)
+            {
+                var took = Takes;
+                Close();
+                if (took && !Takes)
                 {
-                    _receiptHeight = evt.newRect.height;
-                    Place.style.height = OpenHeight;
+                    _list.Measure(evt);
+                }
+            }
+
+            private void MeasureWords(GeometryChangedEvent evt)
+            {
+                // Other words need a whole row more or less, which always counts. A single pixel comes and goes with the place of
+                // the line, and would move that place again.
+                if (Shown && evt.newRect.height > 0 && Mathf.Abs(evt.newRect.height - _height) > Rounding)
+                {
+                    _height = evt.newRect.height;
+                    if (_receipt)
+                    {
+                        Place.style.height = OpenHeight;
+                    }
                     // As it grows it must not push the most important one out of sight.
                     if (!_list._byHand)
                     {
@@ -624,6 +663,7 @@ namespace SpaceJunkyard.Presentation.UI.Messages
                 if (why != MessageEnd.Replaced && !_popUp.OffScreen)
                 {
                     Place.RemoveFromClassList("taken");
+                    Close();
                     if (_receipt)
                     {
                         Place.style.height = 0;
