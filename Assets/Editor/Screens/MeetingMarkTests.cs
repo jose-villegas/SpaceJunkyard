@@ -570,6 +570,14 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 66, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
                 MeetingView.Zoom(0.01f);
+                // It flies in by the real clock, and on a fast machine the burn would be over first.
+                var away = 0f;
+                yield return TestClock.Trip(20, () =>
+                {
+                    var before = away;
+                    away = Vector3.Distance(Camera.main.transform.position, World.GetComponentData<LocalToWorld>(ship).Position);
+                    return away < 5 && Mathf.Abs(away - before) < 0.03f;
+                });
                 var flight = World.GetComponentData<OrbitTransfer>(ship);
                 Time.captureDeltaTime = 1f / 60;
                 bridge.RequestSpeed(20);
