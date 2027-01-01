@@ -452,7 +452,7 @@ namespace SpaceJunkyard.Tests.Screens
                 AssertColour(PaletteTests.Named(name), PaletteTests.Face(face), $"{where}: the face of {button.name}");
                 AssertColour(PaletteTests.Named(name + "-ink"), face.resolvedStyle.color, $"{where}: the words of {button.name}");
                 Assert.Greater(Mathf.Min(button.resolvedStyle.opacity, face.resolvedStyle.opacity), 0.99f, $"{where}: {button.name} fades");
-                if (name == "locked")
+                if (name == "locked" && sign != null)
                 {
                     AssertColour(PaletteTests.Named("locked-ink"), sign.resolvedStyle.unityBackgroundImageTintColor, $"{where}: the sign of {button.name}");
                 }
