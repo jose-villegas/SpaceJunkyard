@@ -58,7 +58,8 @@ namespace SpaceJunkyard.Tests.Orbiting
                     now.Seconds, 1e-6);
                 Assert.AreEqual(now.Stage <= Departure ? math.sign(to == from ? ahead - math.PI_DBL : to - from) : math.sign(to == from ? math.PI_DBL - ahead : to - from),
                     math.sign(now.Push), $"{now.Stage}");
-                Assert.AreEqual(now.Stage <= Departure ? planned.FirstImpulse : planned.SecondImpulse, now.Push, $"{now.Stage}");
+                var impulse = (double)(now.Stage <= Departure ? planned.FirstImpulse : planned.SecondImpulse);
+                Assert.AreEqual(impulse, now.Push, $"{now.Stage}");
                 Assert.AreEqual((now.Stage <= Departure ? windows.x + windows.y : windows.z + windows.w) / 2 - time, now.UntilMiddle, 1e-6);
                 Assert.AreEqual(now.Stage is Wait or Coast, now.UntilPreparing > 0);
                 Step(ref flight, ref orbit, ref energy, Fine);
