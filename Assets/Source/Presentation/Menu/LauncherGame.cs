@@ -171,7 +171,7 @@ namespace SpaceJunkyard.Presentation.Menu
             try
             {
                 var stored = await LoadingSteps.Read(LoadingStep.SaveFile,
-                    () => GameStore.ReadForMenu(() => GameStore.Auto.LoadAsync(_catalog, true, ct), ct),
+                    () => GameStore.ReadAutoForMenu(_catalog, ct),
                     default(StoredGame), ct);
                 if (stored == null)
                 {
@@ -197,8 +197,7 @@ namespace SpaceJunkyard.Presentation.Menu
                 if (_unsaved)
                 {
                     AllowShips(ct);
-                    var (holds, result, number) = await GameStore.ReadForMenu(
-                        () => GameStore.Own.InspectAsync(stored.Save, _catalog, ct), ct);
+                    var (holds, result, number) = await GameStore.InspectOwnForMenu(stored.Save, _catalog, ct);
                     ct.ThrowIfCancellationRequested();
                     _unsaved = !holds;
                     _destination = result;

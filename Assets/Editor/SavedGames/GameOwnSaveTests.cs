@@ -581,16 +581,16 @@ namespace SpaceJunkyard.Tests.SavedGames
                 yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
                 if (!answersInTheQuestion)
                 {
-                    Assert.IsTrue(GameStore.ReadingMenu);
+                    Assert.IsTrue(GameStore.ReadingAuto);
                     var yard = GameObject.Find("Shipyard");
                     yard.SendMessage("OnApplicationPause", true);
                     var next = Flying();
                     next.World.GetOrCreateSystemManaged<AutoSaveSystem>().SaveNow();
-                    Assert.IsTrue(GameStore.ReadingMenu, "Neither path joins the real read.");
+                    Assert.IsTrue(GameStore.ReadingAuto, "Neither path joins the real read.");
                     Assert.IsFalse(_disk.ReadTimedOut, "The read was still gated when pause and the flight save returned.");
                 }
                 _disk.ReadGate.Set();
-                yield return SpaceJunkyardTests.AwaitChange(() => !GameStore.ReadingMenu);
+                yield return SpaceJunkyardTests.AwaitChange(() => !GameStore.ReadingAuto);
                 Assert.IsFalse(GameStore.Auto.IsFree, "The late answer counts for nobody");
                 _disk.Slow = false;
                 CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name));
@@ -598,7 +598,7 @@ namespace SpaceJunkyard.Tests.SavedGames
             finally
             {
                 _disk.ReadGate.Set();
-                if (!GameStore.ReadingMenu && Directory.Exists(folder))
+                if (!GameStore.ReadingAuto && Directory.Exists(folder))
                 {
                     Directory.Delete(folder, true);
                 }
@@ -616,7 +616,7 @@ namespace SpaceJunkyard.Tests.SavedGames
             try
             {
                 yield return OpenMenu();
-                Assert.IsTrue(GameStore.ReadingMenu);
+                Assert.IsTrue(GameStore.ReadingAuto);
                 var launcher = Object.FindAnyObjectByType<Launcher>();
                 launcher.enabled = false;
                 launcher.enabled = true;
@@ -624,11 +624,99 @@ namespace SpaceJunkyard.Tests.SavedGames
                 _disk.ReadGate.Set();
                 yield return SpaceJunkyardTests.AwaitChange(() => !Waits("continue") && !Waits("play"));
                 Assert.IsTrue(_home.Q("continue").enabledSelf);
-                Assert.IsFalse(GameStore.ReadingMenu);
+                Assert.IsFalse(GameStore.ReadingAuto);
             }
             finally
             {
                 _disk.ReadGate.Set();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ContinuedFlightSavesAndPausesWhileOnlyAnOwnSaveReadIsGated()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            var old = Take(Flying());
+            StoreOwn(1, old, GameSaves.Version);
+            Store(old, GameSaves.Version);
+            _disk.HoldOwnReads = true;
+            _disk.ReadGate.Reset();
+            try
+            {
+                yield return OpenMenu();
+                yield return SpaceJunkyardTests.AwaitChange(() => _disk.Reading && !Waits("continue"));
+                Assert.IsFalse(GameStore.ReadingAuto);
+                Assert.IsTrue(GameStore.ReadingOwn);
+                SpaceJunkyardTests.Submit(_home.Q<Button>("continue"));
+                yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.SampleScene);
+                var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+                var manager = world.EntityManager;
+                yield return SpaceJunkyardTests.AwaitChange(() => GameWorld.Has<Ledger>(manager) &&
+                    GameWorld.Get<Ledger>(manager).Game == old.Game);
+                var now = Time.realtimeSinceStartupAsDouble;
+                var save = world.GetExistingSystemManaged<AutoSaveSystem>();
+                save.Clock = () => now;
+                var cash = old.Cash + 100;
+                GameWorld.Set(manager, new GameResources { Cash = cash });
+                now += SaveRhythm.Soon + 1;
+                yield return SpaceJunkyardTests.AwaitChange(() => Load(new AutoSlot(_disk)).Save.Cash == cash);
+                GameWorld.Set(manager, new GameResources { Cash = cash + 100 });
+                Object.FindAnyObjectByType<SalvageHud>().SendMessage("OnApplicationPause", true);
+                Assert.IsTrue(GameStore.ReadingOwn, "Pause does not join the own-save read.");
+                Assert.IsFalse(_disk.ReadTimedOut);
+                Assert.AreEqual(cash + 100, Load(new AutoSlot(_disk)).Save.Cash);
+                _disk.ReadGate.Set();
+                yield return SpaceJunkyardTests.AwaitChange(() => !GameStore.ReadingOwn);
+            }
+            finally
+            {
+                _disk.ReadGate.Set();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AnUnansweredReadOnFreshInstallWarnsUntilItCanSave()
+        {
+            yield return new EnterPlayMode();
+            GameStore.UseFresh();
+            GameStore.Use(_disk = new StubbornBackend { Slow = true });
+            _disk.ReadGate.Reset();
+            try
+            {
+                var scene = SceneManager.LoadSceneAsync(SceneNames.Launcher);
+                yield return SpaceJunkyardTests.AwaitChange(() => scene.isDone);
+                yield return AwaitMenu();
+                yield return SpaceJunkyardTests.AwaitChange(() => _disk.Reading && !Waits("play"));
+                Assert.IsFalse(_home.ClassListContains("offered"));
+                SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+                yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
+                var flight = Flying();
+                var save = flight.World.GetOrCreateSystemManaged<AutoSaveSystem>();
+                var now = SaveRhythm.Soon;
+                save.Clock = () => now;
+                save.Update();
+                now += SaveRhythm.Soon;
+                save.Update();
+                save.Update();
+                Assert.IsTrue(save.Failing, "Flight shows its normal save warning after two refusals.");
+                save.SaveNow();
+                Assert.IsTrue(GameStore.ReadingAuto, "Pause must not wait for the missing answer.");
+                Assert.IsFalse(_disk.ReadTimedOut);
+                Assert.AreEqual(0, _disk.Written);
+
+                _disk.ReadGate.Set();
+                yield return SpaceJunkyardTests.AwaitChange(() => !GameStore.ReadingAuto);
+                _disk.Slow = false;
+                save.SaveNow();
+                save.Update();
+                Assert.IsFalse(save.Failing);
+                Assert.AreEqual(Take(flight).Game, Load(new AutoSlot(_disk)).Save.Game);
+            }
+            finally
+            {
+                _disk.ReadGate.Set();
+                GameStore.EndFresh();
             }
         }
 

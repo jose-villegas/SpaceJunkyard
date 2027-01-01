@@ -19,6 +19,7 @@ namespace SpaceJunkyard.Presentation.App
 
         internal bool Failed { get; private set; }
         internal bool Writing => _write is { IsCompleted: false };
+        internal bool Confirmed => _receipt is { IsCompletedSuccessfully: true } && _receipt.Result;
         internal event Action FailedChanged;
 
         internal PreservedGame(OwnSaves own, GameSave old, int slot)
@@ -54,7 +55,7 @@ namespace SpaceJunkyard.Presentation.App
             {
                 _own.Flush();
             }
-            return _receipt is { IsCompletedSuccessfully: true } && _receipt.Result ||
+            return Confirmed ||
                 flush && !_delayed && _write is { IsCompletedSuccessfully: true } && _write.Result.Status == SaveStatus.Done;
         }
 

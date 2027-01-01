@@ -829,6 +829,7 @@ namespace SpaceJunkyard.Tests.SavedGames
             internal bool Breaks { get; set; }
             // As a real disk, which a worker writes to. Counts for what is opened from then on.
             internal bool Slow { get; set; }
+            internal bool HoldOwnReads { get; set; }
             // A slow disk keeps what it writes for as long as this is closed.
             internal System.Threading.ManualResetEventSlim Gate { get; } = new(true);
             // And what it reads.
@@ -837,7 +838,7 @@ namespace SpaceJunkyard.Tests.SavedGames
             internal bool Reading => _reading;
             internal bool ReadTimedOut { get; private set; }
             internal int Written { get; private set; }
-            public BackendTraits Traits => Slow ? BackendTraits.Inline | BackendTraits.AnyThread : _store.Traits;
+            public BackendTraits Traits => Slow || HoldOwnReads ? BackendTraits.Inline | BackendTraits.AnyThread : _store.Traits;
 
             internal StubbornBackend(ISaveBackend store = null)
             {
@@ -846,7 +847,7 @@ namespace SpaceJunkyard.Tests.SavedGames
 
             public Task<BackendAnswer> ReadAsync(string name, bool older)
             {
-                if (Slow)
+                if (Slow || HoldOwnReads && name.StartsWith(OwnSaves.Prefix, StringComparison.Ordinal))
                 {
                     _reading = true;
                     ReadTimedOut |= !ReadGate.Wait(10000);

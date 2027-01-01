@@ -24,25 +24,27 @@ namespace SpaceJunkyard.Presentation.App
         private static AutoSlot _auto;
         private static OwnSaves _own;
         private static PreservedGame _old;
-        private static MenuRead _menuRead = new();
+        private static MenuRead _autoRead = new();
+        private static MenuRead _ownRead = new();
 
         // The parts that this version can build. Every screen that a game can start from brings them.
         internal static ShipCatalog Catalog { get; set; }
 
-        internal static AutoSlot Auto => _auto ??= new AutoSlot(Backend);
-        internal static OwnSaves Own => _own ??= new OwnSaves(Backend);
+        internal static AutoSlot Auto => _auto ??= new AutoSlot(_backend ?? new FileBackend(Folder));
+        // Keep separate in-process locks. FileBackend still arbitrates access to the folder on disk.
+        internal static OwnSaves Own => _own ??= new OwnSaves(_backend ?? new FileBackend(Folder));
         internal static bool OldGameFailed => _old is { Failed: true };
-        internal static bool ReadingMenu => _menuRead.Active;
+        internal static bool ReadingAuto => _autoRead.Active;
+        internal static bool ReadingOwn => _ownRead.Active;
         internal static event Action OldGameChanged;
 
         // Only for the first picture of the menu, before anything is read. It never allows a write.
-        internal static bool MayHoldGame => _replaced || MayHold(Folder);
+        internal static bool MayHoldGame => (_replaced && DataPath == null) || MayHold(Folder);
 
         internal static string DataPath { get; private set; }
         internal static string DataFolder => DataPath ?? Application.persistentDataPath;
 
         private static string Folder => Path.Combine(DataFolder, Games);
-        private static ISaveBackend Backend => _backend ??= new FileBackend(Folder);
 
         internal static void UseFresh()
         {
@@ -62,9 +64,10 @@ namespace SpaceJunkyard.Presentation.App
         // Null for the real one.
         internal static void Use(ISaveBackend backend)
         {
-            if (!ReferenceEquals(_backend, backend))
+            if (!ReferenceEquals(_backend, backend) || backend == null)
             {
-                _menuRead = new MenuRead();
+                _autoRead = new MenuRead();
+                _ownRead = new MenuRead();
             }
             _backend = backend;
             _replaced = backend != null;
@@ -90,20 +93,30 @@ namespace SpaceJunkyard.Presentation.App
 
         internal static void Flush()
         {
-            if (!ReadingMenu)
+            if (!ReadingOwn)
             {
                 _own?.Flush();
+            }
+            if (!ReadingAuto)
+            {
                 _auto?.Flush();
             }
             DesignWrites.Flush();
         }
 
-        // The package cancels a reader's wait, not its disk operation. Keep reads and writes apart until the operation
-        // actually finishes, so flushing a write never runs into a reader that the menu has since abandoned.
-        internal static async Task<T> ReadForMenu<T>(Func<Task<T>> read, CancellationToken token)
+        internal static Task<StoredGame> ReadAutoForMenu(ShipCatalog catalog, CancellationToken token) =>
+            ReadForMenu(_autoRead, () => _auto is { Writing: true }, () => Auto.LoadAsync(catalog, true, token), token);
+
+        internal static Task<(bool Holds, OwnSaveResult Result, int Number)> InspectOwnForMenu(GameSave save,
+            ShipCatalog catalog, CancellationToken token) =>
+            ReadForMenu(_ownRead, () => _old is { Writing: true }, () => Own.InspectAsync(save, catalog, token), token);
+
+        // The package cancels a reader's wait, not its disk operation. Keep a lease until the physical read finishes
+        // so the same store can never be flushed through a read that the menu has abandoned.
+        private static async Task<T> ReadForMenu<T>(MenuRead visit, Func<bool> writing, Func<Task<T>> read,
+            CancellationToken token)
         {
-            var visit = _menuRead;
-            while (visit.Active || _auto is { Writing: true } || _old is { Writing: true })
+            while (visit.Active || writing())
             {
                 await Awaitable.NextFrameAsync(token);
             }
@@ -127,7 +140,7 @@ namespace SpaceJunkyard.Presentation.App
             }
             _old = new PreservedGame(Own, save, number);
             _old.FailedChanged += AnnounceOldGame;
-            if (!ReadingMenu)
+            if (!ReadingOwn)
             {
                 _old.Start(Time.realtimeSinceStartupAsDouble);
             }
@@ -135,15 +148,11 @@ namespace SpaceJunkyard.Presentation.App
 
         internal static bool CanReplaceOldGame(double now, bool flush = false)
         {
-            if (ReadingMenu)
-            {
-                return false;
-            }
             if (_old == null)
             {
                 return true;
             }
-            if (!_old.Ready(now, flush))
+            if (!_old.Confirmed && (ReadingOwn || !_old.Ready(now, flush)))
             {
                 return false;
             }

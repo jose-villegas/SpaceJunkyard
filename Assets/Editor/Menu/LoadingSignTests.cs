@@ -6,6 +6,7 @@ using NUnit.Framework;
 using Shared.Localization;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation.App;
+using SpaceJunkyard.Presentation.Menu;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.UI.Messages;
 using SpaceJunkyard.Presentation.Yard;
@@ -125,6 +126,11 @@ namespace SpaceJunkyard.Tests.Menu
                 yield return Capture("phone-scale-dots", overlay);
                 yield return CheckPhone(launcher, overlay, text, 100, 1600, 900, slim: false);
                 text.Use(text.Source);
+                var later = Time.realtimeSinceStartupAsDouble + 11;
+                launcher.GetComponent<Launcher>().Clock = () => later;
+                yield return Until(() => !launcher.rootVisualElement.Q<Button>("play").Q<WaitingDots>().Waiting);
+                yield return CheckPhone(launcher, overlay, text, 100, 1600, 900, slim: false, waiting: false);
+                yield return CheckPhone(launcher, overlay, text, 130, 1280, 720, slim: true, waiting: false);
             }
             finally
             {
@@ -139,7 +145,7 @@ namespace SpaceJunkyard.Tests.Menu
         }
 
         private static IEnumerator CheckPhone(UIDocument launcher, UIDocument overlay, Localizer text,
-            int scale, int width, int height, bool slim)
+            int scale, int width, int height, bool slim, bool waiting = true)
         {
             UiSize.Choose(scale);
             var target = RenderTexture.GetTemporary(width, height, 24);
@@ -152,6 +158,14 @@ namespace SpaceJunkyard.Tests.Menu
                 var dots = play.Q<WaitingDots>();
                 yield return Until(() => menu.ClassListContains("compact") && menu.ClassListContains("slim") == slim);
                 Assert.AreEqual(launcher.rootVisualElement.scaledPixelsPerPoint, overlay.rootVisualElement.scaledPixelsPerPoint, 0.01f);
+                Assert.AreEqual(waiting, dots.Waiting);
+                Assert.AreEqual("New game", play.text);
+                Assert.AreEqual(18, play.resolvedStyle.fontSize, "New game keeps the same size with and without dots.");
+                Assert.LessOrEqual(play.resolvedStyle.fontSize, menu.Q<Button>("continue").resolvedStyle.fontSize);
+                if (!waiting)
+                {
+                    yield break;
+                }
                 foreach (var language in text.Set.All)
                 {
                     text.Use(language);
