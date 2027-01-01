@@ -65,6 +65,7 @@ hud.buyer = Verso l’acquirente
 hud.depot = Verso il deposito
 hud.refueling = Rifornimento
 hud.cannotSave = <fault>Impossibile salvare</fault>. Memoria piena?
+hud.lastGameNotSaved = La partita precedente non è stata salvata, quindi non si può salvare nemmeno questa. Memoria piena?
 map.arrival = Arrivo {m}:{s:00}
 map.ignition = Accensione dei motori tra {m}:{s:00}
 map.matched = Orbita raggiunta

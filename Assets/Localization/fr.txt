@@ -65,6 +65,7 @@ hud.buyer = Vers l’acheteur
 hud.depot = Vers le dépôt
 hud.refueling = Plein en cours
 hud.cannotSave = <fault>Sauvegarde impossible</fault>. Stockage plein ?
+hud.lastGameNotSaved = La partie précédente n’a pas été sauvegardée, donc celle-ci ne peut pas l’être non plus. Stockage plein ?
 map.arrival = Arrivée {m}:{s:00}
 map.ignition = Allumage des moteurs dans {m}:{s:00}
 map.matched = Orbite atteinte

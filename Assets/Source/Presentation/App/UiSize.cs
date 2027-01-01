@@ -108,9 +108,9 @@ namespace SpaceJunkyard.Presentation.App
             Apply();
         }
 
-        internal static void Track(PanelSettings settings)
+        internal static void Track(PanelSettings settings, PanelSettings original = null)
         {
-            if (settings != null && Own.TryAdd(settings, settings.scale))
+            if (settings != null && Own.TryAdd(settings, original != null ? Own.GetValueOrDefault(original, original.scale) : settings.scale))
             {
                 Panels.Add(settings);
             }

@@ -65,6 +65,7 @@ hud.buyer = Rumo ao comprador
 hud.depot = A caminho do posto
 hud.refueling = A abastecer
 hud.cannotSave = <fault>Não é possível guardar</fault>. Armazenamento cheio?
+hud.lastGameNotSaved = O jogo anterior não foi guardado, por isso este também não pode ser guardado. Armazenamento cheio?
 map.arrival = Chegada {m}:{s:00}
 map.ignition = Os motores ligam-se daqui a {m}:{s:00}
 map.matched = Órbita sincronizada

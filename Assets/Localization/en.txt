@@ -65,6 +65,7 @@ hud.buyer = To buyer
 hud.depot = To depot
 hud.refueling = Refueling
 hud.cannotSave = <fault>Can't save</fault>. Storage full?
+hud.lastGameNotSaved = Last game not saved, so this one can't be either. Storage full?
 map.arrival = Arrival {m}:{s:00}
 map.ignition = Engines start in {m}:{s:00}
 map.matched = Orbit matched

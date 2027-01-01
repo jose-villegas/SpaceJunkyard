@@ -40,6 +40,7 @@ flowchart TB
 - **Both wait for the part tables,** which come behind the first picture on the way through the studio scene (`GameOpening.LoadParts`). **Continue** also waits for the ships.
 - **Without a file of the automatic save** there is no Continue, and Play waits only for the parts. `GameStore.MayHoldGame` only decides what the menu shows, never what may be written (`OnlyAStoredGameMakesTheMenuExpectOne`).
 - **A store that has not answered after 10 seconds** no longer holds up New game, which then asks as for a save that cannot be read. That save stays, even if the answer still comes (`AfterTenSecondsANewGameGoesOnAndTheSaveStays`).
+- **An abandoned menu read** can still be running in storage. While it runs, flight does not start a game write and pause does not join that read. A real write already started still finishes during a pause.
 - **The backdrop** starts as plain sky. A sky-coloured layer behind the menu fades away when the 3D picture is ready, without holding up either button. With reduced motion the picture appears at once.
 
 The development cheat menu (**Checked** or **Debug** managed code) has a **Loading** group. Each choice is kept between starts. `-loading all=5s` or `-loading ships=5s,backdrop=never` overrides those choices for one run. `-fresh` uses a separate temporary directory and in-memory settings. These arguments work only in development builds. The startup log records these choices; use a run with all cheats off for timing measurements.
@@ -47,6 +48,8 @@ The development cheat menu (**Checked** or **Debug** managed code) has a **Loadi
 `LoadingSign` keeps one non-interactive panel above the other screens, eight points from the top left of the safe area. Loading and automatic saves appear after 0.4 seconds; saves the player asks for appear immediately. Successful jobs finish with a badge after at least 0.6 seconds of dots. A failure fades without a badge. The first appearance spells out the sign; only after the word has been visible for 2.5 seconds is it marked as seen. The panel and its real-time animation survive scene changes without delaying input.
 
 The shared `Question` card puts Save, Cancel and Don't save in that order. Cancel starts with focus. The launcher finds a destination while it checks whether the player already has this state; if none is available, the question says why. Save queues the old state and opens the yard immediately. `PreservedGame` prevents the next automatic save from replacing the old state until its own write is confirmed. A failed write is retried in flight and on pause. If it never works, the old game remains the automatic save. An unreadable slot has only Cancel and New game.
+
+The yard and flight warn while a failed Save first write blocks the new game's automatic save. The warning survives edits and other storage messages and clears when the old game is stored.
 
 The files are in the folder `Games` of Unity's persistent data path (`GameStore`).
 

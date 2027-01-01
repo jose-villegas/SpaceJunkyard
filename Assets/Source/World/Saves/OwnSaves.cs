@@ -117,7 +117,10 @@ namespace SpaceJunkyard.World.Saves
             foreach (var number in candidates.ToArray())
             {
                 var document = Open(number);
-                var stored = StoredGame.Read(await (onWorker ? document.LoadOnWorkerAsync(ct) : document.LoadAsync(ct)), catalog);
+                ct.ThrowIfCancellationRequested();
+                var answer = await (onWorker ? document.LoadOnWorkerAsync() : document.LoadAsync(ct));
+                ct.ThrowIfCancellationRequested();
+                var stored = StoredGame.Read(answer, catalog);
                 if (stored.State == StoredState.Ready && stored.Save.Game == save.Game)
                 {
                     return (number, stored.Save);
@@ -133,7 +136,8 @@ namespace SpaceJunkyard.World.Saves
             foreach (var number in numbers)
             {
                 var document = Open(number);
-                var answer = await (onWorker ? document.LoadOnWorkerAsync(ct) : document.LoadAsync(ct));
+                ct.ThrowIfCancellationRequested();
+                var answer = await (onWorker ? document.LoadOnWorkerAsync() : document.LoadAsync(ct));
                 ct.ThrowIfCancellationRequested();
                 if (answer.Status == SaveStatus.Unreadable && !answer.TryGetCurrent(out _))
                 {
@@ -147,7 +151,9 @@ namespace SpaceJunkyard.World.Saves
         // Null if that is not known. What cannot be read is among them.
         private async Task<List<int>> ListAsync(bool onWorker = false, CancellationToken ct = default)
         {
-            var list = await (onWorker ? _saves.ListOnWorkerAsync(Prefix, ct) : _saves.ListAsync(Prefix, ct));
+            ct.ThrowIfCancellationRequested();
+            var list = await (onWorker ? _saves.ListOnWorkerAsync(Prefix) : _saves.ListAsync(Prefix, ct));
+            ct.ThrowIfCancellationRequested();
             if (list.Status != SaveStatus.Done)
             {
                 Problem = $"{list.Status}: {list.Detail}";

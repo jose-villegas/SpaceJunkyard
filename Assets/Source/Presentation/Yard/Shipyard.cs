@@ -202,13 +202,12 @@ namespace SpaceJunkyard.Presentation.Yard
             _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
             _touch.Locked += (control, _) => _hud.ExplainLocked(control);
             GameSound.StartAmbience();
-            GameStore.OldGameChanged += ReportOldGame;
-            ReportOldGame();
             EnterCheats();
         }
 
         private void Update()
         {
+            _hud.DeliverStorageNotice();
             PlaceTaps();
             FinishCheck();
             FollowTwo(Time.unscaledDeltaTime);
@@ -274,17 +273,8 @@ namespace SpaceJunkyard.Presentation.Yard
             GameStore.Flush();
         }
 
-        private void ReportOldGame()
-        {
-            if (GameStore.OldGameFailed)
-            {
-                _hud.Notify("menu.notSaved", MessageLevel.Error);
-            }
-        }
-
         private void CleanUp()
         {
-            GameStore.OldGameChanged -= ReportOldGame;
             LeaveCheats();
             var sold = Undock();
             DropTaps();
@@ -767,14 +757,10 @@ namespace SpaceJunkyard.Presentation.Yard
             var write = DesignWrites.Save(DraftPath, _draft.Blueprint);
             _unseen = false;
             RefreshDesigns();
-            var failure = await write;
+            await write;
             if (this != null)
             {
                 RefreshDesigns();
-                if (failure != null)
-                {
-                    SaveFailed(failure);
-                }
             }
         }
 
@@ -858,18 +844,12 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             var deleting = DesignWrites.Delete(file, _catalog);
             ListDesigns();
-            var error = await deleting;
+            await deleting;
             if (this == null)
             {
                 return;
             }
             RefreshDesigns();
-            if (error == null)
-            {
-                return;
-            }
-            Debug.LogWarning($"Could not delete {file.Path}: {error}", this);
-            _hud.Notify("yard.deleteFailed", MessageLevel.Error);
         }
 
         private void RefreshDesigns()

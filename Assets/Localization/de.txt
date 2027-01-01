@@ -65,6 +65,7 @@ hud.buyer = Zum Käufer
 hud.depot = Zum Depot
 hud.refueling = Tanken
 hud.cannotSave = <fault>Speichern geht nicht</fault>. Speicher voll?
+hud.lastGameNotSaved = Das letzte Spiel wurde nicht gespeichert, deshalb kann auch dieses nicht gespeichert werden. Speicher voll?
 map.arrival = Ankunft {m}:{s:00}
 map.ignition = Triebwerke starten in {m}:{s:00}
 map.matched = Bahn erreicht

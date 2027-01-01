@@ -125,6 +125,7 @@ namespace SpaceJunkyard.Presentation.App
 
         internal static async Task<T> Write<T>(LoadingStep step, Func<Task<T>> write, T failed)
         {
+            var exit = Application.exitCancellationToken;
             var effect = Debug.isDebugBuild ? Chosen(step) : LoadingEffect.None;
             if (effect == LoadingEffect.Fails)
             {
@@ -133,7 +134,7 @@ namespace SpaceJunkyard.Presentation.App
             var result = await write();
             if (effect != LoadingEffect.None)
             {
-                await Wait(step, effect, Application.exitCancellationToken);
+                await Wait(step, effect, exit);
             }
             return result;
         }

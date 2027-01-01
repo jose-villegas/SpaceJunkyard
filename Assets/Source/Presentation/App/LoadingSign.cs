@@ -32,9 +32,11 @@ namespace SpaceJunkyard.Presentation.App
         private const float IconFade = UiMotion.Long - IconDelay;
         private const float CornerMove = 6;
 
-        private static readonly Channel Loading = new(LoadingKey);
-        private static readonly Channel Saving = new(SavingKey);
+        private static Channel Loading = new(LoadingKey);
+        private static Channel Saving = new(SavingKey);
         private static LoadingSign _current;
+        private static double _away;
+        private static double? _pausedSince;
 
         private PanelSettings _settings;
         private VisualElement _root;
@@ -64,14 +66,30 @@ namespace SpaceJunkyard.Presentation.App
             Destroy(_settings);
         }
 
+        private void OnApplicationPause(bool paused)
+        {
+            var now = Time.realtimeSinceStartupAsDouble;
+            if (paused)
+            {
+                _pausedSince ??= now;
+            }
+            else if (_pausedSince is { } since)
+            {
+                _away += now - since;
+                _pausedSince = null;
+            }
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
         {
             SceneManager.sceneLoaded -= Mount;
             _current = null;
+            _away = 0;
+            _pausedSince = null;
             Clock = RealTime;
-            Loading.Reset();
-            Saving.Reset();
+            Loading = new Channel(LoadingKey);
+            Saving = new Channel(SavingKey);
         }
 
         internal static void Begin()
@@ -131,7 +149,7 @@ namespace SpaceJunkyard.Presentation.App
             _root.pickingMode = PickingMode.Ignore;
             _root.RegisterCallback<AttachToPanelEvent>(evt => IgnorePanelRoot(evt.destinationPanel));
             IgnorePanelRoot(_root.panel);
-            UiSize.Track(_settings);
+            UiSize.Track(_settings, source);
             _root.Query<VisualElement>().ForEach(element => element.pickingMode = PickingMode.Ignore);
             _safe = _root.Q<SafeArea>();
             _position = _root.Q("sign-position");
@@ -200,7 +218,7 @@ namespace SpaceJunkyard.Presentation.App
 
         private static float Progress(double elapsed, float duration) => Mathf.Clamp01((float)(elapsed / duration));
         private static float InsetOf(float value) => float.IsFinite(value) ? value : 0;
-        private static double RealTime() => Time.realtimeSinceStartupAsDouble;
+        private static double RealTime() => (_pausedSince ?? Time.realtimeSinceStartupAsDouble) - _away;
 
         private struct Travel
         {

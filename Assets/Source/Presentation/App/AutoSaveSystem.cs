@@ -58,7 +58,7 @@ namespace SpaceJunkyard.Presentation.App
 
         protected override void OnUpdate()
         {
-            Judge((GameStore.OldGameFailed || _failures >= Outage) && !SystemAPI.GetSingleton<Ledger>().Cheated);
+            Judge(_failures >= Outage && !SystemAPI.GetSingleton<Ledger>().Cheated);
             var now = Clock();
             if (_preparing || !_rhythm.Looks(now) || !CanSave || !_rhythm.IsDue(now, _snapshot.Mark(), Elapsed))
             {

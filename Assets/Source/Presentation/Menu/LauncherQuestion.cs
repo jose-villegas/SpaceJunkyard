@@ -43,7 +43,7 @@ namespace SpaceJunkyard.Presentation.Menu
 
         private void StartNewGame()
         {
-            if (_unread && !_retried)
+            if (PossibleGame && _unread && !_retried)
             {
                 // It may only have been in use for a moment.
                 _retried = true;
@@ -51,7 +51,7 @@ namespace SpaceJunkyard.Presentation.Menu
                 FindGame();
                 return;
             }
-            _keeps = _unread || _mayHold && (_stored == null || _searching && _ownSlot == 0);
+            _keeps = PossibleGame && (_unread || _stored == null || _searching && _ownSlot == 0);
             if (!_unsaved && !_keeps)
             {
                 OpenYard();

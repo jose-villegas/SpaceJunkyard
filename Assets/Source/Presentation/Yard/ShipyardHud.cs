@@ -295,6 +295,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _launching.Changed += ShowBadges;
             var taken = new[] { PartsPanel, "edit", "tools", DesignPanel, MessagesPanel, LaunchPanel };
             _toast = new ScreenToast(_yard, taken.Select(name => root.Q(name)).ToArray()) { LastSeat = LastSeat };
+            GameStore.OldGameChanged += OldGameChanged;
             _filter = new PartsFilter(root, _cards, _kinds, () => Slide(-_slid));
             _copies = new PartsCount(_counts, count =>
             {
@@ -303,10 +304,15 @@ namespace SpaceJunkyard.Presentation.Yard
             }, () => Linked?.Invoke());
             _question = new Question(root);
             _language = GameLanguage.Watch(Translate);
+            if (GameStore.OldGameFailed)
+            {
+                ShowReasons();
+            }
         }
 
         public void Dispose()
         {
+            GameStore.OldGameChanged -= OldGameChanged;
             HideName();
             _toast.Dispose();
             foreach (var panel in _panels)

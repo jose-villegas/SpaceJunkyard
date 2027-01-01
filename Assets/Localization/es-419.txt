@@ -66,6 +66,7 @@ hud.buyer = Al comprador
 hud.depot = Al depósito
 hud.refueling = Reabasteciendo
 hud.cannotSave = <fault>No se puede guardar</fault>. ¿Almacenamiento lleno?
+hud.lastGameNotSaved = No se guardó la partida anterior, así que tampoco se puede guardar esta. ¿Almacenamiento lleno?
 map.arrival = Llegada {m}:{s:00}
 map.ignition = Los motores se encenderán en {m}:{s:00}
 map.matched = Órbita igualada

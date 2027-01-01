@@ -65,6 +65,7 @@ hud.buyer = К покупателю
 hud.depot = К заправке
 hud.refueling = Заправка
 hud.cannotSave = <fault>Не удаётся сохранить</fault>. Память заполнена?
+hud.lastGameNotSaved = Предыдущая игра не сохранена, поэтому эту тоже нельзя сохранить. Память заполнена?
 map.arrival = Прибытие {m}:{s:00}
 map.ignition = Запуск двигателей через {m}:{s:00}
 map.matched = Орбита совпала

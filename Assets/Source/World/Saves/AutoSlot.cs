@@ -15,9 +15,11 @@ namespace SpaceJunkyard.World.Saves
         private readonly ISaves _saves;
         private readonly ISaveDocument<GameSave> _document;
         private SaveAnswer<GameSave> _seen;
+        private Task<SaveAnswer<GameSave>> _writing;
 
         // The next save may take the place of what was last seen here.
         internal bool IsFree { get; private set; }
+        internal bool Writing => _writing is { IsCompleted: false };
 
         internal AutoSlot(ISaveBackend backend)
         {
@@ -72,7 +74,8 @@ namespace SpaceJunkyard.World.Saves
                 throw new InvalidOperationException("The automatic slot is not free.");
             }
             var seen = _seen;
-            var answer = await _document.SaveAsync(save);
+            _writing = _document.SaveAsync(save);
+            var answer = await _writing;
             if (answer.Status == SaveStatus.Done)
             {
                 return null;
@@ -94,7 +97,8 @@ namespace SpaceJunkyard.World.Saves
             // What was seen before says nothing about what is stored now.
             _seen = null;
             IsFree = false;
-            var answer = await (onWorker ? _document.LoadOnWorkerAsync(ct) : _document.LoadAsync(ct));
+            ct.ThrowIfCancellationRequested();
+            var answer = await (onWorker ? _document.LoadOnWorkerAsync() : _document.LoadAsync(ct));
             ct.ThrowIfCancellationRequested();
             _seen = answer;
             IsFree = _seen.Status == SaveStatus.Missing;

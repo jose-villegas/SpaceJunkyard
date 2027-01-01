@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Shared.Persistence;
 using SpaceJunkyard.World.Saves;
 using SpaceJunkyard.World.Ships;
@@ -12,6 +14,7 @@ namespace SpaceJunkyard.Presentation.App
     // machine shares the real one.
     internal static class GameStore
     {
+        internal const string OldGameFailedKey = "hud.lastGameNotSaved";
         private const string Games = "Games";
         // As the store names the files of the automatic save.
         private const string AutoFiles = "save." + AutoSlot.Name + ".*";
@@ -21,6 +24,7 @@ namespace SpaceJunkyard.Presentation.App
         private static AutoSlot _auto;
         private static OwnSaves _own;
         private static PreservedGame _old;
+        private static MenuRead _menuRead = new();
 
         // The parts that this version can build. Every screen that a game can start from brings them.
         internal static ShipCatalog Catalog { get; set; }
@@ -28,6 +32,7 @@ namespace SpaceJunkyard.Presentation.App
         internal static AutoSlot Auto => _auto ??= new AutoSlot(Backend);
         internal static OwnSaves Own => _own ??= new OwnSaves(Backend);
         internal static bool OldGameFailed => _old is { Failed: true };
+        internal static bool ReadingMenu => _menuRead.Active;
         internal static event Action OldGameChanged;
 
         // Only for the first picture of the menu, before anything is read. It never allows a write.
@@ -57,6 +62,10 @@ namespace SpaceJunkyard.Presentation.App
         // Null for the real one.
         internal static void Use(ISaveBackend backend)
         {
+            if (!ReferenceEquals(_backend, backend))
+            {
+                _menuRead = new MenuRead();
+            }
             _backend = backend;
             _replaced = backend != null;
             Forget();
@@ -81,9 +90,33 @@ namespace SpaceJunkyard.Presentation.App
 
         internal static void Flush()
         {
-            _own?.Flush();
-            _auto?.Flush();
+            if (!ReadingMenu)
+            {
+                _own?.Flush();
+                _auto?.Flush();
+            }
             DesignWrites.Flush();
+        }
+
+        // The package cancels a reader's wait, not its disk operation. Keep reads and writes apart until the operation
+        // actually finishes, so flushing a write never runs into a reader that the menu has since abandoned.
+        internal static async Task<T> ReadForMenu<T>(Func<Task<T>> read, CancellationToken token)
+        {
+            var visit = _menuRead;
+            while (visit.Active || _auto is { Writing: true } || _old is { Writing: true })
+            {
+                await Awaitable.NextFrameAsync(token);
+            }
+            token.ThrowIfCancellationRequested();
+            visit.Active = true;
+            try
+            {
+                return await read();
+            }
+            finally
+            {
+                visit.Active = false;
+            }
         }
 
         internal static void Preserve(GameSave save, int number)
@@ -94,11 +127,18 @@ namespace SpaceJunkyard.Presentation.App
             }
             _old = new PreservedGame(Own, save, number);
             _old.FailedChanged += AnnounceOldGame;
-            _old.Start(Time.realtimeSinceStartupAsDouble);
+            if (!ReadingMenu)
+            {
+                _old.Start(Time.realtimeSinceStartupAsDouble);
+            }
         }
 
         internal static bool CanReplaceOldGame(double now, bool flush = false)
         {
+            if (ReadingMenu)
+            {
+                return false;
+            }
             if (_old == null)
             {
                 return true;
@@ -108,7 +148,12 @@ namespace SpaceJunkyard.Presentation.App
                 return false;
             }
             _old.FailedChanged -= AnnounceOldGame;
+            var failed = _old.Failed;
             _old = null;
+            if (failed)
+            {
+                AnnounceOldGame();
+            }
             return true;
         }
 
@@ -125,6 +170,11 @@ namespace SpaceJunkyard.Presentation.App
             }
             _auto = null;
             _own = null;
+        }
+
+        private sealed class MenuRead
+        {
+            internal bool Active { get; set; }
         }
     }
 }

@@ -65,6 +65,7 @@ hud.buyer = 前往買家處
 hud.depot = 前往補給站
 hud.refueling = 補充燃料中
 hud.cannotSave = <fault>無法儲存</fault>。儲存空間已滿？
+hud.lastGameNotSaved = 上一局尚未儲存，因此這一局也無法儲存。儲存空間已滿？
 map.arrival = 抵達 {m}:{s:00}
 map.ignition = 離點火還有 {m}:{s:00}
 map.matched = 軌道已同步

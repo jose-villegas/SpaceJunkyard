@@ -65,6 +65,7 @@ hud.buyer = Đến chỗ người mua
 hud.depot = Đến trạm
 hud.refueling = Đang tiếp nhiên liệu
 hud.cannotSave = <fault>Không thể lưu</fault>. Bộ nhớ đầy?
+hud.lastGameNotSaved = Ván trước chưa được lưu, nên ván này cũng không thể lưu. Bộ nhớ đầy?
 map.arrival = Đến {m}:{s:00}
 map.ignition = Động cơ khởi động sau {m}:{s:00}
 map.matched = Đã khớp quỹ đạo

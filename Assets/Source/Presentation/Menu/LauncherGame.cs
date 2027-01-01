@@ -6,6 +6,7 @@ using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Clay;
 using SpaceJunkyard.Presentation.Models;
 using SpaceJunkyard.Presentation.UI.Controls;
+using SpaceJunkyard.Presentation.UI.Messages;
 using SpaceJunkyard.World.Saves;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
@@ -54,6 +55,7 @@ namespace SpaceJunkyard.Presentation.Menu
         private bool _wayFailed;
         private LoadingSign.Job _opening;
         private BackdropReveal _backdrop;
+        private ScreenToast _storageNotice;
         // Until it is known what is stored and whether the player has it in a save.
         private bool _searching;
         private double _since;
@@ -69,7 +71,13 @@ namespace SpaceJunkyard.Presentation.Menu
 
         private bool ContinueReady => _partsReady && _shipsAllowed && _fleet is { Ready: true };
         // Without a file there is nothing to ask about.
-        private bool NewGameReady => _partsReady && (!_searching || _late || (_stored == null && !_mayHold));
+        private bool NewGameReady => _partsReady && (!_searching || _late || !PossibleGame);
+        private bool PossibleGame => _stored?.State switch
+        {
+            null or StoredState.Unknown => _mayHold,
+            StoredState.None => false,
+            _ => true
+        };
 
         private static GameLoadSystem Loading =>
             Unity.Entities.World.DefaultGameObjectInjectionWorld?.GetExistingSystemManaged<GameLoadSystem>();
@@ -77,6 +85,7 @@ namespace SpaceJunkyard.Presentation.Menu
         private void Update()
         {
             _backdrop.Step(Time.unscaledDeltaTime);
+            DesignWrites.Deliver(_storageNotice);
             if (_leaving)
             {
                 return;
@@ -109,6 +118,7 @@ namespace SpaceJunkyard.Presentation.Menu
             _screen = new CancellationTokenSource();
             _opening = LoadingSign.StartLoading();
             _backdrop = new BackdropReveal(_menu.parent.Q("launcher-backdrop"), _camera.backgroundColor);
+            _storageNotice = new ScreenToast(_menu, _home, _sheet, _popup);
             _wanted = Way.None;
             _mayHold = GameStore.MayHoldGame;
             FindGame();
@@ -132,11 +142,10 @@ namespace SpaceJunkyard.Presentation.Menu
         private void LeaveGame()
         {
             _continue.clicked -= Continue;
-            _search.Cancel();
-            _search.Dispose();
-            _screen.Cancel();
-            _screen.Dispose();
+            Cancel(ref _search);
+            Cancel(ref _screen);
             StopCoroutine(_rest);
+            _storageNotice.Dispose();
             _opening?.Dispose();
             _opening = null;
             _wanted = Way.None;
@@ -146,8 +155,7 @@ namespace SpaceJunkyard.Presentation.Menu
 
         private async void FindGame()
         {
-            _search?.Cancel();
-            _search?.Dispose();
+            Cancel(ref _search);
             _search = new CancellationTokenSource();
             var ct = _search.Token;
             _stored = null;
@@ -162,7 +170,8 @@ namespace SpaceJunkyard.Presentation.Menu
             ShowGame();
             try
             {
-                var stored = await LoadingSteps.Read(LoadingStep.SaveFile, () => GameStore.Auto.LoadAsync(_catalog, true, ct),
+                var stored = await LoadingSteps.Read(LoadingStep.SaveFile,
+                    () => GameStore.ReadForMenu(() => GameStore.Auto.LoadAsync(_catalog, true, ct), ct),
                     default(StoredGame), ct);
                 if (stored == null)
                 {
@@ -188,7 +197,8 @@ namespace SpaceJunkyard.Presentation.Menu
                 if (_unsaved)
                 {
                     AllowShips(ct);
-                    var (holds, result, number) = await GameStore.Own.InspectAsync(stored.Save, _catalog, ct);
+                    var (holds, result, number) = await GameStore.ReadForMenu(
+                        () => GameStore.Own.InspectAsync(stored.Save, _catalog, ct), ct);
                     ct.ThrowIfCancellationRequested();
                     _unsaved = !holds;
                     _destination = result;
@@ -213,6 +223,14 @@ namespace SpaceJunkyard.Presentation.Menu
                     ShowGame();
                 }
             }
+        }
+
+        private static void Cancel(ref CancellationTokenSource source)
+        {
+            var current = source;
+            source = null;
+            current?.Cancel();
+            current?.Dispose();
         }
 
         private async void AllowShips(CancellationToken token)
@@ -304,12 +322,12 @@ namespace SpaceJunkyard.Presentation.Menu
             }
             var loadable = _stored is { Loadable: true };
             var reason = _stored == null ? null : Reason(_stored);
-            if (_unread || (_refused && loadable) || _shipsFailed || _wayFailed)
+            if (PossibleGame && (_unread || (_refused && loadable) || _shipsFailed || _wayFailed))
             {
                 reason = NotLoaded;
             }
             var coming = _stored == null && !_unread && _mayHold;
-            var offered = reason != null || loadable || coming;
+            var offered = PossibleGame && (reason != null || loadable || coming);
             if (_partsFailed)
             {
                 reason = NotLoaded;
@@ -321,16 +339,24 @@ namespace SpaceJunkyard.Presentation.Menu
             _home.EnableInClassList("offered", offered);
             ButtonLock.Set(_continue, reason == null);
             _continue.text = text.Get("menu.continue");
-            _continueWaits.Waiting = offered && reason == null && !ContinueReady;
+            var waiting = offered && reason == null && !ContinueReady;
+            if (_continueWaits.Waiting && !waiting && ContinueReady)
+            {
+                ButtonLock.Soften(_continue);
+            }
+            _continueWaits.Waiting = waiting;
+            _continue.EnableInClassList("has-wait", waiting);
             ButtonRole.Give(_continue, _continueWaits.Waiting ? ButtonRole.Plain : ButtonRole.Go);
             _reason.text = reason == null ? "" : text.Get(reason);
             _reason.style.display = reason == null || !offered ? DisplayStyle.None : DisplayStyle.Flex;
             _play.text = text.Get(offered ? "menu.newGame" : "menu.play");
             ButtonLock.Set(_play, !_partsFailed);
             var playReason = _home.Q<Label>("play-reason");
-            playReason.text = _partsFailed ? text.Get(NotLoaded) : "";
-            playReason.style.display = _partsFailed ? DisplayStyle.Flex : DisplayStyle.None;
+            var playRefused = _partsFailed || _wayFailed && !offered;
+            playReason.text = playRefused ? text.Get(NotLoaded) : "";
+            playReason.style.display = playRefused ? DisplayStyle.Flex : DisplayStyle.None;
             _playWaits.Waiting = !NewGameReady && !_partsFailed;
+            _play.EnableInClassList("has-wait", _playWaits.Waiting);
             // Beside a stored game it is not the way on.
             ButtonRole.Give(_play, offered ? ButtonRole.Plain : ButtonRole.Go);
         }
@@ -384,12 +410,12 @@ namespace SpaceJunkyard.Presentation.Menu
 
         private void FinishOpening()
         {
-            if (_opening == null || !_partsFailed && (!_partsReady || _searching ||
+            if (_opening == null || !_partsFailed && (!_partsReady || _searching && PossibleGame ||
                 _fleet != null && !ContinueReady && !_shipsFailed))
             {
                 return;
             }
-            _opening.End(!_partsFailed && !_unread && !_shipsFailed && !_refused);
+            _opening.End(!_partsFailed && (!PossibleGame || !_unread && !_shipsFailed && !_refused));
             _opening = null;
         }
 
@@ -415,7 +441,7 @@ namespace SpaceJunkyard.Presentation.Menu
                     ShowGame();
                     return;
                 }
-                _search.Cancel();
+                Cancel(ref _search);
                 var flight = scene == SceneNames.SampleScene ? Loading : null;
                 enter();
                 await SceneManager.LoadSceneAsync(scene);

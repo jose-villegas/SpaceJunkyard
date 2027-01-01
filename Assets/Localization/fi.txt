@@ -65,6 +65,7 @@ hud.buyer = Ostajalle
 hud.depot = Tankkausasemalle
 hud.refueling = Tankataan
 hud.cannotSave = <fault>Tallennus ei onnistu</fault>. Tila täynnä?
+hud.lastGameNotSaved = Edellistä peliä ei tallennettu, joten tätäkään ei voi tallentaa. Tila täynnä?
 map.arrival = Saapuminen {m}:{s:00}
 map.ignition = Moottorit käynnistyvät {m}:{s:00} kuluttua
 map.matched = Rata täsmää

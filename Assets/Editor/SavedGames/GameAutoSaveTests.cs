@@ -817,6 +817,7 @@ namespace SpaceJunkyard.Tests.SavedGames
         {
             private readonly MemoryBackend _memory = new();
             private volatile bool _writing;
+            private volatile bool _reading;
 
             internal bool Full { get; set; }
             internal int StopAfter { get; set; } = int.MaxValue;
@@ -833,6 +834,8 @@ namespace SpaceJunkyard.Tests.SavedGames
             // And what it reads.
             internal System.Threading.ManualResetEventSlim ReadGate { get; } = new(true);
             internal bool Writing => _writing;
+            internal bool Reading => _reading;
+            internal bool ReadTimedOut { get; private set; }
             internal int Written { get; private set; }
             public BackendTraits Traits => Slow ? BackendTraits.Inline | BackendTraits.AnyThread : _memory.Traits;
 
@@ -840,7 +843,9 @@ namespace SpaceJunkyard.Tests.SavedGames
             {
                 if (Slow)
                 {
-                    ReadGate.Wait(10000);
+                    _reading = true;
+                    ReadTimedOut |= !ReadGate.Wait(10000);
+                    _reading = false;
                 }
                 return Locked || (older && OlderLocked)
                     ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked."))

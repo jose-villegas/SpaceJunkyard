@@ -73,6 +73,12 @@
     width: 22px;
     height: 22px;
 }
+/* The word stays centred, with equal room either side even when it needs two lines. */
+#menu #play.has-wait, #menu #continue.has-wait {
+    padding-left: 42px;
+    padding-right: 42px;
+    white-space: normal;
+}
 #continue-reason, #play-reason {
     font-size: 18px;
     color: var(--text);
@@ -387,6 +393,9 @@
 #menu.compact.slim #play {
     height: 52px;
     font-size: 22px;
+}
+#menu.compact .offered #play.has-wait {
+    font-size: 18px;
 }
 #menu.compact #sheet {
     width: 94%;

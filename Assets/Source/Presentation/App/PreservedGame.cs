@@ -18,6 +18,7 @@ namespace SpaceJunkyard.Presentation.App
         private double _retryAt;
 
         internal bool Failed { get; private set; }
+        internal bool Writing => _write is { IsCompleted: false };
         internal event Action FailedChanged;
 
         internal PreservedGame(OwnSaves own, GameSave old, int slot)
@@ -39,7 +40,7 @@ namespace SpaceJunkyard.Presentation.App
             {
                 return true;
             }
-            if (_receipt.IsCompleted && (flush || now >= _retryAt))
+            if (_receipt == null || _receipt.IsCompleted && (flush || now >= _retryAt))
             {
                 Start(now);
                 return Stored(flush);
@@ -53,7 +54,7 @@ namespace SpaceJunkyard.Presentation.App
             {
                 _own.Flush();
             }
-            return _receipt.IsCompletedSuccessfully && _receipt.Result ||
+            return _receipt is { IsCompletedSuccessfully: true } && _receipt.Result ||
                 flush && !_delayed && _write is { IsCompletedSuccessfully: true } && _write.Result.Status == SaveStatus.Done;
         }
 

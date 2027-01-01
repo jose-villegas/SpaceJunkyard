@@ -65,6 +65,7 @@ hud.buyer = Ke pembeli
 hud.depot = Ke depot
 hud.refueling = Mengisi bahan bakar
 hud.cannotSave = <fault>Tidak bisa menyimpan</fault>. Penyimpanan penuh?
+hud.lastGameNotSaved = Permainan sebelumnya belum tersimpan, jadi permainan ini juga tidak bisa disimpan. Penyimpanan penuh?
 map.arrival = Tiba {m}:{s:00}
 map.ignition = Mesin menyala dalam {m}:{s:00}
 map.matched = Orbit sesuai

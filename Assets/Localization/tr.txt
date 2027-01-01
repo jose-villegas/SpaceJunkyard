@@ -65,6 +65,7 @@ hud.buyer = Alıcıya gidiyor
 hud.depot = İstasyona gidiyor
 hud.refueling = Yakıt alıyor
 hud.cannotSave = <fault>Kaydedilemiyor</fault>. Depolama dolu mu?
+hud.lastGameNotSaved = Önceki oyun kaydedilmediği için bu oyun da kaydedilemiyor. Depolama dolu mu?
 map.arrival = Varış {m}:{s:00}
 map.ignition = Motorlar {m}:{s:00} sonra çalışacak
 map.matched = Yörünge eşleşti

@@ -65,6 +65,7 @@ hud.buyer = Do kupca
 hud.depot = Do stacji
 hud.refueling = Tankowanie
 hud.cannotSave = <fault>Nie można zapisać</fault>. Pamięć pełna?
+hud.lastGameNotSaved = Nie zapisano poprzedniej gry, więc tej też nie można zapisać. Pamięć pełna?
 map.arrival = Przylot {m}:{s:00}
 map.ignition = Zapłon silników za {m}:{s:00}
 map.matched = Orbita zgodna

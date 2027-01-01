@@ -65,6 +65,7 @@ hud.buyer = Naar koper
 hud.depot = Naar depot
 hud.refueling = Tanken
 hud.cannotSave = <fault>Opslaan lukt niet</fault>. Opslag vol?
+hud.lastGameNotSaved = Je vorige spel is niet opgeslagen, dus dit spel kan ook niet worden opgeslagen. Opslag vol?
 map.arrival = Aankomst {m}:{s:00}
 map.ignition = Motoren starten over {m}:{s:00}
 map.matched = Baan bereikt

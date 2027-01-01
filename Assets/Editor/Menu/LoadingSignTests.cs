@@ -3,6 +3,7 @@ using System.Collections;
 using System.IO;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
+using Shared.Localization;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Controls;
@@ -20,6 +21,149 @@ namespace SpaceJunkyard.Tests.Menu
     {
         private const string LoadingSeen = "sign.loading.seen";
         private const string SavingSeen = "sign.saving.seen";
+
+        [UnityTest]
+        public IEnumerator AFirstStartOnlyWaitsForWhatPlayNeeds(
+            [Values] bool wayIn)
+        {
+            yield return FreshStart(wayIn ? LoadingStep.WayIn : LoadingStep.SaveFile, LoadingEffect.Fails);
+        }
+
+        [UnityTest]
+        public IEnumerator AnUnansweredReadOnAFirstStartDoesNotHoldTheSign()
+        {
+            yield return FreshStart(LoadingStep.SaveFile, LoadingEffect.Never);
+        }
+
+        private static IEnumerator FreshStart(LoadingStep step, LoadingEffect effect)
+        {
+            yield return new EnterPlayMode();
+            var previous = Preferences.Store;
+            Preferences.Store = new SessionPreferences();
+            GameStore.UseFresh();
+            var now = 0d;
+            LoadingSign.Clock = () => now;
+            LoadingSteps.Choose(LoadingStep.PartTables, LoadingEffect.Never);
+            LoadingSteps.Choose(step, effect);
+            try
+            {
+                var scene = SceneManager.LoadSceneAsync(SceneNames.Launcher);
+                yield return Until(() => scene.isDone);
+                var menu = GameObject.Find("Launcher").GetComponent<UIDocument>().rootVisualElement;
+                var overlay = Object.FindAnyObjectByType<LoadingSign>().GetComponent<UIDocument>().rootVisualElement;
+                var loading = overlay.Q("loading");
+                var play = menu.Q<Button>("play");
+                AssertFresh(menu);
+                now = 0.5;
+                yield return Until(() => loading.style.display.value == DisplayStyle.Flex);
+                Assert.IsTrue(play.Q<WaitingDots>().Waiting);
+                LoadingSteps.Choose(LoadingStep.PartTables, LoadingEffect.None);
+                yield return Until(() => !play.Q<WaitingDots>().Waiting);
+                now = 1.2;
+                yield return Until(() => loading.Q<PanelBadge>().style.display.value == DisplayStyle.Flex);
+                AssertFresh(menu);
+                SpaceJunkyardTests.Submit(play);
+                if (step == LoadingStep.WayIn)
+                {
+                    Assert.AreEqual(SceneNames.Launcher, SceneManager.GetActiveScene().name);
+                    AssertFresh(menu);
+                    LoadingSteps.Choose(step, LoadingEffect.None);
+                    SpaceJunkyardTests.Submit(play);
+                }
+                yield return Until(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
+            }
+            finally
+            {
+                LoadingSteps.ChooseAll(LoadingEffect.None);
+                LoadingSign.Clock = () => Time.realtimeSinceStartupAsDouble;
+                Preferences.Store = previous;
+                GameStore.EndFresh();
+                GameStore.Use(new MemoryBackend());
+            }
+            yield return new ExitPlayMode();
+        }
+
+        private static void AssertFresh(VisualElement menu)
+        {
+            Assert.AreEqual("Play", menu.Q<Button>("play").text);
+            Assert.IsFalse(menu.Q("home").ClassListContains("offered"));
+            Assert.AreEqual(DisplayStyle.None, menu.Q("ask").resolvedStyle.display);
+        }
+
+        [UnityTest]
+        public IEnumerator PhoneDotsHaveRoomForEveryLanguageAndTheSignScalesOnce()
+        {
+            yield return new EnterPlayMode();
+            var previous = Preferences.Store;
+            var beforeDpi = UiSize.Dpi;
+            var beforeScale = UiSize.Scale;
+            Preferences.Store = new SessionPreferences();
+            GameStore.Use(new MemoryBackend());
+            UiSize.Dpi = 320;
+            UiSize.Scale = 0;
+            UiSize.Choose(130);
+            var now = 0d;
+            LoadingSign.Clock = () => now;
+            LoadingSteps.Choose(LoadingStep.SaveFile, LoadingEffect.Never);
+            try
+            {
+                var scene = SceneManager.LoadSceneAsync(SceneNames.Launcher);
+                yield return Until(() => scene.isDone);
+                var launcher = GameObject.Find("Launcher").GetComponent<UIDocument>();
+                var overlay = Object.FindAnyObjectByType<LoadingSign>().GetComponent<UIDocument>();
+                var text = (Localizer)LocalizerHost.Current;
+                now = 0.5;
+                yield return Until(() => overlay.rootVisualElement.Q("loading").style.display.value == DisplayStyle.Flex);
+                now = 0.8;
+                yield return CheckPhone(launcher, overlay, text, 130, 1280, 720, slim: true);
+                text.Use(text.Source);
+                yield return Capture("phone-scale-dots", overlay);
+                yield return CheckPhone(launcher, overlay, text, 100, 1600, 900, slim: false);
+                text.Use(text.Source);
+            }
+            finally
+            {
+                LoadingSteps.ChooseAll(LoadingEffect.None);
+                LoadingSign.Clock = () => Time.realtimeSinceStartupAsDouble;
+                UiSize.Dpi = beforeDpi;
+                UiSize.Scale = beforeScale;
+                Preferences.Store = previous;
+                UiSize.Choose(previous.GetInt("SpaceJunkyard.UiSize", 100));
+            }
+            yield return new ExitPlayMode();
+        }
+
+        private static IEnumerator CheckPhone(UIDocument launcher, UIDocument overlay, Localizer text,
+            int scale, int width, int height, bool slim)
+        {
+            UiSize.Choose(scale);
+            var target = RenderTexture.GetTemporary(width, height, 24);
+            var before = (launcher.panelSettings.targetTexture, overlay.panelSettings.targetTexture);
+            try
+            {
+                (launcher.panelSettings.targetTexture, overlay.panelSettings.targetTexture) = (target, target);
+                var menu = launcher.rootVisualElement.Q("menu");
+                var play = menu.Q<Button>("play");
+                var dots = play.Q<WaitingDots>();
+                yield return Until(() => menu.ClassListContains("compact") && menu.ClassListContains("slim") == slim);
+                Assert.AreEqual(launcher.rootVisualElement.scaledPixelsPerPoint, overlay.rootVisualElement.scaledPixelsPerPoint, 0.01f);
+                foreach (var language in text.Set.All)
+                {
+                    text.Use(language);
+                    yield return null;
+                    var area = play.contentRect;
+                    var words = play.MeasureTextSize(play.text, area.width, VisualElement.MeasureMode.AtMost,
+                        area.height, VisualElement.MeasureMode.Undefined);
+                    Assert.LessOrEqual(dots.worldBound.xMax, play.LocalToWorld(area).xMin, language.Code);
+                    Assert.LessOrEqual(words.y, area.height + 0.5f, language.Code);
+                }
+            }
+            finally
+            {
+                (launcher.panelSettings.targetTexture, overlay.panelSettings.targetTexture) = before;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
 
         [UnityTest]
         public IEnumerator LoadingAndSavingShareTheCornerAndOnlySuccessGetsABadge()

@@ -65,6 +65,7 @@ hud.buyer = 売却先へ移動中
 hud.depot = 補給所へ
 hud.refueling = 燃料補給中
 hud.cannotSave = <fault>セーブできません</fault>。空き容量不足？
+hud.lastGameNotSaved = 前のゲームがセーブされていないため、このゲームもセーブできません。空き容量不足？
 map.arrival = 到着 {m}:{s:00}
 map.ignition = 噴射まであと{m}:{s:00}
 map.matched = 軌道同期完了

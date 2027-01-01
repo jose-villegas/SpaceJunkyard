@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation.App;
+using SpaceJunkyard.Presentation.Flight;
 using SpaceJunkyard.Presentation.Menu;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Tests.Garbage;
@@ -164,6 +165,99 @@ namespace SpaceJunkyard.Tests.SavedGames
             autosave.SaveNow();
             Assert.AreEqual(old.Game, LoadOwn(1).Save.Game);
             Assert.AreEqual(nextGame, Load(new AutoSlot(_disk)).Save.Game);
+        }
+
+        [UnityTest]
+        public IEnumerator TheYardOpensBeforeSaveFirstReplacesTheExistingCopyAndPauseFlushesIt()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            var fleet = Flying();
+            var previous = Take(fleet);
+            StoreOwn(1, previous, GameSaves.Version);
+            var old = Take(fleet);
+            old.OwnSave = 1;
+            old.Cash++;
+            Store(old, GameSaves.Version);
+            _disk.Slow = true;
+            _disk.Gate.Reset();
+            try
+            {
+                yield return OpenMenu();
+                yield return SpaceJunkyardTests.AwaitChange(() => !Waits("play"));
+                var now = 0d;
+                Object.FindAnyObjectByType<Launcher>().Clock = () => now;
+                SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+                var ask = _home.panel.visualTree.Q("ask");
+                yield return SpaceJunkyardTests.AwaitChange(() => ask.resolvedStyle.display == DisplayStyle.Flex);
+                now += 1;
+                SpaceJunkyardTests.Submit(ask.Q<Button>("ask-save"));
+                yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard && _disk.Writing);
+                Assert.AreEqual(previous.Cash, LoadOwn(1).Save.Cash, "The original copy is still there while the write waits.");
+                var yard = GameObject.Find("Shipyard");
+                var release = System.Threading.Tasks.Task.Run(() => _disk.Gate.Set());
+                yard.SendMessage("OnApplicationPause", true);
+                Assert.AreEqual(old.Cash, LoadOwn(1).Save.Cash, "Pause drains the actual write.");
+                Assert.AreEqual(old.Game, Load(new AutoSlot(_disk)).Save.Game);
+                CollectionAssert.AreEqual(new[] { "save-1" }, OwnNames());
+                yield return SpaceJunkyardTests.AwaitChange(() => release.IsCompleted);
+            }
+            finally
+            {
+                _disk.Gate.Set();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheOldGameWarningSurvivesEditsAndDesignErrorsUntilStorageRecovers()
+        {
+            const string warning = "Last game not saved, so this one can't be either. Storage full?";
+            yield return new EnterPlayMode();
+            var previous = Preferences.Store;
+            Preferences.Store = new SessionPreferences();
+            GameStore.Use(_disk = new StubbornBackend());
+            Store(Take(Flying()), GameSaves.Version);
+            LoadingSteps.Choose(LoadingStep.OwnSave, LoadingEffect.Fails);
+            try
+            {
+                yield return OpenMenu();
+                yield return SpaceJunkyardTests.AwaitChange(() => !Waits("play"));
+                var now = 0d;
+                Object.FindAnyObjectByType<Launcher>().Clock = () => now;
+                SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+                var ask = _home.panel.visualTree.Q("ask");
+                yield return SpaceJunkyardTests.AwaitChange(() => ask.resolvedStyle.display == DisplayStyle.Flex);
+                now += 1;
+                SpaceJunkyardTests.Submit(ask.Q<Button>("ask-save"));
+                yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
+                var yard = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
+                yield return SpaceJunkyardTests.AwaitChange(() => Says(yard, warning));
+                yard.Q<TextField>("ship-name").value = "Edited";
+                LoadingSteps.Choose(LoadingStep.Design, LoadingEffect.Fails);
+                LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Could not save the draft"));
+                SpaceJunkyardTests.Submit(yard.Q<Button>("save"));
+                yield return SpaceJunkyardTests.AwaitChange(() =>
+                    Says(yard.Q("screen-toast"), "Could not save the design"));
+                Assert.IsTrue(Says(yard.Q("messages"), warning));
+
+                var scene = SceneManager.LoadSceneAsync(SceneNames.SampleScene);
+                yield return SpaceJunkyardTests.AwaitChange(() => scene.isDone);
+                var flight = Object.FindAnyObjectByType<SalvageHud>().GetComponent<UIDocument>().rootVisualElement;
+                yield return SpaceJunkyardTests.AwaitChange(() => Says(flight, warning));
+                LoadingSteps.Choose(LoadingStep.OwnSave, LoadingEffect.None);
+                Assert.IsTrue(GameStore.CanReplaceOldGame(10, flush: true));
+                Assert.IsFalse(GameStore.OldGameFailed);
+                yield return SpaceJunkyardTests.AwaitChange(() => !Says(flight, warning));
+            }
+            finally
+            {
+                LoadingSteps.ChooseAll(LoadingEffect.None);
+                Preferences.Store = previous;
+            }
+
+            static bool Says(VisualElement panel, string words) =>
+                panel != null && panel.Query<Label>().ToList().Any(label => label.text == words &&
+                    label.resolvedStyle.visibility == Visibility.Visible && label.worldBound.height > 0);
         }
 
         // Of the ten one is of an earlier version, one of a later one, and one has only lost its last state.
@@ -464,7 +558,9 @@ namespace SpaceJunkyard.Tests.SavedGames
             try
             {
                 yield return OpenMenu();
-                Object.FindAnyObjectByType<Launcher>().Clock = () => Time.realtimeSinceStartupAsDouble + 11;
+                yield return SpaceJunkyardTests.AwaitChange(() => _disk.Reading);
+                var now = Time.realtimeSinceStartupAsDouble + 11;
+                Object.FindAnyObjectByType<Launcher>().Clock = () => now;
                 yield return SpaceJunkyardTests.AwaitChange(() => !Waits("play"));
                 Assert.IsTrue(Waits("continue"), "It may still come");
                 SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
@@ -476,14 +572,51 @@ namespace SpaceJunkyard.Tests.SavedGames
                     _disk.ReadGate.Set();
                     yield return SpaceJunkyardTests.AwaitChange(() => !Waits("continue"));
                 }
-                yield return new WaitForSecondsRealtime(Question.SettleSeconds);
+                now += 1;
                 SpaceJunkyardTests.Submit(question.Q<Button>("ask-yes"));
                 yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
+                if (!answersInTheQuestion)
+                {
+                    Assert.IsTrue(GameStore.ReadingMenu);
+                    var yard = GameObject.Find("Shipyard");
+                    yard.SendMessage("OnApplicationPause", true);
+                    var next = Flying();
+                    next.World.GetOrCreateSystemManaged<AutoSaveSystem>().SaveNow();
+                    Assert.IsTrue(GameStore.ReadingMenu, "Neither path joins the real read.");
+                    Assert.IsFalse(_disk.ReadTimedOut, "The read was still gated when pause and the flight save returned.");
+                }
                 _disk.ReadGate.Set();
-                yield return new WaitForSecondsRealtime(0.2f);
+                yield return SpaceJunkyardTests.AwaitChange(() => !GameStore.ReadingMenu);
                 Assert.IsFalse(GameStore.Auto.IsFree, "The late answer counts for nobody");
                 _disk.Slow = false;
                 CollectionAssert.AreEqual(bytes, Read(AutoSlot.Name));
+            }
+            finally
+            {
+                _disk.ReadGate.Set();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ReenablingTheLauncherLeavesOnlyTheCurrentSearch()
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            Store(Take(Flying()), GameSaves.Version);
+            _disk.Slow = true;
+            _disk.ReadGate.Reset();
+            try
+            {
+                yield return OpenMenu();
+                Assert.IsTrue(GameStore.ReadingMenu);
+                var launcher = Object.FindAnyObjectByType<Launcher>();
+                launcher.enabled = false;
+                launcher.enabled = true;
+                Assert.IsTrue(Waits("continue"));
+                _disk.ReadGate.Set();
+                yield return SpaceJunkyardTests.AwaitChange(() => !Waits("continue") && !Waits("play"));
+                Assert.IsTrue(_home.Q("continue").enabledSelf);
+                Assert.IsFalse(GameStore.ReadingMenu);
             }
             finally
             {
