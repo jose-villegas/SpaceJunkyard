@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Threading;
 using Shared.Baiyuandian;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Clay;
@@ -27,6 +29,7 @@ namespace SpaceJunkyard.Presentation.Menu
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void BeforeFirstScene()
         {
+            LoadingSteps.Begin();
             // Entities still creates its default world at startup. Direct entry initializes
             // the game before Awake and OnEnable in the first gameplay scene.
             if (skipStudio || SceneManager.GetActiveScene().path != StudioScene)
@@ -60,10 +63,49 @@ namespace SpaceJunkyard.Presentation.Menu
             }
         }
 
+        // The menu shows its first picture without the parts and the clips, and loads them behind it.
         private static void OpenLauncher()
         {
-            BeginGame();
+            BeginGame(false);
             LoadLauncher();
+        }
+
+        internal static IEnumerator LoadParts(CancellationToken token, Action<bool> ready)
+        {
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                var allowed = LoadingSteps.Before(LoadingStep.PartTables, token);
+                while (!allowed.IsCompleted)
+                {
+                    yield return null;
+                }
+                if (allowed.IsCompletedSuccessfully && allowed.Result)
+                {
+                    yield return Run(PartLibrary.LoadLater());
+                    if (PartLibrary.Loaded)
+                    {
+                        ready(true);
+                        yield break;
+                    }
+                }
+                yield return null;
+            }
+            ready(false);
+        }
+
+        internal static async void LoadSound()
+        {
+            try
+            {
+                if (await LoadingSteps.Before(LoadingStep.Sound, Application.exitCancellationToken))
+                {
+                    StartStep(GameSound.LoadLater);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The app is closing.
+            }
         }
 
         // A game-owned loading delay can hold this operation's activation without changing the intro.
@@ -72,7 +114,8 @@ namespace SpaceJunkyard.Presentation.Menu
             return SceneManager.LoadSceneAsync(SceneNames.Launcher);
         }
 
-        private static void BeginGame()
+        // Every other scene needs all of it from its first moment.
+        private static void BeginGame(bool whole = true)
         {
             if (begun)
             {
@@ -82,9 +125,34 @@ namespace SpaceJunkyard.Presentation.Menu
             StartStep(FacePictures.Begin);
             StartStep(PictureQuality.Apply);
             StartStep(UiSize.Begin);
+            LoadingSign.Begin();
             StartStep(GameHaptics.Begin);
-            StartStep(GameSound.Begin);
-            StartStep(PartLibrary.LoadOnce);
+            StartStep(whole ? GameSound.Begin : GameSound.BeginSilent);
+            if (whole)
+            {
+                StartStep(PartLibrary.LoadOnce);
+            }
+        }
+
+        // What goes wrong ends this step and none after it.
+        private static IEnumerator Run(IEnumerator step)
+        {
+            while (true)
+            {
+                try
+                {
+                    if (!step.MoveNext())
+                    {
+                        yield break;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception);
+                    yield break;
+                }
+                yield return step.Current;
+            }
         }
 
         private static void StartStep(Action start)

@@ -1,3 +1,11 @@
+#launcher-backdrop {
+    display: none;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+}
 #menu {
     justify-content: center;
     padding-left: 5%;
@@ -56,7 +64,22 @@
 #menu .offered #continue {
     display: flex;
 }
-#continue-reason {
+/* What the button leads to is still being loaded. */
+#home .waiting-dots {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    translate: 0 -50%;
+    width: 22px;
+    height: 22px;
+}
+/* The word stays centred, with equal room either side even when it needs two lines. */
+#menu #play.has-wait, #menu #continue.has-wait {
+    padding-left: 42px;
+    padding-right: 42px;
+    white-space: normal;
+}
+#continue-reason, #play-reason {
     font-size: 18px;
     color: var(--text);
     margin: 0;
@@ -370,6 +393,38 @@
 #menu.compact.slim #play {
     height: 52px;
     font-size: 22px;
+}
+#menu.compact .offered #play {
+    font-size: 18px;
+    height: 48px;
+    padding-left: 42px;
+    padding-right: 42px;
+    white-space: normal;
+}
+/* The offered phone menu leaves the sign a row of its own. */
+#menu.compact #home.offered {
+    margin-top: 52px;
+}
+#menu.compact .offered #title {
+    flex-direction: row;
+    flex-shrink: 0;
+}
+#menu.compact .offered #space,
+#menu.compact .offered #title #junkyard {
+    font-size: 31px;
+    height: 38px;
+}
+#menu.compact .offered #space {
+    margin-right: 8px;
+}
+#menu.compact .offered #continue {
+    font-size: 24px;
+    height: 48px;
+    min-width: 240px;
+}
+#menu.compact .offered Button {
+    margin-top: 3px;
+    margin-bottom: 3px;
 }
 #menu.compact #sheet {
     width: 94%;

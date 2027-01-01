@@ -24,5 +24,8 @@ for (const name of copies) {
 for (const name of ['joins-hard', 'joins-soft', 'sculpt', 'ship-commands', 'ship-details']) {
   rasterize('Icons', name, path.join(__dirname, `${name}.svg`), 96)
 }
+for (const name of ['load-hourglass', 'save-disk']) {
+  rasterize('Icons', name, path.join(__dirname, `${name}.svg`), 88)
+}
 rasterize('Icons', 'badge-energy', path.join(__dirname, 'battery-low.svg'), 40, '3')
 rasterize('Icons', 'badge-money', path.join(__dirname, 'coins-off.svg'), 40)

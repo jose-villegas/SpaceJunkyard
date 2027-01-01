@@ -129,7 +129,7 @@ A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for n
 - Copies are such an exception: a `Group` of 0 is a part that stands alone, as all did before. Numbers that make no sense count as a full ring.
 - Designs with the old pair of wings, `solar.wings`, no longer open, whatever their version.
 
-**Saving** writes one design to `Ships/draft.json` in the game's data folder. It may be unfinished or too expensive.
+**Saving** snapshots one design for `Ships/draft.json` in the game's data folder. It may be unfinished or too expensive. The yard keeps taking input while a worker writes it. The list shows the pending design and opens it from its snapshot; a failed write restores the previous row and reports the error on the current screen, even after leaving the yard. The saving sign checks off once the write completes. Deleting a damaged design removes its row immediately and puts it back if the disk refuses.
 
 1. The design goes to a second file, which reaches the disk before it takes the place of the first. If a crash leaves only the second file, the next save or look at the list puts it in place. Beside a first file it is ignored, as that save never counted.
 2. The list shows Mochi first, then the player's design. One that does not open says why: newer version, unknown part, damaged, or in use (`ShipFault`).

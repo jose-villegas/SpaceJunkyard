@@ -50,7 +50,7 @@ namespace SpaceJunkyard.Tests.Screens
                 CollectionAssert.AreEqual(broken, File.ReadAllBytes(_yard.DraftPath), "Looking changes nothing");
 
                 Press("save");
-                Assert.AreEqual("Design saved", Toast(), fault);
+                yield return DesignStored();
                 CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder), $"{fault}: no copy");
                 Press("open");
                 AssertFile(_yard.Draft.Blueprint.Name, null, null);
@@ -145,6 +145,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
             yield return Within(2, () => !Shown(_root.Q("ask")));
+            yield return Within(4, () => !DesignWrites.Find(_yard.DraftPath, out _, out _));
             CollectionAssert.IsEmpty(Directory.GetFiles(_folder));
             Assert.IsTrue(design.ClassListContains("choosing"), "Mochi is still there to open");
             Assert.IsNull(_root.Q("design-saved"));
@@ -169,6 +170,7 @@ namespace SpaceJunkyard.Tests.Screens
             }
             yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
+            yield return Within(4, () => !DesignWrites.Find(_yard.DraftPath, out _, out _));
             CollectionAssert.IsEmpty(Directory.GetFiles(_folder));
 
             // Reset asks its own question again.
@@ -296,8 +298,9 @@ namespace SpaceJunkyard.Tests.Screens
             AssertFile("Comet", null, null);
             Press("designs-cancel");
             Press("save");
-            Assert.AreEqual("Design saved", Toast(), "Now it is known what goes");
+            yield return DesignStored();
             CollectionAssert.AreNotEqual(old, File.ReadAllBytes(_yard.DraftPath));
+            SpaceJunkyardTests.Submit(_root.Q("screen-toast").Q<Button>(className: "out"));
 
             WriteBrokenShip("damaged");
             Press("open");
@@ -307,6 +310,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("design-saved-delete");
                 yield return Seconds(Question.SettleSeconds);
                 Press("ask-yes");
+                yield return Within(4, () => Toast() == "Could not delete the design");
             }
             Assert.AreEqual("Could not delete the design", Toast());
             Assert.IsTrue(File.Exists(_yard.DraftPath));

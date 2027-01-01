@@ -23,6 +23,7 @@ namespace SpaceJunkyard.Presentation.Models
 
         // The stored state that did not make it into the flight. Until the next one is on its way.
         internal string Refused { get; private set; }
+        internal bool Awaiting => _coming != null;
 
         protected override void OnCreate()
         {

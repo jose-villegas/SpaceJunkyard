@@ -21,13 +21,19 @@ namespace SpaceJunkyard.World.Ships
             {
                 return false;
             }
+            return TryWrite(path, JsonUtility.ToJson(blueprint, true), out error);
+        }
+
+        internal static bool TryWrite(string path, string snapshot, out string error)
+        {
+            error = null;
             var draft = path + DraftSuffix;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
                 using (var stream = new FileStream(draft, FileMode.Create, FileAccess.Write))
                 {
-                    stream.Write(Encoding.UTF8.GetBytes(JsonUtility.ToJson(blueprint, true)));
+                    stream.Write(Encoding.UTF8.GetBytes(snapshot));
                     // Reach the disk before the swap, so a power cut cannot leave an empty save.
                     stream.Flush(true);
                 }

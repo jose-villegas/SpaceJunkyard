@@ -12,7 +12,7 @@ using UnityEngine.UIElements;
 namespace SpaceJunkyard.Presentation.App
 {
     // One menu for the whole game, opened with three fingers or backquote. Every screen brings its own cheats while it is
-    // shown. Nothing here is saved: cheats end with the game that is running.
+    // shown. Only the loading choices are kept between starts.
     internal static class GameCheats
     {
         // Lent while money is unlimited, and taken back after.
@@ -73,6 +73,27 @@ namespace SpaceJunkyard.Presentation.App
                 Diagnostic.Reading("game.speed", "Game", "Time speed", text => text.Append(Time.timeScale).Append('x')),
                 Diagnostic.Reading("game.words", "Game", "Language", () => LocalizerHost.Current?.Language.Code ?? ""));
             Menu.Register(QualityCheats.Rows().ToArray());
+            if (Debug.isDebugBuild)
+            {
+                Menu.Register(LoadingRows().ToArray());
+            }
+        }
+
+        private static IEnumerable<MenuEntry> LoadingRows()
+        {
+            const string group = "Loading";
+            const string allKey = "loading.all";
+            const string icon = "time";
+            var choices = new[] { "None", "1 s", "5 s", "Never", "Fails" };
+            var names = new[] { "Save file", "Part tables", "Ships", "Backdrop", "Sound", "Way in", "Running game", "Own save", "Design", "Delete" };
+            yield return new CheatRow(allKey, group, "All", icon).Dropdown("All", choices,
+                () => (int)LoadingSteps.Chosen(LoadingStep.SaveFile), index => LoadingSteps.ChooseAll((LoadingEffect)index));
+            foreach (var step in LoadingSteps.Steps)
+            {
+                var name = names[(int)step];
+                yield return new CheatRow($"loading.{step}", group, name, icon).Dropdown(name, choices,
+                    () => (int)LoadingSteps.Chosen(step), index => LoadingSteps.Choose(step, (LoadingEffect)index));
+            }
         }
 
         // Shows a screen's cheats until it is disposed. The one below comes back then.

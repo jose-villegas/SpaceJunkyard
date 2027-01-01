@@ -303,7 +303,8 @@ namespace SpaceJunkyard.Tests.Screens
 
         private void CheckBadges(PanelSize size, string where)
         {
-            var badges = Object.FindObjectsByType<UIDocument>().Where(document => document.rootVisualElement != null)
+            var badges = Object.FindObjectsByType<UIDocument>()
+                .Where(document => document.gameObject.scene == Camera.main.gameObject.scene && document.rootVisualElement != null)
                 .SelectMany(document => document.rootVisualElement.Query<PanelBadge>().ToList()).ToList();
             Assert.IsNotEmpty(badges);
             foreach (var badge in badges)
