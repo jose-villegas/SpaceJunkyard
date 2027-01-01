@@ -3,6 +3,7 @@
     <Style src="Signs.uss" />
     <Style src="Buttons.uss" />
     <Style src="Salvage.uss" />
+    <Style src="Fold.uss" />
     <Style src="Bars.uss" />
     <Style src="Readings.uss" />
     <Style src="PanelHead.uss" />

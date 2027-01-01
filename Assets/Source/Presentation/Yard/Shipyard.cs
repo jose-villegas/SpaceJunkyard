@@ -200,6 +200,7 @@ namespace SpaceJunkyard.Presentation.Yard
             ListenForHands();
             Refresh();
             _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
+            _touch.Locked += (control, _) => _hud.ExplainLocked(control);
             GameSound.StartAmbience();
             GameStore.OldGameChanged += ReportOldGame;
             ReportOldGame();
@@ -570,7 +571,7 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             else if (!HandSeat.TryCopies(_draft.Blueprint, _selected, _count, out var places) || !_draft.TryCopy(ref _selected, places))
             {
-                _hud.NotifyFull();
+                _hud.Notify("yard.full", MessageLevel.Warning);
                 return;
             }
             GameSound.Act(GameSound.Book.Place);
@@ -592,8 +593,14 @@ namespace SpaceJunkyard.Presentation.Yard
             Refresh();
         }
 
+        // Parts that still look for a place come first, so that one Undo brings them back too.
         private void AskReset()
         {
+            LetGo();
+            if (WaitsForTaps(AskReset) || !_draft.CanReset)
+            {
+                return;
+            }
             Ask(opener: "reset", text => new QuestionText
             {
                 Level = MessageLevel.Info,
@@ -644,7 +651,6 @@ namespace SpaceJunkyard.Presentation.Yard
                 return;
             }
             _hud.CommitName();
-            _hud.ShowVerdict();
             LetGo();
             if (WaitsForTaps(Launch))
             {
@@ -864,7 +870,6 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             Debug.LogWarning($"Could not delete {file.Path}: {error}", this);
             _hud.Notify("yard.deleteFailed", MessageLevel.Error);
-            _hud.RevealVerdict();
         }
 
         private void RefreshDesigns()

@@ -16,7 +16,7 @@
     height: 50px;
     margin: 4px 2px 0;
 }
-.frame-body .ship-command {
+.frame-body .cell {
     flex-grow: 1;
     flex-basis: 0;
     height: 50px;
@@ -24,26 +24,26 @@
     --kind: "none";
     background-color: rgba(0, 0, 0, 0);
 }
-.command-face {
+.cell-face {
     flex-grow: 1;
     align-items: center;
     justify-content: center;
     border-radius: var(--round-command);
 }
-.command-face > .sign {
+.cell-face > .sign {
     flex-shrink: 0;
     width: 18px;
     height: 18px;
 }
 /* Below its letters a line has room for tails that few of them have. Without that, sign and word stand in the middle. */
-.command-face > .unity-label {
+.cell-face > .unity-label {
     margin: 2px 0 -3px;
     padding: 0;
     white-space: nowrap;
     font-size: 13px;
     -unity-text-align: middle-center;
 }
-.compact.slim .command-face > .unity-label {
+.compact.slim .cell-face > .unity-label {
     font-size: 11px;
 }
 /* The lowest screens: 28 for the head, 99 for readings or commands, 48 for the foot. */
@@ -54,10 +54,10 @@
     height: 45px;
     margin-top: 3px;
 }
-.ship-open.ship-tight .ship-command {
+.ship-open.ship-tight .cell {
     height: 45px;
 }
-.ship-open.ship-tight .command-face {
+.ship-open.ship-tight .cell-face {
     border-radius: var(--round-button);
 }
 .ship-open.ship-tight .readings {
@@ -99,11 +99,11 @@
     height: 48px;
     margin: 0;
 }
-.ship-line .ship-command {
+.ship-line .cell {
     height: 48px;
     margin: 0;
 }
-.ship-line .command-face {
+.ship-line .cell-face {
     flex-grow: 0;
     align-self: center;
     width: 42px;
@@ -111,24 +111,24 @@
     margin: 3px 0 0;
     border-radius: var(--round-command-line);
 }
-.compact.narrow .ship-line .command-face {
+.compact.narrow .ship-line .cell-face {
     width: 37.5px;
     height: 37.5px;
     margin-top: 5.25px;
 }
 /* 2 from the end of the panel. */
-.compact.slim .ship-line .last-command > .command-face {
+.compact.slim .ship-line .last-command > .cell-face {
     align-self: flex-start;
 }
-.ship-line .command-face > .sign {
+.ship-line .cell-face > .sign {
     width: 22px;
     height: 22px;
 }
-.compact.narrow .ship-line .command-face > .sign {
+.compact.narrow .ship-line .cell-face > .sign {
     width: 20px;
     height: 20px;
 }
-.ship-line .command-face > .unity-label, .compact.slim .ship-line .command-face > .unity-label {
+.ship-line .cell-face > .unity-label, .compact.slim .ship-line .cell-face > .unity-label {
     display: none;
 }
 

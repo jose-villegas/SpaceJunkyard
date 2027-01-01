@@ -32,6 +32,7 @@ flowchart TB
 - **The tab depends on the screen alone,** never on words. It runs from the rocket to the end of the panel. A long name ends in dots. What the ship does gets smaller letters instead, down to 11 points, and to 9 only on screens narrower than 530.
 - **From one size to the next the clay slides** for 0.2 seconds (`PanelSlide`), with tab and picture, and turns round from where it is. Every curve of its edge keeps the panel's radius on the way. At rest nothing of that runs, and with less motion it is there at once.
 - **A switch between two pages fills its row** up to the icon. A groove means choose one, and what acts at once lies on the panel itself.
+- **[The yard](../Shipyard/Bench.md#panels) has the same icons and the same slide.**
 - **The choice is kept between games,** apart for small screens, which are narrower than 1,000 or lower than 560 points. Which page a panel is on (`PanelFrame`) is the same on every screen.
 - **One width for each side:** 206 points on screens narrower than 530, 276 on large ones, 236 in between. The left side has 224 on those in between that are narrower than 600 or lower than 320 (`PanelFrame.LeftSide`).
 - **Whoever came last has the room.** On a small phone an open ship panel becomes a line while there is a message, and a tap on the rocket brings it back (`ShipRoom`). Map and fleet share the right side in the same way (`FleetControls.MakeRoom`).

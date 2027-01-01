@@ -158,7 +158,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.IsTrue(IsSeen(Count() - 1), $"{first} is hidden");
                 Tap(second);
                 yield return Settle();
-                Assert.AreEqual("All systems fitted", Status(), $"{first} and {second}");
+                Assert.AreEqual("", Status(), $"{first} and {second}");
             }
         }
 
@@ -260,23 +260,12 @@ namespace SpaceJunkyard.Tests.Screens
             return ShipLaunchTests.Part(id, new Vector3(x, y, z), id == "drive.booster" ? Upright : Quaternion.identity);
         }
 
-        // The yard's bench, checked against the panels themselves: it meets each side panel that shows, and no panel or row
-        // of buttons covers it.
+        // The yard's bench, checked against the panels themselves: none covers it.
         private Rect FreeSpace()
         {
             var bench = Bench();
-            var tray = _root.Q("tray");
-            var design = _root.Q("design");
-            if (Shown(tray))
-            {
-                Assert.AreEqual(tray.worldBound.xMax, bench.xMin, 0.5f, "The bench starts at the tray");
-            }
-            if (Shown(design))
-            {
-                Assert.AreEqual(design.worldBound.xMin, bench.xMax, 0.5f, "The bench ends at the design panel");
-            }
             var inside = Rect.MinMaxRect(bench.xMin + 0.5f, bench.yMin + 0.5f, bench.xMax - 0.5f, bench.yMax - 0.5f);
-            foreach (var name in new[] { "tray", "design", "build", "history", "modes", "launch" })
+            foreach (var name in new[] { "parts", "edit", "tools", "design", "messages", "launch-panel" })
             {
                 var panel = _root.Q(name);
                 if (Shown(panel))

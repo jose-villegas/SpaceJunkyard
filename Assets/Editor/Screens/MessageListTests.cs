@@ -294,6 +294,7 @@ namespace SpaceJunkyard.Tests.Screens
             HoldBattery(other);
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();
             var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var reduced = UiMotion.Reduced;
             try
             {
                 UiMotion.Reduced = still;
@@ -308,6 +309,8 @@ namespace SpaceJunkyard.Tests.Screens
                 SpaceJunkyardTests.Submit(MessageIcon);
                 yield return Within(5, () => Said() == Flat);
                 yield return LayoutSettles();
+                var line = Lines().Single();
+                Assert.GreaterOrEqual(line.parent.layout.height, line.layout.height - 0.6f, "Its place is open");
                 selection.SetSingleton(new ShipSelection { Ship = ship });
                 yield return Within(5, () => Said() == Sold);
                 yield return LayoutSettles();
@@ -318,7 +321,7 @@ namespace SpaceJunkyard.Tests.Screens
             }
             finally
             {
-                UiMotion.Reduced = false;
+                UiMotion.Reduced = reduced;
                 commands.panelSettings.targetTexture = null;
                 Camera.main.targetTexture = null;
                 LeavePhone(null);

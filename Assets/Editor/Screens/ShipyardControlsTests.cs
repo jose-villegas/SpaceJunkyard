@@ -368,7 +368,7 @@ namespace SpaceJunkyard.Tests.Screens
                     yield return Within(10, () =>
                     {
                         var size = _root.panel.visualTree.layout.size;
-                        return Mathf.Abs(size.x / size.y - (float)shape.x / shape.y) < 0.01f && _root.Q("modes").worldBound.yMax <= size.y;
+                        return Mathf.Abs(size.x / size.y - (float)shape.x / shape.y) < 0.01f && _root.Q("tools").worldBound.yMax <= size.y;
                     });
                     foreach (var zoom in new[] { -30, 30 })
                     {
@@ -464,7 +464,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual("$0", _root.Q<Label>("cost").text);
             var moved = Part(index).Position;
             yield return Settle();
-            Assert.IsTrue(_root.Q("launch").ClassListContains("ready"), Status());
+            Assert.AreEqual("ready", Look(), Status());
             yield return null;
             grip = Arrow(1);
             Press("launch");
@@ -506,8 +506,6 @@ namespace SpaceJunkyard.Tests.Screens
                         CheckFit(_root.Q("launch"), where);
                         Assert.AreEqual(text.Get("yard.blend"), _root.Q<Button>("blend").tooltip, where);
                         Assert.Less(_root.Q("modes").worldBound.xMax, _root.Q("launch").worldBound.xMin, "Set apart");
-                        Assert.LessOrEqual(_root.Q("modes").worldBound.xMax, _root.Q("tray").worldBound.xMax + 0.5f,
-                            "The modes stay under the tray");
                         foreach (var each in Modes)
                         {
                             Tap(each);
@@ -516,7 +514,7 @@ namespace SpaceJunkyard.Tests.Screens
                             var tip = _root.Q<Label>("tool-tip");
                             Assert.AreEqual(text.Get("yard." + each), tip.text, where);
                             // On the bench beside the modes, clear of the tray above them.
-                            Assert.Greater(tip.worldBound.xMin, _root.Q("tray").worldBound.xMax, where);
+                            Assert.GreaterOrEqual(tip.worldBound.xMin, _root.Q("tools").worldBound.xMax, where);
                             Assert.IsFalse(tip.worldBound.Overlaps(_root.Q("modes").worldBound), where);
                             Assert.IsTrue(Inside(Bench(), tip.worldBound), $"{where}: {tip.worldBound} on {Bench()}");
                         }

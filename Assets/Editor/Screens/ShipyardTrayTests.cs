@@ -227,8 +227,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenTray();
             var pairs = new[]
             {
-                ("cost-row", "left-row"), ("cargo-row", "collect-row"), ("weight-row", "burn-row"),
-                ("energy-row", "charge-row")
+                ("cost-row", "left-row"), ("cargo-row", "collect-row"), ("energy-row", "charge-row")
             };
             var above = float.MinValue;
             foreach (var (first, second) in pairs)
@@ -236,7 +235,7 @@ namespace SpaceJunkyard.Tests.Screens
                 var (a, b) = (_root.Q(first).worldBound, _root.Q(second).worldBound);
                 Assert.AreEqual(a.y, b.y, 0.5f, $"{first} and {second} side by side");
                 Assert.LessOrEqual(a.xMax, b.xMin + 0.5f, first);
-                Assert.Greater(a.y, above, "Money, then haul, travel and power, from the top");
+                Assert.Greater(a.y, above, "Money, then haul and power, from the top");
                 above = a.y;
                 foreach (var tile in new[] { first, second })
                 {
@@ -250,11 +249,10 @@ namespace SpaceJunkyard.Tests.Screens
             var weight = _root.Q("weight-row");
             var burn = _root.Q("burn-row");
             var balance = _root.Q("balance");
-            Assert.AreEqual(weight.worldBound.width, burn.worldBound.width, 0.5f, "Equal travel columns");
-            Assert.AreEqual(_root.Q("weight").worldBound.yMin, _root.Q("burn").worldBound.yMin, 0.5f,
-                "The current weight and burn time line up");
+            Assert.AreEqual(weight.worldBound.width, burn.worldBound.width, 0.5f, "A row for each");
+            Assert.LessOrEqual(weight.worldBound.yMax, burn.worldBound.yMin + 0.5f, "The time follows from the weight");
             Assert.IsTrue(weight.Contains(balance), "Balance belongs to full weight");
-            Assert.IsTrue(Inside(weight.worldBound, balance.worldBound), "Balance fits in its column");
+            Assert.IsTrue(weight.worldBound.Contains(balance.worldBound.center), "Balance fits in its row");
         }
 
         [UnityTest]
@@ -310,7 +308,7 @@ namespace SpaceJunkyard.Tests.Screens
             }
         }
 
-        // Every card and the note about the hull stay whole and apart, on landscape screens and in every language.
+        // Every card and the note about the hull stay apart, on landscape screens and in every language. A lower panel slides.
         [UnityTest]
         public IEnumerator PartsPanelKeepsEveryCardAndTheHullNoteApart()
         {
@@ -338,7 +336,7 @@ namespace SpaceJunkyard.Tests.Screens
                             for (var i = 0; i < items.Count; i++)
                             {
                                 var where = $"{language.Code} at {shape}: {items[i].name}";
-                                Assert.IsTrue(inside.Contains(items[i].worldBound.min) && inside.Contains(items[i].worldBound.max),
+                                Assert.IsTrue(items[i].worldBound.xMin >= inside.xMin && items[i].worldBound.xMax <= inside.xMax,
                                     $"{where} {items[i].worldBound} is cut off by {inside}");
                                 for (var j = i + 1; j < items.Count; j++)
                                 {

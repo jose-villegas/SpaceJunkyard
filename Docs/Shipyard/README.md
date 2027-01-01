@@ -19,7 +19,7 @@ flowchart TB
 | What a part is, what it looks like, where it may stay | [Parts](Parts.md) |
 | What a design is worth, and what stops a launch | [Figures](#figures-of-a-design), [Launch](#what-stops-a-launch) |
 | Refits and files | [Refit](#refit), [Blueprints](#blueprints-and-files) |
-| Hands, keys, the view, the dock | [The bench](Bench.md) |
+| Hands, keys, panels, the view, the dock | [The bench](Bench.md) |
 | How clay is made | [Clay workshop](../Clay/) |
 
 ## Where it lives
@@ -29,7 +29,7 @@ flowchart TB
 | **The design**, without any screen | `ShipBlueprint`, `ShipDraft`, `ShipSpecs`, `ShipCatalog`, `Economy` |
 | **Judging it** | `ShipCheck` with `ShipAttachment`, `WingClearance` and `ShipBalance`; `FirstTrip`; `ShipInspection` |
 | **The scene** | `Shipyard`, one class in several files: hands, handles, refit, look, cheats |
-| **Panels** | `ShipyardHud`, `YardVerdict`, `PartsFilter`, `PartsCount`, `DesignList` |
+| **Panels** | `ShipyardHud`, `YardPanel`, `YardVerdict`, `MessageBox`, `PartsFilter`, `PartsCount`, `DesignList` |
 | **Files** | `ShipBlueprintFile` writes and reads, `ShipFile` lists |
 
 ## Figures of a design
@@ -49,7 +49,7 @@ flowchart TB
 - When a ship has engines but no balanced push, an error-coloured arrow shows the full-throttle line, with a short link from the ball to the closest point on that line. If opposing engines cancel, the ship would mainly twist, or a gap at full load would not explain the error, smaller arrows show what each engine is doing. These are construction guides: the launch check still decides whether one set of throttles and leans works at all four loads.
 - A balanced ship with several working engines gets an arrow from each engine's nose as well as the common arrow through the mass. Each engine arrow is proportional to the throttle used for its flame and points along the leaned push. With just one working engine, the common arrow suffices. A quiet hollow ring marks zero throttle. Opposed engines on an unbalanced ship instead show the directions they would push at full throttle.
 - The button beside full weight cycles between **when using tools**, **always** and **off**. The first state keeps the marks up while a part is held or selected, or while the balance error is shown. Tapping the error overrides Off until a settled check clears the balance error or the error is tapped again; the view turns to show a hidden gap or direction only on that tap. The preference is shared by the new-ship yard and refits. Marks sit above the clay and behind the handles and do not receive input.
-- Full weight and burn time share a row. In a refit, the previous weight appears above the current figures. The file buttons stay below the scrolling figures and messages, except on the smallest layouts, where they scroll with the figures.
+- Full weight and burn time have a row each. In a refit, the previous weight appears above the current one. The file buttons stay below the scrolling figures, except on the smallest layouts, where they scroll with them.
 
 `YardBalancePreview` reads the draft without changing its specs. It updates the centre as a held pose changes and omits loads that are not attached. It schedules at most one `ShipBalanceJob` for the preview and skips a search if the engines are unchanged and all four load centres moved less than 0.02 yard units since the last search. Released designs use the normal `ShipCheck` result.
 
@@ -68,21 +68,21 @@ A new game starts with $1,000, so it can have one of the two upgrades, not both.
 
 ## What stops a launch
 
-The worst reason decides what the button looks like. `ShipInspection.State` holds the order:
+`ShipInspection.State` holds the order of the reasons, the worst first:
 
-| Order | Reason | Known | Button |
+| Order | Reason | Known | Launch |
 |---|---|---|---|
-| 1 | **Not attached:** a part does not reach the hull, directly or through others. The yard shows it see-through | After the check | Grey, mistake |
-| 1 | **Solar wings have no room** for the mast or the panels | After the check | Grey, mistake |
-| 1 | **No balanced push:** no direction in which the engines push without turning the ship. Tanks and holds may be full or empty | After the check | Grey, mistake |
-| 2 | **Too expensive** | At once | Grey, money |
-| 3 | **Something is missing:** booster, tank, solar wing, collector or hold. The battery must hold two ignitions, 20 units | At once | Grey, incomplete |
-| 3 | **Not enough fuel.** A full tank has to do for the way to every pocket, and from every depot for a sale with a full hold and for a next pickup, each time with enough left to reach a depot (`FirstTrip`) | After the check | Grey, incomplete |
-| 3 | **A refit could not reach a depot** with the fuel and cargo aboard | After the check | Grey, incomplete |
+| 1 | **Not attached:** a part does not reach the hull, directly or through others. The yard shows it see-through | After the check | Grey |
+| 1 | **Solar wings have no room** for the mast or the panels | After the check | Grey |
+| 1 | **No balanced push:** no direction in which the engines push without turning the ship. Tanks and holds may be full or empty | After the check | Grey |
+| 2 | **Too expensive** | At once | Grey |
+| 3 | **Something is missing:** booster, tank, solar wing, collector or hold. The battery must hold two ignitions, 20 units | At once | Grey |
+| 3 | **Not enough fuel.** A full tank has to do for the way to every pocket, and from every depot for a sale with a full hold and for a next pickup, each time with enough left to reach a depot (`FirstTrip`) | After the check | Grey |
+| 3 | **A refit could not reach a depot** with the fuel and cargo aboard | After the check | Grey |
 | 4 | Still checking | | Dots |
 | 5 | None | | Green |
 
-- **The design panel lists every reason,** mistakes first (`YardVerdict`). The button only shows the worst.
+- **[Messages](Bench.md#panels) lists every reason,** the worst beside its icon (`YardVerdict`). Launch is only grey, and a press on it opens them.
 - **A missing engine partner is no mistake.** The balance is only reported once nothing else is missing, so a half-built ship is not called wrong.
 - **One check runs at a time**, on worker threads. A change stops the one under way, and only the newest design is judged. A part in hand is not checked until it is let go, and only shows by itself whether it holds.
 - **Launch may be pressed early.** The press waits for queued parts and the check. A design edit cancels it; placing parts already in the queue does not. Opening a question cancels a Launch that is waiting for parts.
@@ -153,6 +153,7 @@ Saved games keep designs of their own, apart from this file: see [Saved games](.
 | What a part carries along | `ShipCarryTests` |
 | Limits, large ships | `BigShipTests`, `LargerAreaTests` |
 | Files | `ShipBlueprintTests`, `ShipFileTests` |
+| Panels of the yard, their icons and answers | `ShipyardPanelTests.cs`, `ShipyardPartsRowTests.cs`, `ShipyardLaunchTests.cs` |
 | The yard as a player uses it | `ShipyardTests`, [one class in many files](../Setup/README.md#verify) |
 
 [Documentation](../) · [Parts](Parts.md) · [The bench](Bench.md) · [Clay workshop](../Clay/) · [Orbital salvage](../Salvage/)

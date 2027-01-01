@@ -58,6 +58,8 @@ namespace SpaceJunkyard.World.Ships
                 return _changed;
             }
         }
+        // Whether Reset would change anything. A new build goes back to its bare hull and keeps its name.
+        internal bool CanReset => _named ? Blueprint.Parts.Count > 1 : Changed;
         internal bool Full => Blueprint.Parts.Count >= ShipBlueprint.MaxParts;
 
         internal ShipDraft(ShipCatalog catalog, string name) : this(catalog, Bare(catalog.Hull(), Fit(name)))

@@ -62,70 +62,60 @@ namespace SpaceJunkyard.Tests.Screens
         }
 
         [UnityTest]
-        public IEnumerator MessagesPutErrorsFirstAndCountTheRest()
+        public IEnumerator MessagesPutErrorsFirst()
         {
             yield return new EnterPlayMode();
             yield return OpenRichYard(1000);
             yield return Settle();
             Assert.AreEqual("info warning", Levels(), "A bare hull is not wrong, only unfinished");
-            Assert.AreEqual("unfinished", Look());
+            Assert.AreEqual("refused", Look());
             var hud = Hidden<ShipyardHud>("_hud");
-            hud.Notify("yard.complete", MessageLevel.Info);
-            AssertShown("unfinished", "info", "All systems fitted", "+1");
+            hud.Notify("yard.full", MessageLevel.Warning);
+            Assert.AreEqual("No room for more parts", Toast());
+            Assert.AreEqual("info warning", Levels(), "An answer pushes nothing away");
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();
-            AssertShown("ready", "info", "All systems fitted");
+            AssertShown("ready", "", "");
 
             Judge(new ShipInspection { Missing = ShipNeeds.Drive });
-            AssertShown("unfinished", "warning", "Missing: Booster");
+            AssertShown("refused", "warning", "Missing: Booster");
             Judge(new ShipInspection { Missing = ShipNeeds.Balance });
-            AssertShown("wrong", "error", "No balanced push");
+            AssertShown("refused", "error", "No balanced push");
             Judge(new ShipInspection { Missing = ShipNeeds.Balance, Over = 150 });
-            AssertShown("wrong", "error warning", "No balanced push\n$150 over budget");
+            AssertShown("refused", "error warning", "No balanced push\n$150 over budget");
             Judge(new ShipInspection { Missing = ShipNeeds.Balance, WingsBlocked = true, Over = 150 });
-            AssertShown("wrong", "error error", "The solar wings need room to unfold\nNo balanced push", "+1");
+            AssertShown("refused", "error error warning", "The solar wings need room to unfold\nNo balanced push\n$150 over budget");
             Judge(new ShipInspection { Missing = ShipNeeds.Balance | ShipNeeds.Hold });
-            AssertShown("unfinished", "warning", "Missing: Hold");
+            AssertShown("refused", "warning", "Missing: Hold");
             Judge(new ShipInspection { Stranded = true });
-            AssertShown("unfinished", "warning", "Not enough fuel for a first trip");
+            AssertShown("refused", "warning", "Not enough fuel for a first trip");
             Judge(new ShipInspection { Dry = true });
-            AssertShown("unfinished", "warning", "Not enough fuel to reach a depot");
+            AssertShown("refused", "warning", "Not enough fuel to reach a depot");
             Judge(new ShipInspection { Over = 150 });
-            AssertShown("over", "warning", "$150 over budget");
-            Assert.AreEqual("-$150", _root.Q<Label>("launch-over").text);
+            AssertShown("refused", "warning", "$150 over budget");
             Judge(new ShipInspection { WingsBlocked = true });
-            AssertShown("wrong", "error", "The solar wings need room to unfold");
+            AssertShown("refused", "error", "The solar wings need room to unfold");
             Judge(Loosened(new ShipInspection()));
-            AssertShown("wrong", "error", "Not attached: Fuel tank");
+            AssertShown("refused", "error", "Not attached: Fuel tank");
 
             var all = Loosened(new ShipInspection { WingsBlocked = true, Over = 150, Missing = ShipNeeds.Drive });
             Judge(all);
-            AssertShown("wrong", "error error", "Not attached: Fuel tank\nThe solar wings need room to unfold", "+2");
+            AssertShown("refused", "error error warning warning", "Not attached: Fuel tank\nThe solar wings need room to unfold\n$150 over budget\nMissing: Booster");
             all.Loose = default;
             Judge(all);
-            AssertShown("wrong", "error warning", "The solar wings need room to unfold\n$150 over budget", "+1");
-
-            // The answer to a press comes first and keeps what is wrong in sight, but not what is only unfinished.
-            hud.Notify("yard.complete", MessageLevel.Info);
-            AssertShown("wrong", "info error", "All systems fitted\nThe solar wings need room to unfold", "+2");
-            Judge(new ShipInspection { Missing = ShipNeeds.Balance, Over = 150 });
-            AssertShown("wrong", "info error", "All systems fitted\nNo balanced push", "+1");
-            Judge(new ShipInspection { Over = 150 });
-            AssertShown("over", "info", "All systems fitted", "+1");
-            Assert.AreEqual("All systems fitted", _root.Q("more").parent.Q<Label>(className: "words").text, "The number is in sight");
+            AssertShown("refused", "error warning warning", "The solar wings need room to unfold\n$150 over budget\nMissing: Booster");
 
             // What failed is red in words. The ship itself is fine, and so is Launch.
             Judge(new ShipInspection());
             foreach (var key in new[] { "yard.saveFailed", "yard.openFailed", "yard.refused" })
             {
                 hud.Notify(key, MessageLevel.Error);
-                AssertShown("ready", "error", LocalizerHost.Current.Get(key));
+                AssertShown("ready", "", "");
+                Assert.AreEqual(LocalizerHost.Current.Get(key), Toast());
             }
-            hud.NotifyFull();
-            AssertShown("ready", "warning", "No room for more parts");
         }
 
-        // On a small phone the panel with the reasons starts folded, so Launch alone has to say it.
+        // With the messages put away, Launch alone has to say it.
         [UnityTest]
         public IEnumerator LaunchShowsThatAShipHasNoBalancedPushWhileItsPanelIsFolded()
         {
@@ -141,22 +131,19 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                if (_root.Q("design-toggle").ClassListContains("active"))
-                {
-                    Press("design-toggle");
-                }
-                AssertShown("unfinished", "warning", "Missing: Fuel tank");
+                yield return Shut("messages");
+                AssertShown("refused", "warning", "Missing: Fuel tank");
                 Tap("tank.standard");
                 yield return Settle();
                 yield return null;
-                Assert.IsFalse(_root.Q("design-toggle").ClassListContains("active"), "Folded");
-                Assert.AreEqual("wrong", Look());
-                Assert.AreEqual("octagon-x", _root.Q("launch-mark").resolvedStyle.backgroundImage.texture.name);
+                Assert.IsFalse(IsOpen("messages"), "Still put away");
+                Assert.AreEqual("refused", Look());
+                Assert.IsTrue(Shown(_root.Q("messages-state")), "Its badge");
                 Press("launch");
                 yield return Settle();
                 Assert.AreEqual(0, Launches());
-                Assert.IsTrue(_root.Q("design-toggle").ClassListContains("active"), "Shows the reason");
-                AssertShown("wrong", "error", "Push misses the centre of mass");
+                Assert.IsTrue(IsOpen("messages"), "Shows the reason");
+                AssertShown("refused", "error", "Push misses the centre of mass");
             }
             finally
             {
@@ -187,7 +174,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.AreEqual(usual, _root.Q<Label>("burn").text);
                 Gate.Set();
                 yield return Settle();
-                AssertShown("wrong", "error", "Push misses the centre of mass");
+                AssertShown("refused", "error", "Push misses the centre of mass");
                 Assert.AreEqual("-", _root.Q<Label>("burn").text);
                 Press("launch");
                 Assert.AreEqual(0, Launches());
@@ -196,7 +183,7 @@ namespace SpaceJunkyard.Tests.Screens
                 SelectPart("hold.standard");
                 Press("remove");
                 Assert.IsTrue(_yard.Checking);
-                AssertShown("unfinished", "warning", "Missing: Hold");
+                AssertShown("refused", "warning", "Missing: Hold");
                 Assert.AreEqual("-", _root.Q<Label>("burn").text);
             }
             finally
@@ -204,11 +191,11 @@ namespace SpaceJunkyard.Tests.Screens
                 Gate.Set();
             }
             yield return Settle();
-            AssertShown("unfinished", "warning", "Missing: Hold");
+            AssertShown("refused", "warning", "Missing: Hold");
             Press("undo");
             Press("undo");
             yield return Settle();
-            AssertShown("ready", "info", "All systems fitted");
+            AssertShown("ready", "", "");
             Assert.AreEqual(usual, _root.Q<Label>("burn").text);
 
             // In the hand a part changes nothing yet.
@@ -316,7 +303,7 @@ namespace SpaceJunkyard.Tests.Screens
                 HoldCheck(true);
                 SelectPart("hold.standard");
                 Press("blend");
-                AssertShown("ready", "info", "All systems fitted");
+                AssertShown("ready", "", "");
                 Assert.IsTrue(_yard.Checking);
                 var edited = Time.realtimeSinceStartup;
                 yield return null;
@@ -327,15 +314,15 @@ namespace SpaceJunkyard.Tests.Screens
                     return Look() == "checking";
                 });
                 Assert.Greater(Time.realtimeSinceStartup - edited, 0.25f, "Kept for a moment");
-                AssertShown("checking", "info", "Checking");
+                AssertShown("checking", "", "");
                 Gate.Set();
                 yield return Settle();
-                AssertShown("ready", "info", "All systems fitted");
+                AssertShown("ready", "", "");
 
                 // Another design says nothing about the last one, so nothing is kept.
                 HoldCheck(true);
                 OpenDesign(ShipBlueprintTests.Mochi());
-                AssertShown("checking", "info", "Checking");
+                AssertShown("checking", "", "");
                 Gate.Set();
                 yield return Settle();
 
@@ -345,7 +332,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("blend");
                 Assert.AreEqual("ready", Look());
                 Press("launch");
-                AssertShown("checking", "info", "Checking");
+                AssertShown("checking", "", "");
                 yield return null;
                 Assert.AreEqual(0, Launches());
                 // Changed again, so that nothing leaves.
@@ -366,7 +353,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return Within(5, () => Look() == "checking");
                 Gate.Set();
                 yield return Settle();
-                AssertShown("ready", "info", "All systems fitted");
+                AssertShown("ready", "", "");
 
                 // The same goes for a part held by its arrow.
                 OpenDesign(ShipBlueprintTests.Mochi());
@@ -408,15 +395,15 @@ namespace SpaceJunkyard.Tests.Screens
                 SelectPart("hold.standard");
                 Press("blend");
                 Press("undo");
-                AssertShown("ready", "info", "All systems fitted");
+                AssertShown("ready", "", "");
                 Press("undo");
                 Assert.AreEqual(1, Count(), "The bare hull is back");
                 // What it lacks is known without the check.
                 Assert.IsTrue(_yard.Checking);
-                Assert.AreEqual("unfinished", Look());
+                Assert.AreEqual("refused", Look());
                 Gate.Set();
                 yield return Settle();
-                Assert.AreEqual("unfinished", Look());
+                Assert.AreEqual("refused", Look());
             }
             finally
             {
@@ -438,12 +425,13 @@ namespace SpaceJunkyard.Tests.Screens
                 OpenDesign(loose);
                 Press("launch");
                 Press("save");
+                AssertShown("checking", "", "");
                 yield return DesignStored();
                 Gate.Set();
                 yield return Settle();
                 yield return null;
                 Assert.AreEqual(0, Launches());
-                AssertShown("wrong", "error", "Not attached: Fuel tank");
+                AssertShown("refused", "error", "Not attached: Fuel tank");
             }
             finally
             {
@@ -451,7 +439,7 @@ namespace SpaceJunkyard.Tests.Screens
             }
         }
 
-        // Launch keeps its size and its word clear of the icon and the amount, in every language and state.
+        // Launch keeps its size and its word whole, in every language and state.
         [UnityTest]
         public IEnumerator LaunchKeepsItsPlaceInEveryStateAndLanguage()
         {
@@ -493,78 +481,6 @@ namespace SpaceJunkyard.Tests.Screens
             }
         }
 
-        // The reason a ship stays is not under a soft edge, on the smallest phone with the largest letters.
-        [UnityTest]
-        public IEnumerator ReasonsStayClearOfTheSoftEdges()
-        {
-            yield return new EnterPlayMode();
-            yield return OpenRichYard(1000);
-            OpenDesign(ShipBlueprintTests.Mochi());
-            yield return Settle();
-            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            var text = (Localizer)LocalizerHost.Current;
-            try
-            {
-                var hud = Hidden<ShipyardHud>("_hud");
-                var details = _root.Q<ScrollView>("details");
-                var whole = 0;
-                foreach (var size in new[] { 100, 130 })
-                {
-                    UiSize.Choose(size);
-                    yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                    yield return Open("design");
-                    foreach (var language in text.Set.All)
-                    {
-                        text.Use(language);
-                        Judge(new ShipInspection { WingsBlocked = true });
-                        details.scrollOffset = Vector2.zero;
-                        hud.ShowReasons();
-                        yield return null;
-                        yield return null;
-                        yield return null;
-                        var words = _root.Q<Label>(className: "words").worldBound;
-                        var clear = details.contentViewport.worldBound;
-                        var state = $"{language.Code} at {size} %: {words} in {clear}";
-                        foreach (var edge in new[] { "fade-top", "fade-bottom" })
-                        {
-                            var fade = details.Q(className: edge);
-                            if (fade.ClassListContains("shown"))
-                            {
-                                clear.yMin = edge == "fade-top" ? fade.worldBound.yMax : clear.yMin;
-                                clear.yMax = edge == "fade-bottom" ? fade.worldBound.yMin : clear.yMax;
-                            }
-                        }
-                        var box = _root.Q("status").worldBound;
-                        if (box.height <= clear.height)
-                        {
-                            Assert.IsTrue(box.yMin >= clear.yMin - 0.5f && box.yMax <= clear.yMax + 0.5f, $"The box {box}, {state}, clear {clear}");
-                        }
-                        Assert.GreaterOrEqual(words.yMin, clear.yMin - 0.5f, $"{state}, clear {clear}");
-                        // One taller than that shows from its first line, and slides.
-                        if (words.height <= clear.height + 0.5f)
-                        {
-                            Assert.LessOrEqual(words.yMax, clear.yMax + 0.5f, $"{state}, clear {clear}");
-                            whole++;
-                        }
-
-                        // The longest answer to a press, alone with the number of reasons behind it.
-                        Judge(new ShipInspection { Over = 150, Missing = ShipNeeds.Drive });
-                        hud.Notify("yard.refused", MessageLevel.Error);
-                        yield return null;
-                        yield return null;
-                        CheckNumber($"{language.Code} at {size} %");
-                    }
-                }
-                Debug.Log($"{whole} reasons whole in sight");
-                Assert.GreaterOrEqual(whole, 2 * text.Set.All.Count() - 2, "Nearly every reason is whole in sight");
-            }
-            finally
-            {
-                text.Use(text.Source);
-                LeavePhone(saved);
-            }
-        }
-
         // Words and icons read on what is behind them, and nothing is brighter than white.
         [UnityTest]
         public IEnumerator StateColoursAreReadable()
@@ -580,27 +496,24 @@ namespace SpaceJunkyard.Tests.Screens
                 Judge(ship);
                 yield return null;
                 yield return null;
-                var face = PaletteTests.Face(launch);
+                var face = PaletteTests.Face(launch.Q(className: "cell-face"));
                 faces.Add(face);
-                AssertReadable(launch.resolvedStyle.color, face, $"{ship.State}: the word");
+                AssertReadable(launch.Q(className: "cell-word").resolvedStyle.color, face, $"{ship.State}: the word");
                 if (ship.Checking)
                 {
                     Assert.IsTrue(_root.Q<WaitingDots>("launch-checking").Moving, "Dots while it is checked");
-                    AssertReadable(_root.Q(className: "dot").resolvedStyle.backgroundColor, face, "The dots");
+                    AssertReadable(_root.Q("launch-checking").Q(className: "dot").resolvedStyle.backgroundColor, face, "The dots");
                 }
-                else
+                if (ship.Ready || ship.Checking)
                 {
-                    AssertReadable(_root.Q("launch-mark").resolvedStyle.unityBackgroundImageTintColor, face, $"{ship.State}: the icon");
-                    Assert.IsNotNull(_root.Q("launch-mark").resolvedStyle.backgroundImage.texture, $"{ship.State}: no icon");
+                    Assert.IsFalse(Shown(_root.Q("messages")), $"{ship.State}: nothing to say");
+                    continue;
                 }
-                if (ship.Over > 0)
-                {
-                    AssertReadable(_root.Q("launch-over").resolvedStyle.color, face, "The amount");
-                }
-                var panel = PaletteTests.Face(_root.Q("status"));
-                AssertReadable(_root.Q(className: "words").resolvedStyle.color, panel, $"{ship.State}: the message");
-                AssertReadable(_root.Q(className: "mark").resolvedStyle.unityBackgroundImageTintColor, panel, $"{ship.State}: its icon");
-                Assert.IsNotNull(_root.Q(className: "mark").resolvedStyle.backgroundImage.texture, $"{ship.State}: no icon before the message");
+                var hollow = PaletteTests.Face(_root.Q("news"));
+                var said = _root.Q("status").Q(className: "message");
+                AssertReadable(said.Q(className: "words").resolvedStyle.color, hollow, $"{ship.State}: the message");
+                AssertReadable(said.Q(className: "mark").resolvedStyle.unityBackgroundImageTintColor, hollow, $"{ship.State}: its icon");
+                Assert.IsNotNull(said.Q(className: "mark").resolvedStyle.backgroundImage.texture, $"{ship.State}: no icon before the message");
             }
             Assert.AreEqual(3, faces.Count, "Green, dry and the usual blue");
         }
@@ -627,44 +540,18 @@ namespace SpaceJunkyard.Tests.Screens
             Hidden<ShipyardHud>("_hud").Judge(_yard.Draft, ship);
         }
 
-        private void AssertShown(string look, string levels, string words, string more = "")
+        private void AssertShown(string look, string levels, string words)
         {
-            Assert.AreEqual((look, levels, words, more), (Look(), Levels(), Status(), _root.Q<Label>("more").text));
+            Assert.AreEqual((look, levels, words), (Look(), Levels(), Status()));
         }
 
         private void CheckLaunch(string where)
         {
-            var launch = _root.Q<Button>("launch");
-            var word = launch.contentRect;
-            // Best fit shrinks from the first of these sizes down to the last.
-            var needs = launch.MeasureTextSize(launch.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
-            Assert.LessOrEqual(needs.x * 12 / 17, word.width + 0.5f, $"{where}: the word");
-            Assert.AreEqual(launch.layout.width / 2, word.center.x, 0.6f, $"{where}: in the middle");
-            Assert.LessOrEqual(_root.Q("launch-mark").layout.xMax, word.xMin, $"{where}: the icon");
-            var amount = _root.Q<Label>("launch-over");
-            if (amount.resolvedStyle.display != DisplayStyle.None)
-            {
-                Assert.GreaterOrEqual(amount.layout.xMin, word.xMax - 0.5f, $"{where}: the amount {amount.text}");
-                var figures = amount.MeasureTextSize(amount.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
-                Assert.LessOrEqual(figures.x * 11 / 14, amount.contentRect.width + 0.5f, $"{where}: the amount {amount.text}");
-            }
-        }
-
-        // The number stands in the box beside the only message, and neither is cut.
-        private void CheckNumber(string where)
-        {
-            var words = _root.Q<Label>(className: "words");
-            var more = _root.Q<Label>("more");
-            Assert.AreEqual(("+2", words.parent), (more.text, more.parent), where);
-            Assert.LessOrEqual(words.worldBound.xMax, more.worldBound.xMin + 0.5f, $"{where}: beside the words");
-            var box = _root.Q("status").worldBound;
-            Assert.IsTrue(more.worldBound.xMax <= box.xMax + 0.5f && more.worldBound.yMax <= box.yMax + 0.5f, $"{where}: {more.worldBound} in {box}");
-            foreach (var label in new[] { words, more })
-            {
-                var room = label.contentRect;
-                var needs = label.MeasureTextSize(label.text, room.width + 0.5f, VisualElement.MeasureMode.AtMost, 0, VisualElement.MeasureMode.Undefined);
-                Assert.IsTrue(needs.x <= room.width + 1 && needs.y <= room.height + 1, $"{where}: {label.text} needs {needs} in {room}");
-            }
+            var face = _root.Q("launch").Q(className: "cell-face");
+            var word = face.Q<Label>();
+            var needs = word.MeasureTextSize(word.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+            Assert.LessOrEqual(needs.x, word.contentRect.width + 1, $"{where}: the word is whole");
+            Assert.IsTrue(Inside(face.worldBound, word.worldBound), $"{where}: {word.worldBound} in {face.worldBound}");
         }
 
         private static void AssertReadable(Color ink, Color paper, string what)

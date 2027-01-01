@@ -15,7 +15,7 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests.Screens
 {
-    // How the filter, the cards and the buttons of the chosen part come and go. What they are counts at once.
+    // How the filter and the cards come and go, and the sign of the join turns. What they are counts at once.
     public partial class ShipyardTests
     {
         [Test]
@@ -102,61 +102,22 @@ namespace SpaceJunkyard.Tests.Screens
         }
 
         [UnityTest]
-        public IEnumerator TheButtonsOfAPartGrowOutOfThePanel()
+        public IEnumerator TheSignOfTheJoinTurnsWithThePart()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
             LoadMochi();
             yield return Settle();
-            var actions = _root.Q("actions");
             Hold(1);
-            yield return null;
-            yield return null;
-            Assert.IsTrue(Shown(_root.Q("remove")));
-            Assert.That(actions.resolvedStyle.scale.value.x, Is.GreaterThanOrEqualTo(0.4f).And.LessThan(1));
-            Assert.AreEqual(Box(actions).xMin, actions.worldBound.xMin, 0.1f, "They stay at the panel");
-            Assert.AreEqual(Box(actions).height, Hidden<ShipyardHud>("_hud").Actions.height - 3, 0.1f, "A name avoids all of them at once");
-            yield return Rested();
-            Assert.AreEqual(StyleKeyword.Null, actions.style.scale.keyword);
-
-            // Another part: they stand where they are, and only the sign of the join turns.
             Press("blend");
             yield return Rested();
             Assert.AreEqual(1, _root.Q("joins-hard").resolvedStyle.opacity, 0.01f);
             Hold(2);
-            Assert.AreEqual(StyleKeyword.Null, actions.style.scale.keyword);
             yield return null;
             yield return null;
-            Assert.AreEqual(StyleKeyword.Null, actions.style.scale.keyword);
             Assert.Less(_root.Q("joins-soft").resolvedStyle.opacity, 1, "Turning");
             yield return Rested();
             Assert.AreEqual(1, _root.Q("joins-soft").resolvedStyle.opacity, 0.01f);
-
-            // On their way out they are gone for a finger.
-            var place = _root.Q("remove").worldBound.center;
-            Hold(-1);
-            yield return null;
-            Assert.AreNotSame(_root.Q("remove"), _root.panel.Pick(place));
-            Assert.IsFalse(_root.Q("remove").focusable || _root.Q("blend").focusable, "And for the keys");
-            Assert.AreEqual(Rect.zero, Hidden<ShipyardHud>("_hud").Actions);
-            yield return Rested();
-            Assert.IsFalse(Shown(actions));
-            Assert.AreEqual(StyleKeyword.Null, actions.style.scale.keyword);
-
-            // And they go as they stood. Only the hull has no join, so there it is grey to the end.
-            foreach (var (part, face) in new[] { (1, "button"), (2, "chosen"), (0, "locked") })
-            {
-                Hold(part);
-                yield return Seconds(0.6f);
-                AssertColour(PaletteTests.Named(face), PaletteTests.Face(_root.Q("blend")), $"Part {part}");
-                Hold(-1);
-                yield return null;
-                while (Shown(actions))
-                {
-                    AssertColour(PaletteTests.Named(face), PaletteTests.Face(_root.Q("blend")), $"Part {part}, leaving");
-                    yield return null;
-                }
-            }
         }
 
         // On the small phone they come in place of the cards. A finger may be quicker than they grow.
@@ -171,7 +132,7 @@ namespace SpaceJunkyard.Tests.Screens
                 UiMotion.Reduced = reduced;
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                yield return Open("tray");
+                yield return Open("parts");
                 var slot = _root.Q("filter-tanks").parent;
                 // Whoever slides off, or loses the finger, has chosen nothing.
                 foreach (var end in new[] { TouchPhase.Moved, TouchPhase.Canceled })
@@ -188,12 +149,14 @@ namespace SpaceJunkyard.Tests.Screens
                     Assert.IsEmpty(Chosen(), $"{end}: nothing was chosen");
                     Press("parts-filter");
                     yield return Rested();
+                    yield return PressesRest();
                     AssertFilterButton(PartKind.None);
                 }
                 yield return ShowFirst("parts-filter", slot);
                 Assert.AreNotEqual(StyleKeyword.Null, _root.Q("filter-options").style.opacity.keyword, "On their way");
                 Tap(Box(slot).max - Vector2.one * 4);
                 yield return Rested();
+                yield return PressesRest();
                 AssertFilterButton(PartKind.Tanks);
                 Assert.AreEqual(1, Count());
             }
@@ -204,58 +167,6 @@ namespace SpaceJunkyard.Tests.Screens
             }
 
             IEnumerable<string> Chosen() => _root.Q("filter-options").Query<Button>(className: "active").ToList().Select(each => each.name);
-        }
-
-        // Drawn small at first, they have their full size for a finger, and nothing of it goes through to the ship.
-        [UnityTest]
-        public IEnumerator TheButtonsOfAPartCanBeTappedBeforeTheyHaveGrown([Values(false, true)] bool reduced)
-        {
-            yield return new EnterPlayMode();
-            yield return OpenYard();
-            LoadMochi();
-            yield return Settle();
-            var (actions, blend, remove) = (_root.Q("actions"), _root.Q("blend"), _root.Q("remove"));
-            var reached = 0;
-            _root.Q("space").RegisterCallback<PointerDownEvent>(_ => reached++, TrickleDown.TrickleDown);
-            try
-            {
-                UiMotion.Reduced = reduced;
-                var count = Count();
-                foreach (var end in new[] { TouchPhase.Moved, TouchPhase.Canceled })
-                {
-                    yield return Grow();
-                    var place = Lower();
-                    Touch(0, place, TouchPhase.Began);
-                    yield return null;
-                    Leave(place, end);
-                    yield return Rested();
-                    Assert.AreEqual(count, Count(), $"{end}: nothing was removed");
-                    Assert.AreEqual(1, Hidden<int>("_selected"));
-                }
-                yield return Grow();
-                var soft = blend.ClassListContains("active");
-                Tap(new Vector2(Box(blend).xMax - 4, Box(blend).yMin + 4));
-                Assert.AreNotEqual(soft, blend.ClassListContains("active"), "Join");
-                yield return Grow();
-                Tap(Lower());
-                Assert.AreEqual(count - 1, Count(), "Remove");
-                Assert.AreEqual(0, reached, "The ship heard nothing");
-            }
-            finally
-            {
-                UiMotion.Reduced = false;
-            }
-
-            Vector2 Lower() => Box(remove).max - Vector2.one * 4;
-
-            IEnumerator Grow()
-            {
-                Hold(-1);
-                yield return Rested();
-                Hold(1);
-                yield return Within(1, () => Shown(remove));
-                Assert.IsTrue(reduced || actions.resolvedStyle.scale.value.x < 0.8f, "Still small");
-            }
         }
 
         // Opens the choices, until the first frame that shows them.
@@ -276,25 +187,6 @@ namespace SpaceJunkyard.Tests.Screens
                 return;
             }
             Touch(0, place, end);
-        }
-
-        [UnityTest]
-        public IEnumerator ATapOnRemoveOnlyClosesTheFilter()
-        {
-            yield return new EnterPlayMode();
-            yield return OpenYard();
-            LoadMochi();
-            Hold(1);
-            yield return Rested();
-            var count = Count();
-            Press("parts-filter");
-            yield return Rested();
-            Tap("remove");
-            yield return Rested();
-            Assert.IsFalse(Shown(_root.Q("filter-options")));
-            Assert.AreEqual(count, Count());
-            Tap("remove");
-            Assert.AreEqual(count - 1, Count());
         }
 
         // What was under the finger is gone with the first tap. A second one there does not reach what comes to light, but one
@@ -324,45 +216,35 @@ namespace SpaceJunkyard.Tests.Screens
             Press("parts-filter");
             yield return Rested();
             reached = 0;
-            foreach (var (name, taken) in new[] { ("filter-tanks", 0), ("remove", 1) })
-            {
-                var left = Count() - taken;
-                var place = _root.Q(name).worldBound.center;
-                Tap(place);
-                yield return null;
-                Tap(place + Vector2.one * 5);
-                Assert.AreEqual(left, Count(), name);
-                Assert.AreEqual(0, reached, name);
-                yield return Rested();
-                Tap(place);
-                Assert.AreEqual(1, reached, $"{name}: later it is a tap like any other");
-                Hold(1);
-                yield return Rested();
-                reached = 0;
-            }
+            var left = Count();
+            var place = _root.Q("filter-tanks").worldBound.center;
+            Tap(place);
+            yield return null;
+            Tap(place + Vector2.one * 5);
+            Assert.AreEqual((left, 0), (Count(), reached));
+            yield return Rested();
+            Tap(place);
+            Assert.AreEqual(1, reached, "Later it is a tap like any other");
         }
 
-        // The first of the two lets the part go, and Join and Remove with it, but it did not press either of them.
+        // A press that is only meant to put the choices away must not cost a part.
         [UnityTest]
-        public IEnumerator ADoubleTapBetweenJoinAndRemoveLooksAtTheHullAgain()
+        public IEnumerator ATapOnRemoveOnlyClosesTheFilter()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
             LoadMochi();
             Hold(1);
             yield return Rested();
-            var middle = Hidden<Vector3>("_pivot");
-            Hands("Pan", new Vector2(40, 40));
-            yield return null;
-            Assert.AreNotEqual(middle, Hidden<Vector3>("_pivot"));
-            var gap = (Box(_root.Q("blend")).center + Box(_root.Q("remove")).center) / 2;
-            Assert.AreSame(_root.Q("space"), _root.panel.Pick(gap));
-            Tap(gap);
-            yield return null;
-            Assert.AreEqual(-1, Hidden<int>("_selected"));
-            Tap(gap);
-            yield return null;
-            Assert.AreEqual(middle, Hidden<Vector3>("_pivot"));
+            var count = Count();
+            Press("parts-filter");
+            yield return Rested();
+            Tap(_root.Q("remove").worldBound.center);
+            yield return Rested();
+            Assert.IsFalse(Shown(_root.Q("filter-options")));
+            Assert.AreEqual(count, Count());
+            Tap(_root.Q("remove").worldBound.center);
+            Assert.AreEqual(count - 1, Count());
         }
 
         [UnityTest]
@@ -416,28 +298,23 @@ namespace SpaceJunkyard.Tests.Screens
             var shelf = _root.Q("shelf");
             var options = _root.Q("filter-options");
             var slot = _root.Q("filter-tanks").parent;
-            var actions = _root.Q("actions");
             try
             {
                 UiMotion.Reduced = true;
                 foreach (var open in new[] { true, false })
                 {
                     Press("parts-filter");
-                    Hold(open ? 1 : -1);
                     yield return null;
                     Assert.That(options.resolvedStyle.opacity, Is.LessThan(1));
-                    Assert.That(actions.resolvedStyle.opacity, Is.LessThan(1));
                     for (var i = 0; i < 6; i++)
                     {
                         Assert.AreEqual(StyleKeyword.Null, shelf.style.translate.keyword);
                         Assert.AreEqual(StyleKeyword.Null, slot.style.scale.keyword);
-                        Assert.AreEqual(StyleKeyword.Null, actions.style.scale.keyword);
                         yield return null;
                     }
                     yield return Rested();
                     AssertStill(shelf, slot, options);
                     Assert.AreEqual(open, Shown(options));
-                    Assert.AreEqual(open, Shown(actions));
                 }
             }
             finally

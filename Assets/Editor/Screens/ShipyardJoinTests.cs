@@ -121,7 +121,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Settle();
             yield return null;
             Assert.AreEqual(0, Launches(), "Undo cancels a waiting launch");
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
         }
 
         [UnityTest]
@@ -152,7 +152,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Settle();
             yield return null;
             Assert.AreEqual(0, Launches(), "The launch was for the soft ship");
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             Press("undo");
             Assert.AreEqual(ClayJoin.Soft, Part(1).Join, "One step");
 
@@ -188,14 +188,14 @@ namespace SpaceJunkyard.Tests.Screens
                 new Vector3(0.5f, -0.14f, 1.27f + 0.55f + PartJoinTests.Gap);
             OpenDesign(ship);
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             SelectPart("tank.standard");
             Press("blend");
             yield return AssertRejected("Not attached: Fuel tank");
             Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
             Press("blend");
             yield return Settle();
-            Assert.IsTrue(_root.Q("launch").ClassListContains("ready"));
+            Assert.AreEqual("ready", Look());
         }
 
         [UnityTest]

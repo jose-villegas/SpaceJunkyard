@@ -78,7 +78,7 @@ namespace SpaceJunkyard.Tests.Screens
                     CheckFlightPanels(resources, camera, tracker.TrackedEntity, where + ", stopped");
                     if (screen.Item1 != "Desktop")
                     {
-                        CheckFingers(strip, where + ", stopped");
+                        CheckFingers(strip, where + ", stopped", inFlight: true);
                     }
                     yield return OpenTime(false);
                     var badge = _root.Q("time-stopped").worldBound;
