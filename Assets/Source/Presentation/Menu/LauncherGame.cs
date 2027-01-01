@@ -51,6 +51,7 @@ namespace SpaceJunkyard.Presentation.Menu
         private bool _shipsAllowed;
         private bool _shipsFailed;
         private bool _wayFailed;
+        private LoadingSign.Job _opening;
         // Until it is known what is stored and whether the player has it in a save.
         private bool _searching;
         private double _since;
@@ -64,7 +65,7 @@ namespace SpaceJunkyard.Presentation.Menu
         // In real time. A test need not wait for it.
         internal Func<double> Clock { private get; set; } = () => Time.realtimeSinceStartupAsDouble;
 
-        private bool ContinueReady => _fleet is { Ready: true };
+        private bool ContinueReady => _partsReady && _shipsAllowed && _fleet is { Ready: true };
         // Without a file there is nothing to ask about.
         private bool NewGameReady => _partsReady && (!_searching || _late || (_stored == null && !_mayHold));
 
@@ -87,6 +88,7 @@ namespace SpaceJunkyard.Presentation.Menu
                 BuildShips();
             }
             GoOn();
+            FinishOpening();
         }
 
         private void EnterGame()
@@ -101,6 +103,7 @@ namespace SpaceJunkyard.Presentation.Menu
             _wayFailed = false;
             _partsReady = PartLibrary.Loaded && (!Debug.isDebugBuild || LoadingSteps.Chosen(LoadingStep.PartTables) == LoadingEffect.None);
             _screen = new CancellationTokenSource();
+            _opening = LoadingSign.StartLoading();
             _wanted = Way.None;
             _mayHold = GameStore.MayHoldGame;
             FindGame();
@@ -130,6 +133,8 @@ namespace SpaceJunkyard.Presentation.Menu
             _screen.Cancel();
             _screen.Dispose();
             StopCoroutine(_rest);
+            _opening?.Dispose();
+            _opening = null;
             _wanted = Way.None;
             _fleet?.Dispose();
             _fleet = null;
@@ -142,6 +147,8 @@ namespace SpaceJunkyard.Presentation.Menu
             _search = new CancellationTokenSource();
             var ct = _search.Token;
             _stored = null;
+            _fleet?.Dispose();
+            _fleet = null;
             _shipsAllowed = _shipsFailed = false;
             _unsaved = _unread = _late = false;
             _searching = true;
@@ -350,8 +357,26 @@ namespace SpaceJunkyard.Presentation.Menu
             ButtonLock.Set(_menu, false);
         }
 
+        private void FinishOpening()
+        {
+            if (_opening == null || !GameOpening.PartsFailed && (!_partsReady || _searching ||
+                _fleet != null && !ContinueReady && !_shipsFailed))
+            {
+                return;
+            }
+            _opening.End(!GameOpening.PartsFailed && !_unread && !_shipsFailed && !_refused);
+            _opening = null;
+        }
+
         private async void EnterScene(string scene, Action enter)
         {
+            if (_leaving)
+            {
+                return;
+            }
+            using var way = LoadingSign.StartLoading();
+            _opening?.End(true);
+            _opening = null;
             Leave();
             var token = _screen.Token;
             try
@@ -366,10 +391,18 @@ namespace SpaceJunkyard.Presentation.Menu
                     return;
                 }
                 _search.Cancel();
+                var flight = scene == SceneNames.SampleScene ? Loading : null;
                 enter();
-                SceneManager.LoadSceneAsync(scene);
+                await SceneManager.LoadSceneAsync(scene);
+                var exit = Application.exitCancellationToken;
+                await Awaitable.NextFrameAsync(exit);
+                while (flight is { Awaiting: true, Refused: null })
+                {
+                    await Awaitable.NextFrameAsync(exit);
+                }
+                way.End(flight?.Refused == null);
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            catch (OperationCanceledException) when (token.IsCancellationRequested || Application.exitCancellationToken.IsCancellationRequested)
             {
                 // The launcher has gone.
             }

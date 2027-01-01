@@ -1,0 +1,72 @@
+#sign-position {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    width: 32px;
+    height: 48px;
+    --work-ink: rgb(255, 244, 214);
+}
+.work-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 24px;
+    transition: top 0.25s;
+}
+.work-image, #sign-position .waiting-dots {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    left: 5px;
+}
+.work-image {
+    top: 5px;
+}
+.loading-image {
+    background-image: url("Icons/load-hourglass.svg");
+}
+.saving-image {
+    background-image: url("Icons/save-disk.svg");
+}
+#sign-position .badge {
+    top: -4px;
+    left: 22px;
+    right: auto;
+    background-color: var(--badge);
+}
+#sign-position .badge.well .badge-sign {
+    -unity-background-image-tint-color: var(--done);
+}
+.work-word {
+    position: absolute;
+    left: 41px;
+    top: 5px;
+    height: 22px;
+    margin: 0;
+    padding: 0;
+    color: var(--work-ink);
+    font-size: 15px;
+    white-space: nowrap;
+    -unity-text-align: middle-left;
+}
+#sign-position .waiting-dots {
+    top: 27px;
+    transition: translate 0.25s;
+}
+#sign-position .dot {
+    background-color: var(--work-ink);
+}
+#sign-glow {
+    position: absolute;
+    top: 0;
+    left: 0;
+    background-image: url("Icons/loading-glow.png");
+    -unity-background-image-tint-color: rgb(8, 11, 29);
+    -unity-slice-right: 62;
+    -unity-slice-bottom: 62;
+    -unity-slice-scale: 1.21;
+    transition: width 0.25s, height 0.25s;
+}
+#sign-position.still .work-row, #sign-position.still .waiting-dots, #sign-glow.still {
+    transition-duration: 0s;
+}

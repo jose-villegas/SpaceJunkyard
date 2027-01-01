@@ -135,8 +135,8 @@ namespace SpaceJunkyard.Presentation.App
             var flight = _flight;
             try
             {
-                Report(await LoadingSteps.Write(LoadingStep.RunningGame, () => GameStore.Auto.SaveAsync(save),
-                    LoadingSteps.RefusedWrite), flight);
+                Report(await LoadingSign.Save(false, () => LoadingSteps.Write(LoadingStep.RunningGame,
+                    () => GameStore.Auto.SaveAsync(save), LoadingSteps.RefusedWrite), problem => problem == null), flight);
             }
             catch (Exception problem)
             {

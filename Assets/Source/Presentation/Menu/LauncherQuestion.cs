@@ -80,8 +80,8 @@ namespace SpaceJunkyard.Presentation.Menu
             OwnSaveResult result;
             try
             {
-                result = await LoadingSteps.Write(LoadingStep.OwnSave, () => GameStore.Own.SaveAsync(stored.Save, _catalog),
-                    OwnSaveResult.Failed);
+                result = await LoadingSign.Save(true, () => LoadingSteps.Write(LoadingStep.OwnSave,
+                    () => GameStore.Own.SaveAsync(stored.Save, _catalog), OwnSaveResult.Failed), answer => answer == OwnSaveResult.Done);
             }
             catch (Exception problem)
             {
@@ -137,9 +137,9 @@ namespace SpaceJunkyard.Presentation.Menu
 
         private void OpenYard()
         {
-            _question.KeepCovered();
             EnterScene(SceneNames.Shipyard, () =>
             {
+                _question.KeepCovered();
                 if (_keeps)
                 {
                     GameStore.Auto.Refuse();

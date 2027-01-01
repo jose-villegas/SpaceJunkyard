@@ -129,6 +129,7 @@ namespace SpaceJunkyard.Presentation.Menu
             StartStep(FacePictures.Begin);
             StartStep(PictureQuality.Apply);
             StartStep(UiSize.Begin);
+            LoadingSign.Begin();
             StartStep(GameHaptics.Begin);
             StartStep(whole ? GameSound.Begin : GameSound.BeginSilent);
             if (whole)

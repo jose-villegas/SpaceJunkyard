@@ -103,13 +103,17 @@ namespace SpaceJunkyard.Presentation.App
                     continue;
                 }
 #endif
-                var settings = document.panelSettings;
-                if (settings != null && Own.TryAdd(settings, settings.scale))
-                {
-                    Panels.Add(settings);
-                }
+                Track(document.panelSettings);
             }
             Apply();
+        }
+
+        internal static void Track(PanelSettings settings)
+        {
+            if (settings != null && Own.TryAdd(settings, settings.scale))
+            {
+                Panels.Add(settings);
+            }
         }
 
         // The panel settings are shared assets. In the editor they get their own size back after Play Mode.
