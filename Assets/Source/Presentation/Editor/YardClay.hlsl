@@ -4,7 +4,10 @@ float3 clayPath; // mean free path of red, green and blue; 0: light turns back r
 
 static const float ClaySkin = .0001, ClayFaint = .02;
 static const uint FirstWalks = 8; // for each path of the camera; later places need only one
+static const uint ClayTurns = 16; // steps at a time; every other path waits for the longest of its group
 static const uint OnClay = 0, InClay = 1, LeavesClay = 2;
+
+float3 clayDensity() { return 1 / max(clayPath, 1e-5); }
 
 // How much of the light goes on at each turn, for a deep flat piece to give back just this paint (Kulla and Conty 2017,
 // even scattering). Paint stays the colour one sees.
@@ -48,43 +51,39 @@ ClayWalk beginWalk(Point inside, inout uint seed)
     return walk;
 }
 
-// A few steps of the walk; it may go on in the next dispatch. No step is longer than the way to the nearest surface, so one
-// look at the shapes is enough for each. A flight that is cut short there simply goes on, which changes nothing about it.
-void walkInClay(inout ClayWalk walk, float3 paint, inout uint seed)
+// One step of the walk, never longer than the way to the nearest surface, so one look at the shapes is enough. A flight
+// that is cut short there simply goes on, which changes nothing about it.
+void walkInClay(inout ClayWalk walk, float3 density, float3 turns, inout uint seed)
 {
-    float3 density = 1 / max(clayPath, 1e-5), turns = clayTurns(paint);
-    [loop] for (uint i = 0; i < 48 && walk.where == InClay && !walk.lost; ++i)
+    uint solid;
+    float d = nearest(walk.at, solid);
+    if (d >= 0)
     {
-        uint solid;
-        float d = nearest(walk.at, solid);
-        if (d >= 0)
-        {
-            walk.where = LeavesClay;
-            break;
-        }
-        float room = max(-d, ClaySkin);
-        // One colour chooses the way. Dividing by the chance that any of them would have chosen it keeps all three right.
-        float3 share = walk.throughput / max(1e-20, dot(walk.throughput, 1));
-        float pick = roll(seed);
-        float chosen = pick < share.x ? density.x : pick < share.x + share.y ? density.y : density.z;
-        float flight = -log(max(1e-12, 1 - roll(seed))) / chosen;
-        if (flight >= room)
-        {
-            float3 left = exp(-density * room);
-            walk.at += walk.way * room;
-            walk.throughput *= left / dot(share, left);
-            continue;
-        }
-        float3 ends = density * exp(-density * flight);
-        walk.at += walk.way * flight;
-        walk.throughput *= turns * ends / dot(share, ends);
-        walk.way = around(float3(0, 0, 1), 1 - 2 * roll(seed), 6.2831853 * roll(seed));
-        float most = max(walk.throughput.x, max(walk.throughput.y, walk.throughput.z));
-        // Late, or dark clay turns grainy: few walks would stand for all the others.
-        if (most < ClayFaint)
-        {
-            if (roll(seed) * ClayFaint >= most) walk.lost = 1;
-            walk.throughput *= ClayFaint / max(1e-20, most);
-        }
+        walk.where = LeavesClay;
+        return;
+    }
+    float room = max(-d, ClaySkin);
+    // One colour chooses the way. Dividing by the chance that any of them would have chosen it keeps all three right.
+    float3 share = walk.throughput / max(1e-20, dot(walk.throughput, 1));
+    float pick = roll(seed);
+    float chosen = pick < share.x ? density.x : pick < share.x + share.y ? density.y : density.z;
+    float flight = -log(max(1e-12, 1 - roll(seed))) / chosen;
+    if (flight >= room)
+    {
+        float3 left = exp(-density * room);
+        walk.at += walk.way * room;
+        walk.throughput *= left / dot(share, left);
+        return;
+    }
+    float3 ends = density * exp(-density * flight);
+    walk.at += walk.way * flight;
+    walk.throughput *= turns * ends / dot(share, ends);
+    walk.way = around(float3(0, 0, 1), 1 - 2 * roll(seed), 6.2831853 * roll(seed));
+    float most = max(walk.throughput.x, max(walk.throughput.y, walk.throughput.z));
+    // Late, or dark clay turns grainy: few walks would stand for all the others.
+    if (most < ClayFaint)
+    {
+        if (roll(seed) * ClayFaint >= most) walk.lost = 1;
+        walk.throughput *= ClayFaint / max(1e-20, most);
     }
 }

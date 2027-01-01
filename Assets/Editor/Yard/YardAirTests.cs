@@ -246,6 +246,9 @@ namespace SpaceJunkyard.Tests.Yard
             shader.SetBuffer(kernel, "picture", picture);
             shader.SetBuffer(kernel, "unfinished", Buffer(Pixels, YardPictureBake.PathStride));
             shader.SetBuffer(kernel, "activePaths", active);
+            var tiles = Buffer(1, sizeof(uint));
+            tiles.SetData(new uint[1]);
+            shader.SetBuffer(kernel, "openTiles", tiles);
             shader.SetVector("camera", new Vector4(0.1f, 0, 0.2f / YardPictureBake.TileWidth, 0.1f / YardPictureBake.TileHeight));
             shader.SetInt("pixelStart", 0);
             shader.SetInt("pixelCount", Pixels);

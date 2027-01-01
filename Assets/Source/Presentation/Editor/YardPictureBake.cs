@@ -54,9 +54,9 @@ namespace SpaceJunkyard.Presentation.Editor
         internal const int TileHeight = 64;
         // The size of PathWork in YardTrace.compute. With another one the paths come back as nonsense, which YardAirTests shows.
         internal const int PathStride = 284;
-        private const int PathBatch = 4;
-        // Half a tile. Cheap places must not grow the work until the next dense one takes far too long.
-        private const int MostPixels = 4096;
+        private const int PathBatch = 8;
+        // Traced together at most. Cheap places must not grow the work until the next dense one takes far too long.
+        private const int MostTiles = 4;
         private const string Pilot = "pilot";
         private const string Final = "final";
         private const int TransferBytes = 256 * 1024;
@@ -120,6 +120,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string PreviewFlag = "preview";
         private const string ActivePaths = "activePaths";
         private const string Unfinished = "unfinished";
+        private const string OpenTiles = "openTiles";
         private readonly List<GraphicsBuffer> _owned = new();
         private readonly ComputeShader _shader;
         private readonly YardGpuPacer _pacer;
@@ -127,7 +128,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private readonly int _width, _height, _tile, _tileCount, _pixelStride;
         private readonly bool _preview, _keepKey;
         private readonly int _trace, _noise, _color, _key;
-        private readonly GraphicsBuffer _picture, _colors, _shares, _losses, _variance, _unfinished, _active;
+        private readonly GraphicsBuffer _picture, _colors, _shares, _losses, _variance, _unfinished, _active, _open;
 
         internal byte[] Color { get; private set; }
         internal byte[] Key { get; private set; }
@@ -145,8 +146,9 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 var pixels = _width * _height;
                 _picture = Allocate(pixels, _pixelStride);
-                _unfinished = Allocate(_tile, PathStride);
-                _active = Allocate(_tile / Group, sizeof(uint));
+                _unfinished = Allocate(MostTiles * _tile, PathStride);
+                _active = Allocate(MostTiles * _tile / Group, sizeof(uint));
+                _open = Allocate(_tileCount, sizeof(uint));
                 _colors = Allocate(pixels, sizeof(uint));
                 _shares = Allocate(keepKey ? pixels / HalfArea : 1, sizeof(uint));
                 _losses = Allocate((pixels + Group - 1) / Group, Marshal.SizeOf<float2>());
@@ -257,25 +259,17 @@ namespace SpaceJunkyard.Presentation.Editor
 
         private IEnumerable<YardGpuWork> Preview()
         {
-            _shader.SetFloat(SampleWeight, 1f / PreviewSamples);
-            for (var tile = 0; tile < _tileCount; ++tile)
+            foreach (var request in TraceTiles(Enumerable.Repeat(PreviewSamples, _tileCount).ToArray(), 0))
             {
-                foreach (var request in TraceTile(tile, 0, PreviewSamples))
-                {
-                    yield return request;
-                }
+                yield return request;
             }
         }
 
         private IEnumerable<YardGpuWork> Bake()
         {
-            _shader.SetFloat(SampleWeight, PilotShare / PilotSamples);
-            for (var tile = 0; tile < _tileCount; ++tile)
+            foreach (var request in TraceTiles(Enumerable.Repeat(PilotSamples, _tileCount).ToArray(), 0))
             {
-                foreach (var request in TraceTile(tile, 0, PilotSamples))
-                {
-                    yield return request;
-                }
+                yield return request;
             }
             Debug.Log("Yard sampling pilot complete.");
             var variance = new float[_tileCount];
@@ -290,53 +284,77 @@ namespace SpaceJunkyard.Presentation.Editor
             }
             var counts = SampleBudget(variance);
             Debug.Log("Yard sampling variance read back; starting the final path pass.");
-            var total = 0;
-            var most = 0;
-            for (var tile = 0; tile < _tileCount; ++tile)
+            foreach (var request in TraceTiles(counts, PilotSamples))
             {
-                var samples = counts[tile];
-                total += samples;
-                most = math.max(most, samples);
-                // The pilot always has the same share. Its result cannot acquire more weight by asking for fewer paths.
-                _shader.SetFloat(SampleWeight, (1 - PilotShare) / (samples - PilotSamples));
-                foreach (var request in TraceTile(tile, PilotSamples, samples))
+                yield return request;
+            }
+            Debug.Log($"Yard sampling: {counts.Average():F1} paths per pixel on average, {counts.Max()} in the noisiest tiles.");
+        }
+
+        // All tiles that are not saved yet, those with equally many paths together. Few pixels would leave the card waiting: each
+        // dispatch takes as long as its longest path, however many others are traced beside it.
+        private IEnumerable<YardGpuWork> TraceTiles(int[] ends, int start)
+        {
+            var pilot = start == 0;
+            var open = new List<int>(ends.Length);
+            for (var tile = 0; tile < ends.Length; ++tile)
+            {
+                var saved = _checkpoint?.Read(pilot, tile, ends[tile]);
+                if (saved == null)
+                {
+                    open.Add(tile);
+                    continue;
+                }
+                var started = Stopwatch.GetTimestamp();
+                _picture.SetData(saved, 0, tile * _tile, saved.Length);
+                yield return Read(_picture, _pixelStride, tile * _tile * _pixelStride, started);
+            }
+            if (open.Count == 0)
+            {
+                yield break;
+            }
+            // Keeps the order of the picture among equals.
+            var order = open.OrderBy(tile => ends[tile]).ToArray();
+            _open.SetData(order);
+            for (var first = 0; first < order.Length;)
+            {
+                var end = ends[order[first]];
+                var count = 1;
+                while (count < MostTiles && first + count < order.Length && ends[order[first + count]] == end)
+                {
+                    ++count;
+                }
+                _pacer.Enter($"{(pilot ? Pilot : Final)} tile {order[first]} of {_tileCount}");
+                foreach (var request in TraceTogether(first * _tile, count * _tile, start, end))
                 {
                     yield return request;
                 }
+                for (var i = first; i < first + count && _checkpoint != null; ++i)
+                {
+                    var tile = order[i];
+                    yield return Read(_picture, _tile * _pixelStride, tile * _tile * _pixelStride, Stopwatch.GetTimestamp(),
+                        request => _checkpoint.Save(pilot, tile, end, request.GetData<YardSavedPixel>().ToArray()));
+                }
+                first += count;
             }
-            Debug.Log($"Yard sampling: {total / (float)_tileCount:F1} paths per pixel on average, {most} in the noisiest tiles.");
         }
 
-        private IEnumerable<YardGpuWork> TraceTile(int tile, int start, int end)
+        private IEnumerable<YardGpuWork> TraceTogether(int first, int pixels, int start, int end)
         {
-            var first = tile * _tile;
-            var pilot = start == 0;
-            _pacer.Enter($"{(pilot ? Pilot : Final)} tile {tile} of {_tileCount}");
-            var saved = _checkpoint?.Read(pilot, tile, end);
-            if (saved != null)
-            {
-                var started = Stopwatch.GetTimestamp();
-                _picture.SetData(saved, 0, first, saved.Length);
-                yield return Read(_picture, _pixelStride, first * _pixelStride, started);
-                yield break;
-            }
+            // The pilot always has the same share. Its result cannot acquire more weight by asking for fewer paths.
+            _shader.SetFloat(SampleWeight, _preview ? 1f / PreviewSamples : start == 0 ? PilotShare / PilotSamples : (1 - PilotShare) / (end - start));
             // The size is measured anew for every few paths, so a slow place shrinks the work while it is still being traced.
             for (var sample = start; sample < end; sample += PathBatch)
             {
-                for (var offset = 0; offset < _tile;)
+                for (var offset = 0; offset < pixels;)
                 {
-                    var count = _pacer.Units(YardGpuStage.Trace, math.min(MostPixels, _tile - offset));
+                    var count = _pacer.Units(YardGpuStage.Trace, pixels - offset);
                     foreach (var request in TraceSlice(first + offset, count, sample, math.min(PathBatch, end - sample)))
                     {
                         yield return request;
                     }
                     offset += count;
                 }
-            }
-            if (_checkpoint != null)
-            {
-                yield return Read(_picture, _tile * _pixelStride, first * _pixelStride, Stopwatch.GetTimestamp(),
-                    request => _checkpoint.Save(pilot, tile, end, request.GetData<YardSavedPixel>().ToArray()));
             }
         }
 
@@ -513,6 +531,7 @@ namespace SpaceJunkyard.Presentation.Editor
             _shader.SetBuffer(_trace, PictureBuffer, _picture);
             _shader.SetBuffer(_trace, Unfinished, _unfinished);
             _shader.SetBuffer(_trace, ActivePaths, _active);
+            _shader.SetBuffer(_trace, OpenTiles, _open);
             _shader.SetBuffer(_noise, PictureBuffer, _picture);
             _shader.SetBuffer(_noise, NoiseBuffer, _variance);
             _shader.SetBuffer(_color, PictureBuffer, _picture);

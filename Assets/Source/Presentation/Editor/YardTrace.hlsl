@@ -40,7 +40,7 @@ struct Light
 };
 
 struct Glass { float3 color; int strong; };
-struct Cell { uint start, end; float gap; };
+struct Cell { uint start, end; };
 // normal has the prints of fingers on it, face has not.
 struct Point { float3 at, normal, paint, face; int glass; };
 struct Pixel
@@ -204,6 +204,10 @@ float3 partPaint(Part part, float3 p)
     return color;
 }
 
+// How far around a shape its cells reach. Rays find their way without them, so only what touches a place counts there.
+static const float CellReach = .05; // as in YardBuffers.cs
+
+// The way to the surface, below zero inside. Farther out than CellReach it says only that nothing is near.
 float nearest(float3 p, out uint solid)
 {
     solid = 0;
@@ -212,7 +216,7 @@ float nearest(float3 p, out uint solid)
     if (far > -.01) return far + 1;
     int3 index = int3(q);
     Cell cell = cells[(index.z * dimensions.y + index.y) * dimensions.x + index.x];
-    float best = cell.gap;
+    float best = CellReach;
     for (uint k = cell.start; k < cell.end; ++k)
     {
         uint id = members[k];
@@ -439,14 +443,16 @@ PathState startPath(Point p, float3 view)
     return state;
 }
 
-// Goes on with the walks in the clay. True once all are done; then the path leaves where one of them did.
+// Goes on with the walks in the clay, one right after the other, and perhaps in the next dispatch. True once all are done;
+// then the path leaves where one of them did.
 bool doneInClay(inout PathState state, inout uint seed)
 {
     ClayWalks walks = state.walks;
     uint most = state.depth == 0 ? FirstWalks : 1;
-    [loop] for (uint i = 0; i < 3 && walks.count < most; ++i)
+    float3 density = clayDensity(), turns = clayTurns(state.p.paint);
+    [loop] for (uint i = 0; i < ClayTurns && walks.count < most; ++i)
     {
-        walkInClay(walks.now, state.p.paint, seed);
+        walkInClay(walks.now, density, turns, seed);
         if (walks.now.where == InClay && !walks.now.lost) continue;
         if (!walks.now.lost)
         {

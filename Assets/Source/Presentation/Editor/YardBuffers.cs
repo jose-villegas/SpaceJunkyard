@@ -23,9 +23,9 @@ namespace SpaceJunkyard.Presentation.Editor
         private const int Whole = -1;
         private const int CellMargin = 2;
         private const int GridEnd = 4;
-        private const byte Widest = 60;
         private const int GridCellLimit = 12_000_000;
-        private const float CellDistance = 0.98f;
+        // As in YardTrace.hlsl.
+        private const float CellReach = 0.05f;
         private const string SolidsBuffer = "solids";
         private const string PlacesBuffer = "places";
         private const string ShapesBuffer = "shapes";
@@ -285,7 +285,6 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 Fill(lists, _solids[i], (uint)i);
             }
-            var gaps = Measure(lists, Dimensions);
             var cells = new List<Cell>(lists.Length);
             var members = new List<uint>();
             for (var i = 0; i < lists.Length; ++i)
@@ -295,15 +294,15 @@ namespace SpaceJunkyard.Presentation.Editor
                 {
                     members.AddRange(lists[i]);
                 }
-                cells.Add(new Cell { Start = start, End = members.Count, Gap = CellDistance + math.max(0, gaps[i] - 1) });
+                cells.Add(new Cell { Start = start, End = members.Count });
             }
             return (cells, members);
         }
 
         private void Fill(List<uint>[] lists, Solid s, uint id)
         {
-            var first = math.max(0, (int3)(s.At - s.Reach - Low - 1));
-            var last = math.min(Dimensions - 1, (int3)(s.At + s.Reach - Low + 1));
+            var first = math.max(0, (int3)(s.At - s.Reach - Low - CellReach));
+            var last = math.min(Dimensions - 1, (int3)(s.At + s.Reach - Low + CellReach));
             for (var z = first.z; z <= last.z; ++z)
             {
                 for (var y = first.y; y <= last.y; ++y)
@@ -314,49 +313,6 @@ namespace SpaceJunkyard.Presentation.Editor
                         (lists[index] ??= new List<uint>()).Add(id);
                     }
                 }
-            }
-        }
-
-        // The separable chessboard distance, capped so an empty cell never jumps over occupied ground.
-        private static byte[] Measure(List<uint>[] lists, int3 size)
-        {
-            var gaps = new byte[lists.Length];
-            for (var i = 0; i < lists.Length; ++i)
-            {
-                gaps[i] = lists[i] == null ? Widest : (byte)0;
-            }
-            var strides = new int3(1, size.x, size.x * size.y);
-            const int Axes = 3;
-            for (var axis = 0; axis < Axes; ++axis)
-            {
-                var stride = strides[axis];
-                var count = size[axis];
-                var line = new byte[count];
-                for (var start = 0; start < gaps.Length; ++start)
-                {
-                    if (start / stride % count == 0)
-                    {
-                        MeasureLine(gaps, start, stride, line);
-                    }
-                }
-            }
-            return gaps;
-        }
-
-        private static void MeasureLine(byte[] gaps, int start, int stride, byte[] line)
-        {
-            for (var k = 0; k < line.Length; ++k)
-            {
-                line[k] = gaps[start + k * stride];
-            }
-            for (var k = 0; k < line.Length; ++k)
-            {
-                var best = (int)line[k];
-                for (var j = math.max(0, k - best + 1); j < math.min(line.Length, k + best); ++j)
-                {
-                    best = math.min(best, math.max(line[j], math.abs(j - k)));
-                }
-                gaps[start + k * stride] = (byte)best;
             }
         }
 
@@ -479,7 +435,6 @@ namespace SpaceJunkyard.Presentation.Editor
         private struct Cell
         {
             public int Start, End;
-            public float Gap;
         }
     }
 }

@@ -20,6 +20,8 @@ struct PathWork
 
 RWStructuredBuffer<PathWork> unfinished;
 RWStructuredBuffer<uint> activePaths;
+// The tiles that are still to be traced. pixelStart counts along them, so one dispatch can take pixels of several.
+StructuredBuffer<uint> openTiles;
 
 uint raySeed(uint2 xy, bool followUp)
 {
@@ -104,8 +106,9 @@ void addSample(inout Pixel pixel, PathWork work, bool pilot)
 
 bool advancePaths(uint lane)
 {
-    uint index = pixelStart + lane, tileArea = tileWide * tileHigh;
-    uint2 xy = tilePixel(index / tileArea, index % tileArea);
+    uint tileArea = tileWide * tileHigh, place = pixelStart + lane, tile = openTiles[place / tileArea];
+    uint index = tile * tileArea + place % tileArea;
+    uint2 xy = tilePixel(tile, place % tileArea);
     bool pilot = sampleStart < pilotSamples, followUp = !pilot && pilotSamples != 0;
     uint first = followUp ? sampleStart - pilotSamples : sampleStart;
     PathWork work = (PathWork)0;
