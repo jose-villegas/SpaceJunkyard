@@ -70,8 +70,9 @@ namespace SpaceJunkyard.Tests.Menu
                 SpaceJunkyardTests.Submit(menu.Q<Button>("play"));
                 yield return Until(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
                 Assert.AreSame(overlay, Object.FindAnyObjectByType<LoadingSign>().GetComponent<UIDocument>());
+                now = 2.1;
                 yield return Until(() => loading.Q<PanelBadge>().style.display.value == DisplayStyle.Flex);
-                now = 1.7;
+                now = 2.4;
                 yield return Capture("loading-check-in-the-yard", overlay);
                 now = 3.1;
                 yield return Until(() => Preferences.Store.Has(LoadingSeen));

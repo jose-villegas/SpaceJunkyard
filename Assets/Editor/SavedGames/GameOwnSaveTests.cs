@@ -424,6 +424,33 @@ namespace SpaceJunkyard.Tests.SavedGames
             }
         }
 
+        [UnityTest]
+        public IEnumerator AFailedStartupStepSaysWhyAndLeavesSettingsUsable([Values] bool parts)
+        {
+            yield return new EnterPlayMode();
+            var previous = Preferences.Store;
+            Preferences.Store = new SessionPreferences();
+            GameStore.Use(_disk = new StubbornBackend());
+            Store(Take(Flying()), GameSaves.Version);
+            LoadingSteps.Choose(parts ? LoadingStep.PartTables : LoadingStep.Ships, LoadingEffect.Fails);
+            try
+            {
+                yield return OpenMenu();
+                var button = parts ? "play" : "continue";
+                yield return new WaitUntil(() => !_home.Q<Button>(button).enabledSelf && !Waits(button),
+                    System.TimeSpan.FromSeconds(4), () => Assert.Fail("A failed step left its button waiting."));
+                Assert.AreEqual("Couldn't be loaded", _home.Q<Label>(button + "-reason").text);
+                Assert.AreEqual(!parts, _home.Q<Button>("play").enabledSelf);
+                var menu = _home.panel.visualTree;
+                SpaceJunkyardTests.Submit(_home.Q<Button>("settings"));
+                Assert.AreEqual(DisplayStyle.Flex, menu.Q("sheet").style.display.value);
+            }
+            finally
+            {
+                Preferences.Store = previous;
+            }
+        }
+
         // Its answer comes only after the player was told that the save is kept, and then a new game must not write over it.
         [UnityTest]
         public IEnumerator AfterTenSecondsANewGameGoesOnAndTheSaveStays([Values] bool answersInTheQuestion)
