@@ -1,6 +1,7 @@
 // The air of the hall: thin, even dust in a box along the axes of the yard, which ends without a surface at its faces.
 // Everything here counts light once: lamps are only ever sampled, and a path that meets one by chance adds nothing.
 float3 airLow, airHigh;
+float airClear; // radius of the ball around the ship that has no air in it; 0: none
 float2 airTurn; // cosine and sine of the yard's turn against the view
 float airScattering, airAbsorption, airForward;
 uint glowRays, glowCount;
@@ -10,13 +11,20 @@ struct Glow { float3 at; float reach, area, flux; };
 StructuredBuffer<Glow> glows;
 
 // A piece of a ray that lies in the air. mass is the chance to scatter in it, or 1 where a flight may also end behind it.
-struct Span { float3 from, way; float near, far, mass; };
+// From clearNear to clearFar it crosses the clear ball.
+struct Span { float3 from, way; float near, far, mass, clearNear, clearFar; };
 
 float airDensity() { return airScattering + airAbsorption; }
 
 float3 intoYard(float3 v)
 {
     return float3(airTurn.x * v.x - airTurn.y * v.z, v.y, airTurn.y * v.x + airTurn.x * v.z);
+}
+
+// How much of the way to t lies in the air.
+float airWay(Span span, float t)
+{
+    return t - span.near - (clamp(t, span.clearNear, span.clearFar) - span.clearNear);
 }
 
 bool inAir(inout Span span)
@@ -27,14 +35,24 @@ bool inAir(inout Span span)
     float3 a = (airLow - from) / way, b = (airHigh - from) / way, first = min(a, b), last = max(a, b);
     span.near = max(span.near, max(first.x, max(first.y, first.z)));
     span.far = min(span.far, min(last.x, min(last.y, last.z)));
-    return span.far > span.near;
+    span.clearNear = span.clearFar = span.far;
+    if (span.far <= span.near) return false;
+    float middle = -dot(span.from, span.way);
+    float3 off = span.from + span.way * middle;
+    float inside = airClear * airClear - dot(off, off);
+    if (inside > 0)
+    {
+        span.clearNear = clamp(middle - sqrt(inside), span.near, span.far);
+        span.clearFar = clamp(middle + sqrt(inside), span.near, span.far);
+    }
+    return airWay(span, span.far) > 0;
 }
 
 // How much light is left after this way.
 float clearAir(float3 from, float3 way, float far)
 {
-    Span span = {from, way, 0, far, 1};
-    return inAir(span) ? exp(-airDensity() * (span.far - span.near)) : 1;
+    Span span = {from, way, 0, far, 1, 0, 0};
+    return inAir(span) ? exp(-airDensity() * airWay(span, span.far)) : 1;
 }
 
 // Henyey-Greenstein, for the cosine between the ways the light goes before and after.
@@ -113,7 +131,7 @@ float byAngle(Span span, Angles a, float u)
 
 float flightDensity(Span span, float t)
 {
-    return airDensity() * exp(-airDensity() * (t - span.near)) / span.mass;
+    return airDensity() * exp(-airDensity() * airWay(span, t)) / span.mass;
 }
 
 // The light of a rectangle that one place in the air sends along the ray, for each unit of its way.
@@ -218,6 +236,8 @@ float3 lampsInAir(Span span, bool byAngles, float often, float flight, inout uin
         float3 at = kind == 0 ? lights[chosen].at : glows[chosen].at;
         Angles angles = anglesOf(span, at);
         float t = byAngles ? byAngle(span, angles, roll(seed)) : flight;
+        // Nothing scatters in the clear ball.
+        if (t > span.clearNear && t < span.clearFar) continue;
         p = span.from + span.way * t;
         // The chance that the other way would have chosen this lamp.
         float otherSum = 0, otherGive = 0;
@@ -242,7 +262,7 @@ float3 lampsInAir(Span span, bool byAngles, float often, float flight, inout uin
             flightDensity(span, t) * (byAngles ? other : mine);
         float3 light = kind == 0 ? rectangleInAir(lights[chosen], p, span.way, rectangleSample(seed))
             : glowInAir(chosen, p, span.way, seed);
-        result += light * (exp(-left * (t - span.near)) / density);
+        result += light * (exp(-left * airWay(span, t)) / density);
     }
     return result;
 }
@@ -253,12 +273,14 @@ struct Flight { float3 light; float t; uint ends; };
 Flight throughAir(Span span, inout uint seed)
 {
     Flight flight;
-    float length = span.far - span.near;
+    float length = airWay(span, span.far);
     // A thin span seldom gets its own place near a lamp. The density above knows how often.
     float often = span.mass < 1 ? 1 : clamp(4 * airScattering * length, .05, 1);
     float3 byAngles = 0, byFlight = 0;
     if (roll(seed) <= often) byAngles = lampsInAir(span, true, often, 0, seed);
     flight.t = span.near - log(max(1e-12, 1 - roll(seed) * span.mass)) / airDensity();
+    // The clear ball does not count as a way through air.
+    if (flight.t > span.clearNear) flight.t += span.clearFar - span.clearNear;
     if (span.mass < 1) flight.t = min(flight.t, span.far);
     flight.ends = flight.t <= span.far ? 1 : 0;
     if (flight.ends) byFlight = lampsInAir(span, false, often, flight.t, seed);

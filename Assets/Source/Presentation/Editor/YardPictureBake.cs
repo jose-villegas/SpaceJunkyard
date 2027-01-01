@@ -12,22 +12,32 @@ using Debug = UnityEngine.Debug;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
-    // The air of a yard as the tracing needs it. Without a yard's Air nothing scatters.
-    internal readonly struct YardAirBox
+    // What light goes through in a yard, as the tracing needs it. Without Air and Clay it only meets surfaces.
+    internal readonly struct YardMedia
     {
         internal readonly float3 Low, High;
         internal readonly float Turn, Scattering, Absorption, Forward;
+        internal readonly float3 Clay;
+        // Radius of the ball around the ship without air.
+        internal readonly float Clear;
 
-        internal YardAirBox(float3 low, float3 high, float turn, float scattering, float absorption, float forward) =>
-            (Low, High, Turn, Scattering, Absorption, Forward) = (low, high, turn, scattering, absorption, forward);
+        internal YardMedia(float3 low, float3 high, float turn, float scattering, float absorption, float forward,
+            float3 clay = default, float clear = 0) =>
+            (Low, High, Turn, Scattering, Absorption, Forward, Clay, Clear) =
+            (low, high, turn, scattering, absorption, forward, clay, clear);
 
-        internal YardAirBox(YardDefinition yard)
+        internal YardMedia(YardDefinition yard)
         {
             this = default;
             Turn = YardCheck.ViewTurn(yard);
+            if (yard.Clay != null)
+            {
+                Clay = YardCheck.ClayPath(yard.Clay);
+            }
             if (yard.Air != null)
             {
                 (Low, High) = YardCheck.AirBox(yard.Air);
+                Clear = YardCheck.ShipRoom(yard);
                 (Scattering, Absorption, Forward) = ((float)yard.Air.Scattering, (float)yard.Air.Absorption, (float)yard.Air.Forward);
             }
         }
@@ -40,7 +50,8 @@ namespace SpaceJunkyard.Presentation.Editor
         private const int Group = 64;
         internal const int TileWidth = 128;
         internal const int TileHeight = 64;
-        internal const int PathStride = 164;
+        // The size of PathWork in YardTrace.compute. With another one the paths come back as nonsense, which YardAirTests shows.
+        internal const int PathStride = 284;
         private const int PathBatch = 4;
         // Half a tile. Cheap places must not grow the work until the next dense one takes far too long.
         private const int MostPixels = 4096;
@@ -81,6 +92,8 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string AirScattering = "airScattering";
         private const string AirAbsorption = "airAbsorption";
         private const string AirForward = "airForward";
+        private const string ClayPath = "clayPath";
+        private const string AirClear = "airClear";
         private const string GlowRays = "glowRays";
         private const string GlowCount = "glowCount";
         private const string PixelStart = "pixelStart";
@@ -117,7 +130,7 @@ namespace SpaceJunkyard.Presentation.Editor
         internal byte[] Key { get; private set; }
         internal int TileCount => _tileCount;
 
-        internal YardPictureBake(ComputeShader shader, YardBuffers yard, Texture prints, YardAirBox air, Vector4 window, Vector2Int size,
+        internal YardPictureBake(ComputeShader shader, YardBuffers yard, Texture prints, YardMedia media, Vector4 window, Vector2Int size,
             bool preview, bool keepKey, YardGpuPacer pacer, YardTileCheckpoint checkpoint)
         {
             (_shader, _pacer, _checkpoint) = (shader, pacer, checkpoint);
@@ -142,7 +155,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 yard.Bind(shader, _trace);
                 shader.SetTexture(_trace, PrintsTexture, prints);
                 SetScene(yard, prints.width, window);
-                SetAir(shader, air, yard.Glows, true);
+                SetMedia(shader, media, yard.Glows, true);
                 BindKernels();
             }
             catch
@@ -477,14 +490,16 @@ namespace SpaceJunkyard.Presentation.Editor
             _shader.SetFloat(PilotWeight, PilotShare);
         }
 
-        internal static void SetAir(ComputeShader shader, YardAirBox air, int glows, bool glowRays)
+        internal static void SetMedia(ComputeShader shader, YardMedia media, int glows, bool glowRays)
         {
-            shader.SetVector(AirLow, new float4(air.Low, 0));
-            shader.SetVector(AirHigh, new float4(air.High, 0));
-            shader.SetVector(AirTurn, new Vector4(math.cos(air.Turn), math.sin(air.Turn)));
-            shader.SetFloat(AirScattering, air.Scattering);
-            shader.SetFloat(AirAbsorption, air.Absorption);
-            shader.SetFloat(AirForward, air.Forward);
+            shader.SetVector(AirLow, new float4(media.Low, 0));
+            shader.SetVector(AirHigh, new float4(media.High, 0));
+            shader.SetVector(AirTurn, new Vector4(math.cos(media.Turn), math.sin(media.Turn)));
+            shader.SetFloat(AirScattering, media.Scattering);
+            shader.SetFloat(AirAbsorption, media.Absorption);
+            shader.SetFloat(AirForward, media.Forward);
+            shader.SetFloat(AirClear, media.Clear);
+            shader.SetVector(ClayPath, new float4(media.Clay, 0));
             shader.SetInt(GlowRays, glowRays ? 1 : 0);
             shader.SetInt(GlowCount, glows);
         }

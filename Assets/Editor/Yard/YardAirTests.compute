@@ -1,5 +1,6 @@
 #pragma kernel Clear
 #pragma kernel Once
+#pragma kernel Clay
 #pragma only_renderers d3d11
 
 // Asks the functions of the yard's bake for things that have a known answer. See YardAirTests.
@@ -8,6 +9,7 @@
 float3 probe, probeWay;
 float probeNear, probeFar;
 uint probeRuns, probeAir;
+float3 probePaint;
 RWStructuredBuffer<float4> results;
 
 uint laneSeed(uint lane)
@@ -34,11 +36,32 @@ void Once(uint3 lane : SV_DispatchThreadID)
     float4 sum = 0;
     for (uint i = 0; i < probeRuns; ++i)
     {
-        Span span = {probe, probeWay, probeNear, probeFar, 1};
+        Span span = {probe, probeWay, probeNear, probeFar, 1, 0, 0};
         if (!inAir(span)) continue;
-        if (probeAir) span.mass = 1 - exp(-airDensity() * (span.far - span.near));
+        if (probeAir) span.mass = 1 - exp(-airDensity() * airWay(span, span.far));
         Flight flight = throughAir(span, seed);
         sum += float4(flight.light, flight.ends);
     }
     results[lane.x] = sum / probeRuns;
+}
+
+// Light that falls on the clay at the probe: how much comes out again at the surface it fell on, and elsewhere.
+[numthreads(64, 1, 1)]
+void Clay(uint3 lane : SV_DispatchThreadID)
+{
+    uint seed = laneSeed(lane.x);
+    float3 sum = 0;
+    float far = 0;
+    for (uint i = 0; i < probeRuns; ++i)
+    {
+        Point p = pointAt(probe);
+        if (!enterClay(p)) continue;
+        ClayWalk walk = beginWalk(p, seed);
+        for (uint k = 0; k < 400 && walk.where == InClay && !walk.lost; ++k) walkInClay(walk, probePaint, seed);
+        if (walk.where != LeavesClay || walk.lost) continue;
+        bool back = dot(walk.at - probe, p.face) > -.01;
+        if (!probeAir || back) sum += walk.throughput;
+        if (back) far += walk.throughput.x * length(walk.at - probe);
+    }
+    results[lane.x] = float4(sum, far) / probeRuns;
 }

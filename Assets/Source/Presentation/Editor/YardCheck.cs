@@ -22,6 +22,8 @@ namespace SpaceJunkyard.Presentation.Editor
         private const double LeastScale = 0.1;
         private const double MostScale = 5;
         private const int MostCopies = 64;
+        private const float LeastClay = 0.002f;
+        private const float MostClay = 1;
         private const double MostForward = 0.95;
         private const double Rounding = 0.001;
         // The cosine of a tenth of a degree.
@@ -43,6 +45,10 @@ namespace SpaceJunkyard.Presentation.Editor
                 Try(problems, $"Parts[{i}]", () => Lay(yard, entries[i], i, parts, solids));
             }
             Try(problems, nameof(yard.Zone), () => CheckZone(yard, parts, solids, problems));
+            if (yard.Clay != null)
+            {
+                Try(problems, nameof(yard.Clay), () => ClayPath(yard.Clay));
+            }
             if (yard.Air != null)
             {
                 Try(problems, nameof(yard.Air), () => AirBox(yard.Air));
@@ -74,6 +80,17 @@ namespace SpaceJunkyard.Presentation.Editor
             Expect(math.all(reach > 0), "Reach needs three positive half sizes.");
             Expect(yard.Zone.Air > 0 && yard.Zone.Air <= Most, "Air must be positive and within the yard.");
             return reach;
+        }
+
+        // The ship turns, so its room is a ball.
+        internal static float ShipRoom(YardDefinition yard) =>
+            yard.Zone == null ? 0 : math.length(Vector(yard.Zone.Reach, Most, nameof(yard.Zone.Reach))) + (float)yard.Zone.Air;
+
+        internal static float3 ClayPath(double[] clay)
+        {
+            var path = Vector(clay, MostClay, nameof(YardDefinition.Clay));
+            Expect(math.cmin(path) >= LeastClay, $"Clay needs three mean free paths from {LeastClay} to {MostClay}.");
+            return path;
         }
 
         internal static (float3 Low, float3 High) AirBox(YardAir air)

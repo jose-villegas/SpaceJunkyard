@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 
 namespace SpaceJunkyard.Tests.Yard
 {
-    // The air of the yard's bake against answers that are known without it. They run the bake's own shader code, so they need
+    // The air and the clay of the yard's bake against answers that are known without it. They run the bake's own shader code, so they need
     // a device that computes, but take well under a second of it.
     public sealed class YardAirTests
     {
@@ -50,19 +50,24 @@ namespace SpaceJunkyard.Tests.Yard
             _made.Clear();
         }
 
-        [Test]
-        public void ASlabLetsThroughWhatBeerSays()
+        [TestCase(0f)]
+        [TestCase(1.5f)]
+        public void ASlabLetsThroughWhatBeerSays(float clear)
         {
             float3 low = new(-3, -2, -1), high = new(4, 5, 2), from = new(0.5f, 1, 0.3f);
             const float Far = 9;
             var shader = Copy(AskPath);
-            YardPictureBake.SetAir(shader, new YardAirBox(low, high, 0, Scattering, Absorption, Forward), 0, false);
+            YardPictureBake.SetMedia(shader, new YardMedia(low, high, 0, Scattering, Absorption, Forward, default, clear), 0, false);
             shader.SetVector("probe", new float4(from, 0));
             shader.SetFloat("probeFar", Far);
             foreach (var answer in Ask(shader, "Clear"))
             {
                 var ends = math.max((low - from) / answer.xyz, (high - from) / answer.xyz);
                 var way = math.min(Far, math.cmin(ends));
+                // The way through the ball around the middle has no air.
+                var middle = -math.dot(from, answer.xyz);
+                var half = math.sqrt(math.max(0, clear * clear - math.lengthsq(from + answer.xyz * middle)));
+                way -= math.clamp(middle + half, 0, way) - math.clamp(middle - half, 0, way);
                 Assert.AreEqual(math.exp(-(Scattering + Absorption) * way), answer.w, 2e-5f);
             }
         }
@@ -82,7 +87,7 @@ namespace SpaceJunkyard.Tests.Yard
             SetScene(shader, yard);
             // The last lamp is the planet, which the integral does not know.
             shader.SetInt("lamps", yard.Lamps - 1);
-            YardPictureBake.SetAir(shader, new YardAirBox(-Wide, Wide, 0, Scattering * thin, Absorption * thin, Forward), yard.Glows, true);
+            YardPictureBake.SetMedia(shader, new YardMedia(-Wide, Wide, 0, Scattering * thin, Absorption * thin, Forward), yard.Glows, true);
             shader.SetVector("probe", new float4(from, 0));
             shader.SetVector("probeWay", new Vector4(1, 0, 0));
             shader.SetFloat("probeNear", 0);
@@ -102,11 +107,48 @@ namespace SpaceJunkyard.Tests.Yard
         public void AClosedBoxKeepsItsLight(float scattering, float forward)
         {
             using var yard = Box();
-            var pixels = Trace(yard, new YardAirBox(-Wide, Wide, 0, scattering, 0, forward));
+            var pixels = Trace(yard, new YardMedia(-Wide, Wide, 0, scattering, 0, forward));
             var cover = pixels.Average(pixel => (double)pixel.Light.w);
             Assert.Greater(cover, 0.9);
             Assert.AreEqual(0.4, pixels.Average(pixel => (double)pixel.Light.x) / cover, 0.004);
             Assert.AreEqual(0, pixels.Average(pixel => (double)pixel.Lost), 0.0001);
+        }
+
+        // However it scatters inside, a deep piece looks like its paint.
+        [Test]
+        public void DeepClayKeepsItsPaint()
+        {
+            var paint = new float3(0.8f, 0.5f, 0.2f);
+            var light = LeavesClay(new float3(6, 3, 6), new float3(0.05f), paint, Runs);
+            for (var i = 0; i < 3; ++i)
+            {
+                Assert.AreEqual(paint[i], light[i], paint[i] * 0.03f);
+            }
+        }
+
+        // What does not come back from a thin sheet of white clay has gone through it.
+        [Test]
+        public void WhiteClayLosesNothing()
+        {
+            var light = LeavesClay(new float3(6, 0.1f, 6), new float3(0.12f, 0.04f, 0.015f), 1, 4);
+            Assert.Less(math.cmax(math.abs(light - 1)), 0.04f);
+        }
+
+        private float3 LeavesClay(float3 size, float3 path, float3 paint, int runs)
+        {
+            var shader = Copy(AskPath);
+            var kernel = shader.FindKernel("Clay");
+            using var yard = Yard(("clay", new float3(0, -size.y / 2, 0), size, new float3(0, 1, 0), 1));
+            yard.Bind(shader, kernel);
+            shader.SetTexture(kernel, "prints", Flat());
+            SetScene(shader, yard);
+            YardPictureBake.SetMedia(shader, new YardMedia(0, 0, 0, 0, 0, 0, path), yard.Glows, true);
+            shader.SetVector("probe", new Vector4(0.01f, 0.0005f, 0.02f, 0));
+            shader.SetVector("probePaint", new float4(paint, 0));
+            shader.SetInt("probeRuns", runs);
+            shader.SetInt("probeAir", 0);
+            var answers = Ask(shader, "Clay");
+            return answers.Aggregate(float3.zero, (sum, answer) => sum + answer.xyz) / answers.Length;
         }
 
         [Test]
@@ -114,7 +156,7 @@ namespace SpaceJunkyard.Tests.Yard
         {
             using var yard = Box();
             var empty = Trace(yard, default);
-            CollectionAssert.AreEqual(empty, Trace(yard, new YardAirBox(Wide, Wide * 2, 0, Scattering, Absorption, Forward)));
+            CollectionAssert.AreEqual(empty, Trace(yard, new YardMedia(Wide, Wide * 2, 0, Scattering, Absorption, Forward)));
         }
 
         // The rectangle hangs at a height of 2 and shines down.
@@ -178,7 +220,7 @@ namespace SpaceJunkyard.Tests.Yard
         }
 
         // The kernel of the bake itself, from inside the box.
-        private YardSavedPixel[] Trace(YardBuffers yard, YardAirBox air)
+        private YardSavedPixel[] Trace(YardBuffers yard, YardMedia media)
         {
             const int Samples = 32, Batch = 4, Group = 64, Pixels = YardPictureBake.TileWidth * YardPictureBake.TileHeight;
             var shader = Copy(TracePath);
@@ -186,7 +228,7 @@ namespace SpaceJunkyard.Tests.Yard
             yard.Bind(shader, kernel);
             shader.SetTexture(kernel, "prints", Flat());
             SetScene(shader, yard);
-            YardPictureBake.SetAir(shader, air, yard.Glows, true);
+            YardPictureBake.SetMedia(shader, media, yard.Glows, true);
             var picture = Buffer(Pixels, Marshal.SizeOf<YardSavedPixel>());
             var active = Buffer(Pixels / Group, sizeof(uint));
             shader.SetBuffer(kernel, "picture", picture);

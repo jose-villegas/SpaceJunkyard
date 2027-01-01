@@ -41,7 +41,8 @@ struct Light
 
 struct Glass { float3 color; int strong; };
 struct Cell { uint start, end; float gap; };
-struct Point { float3 at, normal, paint; int glass; };
+// normal has the prints of fingers on it, face has not.
+struct Point { float3 at, normal, paint, face; int glass; };
 struct Pixel
 {
     float4 light;
@@ -284,7 +285,7 @@ Point pointAt(float3 p)
         nearest(p + float3(h, 0, 0), unused) - nearest(p - float3(h, 0, 0), unused),
         nearest(p + float3(0, h, 0), unused) - nearest(p - float3(0, h, 0), unused),
         nearest(p + float3(0, 0, h), unused) - nearest(p - float3(0, 0, h), unused)));
-    float3 local = own(place, p);
+    float3 face = n, local = own(place, p);
     float3 paint = partPaint(parts[place.part], local) * place.tint;
     n = float3(dot(n, place.x), dot(n, place.y), dot(n, place.z));
     float3 at = (local * place.scale + float3(.37, .71, .53) * (uint(s.place) % 997u)) * .31;
@@ -295,7 +296,7 @@ Point pointAt(float3 p)
     float3 slope = float3(0, x.y, x.x) * w.x + float3(y.x, 0, y.y) * w.y + float3(z.x, z.y, 0) * w.z;
     n = unit(n - (slope - n * dot(slope, n)) * .78);
     Point result = {p, place.x * n.x + place.y * n.y + place.z * n.z,
-        paint * (1 + dot(w, float3(x.z, y.z, z.z)) * .52), s.glass};
+        paint * (1 + dot(w, float3(x.z, y.z, z.z)) * .52), face, s.glass};
     return result;
 }
 
@@ -325,8 +326,9 @@ float2 rectangleSample(inout uint seed)
 }
 
 #include "YardAir.hlsl"
+#include "YardClay.hlsl"
 
-float3 lightAt(Light light, Point p, float3 v, float weight, bool shiny, float2 uv)
+float3 lightAt(Light light, Point p, float3 v, float weight, bool shiny, float2 uv, out float3 shine)
 {
     float du = 2 * uv.x - 1, dv = 2 * uv.y - 1;
     float3 target = light.at + light.u * du + light.v * dv;
@@ -334,6 +336,7 @@ float3 lightAt(Light light, Point p, float3 v, float weight, bool shiny, float2 
     float way = length(to);
     float3 l = to * (1 / way);
     float outwards = -dot(light.facing, l), side = dot(p.normal, l), t;
+    shine = 0;
     if (outwards <= 0 || side <= 0) return 0;
     // Aim the offset shadow ray at the actual sample, not past it along the original direction.
     float3 start = p.at + p.normal * .03;
@@ -343,7 +346,8 @@ float3 lightAt(Light light, Point p, float3 v, float weight, bool shiny, float2 
     float3 energy = light.color * (weight * outwards * light.area / (way * way));
     if (airDensity() > 0) energy *= clearAir(p.at, l, way);
     float3 clay = p.paint * energy * (side / 3.14159);
-    return shiny ? clay + energy * glint(p.normal, v, l) : clay;
+    if (shiny) shine = energy * glint(p.normal, v, l);
+    return shiny ? clay + shine : clay;
 }
 
 float gives(Light light, Point p)
@@ -355,17 +359,19 @@ float gives(Light light, Point p)
         (saturate(dot(p.normal, l)) + close);
 }
 
-float3 direct(Point p, float3 v, bool shiny, inout uint seed, out float3 key, float pickAt = -1, float4 area = 0)
+// The shine of the key and of the other lamps is in the result, and once more by itself.
+float3 direct(Point p, float3 v, bool primary, bool shiny, inout uint seed, out float3 key, out float3 keyShine, out float3 shine,
+    float pickAt = -1, float4 area = 0)
 {
     // The key's first-hit share is needed separately. After a bounce it can compete with the other lamps.
-    uint first = shiny ? keys : 0;
+    uint first = primary ? keys : 0;
     bool random = pickAt < 0;
-    key = 0;
+    key = keyShine = shine = 0;
     if (first)
     {
         float2 uv = area.xy;
         if (random) uv = rectangleSample(seed);
-        key = lightAt(lights[0], p, v, 1, shiny, uv);
+        key = lightAt(lights[0], p, v, 1, shiny, uv, keyShine);
     }
     float sum = 0;
     for (uint i = first; i < lamps; ++i) sum += gives(lights[i], p);
@@ -384,14 +390,15 @@ float3 direct(Point p, float3 v, bool shiny, inout uint seed, out float3 key, fl
     if (give <= 0) return key;
     float2 uv = area.zw;
     if (random) uv = rectangleSample(seed);
-    return key + lightAt(lights[chosen], p, v, sum / give, shiny, uv);
+    return key + lightAt(lights[chosen], p, v, sum / give, shiny, uv, shine);
 }
 
 struct PathState
 {
     Point p;
     float3 view, throughput, light, key, emission;
-    uint depth, air;
+    uint depth, air, clay;
+    ClayWalks walks;
 };
 
 PathState startPath(Point p, float3 view)
@@ -404,23 +411,96 @@ PathState startPath(Point p, float3 view)
     return state;
 }
 
+// Goes on with the walks in the clay. True once all are done; then the path leaves where one of them did.
+bool doneInClay(inout PathState state, inout uint seed)
+{
+    ClayWalks walks = state.walks;
+    uint most = state.depth == 0 ? FirstWalks : 1;
+    [loop] for (uint i = 0; i < 3 && walks.count < most; ++i)
+    {
+        walkInClay(walks.now, state.p.paint, seed);
+        if (walks.now.where == InClay && !walks.now.lost) continue;
+        if (!walks.now.lost)
+        {
+            // Brighter ones have a better chance to be the one that goes on.
+            float chance = dot(walks.now.throughput, 1);
+            walks.sum += walks.now.throughput;
+            walks.chances += chance;
+            if (roll(seed) * walks.chances <= chance)
+            {
+                walks.at = walks.now.at;
+                walks.throughput = walks.now.throughput / max(1e-20, chance);
+            }
+        }
+        ++walks.count;
+        walks.now = beginWalk(state.p, seed);
+    }
+    state.walks = walks;
+    if (walks.count < most) return false;
+    state.walks.sum /= most;
+    state.walks.throughput *= walks.chances / most;
+    // The walks have already coloured the light.
+    if (walks.chances > 0) state.p = pointAt(walks.at);
+    state.p.paint = 1;
+    state.clay = LeavesClay;
+    return true;
+}
+
 bool bounce(inout PathState state, inout uint seed, float pickAt, float4 area)
 {
+    bool primary = state.depth == 0;
+    if (state.clay == InClay)
+    {
+        bool done = doneInClay(state, seed);
+        if (!done) return true;
+        if (state.walks.chances <= 0) return false;
+    }
     Point p = state.p;
     float3 way, start = p.at;
     // Strong emitters already enter through sampled rectangles, and small ones through sampled directions where they can.
-    bool primary = state.depth == 0;
     if (!state.air)
     {
-        if (!primary && p.glass >= 0)
+        bool leaves = state.clay == LeavesClay;
+        if (!primary && !leaves && p.glass >= 0)
         {
             Glass glass = glasses[p.glass];
             if (!glass.strong && (!glowRays || glows[p.glass].flux <= 0)) state.light += state.throughput * glass.color;
         }
         p.paint = saturate(p.paint);
-        float3 lamp;
-        state.light += state.throughput * direct(p, state.view, primary, seed, lamp, primary ? pickAt : -1, area);
-        if (primary) state.key = lamp;
+        float3 lamp, lampShine, shine;
+        Point inside = p;
+        bool enters = false;
+        if (!leaves && clayPath.x > 0 && p.glass < 0) enters = enterClay(inside);
+        state.clay = enters ? InClay : OnClay;
+        if (enters)
+        {
+            state.walks = (ClayWalks)0;
+            state.walks.now = beginWalk(inside, seed);
+            state.p = inside;
+            if (primary)
+            {
+                // Only the shine comes from the very surface. The light that white clay would give back here is what the
+                // light where the walks end is compared with.
+                p.paint = 1;
+                state.walks.here = direct(p, state.view, true, true, seed, lamp, lampShine, shine, pickAt, area) - lampShine - shine;
+                state.walks.keyHere = lamp - lampShine;
+                state.light += lampShine + shine;
+                state.key += lampShine;
+            }
+            return true;
+        }
+        float3 light = direct(p, state.view, primary, primary && !leaves, seed, lamp, lampShine, shine, primary ? pickAt : -1, area);
+        if (leaves)
+        {
+            // All walks together say how much comes back. Only the difference between both places is left to one of them.
+            state.light += state.throughput * state.walks.sum * state.walks.here;
+            state.key += state.throughput * state.walks.sum * state.walks.keyHere;
+            state.throughput *= state.walks.throughput;
+            light -= state.walks.here;
+            lamp -= state.walks.keyHere;
+        }
+        state.light += state.throughput * light;
+        if (primary) state.key += state.throughput * lamp;
         if (glowRays) state.light += state.throughput * glowOn(p, seed);
         // The cosine-weighted direction cancels the Lambert cosine and PDF.
         state.throughput *= p.paint;
@@ -441,7 +521,7 @@ bool bounce(inout PathState state, inout uint seed, float pickAt, float4 area)
     bool found = hit(start, way, asfloat(0x7f800000u), t);
     ++state.depth;
     state.view = -way;
-    Span span = {start, way, 0, found ? t : 1e9, 1};
+    Span span = {start, way, 0, found ? t : 1e9, 1, 0, 0};
     Flight flight = (Flight)0;
     if (inAir(span)) flight = throughAir(span, seed);
     state.light += state.throughput * flight.light;

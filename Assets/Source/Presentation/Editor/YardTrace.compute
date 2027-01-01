@@ -45,8 +45,9 @@ bool cameraSpan(float3 from, float near, float far, out Span span)
     span.near = near;
     span.far = far;
     span.mass = 1;
+    span.clearNear = span.clearFar = far;
     if (!inAir(span)) return false;
-    span.mass = 1 - exp(-airDensity() * (span.far - span.near));
+    span.mass = 1 - exp(-airDensity() * airWay(span, span.far));
     return span.mass > 0;
 }
 

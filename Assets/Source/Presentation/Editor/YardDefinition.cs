@@ -28,6 +28,8 @@ namespace SpaceJunkyard.Presentation.Editor
         public YardZone Zone;
         // None: light goes through empty space.
         public YardAir Air;
+        // How far light goes in the clay between two turns: red, green and blue. None: it turns back at the surface.
+        public double[] Clay;
         // Each one multiplies the colours of a whole part.
         public YardColor[] Tints;
         public YardColor[] Lights;

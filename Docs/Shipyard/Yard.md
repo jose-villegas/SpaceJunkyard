@@ -59,11 +59,17 @@ Light can bounce across the hall, with Russian roulette ending paths without low
 
 Every way of the light goes through this air: from a lamp to a surface, between two bounces, and to the camera. It can scatter any number of times. No light is added: what shines in the air is missing further on. The box ends without a surface. Its floor should be the deck, because the planet's light is a rectangle just below, and air around that would glow.
 
-- **The ship** stands in front of the picture, so the camera only sees the air behind the middle of the dock. Nothing dims the ship.
+- **The ship** has no air around it: a ball with the diagonal of `Zone.Reach` plus `Zone.Air` as its radius stays clear. The ship also stands in front of the picture, so the camera only sees the air behind the middle of the dock.
 - **Over the opening** the picture is not solid: its alpha is the share of the stars that the air swallows, and its colour is added on top. `Dock.shader` already blends that way.
 - **The key lamp's share** in `Dock lamp.png` is its direct light on a surface after both ways through the air. What it scatters in the air stays when the ship takes that share away, so the ship throws no shadow through the air.
 
-`YardAirTests` compares the shader with answers that are known without it: a slab, one small lamp, and a closed white box. They need Direct3D 11 and are skipped without a graphics device.
+### Clay
+
+`"Clay": [0.035, 0.0112, 0.0042]` lets light into the clay. The numbers are the mean free paths of red, green and blue in units of the yard. Light enters, scatters evenly inside the real shapes and leaves somewhere near, so edges, thin parts and the borders of shadows turn soft and warm. A deep flat piece still gives back exactly its paint. Shapes that touch count as one piece of clay. Keep the path well below the thickness of the parts: from about 0.06 red light goes straight through the struts and dark steel looks rusty. Lamps stay as they are, and so does the shine on the surface. Without `Clay` light turns back where it falls.
+
+The ship's shader only wraps its light and adds a red tint. The colours here keep the ratio of that tint, 1 to 0.32 to 0.12.
+
+`YardAirTests` compares the shader with answers that are known without it: a slab, one small lamp, a closed white box, and clay that is deep, thin or white. They need Direct3D 11 and are skipped without a graphics device.
 
 Up to a brightness of 2 the pictures hold the light as it is. Above that all three colours shrink alike towards the 4 at which the PNG ends, so a lamp keeps its hue.
 
