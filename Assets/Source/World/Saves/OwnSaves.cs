@@ -70,17 +70,34 @@ namespace SpaceJunkyard.World.Saves
             return (OwnSaveResult.Done, number);
         }
 
+        internal async Task<(bool Holds, OwnSaveResult Result, int Number)> InspectAsync(GameSave save, ShipCatalog catalog,
+            CancellationToken ct)
+        {
+            var numbers = await ListAsync(true, ct);
+            if (numbers == null)
+            {
+                return (false, OwnSaveResult.Failed, 0);
+            }
+            var (number, stored) = await FindAsync(save, numbers, catalog, true, ct);
+            if (stored != null)
+            {
+                return (IsSameState(stored, save), OwnSaveResult.Done, number);
+            }
+            number = numbers.Count < Most ? numbers.Append(save.OwnSave).Max() + 1 : await GiveUpUnreadableAsync(numbers, true, ct);
+            return (false, number > 0 ? OwnSaveResult.Done : OwnSaveResult.Full, number);
+        }
+
+        internal Task<SaveAnswer<GameSave>> Enqueue(GameSave save, int number) => Open(number).SaveAsync(save.ForOwnSlot(number));
+
         // Goes straight into the store's queue, with no reads before it that a pause could interrupt.
         internal async Task<OwnSaveResult> WriteAsync(GameSave save, int number)
         {
-            var before = save.OwnSave;
-            save.OwnSave = number;
-            var answer = await Open(number).SaveAsync(save);
+            var answer = await Enqueue(save, number);
             if (answer.Status == SaveStatus.Done)
             {
+                save.OwnSave = number;
                 return OwnSaveResult.Done;
             }
-            save.OwnSave = before;
             Problem = $"{answer.Status}: {answer.Detail}";
             return OwnSaveResult.Failed;
         }
@@ -111,14 +128,16 @@ namespace SpaceJunkyard.World.Saves
 
         // One that is damaged or of an earlier version, with no state before it that loads. The next save takes its place. Not one
         // of a newer version, nor one that could not be read at that moment. 0 if there is none.
-        private async Task<int> GiveUpUnreadableAsync(List<int> numbers)
+        private async Task<int> GiveUpUnreadableAsync(List<int> numbers, bool onWorker = false, CancellationToken ct = default)
         {
             foreach (var number in numbers)
             {
-                var answer = await Open(number).LoadAsync();
+                var document = Open(number);
+                var answer = await (onWorker ? document.LoadOnWorkerAsync(ct) : document.LoadAsync(ct));
+                ct.ThrowIfCancellationRequested();
                 if (answer.Status == SaveStatus.Unreadable && !answer.TryGetCurrent(out _))
                 {
-                    Open(number).GiveUp(answer);
+                    document.GiveUp(answer);
                     return number;
                 }
             }

@@ -58,9 +58,13 @@ namespace SpaceJunkyard.Presentation.App
 
         protected override void OnUpdate()
         {
-            Judge(_failures >= Outage && !SystemAPI.GetSingleton<Ledger>().Cheated);
+            Judge((GameStore.OldGameFailed || _failures >= Outage) && !SystemAPI.GetSingleton<Ledger>().Cheated);
             var now = Clock();
             if (_preparing || !_rhythm.Looks(now) || !CanSave || !_rhythm.IsDue(now, _snapshot.Mark(), Elapsed))
+            {
+                return;
+            }
+            if (!GameStore.CanReplaceOldGame(now))
             {
                 return;
             }
@@ -79,7 +83,7 @@ namespace SpaceJunkyard.Presentation.App
         internal void SaveNow()
         {
             if (SystemAPI.HasSingleton<Ledger>() && SystemAPI.HasSingleton<ShipSelection>() && CanSave && !_preparing &&
-                _rhythm.HasNews(_snapshot.Mark(), Elapsed))
+                _rhythm.HasNews(_snapshot.Mark(), Elapsed) && GameStore.CanReplaceOldGame(Clock(), flush: true))
             {
                 // There may be room again since the last try. The store on this device has its answer when this returns.
                 if (!GameStore.Auto.IsFree)

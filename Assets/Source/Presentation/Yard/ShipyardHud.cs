@@ -155,6 +155,7 @@ namespace SpaceJunkyard.Presentation.Yard
         internal float TagHead => _partLabel.Head;
         internal bool TagPlaced => _partLabel.Placed;
         internal bool Compact => _compact;
+        internal bool ListingDesigns => _designs.IsOpen;
         // Changes whenever the screen or a panel changes size or place, so the free space needs measuring again.
         internal int Layout { get; private set; }
         internal string DefaultName => _text.Get("yard.name");
@@ -409,7 +410,7 @@ namespace SpaceJunkyard.Presentation.Yard
             RevealVerdict();
         }
 
-        // Why the ship stays. What was said since the press, such as that the design is saved, makes way.
+        // Why the ship stays. What was said since the press makes way.
         internal void ShowReasons()
         {
             _notice = null;

@@ -70,8 +70,8 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual("info warning", Levels(), "A bare hull is not wrong, only unfinished");
             Assert.AreEqual("unfinished", Look());
             var hud = Hidden<ShipyardHud>("_hud");
-            hud.Notify("yard.saved", MessageLevel.Info);
-            AssertShown("unfinished", "info", "Design saved", "+1");
+            hud.Notify("yard.complete", MessageLevel.Info);
+            AssertShown("unfinished", "info", "All systems fitted", "+1");
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();
             AssertShown("ready", "info", "All systems fitted");
@@ -106,13 +106,13 @@ namespace SpaceJunkyard.Tests.Screens
             AssertShown("wrong", "error warning", "The solar wings need room to unfold\n$150 over budget", "+1");
 
             // The answer to a press comes first and keeps what is wrong in sight, but not what is only unfinished.
-            hud.Notify("yard.saved", MessageLevel.Info);
-            AssertShown("wrong", "info error", "Design saved\nThe solar wings need room to unfold", "+2");
+            hud.Notify("yard.complete", MessageLevel.Info);
+            AssertShown("wrong", "info error", "All systems fitted\nThe solar wings need room to unfold", "+2");
             Judge(new ShipInspection { Missing = ShipNeeds.Balance, Over = 150 });
-            AssertShown("wrong", "info error", "Design saved\nNo balanced push", "+1");
+            AssertShown("wrong", "info error", "All systems fitted\nNo balanced push", "+1");
             Judge(new ShipInspection { Over = 150 });
-            AssertShown("over", "info", "Design saved", "+1");
-            Assert.AreEqual("Design saved", _root.Q("more").parent.Q<Label>(className: "words").text, "The number is in sight");
+            AssertShown("over", "info", "All systems fitted", "+1");
+            Assert.AreEqual("All systems fitted", _root.Q("more").parent.Q<Label>(className: "words").text, "The number is in sight");
 
             // What failed is red in words. The ship itself is fine, and so is Launch.
             Judge(new ShipInspection());
@@ -438,7 +438,7 @@ namespace SpaceJunkyard.Tests.Screens
                 OpenDesign(loose);
                 Press("launch");
                 Press("save");
-                AssertShown("checking", "info", "Design saved");
+                yield return DesignStored();
                 Gate.Set();
                 yield return Settle();
                 yield return null;

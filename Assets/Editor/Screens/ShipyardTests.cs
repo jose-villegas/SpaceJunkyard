@@ -227,7 +227,7 @@ namespace SpaceJunkyard.Tests.Screens
             Press("blend");
             Assert.IsFalse(_root.Q("blend").ClassListContains("active"));
             Press("save");
-            Assert.AreEqual("Design saved", Status());
+            yield return DesignStored();
             var saved = JsonUtility.ToJson(_yard.Draft.Blueprint);
             yield return StartOver();
             Press("open");
@@ -243,7 +243,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "Nothing in it to open");
             Press("designs-cancel");
             Press("save");
-            Assert.AreEqual("Design saved", Status());
+            yield return DesignStored();
             CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder), "No copy of the broken one");
             File.Delete(_yard.DraftPath);
             Directory.CreateDirectory(_yard.DraftPath + ".tmp");
@@ -567,7 +567,8 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Settle();
             StringAssert.Contains("The solar wings need room to unfold", Status());
             Press("save");
-            Assert.AreEqual("Design saved\nNot attached: Booster", Status(), "Saved, but it still cannot fly");
+            yield return DesignStored();
+            StringAssert.Contains("Not attached: Booster", Status(), "Saved, but it still cannot fly");
             Press("launch");
             StringAssert.Contains("The solar wings need room to unfold", Status());
 
@@ -633,7 +634,7 @@ namespace SpaceJunkyard.Tests.Screens
             OpenDesign(ready);
             Press("save");
             yield return Settle();
-            Assert.AreEqual("Design saved", Status());
+            yield return DesignStored();
             Assert.IsTrue(_root.Q("launch").ClassListContains("ready"));
 
             // Pressing again while the check runs still pays once.

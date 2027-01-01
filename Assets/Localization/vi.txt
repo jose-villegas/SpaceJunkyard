@@ -140,7 +140,6 @@ yard.over = Vượt ngân sách {amount}
 yard.complete = Đã lắp đủ hệ thống
 yard.checking = Đang kiểm tra
 yard.full = Không còn chỗ lắp thêm
-yard.saved = Đã lưu thiết kế
 yard.saveFailed = Không thể lưu thiết kế
 yard.openFailed = Không thể mở thiết kế
 yard.delete = Xóa

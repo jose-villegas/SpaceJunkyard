@@ -147,6 +147,8 @@ namespace SpaceJunkyard.Presentation.Menu
             _search = new CancellationTokenSource();
             var ct = _search.Token;
             _stored = null;
+            _destination = OwnSaveResult.Failed;
+            _ownSlot = 0;
             _fleet?.Dispose();
             _fleet = null;
             _shipsAllowed = _shipsFailed = false;
@@ -182,9 +184,11 @@ namespace SpaceJunkyard.Presentation.Menu
                 if (_unsaved)
                 {
                     AllowShips(ct);
-                    var holds = await GameStore.Own.HoldsAsync(stored.Save, _catalog, ct);
+                    var (holds, result, number) = await GameStore.Own.InspectAsync(stored.Save, _catalog, ct);
                     ct.ThrowIfCancellationRequested();
                     _unsaved = !holds;
+                    _destination = result;
+                    _ownSlot = number;
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)

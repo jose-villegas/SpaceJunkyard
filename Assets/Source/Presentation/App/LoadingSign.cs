@@ -44,6 +44,7 @@ namespace SpaceJunkyard.Presentation.App
         private IDisposable _language;
 
         internal static bool SavingNow => Saving.Pending > 0;
+        internal static bool SavingShown => Saving.Visible;
 
         private void Update()
         {

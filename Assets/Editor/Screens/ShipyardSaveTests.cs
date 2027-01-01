@@ -2,6 +2,7 @@ using System.Collections;
 using System.IO;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.Tests.Ships;
 using SpaceJunkyard.World.Ships;
@@ -71,19 +72,19 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), "The list shows what is in the way");
             Press("designs-cancel");
             Press("save");
-            Assert.AreEqual("Design saved", Status(), "The player has seen it");
+            yield return DesignStored();
 
             // Opened in the end.
             FailToOpen();
             OpenSaved();
             Press("save");
-            Assert.AreEqual("Design saved", Status());
+            yield return DesignStored();
 
             // It turns out to be broken, so nothing is lost.
             FailToOpen();
             File.WriteAllText(_yard.DraftPath, "damaged");
             Press("save");
-            Assert.AreEqual("Design saved", Status());
+            yield return DesignStored();
             CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder));
         }
 
@@ -108,6 +109,14 @@ namespace SpaceJunkyard.Tests.Screens
             ship.Name = name;
             Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, ship, ShipBlueprintTests.Catalog(), out var error), error);
             return JsonUtility.ToJson(ship);
+        }
+
+        private IEnumerator DesignStored()
+        {
+            Assert.IsTrue(LoadingSign.SavingShown, "A player save always has a sign.");
+            yield return Within(4, () => !DesignWrites.Find(_yard.DraftPath, out _, out _));
+            Assert.IsTrue(ShipBlueprintFile.TryLoad(_yard.DraftPath, ShipBlueprintTests.Catalog(), out var saved, out var error), error);
+            Assert.AreEqual(JsonUtility.ToJson(_yard.Draft.Blueprint), JsonUtility.ToJson(saved));
         }
 
         // Another program holds the file while the player opens it, and lets go right after.

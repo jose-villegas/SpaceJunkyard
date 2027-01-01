@@ -128,6 +128,44 @@ namespace SpaceJunkyard.Tests.SavedGames
             Assert.AreEqual(other.Game, LoadOwn(number).Save.Game);
         }
 
+        [UnityTest]
+        public IEnumerator SaveFirstKeepsTheOldGameAcrossAStorageFailure(
+            [Values(0, 1, 2)] int writesBeforeFailure)
+        {
+            yield return new EnterPlayMode();
+            GameStore.Use(_disk = new StubbornBackend());
+            var old = Take(Flying());
+            Store(old, GameSaves.Version);
+            yield return OpenMenu();
+            yield return SpaceJunkyardTests.AwaitChange(() => !Waits("play"));
+            var launcher = Object.FindAnyObjectByType<Launcher>();
+            var now = 0d;
+            launcher.Clock = () => now;
+            SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
+            var question = _home.panel.visualTree.Q("ask");
+            yield return SpaceJunkyardTests.AwaitChange(() => question.resolvedStyle.display == DisplayStyle.Flex);
+
+            _disk.StopAfter = _disk.Written + writesBeforeFailure;
+            now += 1;
+            SpaceJunkyardTests.Submit(question.Q<Button>("ask-save"));
+            yield return new WaitUntil(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard,
+                System.TimeSpan.FromSeconds(4), () => Assert.Fail("Save held the game at the launcher."));
+            Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name, "A failed write may not hold the question open");
+
+            var next = Flying();
+            var nextGame = Take(next).Game;
+            var autosave = next.World.GetOrCreateSystemManaged<AutoSaveSystem>();
+            autosave.SaveNow();
+            var auto = Load(new AutoSlot(_disk)).Save.Game;
+            Assert.AreEqual(writesBeforeFailure == 2 ? nextGame : old.Game, auto);
+            Assert.IsTrue(auto == old.Game || LoadOwn(1).Save?.Game == old.Game, "The old game has a copy");
+
+            _disk.StopAfter = int.MaxValue;
+            autosave.SaveNow();
+            Assert.AreEqual(old.Game, LoadOwn(1).Save.Game);
+            Assert.AreEqual(nextGame, Load(new AutoSlot(_disk)).Save.Game);
+        }
+
         // Of the ten one is of an earlier version, one of a later one, and one has only lost its last state.
         [Test]
         public void OnlyAnUnreadableSaveMakesWayOnceItsPlaceIsNeeded()
@@ -252,13 +290,6 @@ namespace SpaceJunkyard.Tests.SavedGames
 
             SpaceJunkyardTests.Submit(play);
             yield return new WaitForSecondsRealtime(Question.SettleSeconds);
-            _disk.Full = true;
-            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("could not be saved"));
-            SpaceJunkyardTests.Submit(question.Q<Button>("ask-save"));
-            yield return SpaceJunkyardTests.AwaitChange(() => Words("ask-question") == "Not saved");
-            Assert.AreEqual(SceneNames.Launcher, SceneManager.GetActiveScene().name, "Nothing goes on by itself");
-            _disk.Full = false;
-            yield return new WaitForSecondsRealtime(Question.SettleSeconds);
             SpaceJunkyardTests.Submit(question.Q<Button>("ask-save"));
             yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
             Assert.AreEqual((StoredState.Ready, save.Game), (LoadOwn(1).State, LoadOwn(1).Save.Game));
@@ -291,7 +322,6 @@ namespace SpaceJunkyard.Tests.SavedGames
             SpaceJunkyardTests.Submit(_home.Q<Button>("play"));
             yield return new WaitForSecondsRealtime(Question.SettleSeconds);
             var question = _home.panel.visualTree.Q("ask");
-            SpaceJunkyardTests.Submit(question.Q<Button>("ask-save"));
             yield return SpaceJunkyardTests.AwaitChange(() => question.Q<Label>("ask-question").text == "Not saved");
             yield return null;
             StringAssert.StartsWith("All 10 places for your saves are taken.", question.Q<Label>("ask-note").text);

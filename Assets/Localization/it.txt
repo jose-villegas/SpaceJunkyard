@@ -140,7 +140,6 @@ yard.over = {amount} oltre il budget
 yard.complete = Tutti i sistemi installati
 yard.checking = Controllo in corso
 yard.full = Non c'è posto per altri pezzi
-yard.saved = Progetto salvato
 yard.saveFailed = Impossibile salvare il progetto
 yard.openFailed = Impossibile aprire il progetto
 yard.delete = Elimina

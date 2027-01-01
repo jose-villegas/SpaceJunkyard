@@ -50,7 +50,7 @@ namespace SpaceJunkyard.Tests.Screens
                 CollectionAssert.AreEqual(broken, File.ReadAllBytes(_yard.DraftPath), "Looking changes nothing");
 
                 Press("save");
-                Assert.AreEqual("Design saved", Status(), fault);
+                yield return DesignStored();
                 CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder), $"{fault}: no copy");
                 Press("open");
                 AssertFile(_yard.Draft.Blueprint.Name, null, null);
@@ -318,7 +318,7 @@ namespace SpaceJunkyard.Tests.Screens
             AssertFile("Comet", null, null);
             Press("designs-cancel");
             Press("save");
-            Assert.AreEqual("Design saved", Status(), "Now it is known what goes");
+            yield return DesignStored();
             CollectionAssert.AreNotEqual(old, File.ReadAllBytes(_yard.DraftPath));
 
             WriteBrokenShip("damaged");
@@ -329,6 +329,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("design-saved-delete");
                 yield return Seconds(Question.SettleSeconds);
                 Press("ask-yes");
+                yield return Within(4, () => Status() == "Could not delete the design");
             }
             Assert.AreEqual("Could not delete the design", Status());
             Assert.IsFalse(_root.Q("design").ClassListContains("choosing"), "The message is in sight");

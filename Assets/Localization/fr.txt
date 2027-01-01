@@ -140,7 +140,6 @@ yard.over = {amount} de trop
 yard.complete = Tous les systèmes sont installés
 yard.checking = Vérification
 yard.full = Plus de place pour d'autres pièces
-yard.saved = Plan enregistré
 yard.saveFailed = Impossible d'enregistrer le plan
 yard.openFailed = Impossible d'ouvrir le plan
 yard.delete = Supprimer

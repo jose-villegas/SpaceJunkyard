@@ -1,4 +1,3 @@
-using System;
 using Shared.Localization;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Controls;
@@ -21,14 +20,12 @@ namespace SpaceJunkyard.Presentation.Menu
         private bool _retried;
         // The player was told that the stored game stays. That holds even if the store answers after all.
         private bool _keeps;
-        private bool _saving;
-        private int _questionVisit;
-        private OwnSaveResult _result;
+        private OwnSaveResult _destination;
+        private int _ownSlot;
 
         private void EnterQuestion(VisualElement root)
         {
-            _question = new Question(root);
-            _saving = false;
+            _question = new Question(root, () => Clock());
         }
 
         private void LeaveQuestion()
@@ -54,7 +51,7 @@ namespace SpaceJunkyard.Presentation.Menu
                 FindGame();
                 return;
             }
-            _keeps = _unread || (_stored == null && _mayHold);
+            _keeps = _unread || _mayHold && (_stored == null || _searching && _ownSlot == 0);
             if (!_unsaved && !_keeps)
             {
                 OpenYard();
@@ -64,74 +61,32 @@ namespace SpaceJunkyard.Presentation.Menu
             {
                 return;
             }
-            _questionVisit++;
-            _result = OwnSaveResult.Done;
             _question.Ask(_play, NewGameQuestion, OpenYard, SaveFirst, keyboard: _keyboard, holdForAction: true);
-            _question.Busy(_saving);
         }
 
-        private async void SaveFirst()
+        private void SaveFirst()
         {
-            var question = _question;
-            var visit = _questionVisit;
-            var stored = _stored;
-            _saving = true;
-            question.Busy(true);
-            OwnSaveResult result;
-            try
+            if (!_leaving && _ownSlot > 0 && _stored?.Save is { } save)
             {
-                result = await LoadingSign.Save(true, () => LoadingSteps.Write(LoadingStep.OwnSave,
-                    () => GameStore.Own.SaveAsync(stored.Save, _catalog), OwnSaveResult.Failed), answer => answer == OwnSaveResult.Done);
-            }
-            catch (Exception problem)
-            {
-                Debug.LogException(problem, this);
-                result = OwnSaveResult.Failed;
-            }
-            if (this == null || !isActiveAndEnabled || _question != question)
-            {
-                return;
-            }
-            _saving = false;
-            if (_stored == stored)
-            {
-                _unsaved = result != OwnSaveResult.Done;
-            }
-            if (!question.IsOpen || visit != _questionVisit)
-            {
-                question.Busy(false);
-                return;
-            }
-            _result = result;
-            if (_result == OwnSaveResult.Done)
-            {
+                GameStore.Preserve(save, _ownSlot);
                 OpenYard();
-                return;
             }
-            if (_result == OwnSaveResult.Failed)
-            {
-                Debug.LogWarning($"The game could not be saved: {GameStore.Own.Problem}", this);
-            }
-            question.Settle();
-            question.Refresh();
-            question.Busy(false);
         }
 
-        // First whether to save, then why that did not work.
         private QuestionText NewGameQuestion()
         {
             var text = LocalizerHost.Current;
-            var full = _result == OwnSaveResult.Full;
+            var full = _destination == OwnSaveResult.Full;
             var note = text.Get(_keeps ? "menu.staysStored" : "menu.saveLoses");
             return new QuestionText
             {
-                Level = _keeps || _result != OwnSaveResult.Done ? MessageLevel.Error : MessageLevel.Warning,
-                Title = _ => text.Get(_keeps ? "menu.notLoaded" : _result == OwnSaveResult.Done ? "menu.saveFirst" : "menu.notSaved"),
+                Level = _keeps || _destination != OwnSaveResult.Done ? MessageLevel.Error : MessageLevel.Warning,
+                Title = _ => text.Get(_keeps ? "menu.notLoaded" : _destination == OwnSaveResult.Done ? "menu.saveFirst" : "menu.notSaved"),
                 Reason = full ? $"{text.Format("menu.savesFull", "n", OwnSaves.Most)}\n{note}" : note,
                 Do = text.Get(_keeps ? "menu.newGame" : "menu.dontSave"),
                 Role = _keeps ? ButtonRole.Plain : ButtonRole.Take,
                 Sign = Question.Onward,
-                Save = full || _keeps ? null : text.Get("menu.save")
+                Save = _ownSlot <= 0 || _keeps ? null : text.Get("menu.save")
             };
         }
 

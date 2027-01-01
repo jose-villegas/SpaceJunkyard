@@ -115,7 +115,7 @@ namespace SpaceJunkyard.Tests.Screens
             TapOnly("hold.standard");
             Press("save");
             yield return Within(5, () => !_yard.Placing);
-            Assert.AreEqual("Design saved", Status());
+            yield return DesignStored();
             Hands("ResetDraft");
             OpenSaved();
             Assert.AreEqual(start + 2, Count());

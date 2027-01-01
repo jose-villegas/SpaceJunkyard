@@ -30,6 +30,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private const float FramingSpeed = 4;
         private const string DesignsFolder = "Ships";
         private const string DraftFile = "draft.json";
+        private const string DefaultExample = "Mochi";
         private const string ResetAsk = "yard.resetAsk";
         private const string ResetReason = "yard.resetNote";
         private const string ResetAnswer = "yard.reset";
@@ -200,6 +201,8 @@ namespace SpaceJunkyard.Presentation.Yard
             Refresh();
             _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
             GameSound.StartAmbience();
+            GameStore.OldGameChanged += ReportOldGame;
+            ReportOldGame();
             EnterCheats();
         }
 
@@ -246,8 +249,41 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused)
+            {
+                FinishWrites();
+            }
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused)
+            {
+                FinishWrites();
+            }
+        }
+
+        private void OnApplicationQuit() => FinishWrites();
+
+        private static void FinishWrites()
+        {
+            GameStore.CanReplaceOldGame(Time.realtimeSinceStartupAsDouble, flush: true);
+            GameStore.Flush();
+        }
+
+        private void ReportOldGame()
+        {
+            if (GameStore.OldGameFailed)
+            {
+                _hud.Notify("menu.notSaved", MessageLevel.Error);
+            }
+        }
+
         private void CleanUp()
         {
+            GameStore.OldGameChanged -= ReportOldGame;
             LeaveCheats();
             var sold = Undock();
             DropTaps();
@@ -708,7 +744,7 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
-        private void SaveDesign()
+        private async void SaveDesign()
         {
             if (!MayReplace())
             {
@@ -717,12 +753,27 @@ namespace SpaceJunkyard.Presentation.Yard
                 ListDesigns();
                 return;
             }
-            if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var error))
+            if (!_draft.Blueprint.TryDerive(_catalog, out _, out var error))
             {
-                _unseen = false;
-                _hud.Notify("yard.saved", MessageLevel.Info);
+                SaveFailed(error);
                 return;
             }
+            var write = DesignWrites.Save(DraftPath, _draft.Blueprint);
+            _unseen = false;
+            RefreshDesigns();
+            var failure = await write;
+            if (this != null)
+            {
+                RefreshDesigns();
+                if (failure != null)
+                {
+                    SaveFailed(failure);
+                }
+            }
+        }
+
+        private void SaveFailed(string error)
+        {
             Debug.LogWarning($"Could not save the draft: {error}", this);
             _hud.Notify("yard.saveFailed", MessageLevel.Error);
         }
@@ -731,6 +782,10 @@ namespace SpaceJunkyard.Presentation.Yard
         // until the player has seen it.
         private bool MayReplace()
         {
+            if (DesignWrites.Find(DraftPath, out _, out _))
+            {
+                return true;
+            }
             if (!FinishSave())
             {
                 return false;
@@ -743,16 +798,22 @@ namespace SpaceJunkyard.Presentation.Yard
         private void ListDesigns()
         {
             LetGo();
-            var finished = FinishSave();
-            var file = ShipFile.Find(DraftPath, _catalog);
-            _unseen = !finished || file?.Fault == ShipFault.Busy;
-            _hud.ShowDesigns(_example?.Name ?? "Mochi", file);
+            if (!DesignWrites.Find(DraftPath, out var file, out _))
+            {
+                var finished = FinishSave();
+                file = ShipFile.Find(DraftPath, _catalog);
+                _unseen = !finished || file?.Fault == ShipFault.Busy;
+            }
+            _hud.ShowDesigns(_example?.Name ?? DefaultExample, file);
         }
 
         private void Open(ShipFile file)
         {
             LetGo();
-            if (ShipBlueprintFile.TryLoad(file.Path, _catalog, out var blueprint, out var error))
+            var opened = DesignWrites.Find(file.Path, out _, out var snapshot) && snapshot != null
+                ? ShipBlueprintFile.TryParse(snapshot, _catalog, out var blueprint, out var error)
+                : ShipBlueprintFile.TryLoad(file.Path, _catalog, out blueprint, out error);
+            if (opened)
             {
                 _unseen = false;
                 Replace(blueprint);
@@ -787,12 +848,18 @@ namespace SpaceJunkyard.Presentation.Yard
             _hud.Ask(opener, words, chosen, fromList);
         }
 
-        private void Delete(ShipFile file)
+        private async void Delete(ShipFile file)
         {
-            if (file.TryDelete(_catalog, out var error))
+            var deleting = DesignWrites.Delete(file, _catalog);
+            ListDesigns();
+            var error = await deleting;
+            if (this == null)
             {
-                // With the player's file gone, a ship from a save that never counted may be found and take its row.
-                ListDesigns();
+                return;
+            }
+            RefreshDesigns();
+            if (error == null)
+            {
                 return;
             }
             Debug.LogWarning($"Could not delete {file.Path}: {error}", this);
@@ -800,10 +867,18 @@ namespace SpaceJunkyard.Presentation.Yard
             _hud.RevealVerdict();
         }
 
+        private void RefreshDesigns()
+        {
+            if (_hud.ListingDesigns)
+            {
+                ListDesigns();
+            }
+        }
+
         // The player finds the last ship even if the game stopped while saving it.
         private bool FinishSave()
         {
-            if (ShipBlueprintFile.TryRecover(DraftPath, out var error))
+            if (DesignWrites.Writing(DraftPath) || ShipBlueprintFile.TryRecover(DraftPath, out var error))
             {
                 return true;
             }

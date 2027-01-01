@@ -20,12 +20,15 @@ namespace SpaceJunkyard.Presentation.App
         private static bool _replaced;
         private static AutoSlot _auto;
         private static OwnSaves _own;
+        private static PreservedGame _old;
 
         // The parts that this version can build. Every screen that a game can start from brings them.
         internal static ShipCatalog Catalog { get; set; }
 
         internal static AutoSlot Auto => _auto ??= new AutoSlot(Backend);
         internal static OwnSaves Own => _own ??= new OwnSaves(Backend);
+        internal static bool OldGameFailed => _old is { Failed: true };
+        internal static event Action OldGameChanged;
 
         // Only for the first picture of the menu, before anything is read. It never allows a write.
         internal static bool MayHoldGame => !LoadingSteps.Fresh && (_replaced || MayHold(Folder));
@@ -69,14 +72,48 @@ namespace SpaceJunkyard.Presentation.App
 
         internal static void Flush()
         {
-            _auto?.Flush();
             _own?.Flush();
+            _auto?.Flush();
+            DesignWrites.Flush();
         }
+
+        internal static void Preserve(GameSave save, int number)
+        {
+            if (_old != null)
+            {
+                return;
+            }
+            _old = new PreservedGame(Own, save, number);
+            _old.FailedChanged += AnnounceOldGame;
+            _old.Start(Time.realtimeSinceStartupAsDouble);
+        }
+
+        internal static bool CanReplaceOldGame(double now, bool flush = false)
+        {
+            if (_old == null)
+            {
+                return true;
+            }
+            if (!_old.Ready(now, flush))
+            {
+                return false;
+            }
+            _old.FailedChanged -= AnnounceOldGame;
+            _old = null;
+            return true;
+        }
+
+        private static void AnnounceOldGame() => OldGameChanged?.Invoke();
 
         // Play Mode does not reload scripts, and what was stored may have changed since.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Forget()
         {
+            if (_old != null)
+            {
+                _old.FailedChanged -= AnnounceOldGame;
+                _old = null;
+            }
             _auto = null;
             _own = null;
         }

@@ -140,7 +140,6 @@ yard.over = Bütçe {amount} aşıldı
 yard.complete = Tüm sistemler takıldı
 yard.checking = Kontrol ediliyor
 yard.full = Daha fazla parça sığmıyor
-yard.saved = Tasarım kaydedildi
 yard.saveFailed = Tasarım kaydedilemedi
 yard.openFailed = Tasarım açılamadı
 yard.delete = Sil

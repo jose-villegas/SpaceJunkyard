@@ -45,7 +45,7 @@ Development builds have a **Loading** group in the cheat menu. Each choice is ke
 
 `LoadingSign` keeps one non-interactive panel above the other screens, eight points from the top left of the safe area. Loading and automatic saves appear after 0.4 seconds; saves the player asks for appear immediately. Successful jobs finish with a badge after at least 0.6 seconds of dots. A failure fades without a badge. The first appearance spells out the sign; only after the word has been visible for 2.5 seconds is it marked as seen. The panel and its real-time animation survive scene changes without delaying input.
 
-The shared `Question` card puts Save, Cancel and Don't save in that order. Cancel starts with focus and still works while Save is waiting. The launcher owns the save and the scene change; the card owns input and dismissal. An unreadable slot has only Cancel and New game.
+The shared `Question` card puts Save, Cancel and Don't save in that order. Cancel starts with focus. The launcher finds a destination while it checks whether the player already has this state; if none is available, the question says why. Save queues the old state and opens the yard immediately. `PreservedGame` prevents the next automatic save from replacing the old state until its own write is confirmed. A failed write is retried in flight and on pause. If it never works, the old game remains the automatic save. An unreadable slot has only Cancel and New game.
 
 The files are in the folder `Games` of Unity's persistent data path (`GameStore`).
 

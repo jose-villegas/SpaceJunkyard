@@ -140,7 +140,6 @@ yard.over = {amount} yli budjetin
 yard.complete = Kaikki järjestelmät asennettu
 yard.checking = Tarkistetaan
 yard.full = Lisää osia ei mahdu
-yard.saved = Suunnitelma tallennettu
 yard.saveFailed = Tallennus epäonnistui
 yard.openFailed = Suunnitelmaa ei voitu avata
 yard.delete = Poista

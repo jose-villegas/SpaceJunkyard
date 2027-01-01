@@ -140,7 +140,6 @@ yard.over = 超出預算 {amount}
 yard.complete = 所有系統已安裝
 yard.checking = 正在檢查
 yard.full = 無法安裝更多部件
-yard.saved = 設計已儲存
 yard.saveFailed = 無法儲存設計
 yard.openFailed = 無法開啟設計
 yard.delete = 刪除

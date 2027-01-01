@@ -819,6 +819,7 @@ namespace SpaceJunkyard.Tests.SavedGames
             private volatile bool _writing;
 
             internal bool Full { get; set; }
+            internal int StopAfter { get; set; } = int.MaxValue;
             internal int Refused { get; private set; }
             // As a file that another program holds.
             internal bool Locked { get; set; }
@@ -864,9 +865,10 @@ namespace SpaceJunkyard.Tests.SavedGames
                 {
                     return Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked."));
                 }
-                Refused += Full ? 1 : 0;
-                Written += Full ? 0 : 1;
-                return Full ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Full.")) : _memory.WriteAsync(name, bytes, expected);
+                var full = Full || Written >= StopAfter;
+                Refused += full ? 1 : 0;
+                Written += full ? 0 : 1;
+                return full ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Full.")) : _memory.WriteAsync(name, bytes, expected);
             }
 
             public Task<BackendAnswer> DeleteAsync(string name, string expected)
