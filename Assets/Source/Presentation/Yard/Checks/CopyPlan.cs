@@ -11,8 +11,9 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
     // place for it, and all others go with what hangs on them. With the same count only the gaps are filled.
     internal sealed class CopyPlan
     {
-        // A copy this near to a place of the new ring has that place, in degrees.
-        private const float Near = 4;
+        // A copy this near to a place of the new ring has that place.
+        private const float Near = 0.1f;
+        private const float NearAngle = 4;
 
         private readonly ShipBlueprint _ship;
         private readonly ShipPart _part;
@@ -66,20 +67,25 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
             return ring;
         }
 
-        // By the angle around the ship, as each one stands on clay of its own. In the same ring its number says it.
+        // In the same ring its number says it. Of two the other is the exact mirror image. In a larger ring each one stands on clay of its
+        // own, so there only the place along the ship and the angle around it count.
         private bool Has(ShipPart copy, int number, int count)
         {
             if (count == _ring)
             {
                 return _numbers[_copies.IndexOf(copy)] == number;
             }
+            if (count == 2)
+            {
+                return Vector3.Distance(Vector3.Scale(_part.Position, new Vector3(1, 1, -1)), copy.Position) < Near;
+            }
             var line = CoreLine.Ship.At(_part.Position);
-            var off = line.Off(_part.Position);
-            off = count == 2 ? off * new float3(1, 1, -1) : math.rotate(new Symmetry { Count = count }.Round(line, number), off);
-            return Vector3.Angle(off, line.Off(copy.Position)) < Near;
+            var off = math.rotate(new Symmetry { Count = count }.Round(line, number), line.Off(_part.Position));
+            return math.abs(copy.Position.x - _part.Position.x) < Near && Vector3.Angle(off, line.Off(copy.Position)) < NearAngle;
         }
 
-        // What hangs on the copies must not be in the way of those themselves, but new ones may be too deep in it.
+        // Only what is left counts, for the limit as for the clay. What hangs on the copies must not be in the way of those themselves,
+        // but new ones may be too deep in it.
         private bool Fill(ShipPart[] ring)
         {
             var missing = ring.Count(part => part == null);
@@ -88,8 +94,8 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
             {
                 return missing == 0;
             }
-            var hung = _copies.Where(copy => copy != _part).SelectMany(copy => Carried(_ship, copy)).ToHashSet();
-            var bare = With(_ship.Parts.Where(part => !hung.Contains(part)));
+            var hung = ring.Skip(1).Where(copy => copy != null).SelectMany(copy => Carried(left, copy)).ToHashSet();
+            var bare = With(left.Parts.Where(part => !hung.Contains(part)));
             var standing = Array.ConvertAll(ring, part => part == null ? (Pose?)null : new Pose(part.Position, part.Rotation));
             if (!HandSeat.TryCopies(bare, bare.Parts.IndexOf(_part), standing, out var places))
             {
