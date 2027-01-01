@@ -205,7 +205,7 @@ namespace SpaceJunkyard.Tests.Screens
             var before = parts.Select(Colours).ToList();
             var seen = parts.Select(part => part.resolvedStyle.opacity).ToList();
             ButtonLock.Set(root, false);
-            yield return Seconds(0.4f);
+            yield return Dims(root, PaletteTests.Covered);
             Assert.AreEqual(PaletteTests.Covered, root.resolvedStyle.opacity, 0.01f, $"{where} dims as one");
             for (var i = 0; i < parts.Count; i++)
             {
@@ -214,27 +214,35 @@ namespace SpaceJunkyard.Tests.Screens
             }
             AssertLooks(root, $"{where}, covered");
             ButtonLock.Set(root, true);
-            yield return Seconds(0.4f);
+            yield return Dims(root, 1);
             Assert.AreEqual(1, root.resolvedStyle.opacity, 0.01f, where);
 
             // Now each for itself. The screen may set its own free again at once.
             var buttons = Faces(root).Where(button => button.enabledSelf).ToList();
             var open = buttons.Select(button => Colours(FaceOf(button))).ToList();
             buttons.ForEach(button => ButtonLock.Set(button, false));
-            yield return Seconds(0.4f);
+            yield return Dims(root, 1);
             Assert.IsTrue(buttons.Any(button => !button.enabledSelf), $"{where}: none stays locked");
             AssertLooks(root, $"{where}, each locked");
             // Under a dimmed screen too.
             ButtonLock.Set(root, false);
-            yield return Seconds(0.4f);
+            yield return Dims(root, PaletteTests.Covered);
             AssertLooks(root, $"{where}, each locked and covered");
             ButtonLock.Set(root, true);
             buttons.ForEach(button => ButtonLock.Set(button, true));
-            yield return Seconds(0.4f);
+            yield return Dims(root, 1);
             for (var i = 0; i < buttons.Count; i++)
             {
                 AssertSame(open[i], Colours(FaceOf(buttons[i])), $"{where}, open again: {buttons[i].name}");
             }
+        }
+
+        // A busy machine draws few frames in the time that this takes.
+        private static IEnumerator Dims(VisualElement root, float to)
+        {
+            yield return Seconds(0.4f);
+            yield return Within(5, () => Mathf.Abs(root.resolvedStyle.opacity - to) < 0.01f);
+            yield return LocksSettle(root);
         }
 
         // As drawn, not as the style has it: raised in the colour of its role or flat and grey, each time it locks, opens and changes

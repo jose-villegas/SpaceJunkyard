@@ -77,6 +77,8 @@ namespace SpaceJunkyard.Tests.Screens
             var (pictures, wide) = (FacePictures.CountOf(face), Wide());
             PressFlight("speed-20");
             yield return Seconds(0.5f);
+            // On a busy machine the lump is longer on its way.
+            yield return Within(5, () => !_flight.Q("speed-1").ClassListContains("under-lump") && _flight.Q("speed-20").ClassListContains("under-lump"));
             Assert.AreEqual(pictures + (Wide() == wide ? 0 : 1), FacePictures.CountOf(face), $"Pictures of the lump, which was {wide} and is {Wide()} pixels wide");
             foreach (var (name, colour) in new[] { ("speed-1", "groove-dent-light"), ("speed-20", "dent-light"), ("ship-toggle", "dent-light") })
             {
