@@ -124,7 +124,6 @@ yard.builtIn = Vakio
 yard.parts = Osat
 yard.filter = Suodatin: {kind}
 yard.symmetry = Symmetria: {count}
-yard.link = Liitä
 yard.unlink = Irrota
 yard.sculpt = Muovaa
 yard.sculptSoon = Muovailu on kehitteillä

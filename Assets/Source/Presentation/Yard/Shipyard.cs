@@ -160,7 +160,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _hud.Tapped += Tap;
             _hud.DraggedOut += TakeFromTray;
             _hud.Counted += Count;
-            _hud.Linked += Link;
+            _hud.Unlinked += Unlink;
             _hud.Renamed += Rename;
             _hud.On("remove", RemoveSelected);
             _hud.On("blend", ToggleJoin);
@@ -513,31 +513,34 @@ namespace SpaceJunkyard.Presentation.Yard
             Refresh();
         }
 
+        // Of the chosen part, from where it stands. Without one, of the parts still to come.
         private void Count(int count)
-        {
-            LetGo();
-            _count = count;
-        }
-
-        // The chosen part gets as many copies as the list gives, from where it stands. On one they stay, each a part of its own.
-        private void Link()
         {
             LetGo();
             if (_selected < 0)
             {
+                _count = count;
                 return;
             }
-            if (_count == 1)
-            {
-                _draft.Separate(_selected);
-            }
-            else if (!HandSeat.TryCopies(_draft.Blueprint, _selected, _count, out var places) || !_draft.TryCopy(ref _selected, places))
+            if (CopyPlan.Of(_draft.Blueprint, _selected, count) is not { } plan || !_draft.TryCopy(ref _selected, plan.Others, plan.Gone))
             {
                 _hud.Notify("yard.full", MessageLevel.Warning);
                 return;
             }
             GameSound.Act(GameSound.Book.Place);
             Refresh();
+        }
+
+        // The copies stay, each a part of its own.
+        private void Unlink()
+        {
+            LetGo();
+            if (_selected >= 0)
+            {
+                _draft.Separate(_selected);
+                GameSound.Act(GameSound.Book.Place);
+                Refresh();
+            }
         }
 
         private void Undo()

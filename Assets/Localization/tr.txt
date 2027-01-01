@@ -124,7 +124,6 @@ yard.builtIn = Hazır
 yard.parts = Parçalar
 yard.filter = Filtre: {kind}
 yard.symmetry = Simetri: {count}
-yard.link = Bağla
 yard.unlink = Ayır
 yard.sculpt = Şekillendir
 yard.sculptSoon = Şekillendirme geliştiriliyor

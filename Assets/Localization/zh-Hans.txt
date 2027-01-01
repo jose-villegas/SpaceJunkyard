@@ -124,7 +124,6 @@ yard.builtIn = 内置
 yard.parts = 部件
 yard.filter = 筛选：{kind}
 yard.symmetry = 对称：{count}
-yard.link = 关联
 yard.unlink = 解除
 yard.sculpt = 塑形
 yard.sculptSoon = 塑形功能正在开发中

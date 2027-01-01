@@ -17,7 +17,6 @@ namespace SpaceJunkyard.Presentation.Yard
         private const string DesignPanel = "design";
         private const string MessagesPanel = "messages";
         private const string LaunchPanel = "launch-panel";
-        private const string ChainButton = "copies-chain";
         private const string Toggle = "-toggle";
         private const string Remembered = "Yard.";
         private const string NoJoin = "yard.noJoin";
@@ -32,7 +31,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private static readonly Dictionary<string, string> Reasons = new()
         {
             ["sculpt"] = "yard.sculptSoon", [ResetButton] = "yard.nothingToReset", [UndoButton] = "yard.nothingToUndo",
-            [RemoveButton] = "yard.chooseFirst", [JoinButton] = "yard.chooseFirst", [ChainButton] = "yard.chooseFirst"
+            [RemoveButton] = "yard.chooseFirst", [JoinButton] = "yard.chooseFirst", [PartsCount.Chain] = "yard.chooseFirst"
         };
 
         private readonly VisualElement _leftSide;
@@ -140,8 +139,8 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 return;
             }
-            // The chosen part has as many copies as the list gives.
-            if (_chosen && control.name == ChainButton)
+            // The chosen part stands alone, so there is nothing to set free.
+            if (_chosen && control.name == PartsCount.Chain)
             {
                 return;
             }

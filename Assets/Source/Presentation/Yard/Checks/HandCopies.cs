@@ -225,6 +225,14 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
             return true;
         }
 
+        // Whether this part of the ship is not too deep in any other.
+        internal static bool HasRoom(ShipBlueprint ship, int part)
+        {
+            var seat = Of(ship, new[] { part }, default, false);
+            seat._turned = default;
+            return seat.Stand(seat.Home()).Check.TooDeep.IsEmpty;
+        }
+
         // A part that nothing hangs on, for a ship without it.
         internal static HandSeat Alone(in ClayField ship, in PartSet attached, in ClayPiece piece, in PartStand stand, in Symmetry symmetry)
         {

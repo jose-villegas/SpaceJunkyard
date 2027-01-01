@@ -124,7 +124,6 @@ yard.builtIn = Vorgabe
 yard.parts = Teile
 yard.filter = Filter: {kind}
 yard.symmetry = Symmetrie: {count}
-yard.link = Koppeln
 yard.unlink = Lösen
 yard.sculpt = Formen
 yard.sculptSoon = Formen: in Entwicklung

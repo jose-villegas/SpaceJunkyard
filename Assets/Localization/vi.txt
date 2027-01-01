@@ -124,7 +124,6 @@ yard.builtIn = Có sẵn
 yard.parts = Bộ phận
 yard.filter = Bộ lọc: {kind}
 yard.symmetry = Đối xứng: {count}
-yard.link = Nối
 yard.unlink = Tách
 yard.sculpt = Nặn
 yard.sculptSoon = Nặn: đang phát triển

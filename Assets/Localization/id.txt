@@ -124,7 +124,6 @@ yard.builtIn = Bawaan
 yard.parts = Komponen
 yard.filter = Filter: {kind}
 yard.symmetry = Simetri: {count}
-yard.link = Kaitkan
 yard.unlink = Lepas
 yard.sculpt = Bentuk
 yard.sculptSoon = Pembentukan: sedang dibuat

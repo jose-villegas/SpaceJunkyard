@@ -124,7 +124,6 @@ yard.builtIn = 標準
 yard.parts = パーツ
 yard.filter = フィルター：{kind}
 yard.symmetry = 対称：{count}
-yard.link = 連結
 yard.unlink = 解除
 yard.sculpt = 造形
 yard.sculptSoon = 造形は開発中です

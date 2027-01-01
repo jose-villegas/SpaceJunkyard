@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using Shared.Localization;
 using Shared.Haptics;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Clay;
@@ -407,54 +408,53 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
         }
 
-        // Tapped with two chosen there are two. The chain sets them free, then gives the chosen one three of its own.
+        // Without a part the count is for those still to come, and with one it changes that at once. The chain only sets copies free.
         [UnityTest]
-        public IEnumerator TheCountGivesCopiesAndTheChainChangesThem()
+        public IEnumerator TheCountChangesTheChosenPart()
         {
             yield return new EnterPlayMode();
             yield return OpenTray();
             OpenDesign(Bare());
             yield return RoomMade();
-            var chain = _root.Q<Button>("copies-chain");
-            var price = _root.Q("tank.standard").Q<Label>("price");
+            var (chain, count, price) = (_root.Q<Button>("copies-chain"), _root.Q("parts-count"), _root.Q("tank.standard").Q<Label>("price"));
             yield return Choose("copies-2");
-            Assert.IsFalse(Shown(_root.Q("count-options")), "With no part chosen there is nothing more to do here");
-            Assert.IsTrue(_root.Q("parts-count").ClassListContains("active"));
+            Assert.IsFalse(chain.enabledSelf, "Nothing is chosen");
+            Assert.IsTrue(count.ClassListContains("active"));
             Assert.AreEqual("\u00d72 $300", price.text);
             Press("tank.standard");
             _yard.FinishTaps();
             Assert.AreEqual(3, Count());
             Assert.AreNotEqual(0, Part(1).Group);
-            Assert.IsFalse(chain.enabledSelf, "It has as many already");
             var places = new[] { Part(1).Position, Part(2).Position };
-            // Chosen again, two goes back to one.
-            yield return Choose("copies-2");
-            Assert.IsTrue(Shown(_root.Q("count-options")), "The chain is next");
-            Assert.AreEqual("$150", price.text);
-            Press("copies-chain");
+            yield return Choose("copies-chain");
             CollectionAssert.AreEqual(new[] { 0, 0 }, new[] { Part(1).Group, Part(2).Group });
             CollectionAssert.AreEqual(places, new[] { Part(1).Position, Part(2).Position });
-            yield return Rested();
+            Assert.IsFalse(chain.enabledSelf || count.ClassListContains("active"), "It stands alone");
             Press("undo");
             Assert.AreEqual(Part(1).Group, Part(2).Group);
             Assert.AreNotEqual(0, Part(1).Group);
-            // Now one stands where the mirror image of the other would go.
+            Assert.IsTrue(count.ClassListContains("active"), "Still two for those to come");
+            yield return Choose("copies-2");
+            Assert.AreEqual("$150", price.text, "Chosen again, two goes back to one");
+
+            // One stands where the mirror image of the other would go.
             var apart = Around(2, 1.62f);
             apart.Parts.ForEach(part => part.Group = 0);
             OpenDesign(apart);
             yield return RoomMade();
-            places = new[] { Part(1).Position, Part(2).Position };
-            Choose(places[0]);
-            yield return Choose("copies-2");
+            var place = Part(1).Position;
+            Choose(place);
             var (edit, undo) = (_yard.Draft.Revision, _yard.Draft.CanUndo);
-            Press("copies-chain");
+            yield return Choose("copies-2");
             Assert.AreEqual((3, edit, undo), (Count(), _yard.Draft.Revision, _yard.Draft.CanUndo), "Nothing happens");
-            yield return Rested();
+            Assert.AreEqual(LocalizerHost.Current.Get("yard.full"), Toast());
+            Assert.IsFalse(count.ClassListContains("active"));
             yield return Choose("copies-3");
-            Press("copies-chain");
             Assert.AreEqual(5, Count());
             Assert.AreEqual(3, _yard.Draft.Blueprint.Parts.Count(part => part.Group != 0));
-            Assert.AreEqual(places[0], Part(1).Position, "The chosen one stays");
+            Assert.AreEqual(place, Part(1).Position, "The chosen one stays");
+            Assert.IsTrue(count.ClassListContains("active") && chain.enabledSelf);
+            Assert.AreEqual("$150", price.text, "Those to come have a count of their own");
             Press("undo");
             Assert.AreEqual(3, Count());
         }

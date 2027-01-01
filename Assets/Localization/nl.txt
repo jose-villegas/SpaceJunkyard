@@ -124,7 +124,6 @@ yard.builtIn = Standaard
 yard.parts = Onderdelen
 yard.filter = Filter: {kind}
 yard.symmetry = Symmetrie: {count}
-yard.link = Koppel
 yard.unlink = Maak los
 yard.sculpt = Boetseren
 yard.sculptSoon = Boetseren: in ontwikkeling

@@ -270,25 +270,36 @@ namespace SpaceJunkyard.World.Ships
             return index;
         }
 
-        // Copies at these places in place of those the part has, as one step. False if the ship has no room for so many. The part
-        // may have another place in the list then.
-        internal bool TryCopy(ref int index, IReadOnlyList<Pose> places)
+        // The part and these others are the copies from now on, in this order around the ship, and those that are gone are off it. One
+        // step, and the part may have another place in the list then. False if the ship has no room for so many.
+        internal bool TryCopy(ref int index, IReadOnlyCollection<ShipPart> others, ICollection<ShipPart> gone)
         {
             CheckMovable(index);
-            if (Blueprint.Parts.Count - Blueprint.Copies(index).Count + 1 + places.Count > ShipBlueprint.MaxParts)
+            var part = Blueprint.Parts[index];
+            var rest = Blueprint.Parts.Where(each => !gone.Contains(each) && !others.Contains(each)).ToList();
+            if (rest.Count + others.Count > ShipBlueprint.MaxParts)
             {
                 return false;
             }
             Begin();
-            index = Unite(index);
-            var part = Blueprint.Parts[index];
-            part.Group = NewGroup();
-            foreach (var place in places)
+            Record();
+            var lost = Enumerable.Range(0, Blueprint.Parts.Count).Where(i => gone.Contains(Blueprint.Parts[i])).ToArray();
+            foreach (var each in lost)
             {
-                var copy = part.Copy();
-                (copy.Position, copy.Rotation) = (Constrain(place.position), place.rotation);
-                Blueprint.Parts.Add(copy);
+                if (Blueprint.Parts[each].Group != 0)
+                {
+                    LeaveGap(each, lost);
+                }
             }
+            var group = others.Count > 0 ? NewGroup() : 0;
+            foreach (var copy in others.Append(part))
+            {
+                copy.Free();
+                copy.Group = group;
+            }
+            rest.AddRange(others);
+            Blueprint.Parts = rest;
+            index = rest.IndexOf(part);
             Derive();
             End();
             return true;

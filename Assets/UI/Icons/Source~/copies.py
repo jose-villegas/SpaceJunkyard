@@ -1,4 +1,4 @@
-"""Draws the signs of the symmetry: the ship from behind with each copy around it, and the chain, whole and open.
+"""Draws the signs of the symmetry: the ship from behind with each copy around it, and the open chain.
 
 Run it with Python and Pillow from the project root: python Assets/UI/Icons/Source~/copies.py Assets/UI/Icons
 """
@@ -33,19 +33,18 @@ def copies(angles):
     return image
 
 
-def chain(apart):
+def chain():
     image = Image.new("L", (SIZE * FINE,) * 2, 0)
     for side in (-1, 1):
         link = Image.new("L", image.size, 0)
         draw = ImageDraw.Draw(link)
-        middle = 12 + side * (5.6 if apart else 4.1)
+        middle = 12 + side * 5.6
         for inset, fill in ((0, 255), (STROKE, 0)):
             box = (middle - 5.4 + inset, 8.2 + inset, middle + 5.4 - inset, 15.8 - inset)
             draw.rounded_rectangle([v * UNIT for v in box], (3.8 - inset) * UNIT, fill=fill)
-        if apart:
-            # Open where the other one was.
-            low, high = sorted((12 + side * 2.6, 12 - side * 3))
-            draw.rectangle([low * UNIT, 0, high * UNIT, 24 * UNIT], fill=0)
+        # Open where the other one was.
+        low, high = sorted((12 + side * 2.6, 12 - side * 3))
+        draw.rectangle([low * UNIT, 0, high * UNIT, 24 * UNIT], fill=0)
         image = Image.composite(Image.new("L", image.size, 255), image, link)
     return image.rotate(45, Image.BICUBIC)
 
@@ -61,8 +60,7 @@ def main():
     folder = pathlib.Path(sys.argv[1])
     for count, angles in COPIES.items():
         save(copies(angles), folder / f"copies-{count}.png")
-    save(chain(False), folder / "chain.png")
-    save(chain(True), folder / "chain-open.png")
+    save(chain(), folder / "chain-open.png")
 
 
 if __name__ == "__main__":

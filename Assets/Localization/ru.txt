@@ -124,7 +124,6 @@ yard.builtIn = Встроенный
 yard.parts = Детали
 yard.filter = Фильтр: {kind}
 yard.symmetry = Симметрия: {count}
-yard.link = Связать
 yard.unlink = Разбить
 yard.sculpt = Лепка
 yard.sculptSoon = Лепка в разработке

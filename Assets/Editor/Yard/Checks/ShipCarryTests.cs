@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -190,7 +191,8 @@ namespace SpaceJunkyard.Tests.Yard.Checks
             Assert.IsTrue(draft.TryAdd("tank.standard", Sides(1.62f)));
             var before = JsonUtility.ToJson(draft.Blueprint);
             var (part, place) = (2, draft.Blueprint.Parts[2].Position);
-            Assert.IsTrue(draft.TryCopy(ref part, Sides(1)));
+            var others = new[] { Tank(0, -0.14f, 1), Tank(0, -0.14f, -1) };
+            Assert.IsTrue(draft.TryCopy(ref part, others, new[] { draft.Blueprint.Parts[1] }));
             Assert.AreEqual((1, 4), (part, draft.Blueprint.Parts.Count));
             Assert.AreEqual(place, draft.Blueprint.Parts[part].Position);
             CollectionAssert.AreEqual(new[] { 1, 2, 3 }, draft.Blueprint.Copies(part));
@@ -200,7 +202,7 @@ namespace SpaceJunkyard.Tests.Yard.Checks
             {
                 Assert.IsTrue(draft.TryAdd("tank.standard", Vector3.zero));
             }
-            Assert.IsFalse(draft.TryCopy(ref part, Sides(1)), "Three where there is room for two");
+            Assert.IsFalse(draft.TryCopy(ref part, others, Array.Empty<ShipPart>()), "Three where there is room for two");
             Assert.AreEqual(ShipBlueprint.MaxParts, draft.Blueprint.Parts.Count);
         }
 
@@ -248,6 +250,35 @@ namespace SpaceJunkyard.Tests.Yard.Checks
             CollectionAssert.AreEqual(new[] { 2, 3 }, draft.Blueprint.Slots(draft.Blueprint.Copies(1), out _));
             draft.Remove(1);
             Assert.AreEqual((0, 0, 0), (draft.Blueprint.Parts[1].Group, draft.Blueprint.Parts[1].Ring, draft.Blueprint.Parts[1].Slot), "The last one");
+        }
+
+        // Four with one more on each, or three of them. What keeps its place keeps what hangs on it, and nothing else of it stays.
+        [TestCase(true, 4, new[] { 1, 3, 4 }, 1)]
+        [TestCase(false, 3, new[] { 1 }, 2)]
+        [TestCase(false, 2, new[] { 1, 2 }, 0)]
+        [TestCase(false, 1, new[] { 1 }, 0)]
+        public void AnotherCountKeepsWhatHasAPlaceInTheNewRing(bool gap, int count, int[] stay, int fresh)
+        {
+            var draft = Draft();
+            Assert.IsTrue(draft.TryAdd("tank.standard", Around(1.62f)));
+            Assert.IsTrue(draft.TryAdd("tank.standard", Around(2.52f)));
+            var kept = stay.Concat(stay.Select(part => part + 4)).Prepend(0).Select(part => draft.Blueprint.Parts[part].Position).ToArray();
+            if (gap)
+            {
+                draft.Remove(2, new[] { 6 });
+            }
+            var before = JsonUtility.ToJson(draft.Blueprint);
+            var chosen = 1;
+            var plan = CopyPlan.Of(draft.Blueprint, chosen, count);
+            Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint), "Only a plan");
+            Assert.IsTrue(draft.TryCopy(ref chosen, plan.Others, plan.Gone));
+            var places = draft.Blueprint.Parts.Select(part => part.Position).ToArray();
+            CollectionAssert.IsSubsetOf(kept, places);
+            Assert.AreEqual(kept.Length + fresh, places.Length);
+            Assert.AreEqual(kept[1], draft.Blueprint.Parts[chosen].Position);
+            Assert.AreEqual((count, false), (draft.Blueprint.Places(chosen, out var free), free), "A full ring");
+            draft.Undo();
+            Assert.AreEqual(before, JsonUtility.ToJson(draft.Blueprint), "One step");
         }
 
         private static void CheckGap(ShipBlueprint ship)

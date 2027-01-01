@@ -124,7 +124,6 @@ yard.builtIn = Intégré
 yard.parts = Pièces
 yard.filter = Filtre : {kind}
 yard.symmetry = Symétrie : {count}
-yard.link = Lier
 yard.unlink = Délier
 yard.sculpt = Modeler
 yard.sculptSoon = Modelage : en développement

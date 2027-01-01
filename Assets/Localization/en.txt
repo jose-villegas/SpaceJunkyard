@@ -124,7 +124,6 @@ yard.builtIn = Built in
 yard.parts = Parts
 yard.filter = Filter: {kind}
 yard.symmetry = Symmetry: {count}
-yard.link = Link
 yard.unlink = Unlink
 yard.sculpt = Sculpt
 yard.sculptSoon = Sculpting is in development

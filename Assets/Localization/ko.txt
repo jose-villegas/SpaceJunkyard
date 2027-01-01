@@ -124,7 +124,6 @@ yard.builtIn = 기본
 yard.parts = 부품
 yard.filter = 필터: {kind}
 yard.symmetry = 대칭: {count}
-yard.link = 연결
 yard.unlink = 해제
 yard.sculpt = 빚기
 yard.sculptSoon = 빚기 기능은 개발 중입니다
