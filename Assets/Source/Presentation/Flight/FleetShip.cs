@@ -1,5 +1,4 @@
 using SpaceJunkyard.Presentation.UI.Messages;
-using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using Unity.Entities;
 using UnityEngine;
@@ -28,13 +27,6 @@ namespace SpaceJunkyard.Presentation.Flight
         {
             return Ship == other.Ship && Number == other.Number && ReferenceEquals(Picture, other.Picture) &&
                 Level == other.Level && Doing == other.Doing;
-        }
-
-        // Whether an empty battery stops the ship. The energy for a trip is set aside only as its first burn begins, so one that
-        // still waits for that burn is stopped, and one under way is not.
-        internal static bool Empty(bool powered, OrbitTransfer flight)
-        {
-            return !powered && (flight.Remaining <= 0 || flight.Coasting);
         }
 
         // The sign on a ship's icon and on its picture. Energy comes before fuel, as it stops the work at once. An empty ship

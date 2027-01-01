@@ -68,6 +68,7 @@ namespace SpaceJunkyard.Presentation.Flight
         internal long Cash { get; private set; }
         internal int FuelPercent { get; private set; }
         internal int EnergyPercent { get; private set; }
+        internal bool Powered { get; private set; }
         // The ship has an order but not the energy for its burns.
         internal bool LowBattery { get; private set; }
         // Its work waits for energy, for this reason or because the battery runs out.
@@ -372,6 +373,7 @@ namespace SpaceJunkyard.Presentation.Flight
                 FuelChanged?.Invoke(percent);
             }
             var charge = Percent(battery);
+            Powered = battery.Powered;
             // Suspended orbital ancestry freezes the last battery reading.
             var sunlit = hasSun && battery.Sunlit;
             var low = LowFor(phase, battery);
@@ -534,7 +536,7 @@ namespace SpaceJunkyard.Presentation.Flight
                 }
                 _counted.Insert(place, new FleetShip(ship, number.ValueRO.Value, picture,
                     FleetShip.State(phase, wanting, thirsty, flight.Remaining > 0,
-                        FleetShip.Empty(energy.ValueRO.Powered, flight))));
+                        flight.StoppedByBattery(energy.ValueRO.Powered))));
             }
             return sold || _counted.Count > 1;
         }

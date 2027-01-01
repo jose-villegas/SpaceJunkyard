@@ -27,7 +27,7 @@ namespace SpaceJunkyard.Presentation.Flight
         // The key of what the state line said last, or null while it was out of sight.
         private string _said;
         private bool _stale;
-        // Its battery is empty and stops it. FleetShip.Empty has the rule, for the badge and the state line as well.
+        // Its battery is empty and stops it, as shown on the icon and the state line too.
         private bool _stopped;
         // The last sale of a ship in view, and until when it is news.
         private (Entity Ship, int Number, double Until) _receipt;

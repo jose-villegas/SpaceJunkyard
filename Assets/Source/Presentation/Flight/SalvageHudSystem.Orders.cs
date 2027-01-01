@@ -123,7 +123,7 @@ namespace SpaceJunkyard.Presentation.Flight
             SystemAPI.TryGetComponent<CollectRequest>(entity, out var request);
             return CollectRequest.Check(action, place is { } there ? ship.Takes(action, there) : ship.Free, powered,
                 SystemAPI.GetComponent<ShipCargo>(entity), SystemAPI.GetComponent<ShipFuel>(entity), request.Pending,
-                FleetShip.Empty(powered, flight));
+                flight.StoppedByBattery(powered));
         }
 
         // Shows the way there until another is chosen, or none.

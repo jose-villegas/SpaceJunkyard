@@ -67,6 +67,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public bool Circularizing => _duration > 0 && _elapsed >= _duration - _halfBurn;
         readonly public double Remaining => _duration + _halfBurn - _elapsed;
         public bool Coasting => _elapsed < -_halfBurn;
+        internal bool InDeparturePlace => Remaining <= 0 || Coasting;
         // Not the same as Coasting: a trip planned without preparation is at its first burn from the start.
         internal bool AwaitsIgnition => _duration > 0 && !_ignited;
         internal bool Committed => Remaining > 0 && !AwaitsIgnition;
@@ -143,6 +144,9 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         {
             return new OrbitTransfer { Heading = Heading, _trim = _trim };
         }
+
+        // After ignition the energy for the remaining burn has already been set aside.
+        internal bool StoppedByBattery(bool powered) => !powered && InDeparturePlace;
 
         internal readonly OrbitTransfer MissIgnition(double ignition)
         {

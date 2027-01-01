@@ -1005,8 +1005,9 @@ namespace SpaceJunkyard.Tests.Screens
             var underWay = OrbitTransfer.Plan(new Orbiter(26), new Orbiter(26, 0.6), 59721);
             Assert.IsTrue(waiting.Coasting);
             Assert.IsTrue(!underWay.Coasting && underWay.Remaining > 0);
-            Assert.AreEqual((true, true, false), (FleetShip.Empty(false, default), FleetShip.Empty(false, waiting), FleetShip.Empty(false, underWay)));
-            Assert.IsFalse(FleetShip.Empty(true, default) || FleetShip.Empty(true, waiting) || FleetShip.Empty(true, underWay));
+            var parked = default(OrbitTransfer);
+            Assert.AreEqual((true, true, false), (parked.StoppedByBattery(false), waiting.StoppedByBattery(false), underWay.StoppedByBattery(false)));
+            Assert.IsFalse(parked.StoppedByBattery(true) || waiting.StoppedByBattery(true) || underWay.StoppedByBattery(true));
         }
 
         [TestCase(MessageLevel.Warning, BadgeSign.Energy, BadgeSign.Fuel, BadgeSign.Empty, BadgeSign.Energy)]

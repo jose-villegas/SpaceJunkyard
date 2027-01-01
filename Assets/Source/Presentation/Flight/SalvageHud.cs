@@ -413,7 +413,7 @@ namespace SpaceJunkyard.Presentation.Flight
         private void ShowFlight(Vector3 center, Orbiter orbit, OrbitTransfer flight)
         {
             var phase = _bridge.Phase;
-            var empty = FleetShip.Empty(_bridge.EnergyPercent > 0, flight);
+            var empty = flight.StoppedByBattery(_bridge.Powered);
             _doing = (phase, flight.Remaining > 0, empty);
             var message = Activity(orbit.Radius != 0, empty, _bridge.LowBattery, flight.Remaining > 0, _bridge.Cargo.Full, phase);
             if (message != _message || _place != _bridge.Destination)
