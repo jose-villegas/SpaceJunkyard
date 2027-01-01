@@ -44,7 +44,7 @@ struct ClayWalk { float3 at, way, throughput; uint where; uint lost; };
 struct ClayWalks
 {
     ClayWalk now;
-    float3 sum, at, throughput, here, keyHere;
+    float3 sum, at, throughput, here, keyHere[2];
     float chances;
     uint count;
 };

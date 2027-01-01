@@ -83,6 +83,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private bool _returning;
         private Transform _ship;
         private YardDock _dock;
+        private YardShipLight _light;
         // Handles and the like, which hang on the ship and are no part of it.
         private Transform[] _guides;
         // What the eye looks at and turns around. The middle of the hull, until the player looks elsewhere.
@@ -132,6 +133,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _opening = new Vector2(YardDock.Pitch, YardDock.Yaw);
             (_pitch, _yaw) = (_opening.x, _opening.y);
             _dock = new YardDock(_dockPicture, _usual);
+            _light = new YardShipLight(_camera, _dockPicture.sharedMaterial, _usual);
             _ship = _shell.transform.parent;
             if (!ShipBlueprintFile.TryParse(_reference.text, _catalog, out _example, out var error))
             {
@@ -239,6 +241,7 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             finally
             {
+                _light?.Dispose();
                 // It may have changed the project's settings, whatever else goes wrong.
                 _dock?.Dispose();
             }

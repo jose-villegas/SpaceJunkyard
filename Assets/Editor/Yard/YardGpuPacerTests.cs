@@ -195,9 +195,9 @@ namespace SpaceJunkyard.Tests.Yard
             CollectionAssert.AreEqual(new[] { 0u, 0xff102030u }, sky);
             Assert.Throws<InvalidOperationException>(() => YardPictureBake.CheckColor(new[] { 0u, 0xff102030u }));
             Assert.Throws<InvalidOperationException>(() => YardPictureBake.CheckColor(new[] { 1u, 1u }));
-            Assert.DoesNotThrow(() => YardPictureBake.CheckKey(new[] { 256u, 300u }));
-            Assert.Throws<InvalidOperationException>(() => YardPictureBake.CheckKey(new[] { 0u, 300u }));
-            Assert.Throws<InvalidOperationException>(() => YardPictureBake.CheckKey(new[] { 256u, 256u }));
+            Assert.DoesNotThrow(() => YardPictureBake.CheckKey(new[] { 0x10000u, 0x1002cu }));
+            Assert.Throws<InvalidOperationException>(() => YardPictureBake.CheckKey(new[] { 0u, 0x1002cu }));
+            Assert.Throws<InvalidOperationException>(() => YardPictureBake.CheckKey(new[] { 0x10000u, 0x1ff00u }));
 
             var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
             try

@@ -56,6 +56,8 @@ namespace SpaceJunkyard.Presentation.Editor
         internal float3 Low { get; private set; }
         internal int3 Dimensions { get; private set; }
         internal int Keys { get; private set; }
+        // 1 with a light over the yard, which comes right after the key.
+        internal int Overheads { get; private set; }
         internal int Lamps => _lights.Count;
         internal int Glows => _glows.Count;
 
@@ -148,6 +150,10 @@ namespace SpaceJunkyard.Presentation.Editor
                     AddPlace(part, item, new Place { At = center, X = turn.c0, Y = turn.c1, Z = turn.c2, Scale = scale,
                         Tint = tint, Part = item.Index }, lamp, hue);
                 }
+            }
+            if (yard.Overhead != null)
+            {
+                AddOverhead(yard, hues[yard.Overhead.Light]);
             }
             AddPlanet();
         }
@@ -258,6 +264,16 @@ namespace SpaceJunkyard.Presentation.Editor
             return outer;
         }
 
+        private void AddOverhead(YardDefinition yard, float3 hue)
+        {
+            var turn = float3x3.RotateY(YardCheck.ViewTurn(yard));
+            var (middle, reach) = YardCheck.OverheadPlace(yard.Overhead);
+            // In this order it faces down.
+            _lights.Insert(Keys, LightOf(math.mul(turn, middle), turn.c0 * reach.x, turn.c2 * reach.y,
+                hue * YardCheck.Brightness(yard.Overhead), YardCheck.Beam(yard.Overhead)));
+            Overheads = 1;
+        }
+
         private void AddPlanet()
         {
             // A broad source below the hatch, outside the yard.
@@ -348,12 +364,12 @@ namespace SpaceJunkyard.Presentation.Editor
                 Place = place, Shape = shape, Glass = NoGlass };
         }
 
-        private static Light LightOf(float3 at, float3 u, float3 v, float3 color)
+        private static Light LightOf(float3 at, float3 u, float3 v, float3 color, float beam = 1)
         {
             const float Quarter = 4;
             var area = Quarter * math.length(u) * math.length(v);
             return new Light { At = at, U = u, V = v, Color = color, Facing = math.normalize(math.cross(u, v)),
-                Area = area, Root = math.sqrt(area), Flux = math.dot(color, Luminance) * area };
+                Area = area, Root = math.sqrt(area), Flux = math.dot(color, Luminance) * area, Beam = beam };
         }
 
         private static Dictionary<string, float3> Colors(YardColor[] colors) =>
@@ -412,7 +428,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private struct Light
         {
             public float3 At, U, V, Color, Facing;
-            public float Area, Root, Flux;
+            public float Area, Root, Flux, Beam;
         }
 
         private struct Glow

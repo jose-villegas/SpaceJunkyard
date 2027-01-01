@@ -18,7 +18,7 @@ namespace SpaceJunkyard.Tests.Yard
         public void TheGrainGoesAndTheEdgeStays()
         {
             var random = new Random(7);
-            using var layers = new YardDenoiser(new Vector2Int(Width, Height), true);
+            using var layers = new YardDenoiser(new Vector2Int(Width, Height), true, true);
             var before = 0.0;
             for (var i = 0; i < Width * Height; ++i)
             {
@@ -26,22 +26,24 @@ namespace SpaceJunkyard.Tests.Yard
                 // Mostly a little too dark, now and then far too bright, as light from few paths is.
                 var light = clean * -math.log(1 - random.NextFloat3());
                 before += math.csum(math.abs(light - clean));
-                layers.Put(i, new YardSavedPixel { Light = new float4(light + Lamp, 1), Emission = Lamp, Key = light.x, Paint = clean, Face = new float3(0, 1, 0) });
+                layers.Put(i, new YardSavedPixel { Light = new float4(light + Lamp, 1), Emission = Lamp, Key = light.x, Over = light.y, Paint = clean, Face = new float3(0, 1, 0) });
             }
             layers.Clean();
-            double after = 0, sum = 0, whole = 0, key = 0, edge = 0;
+            double after = 0, sum = 0, whole = 0, key = 0, over = 0, edge = 0;
             for (var i = 0; i < Width * Height; ++i)
             {
-                var (clean, seen) = (Clean(i), (float4)layers.Take(i));
-                after += math.csum(math.abs(seen.xyz - clean));
-                sum += math.csum(seen.xyz);
+                var (clean, seen) = (Clean(i), layers.Take(i));
+                after += math.csum(math.abs(seen.Light - clean));
+                sum += math.csum(seen.Light);
                 whole += math.csum(clean);
-                key += math.abs(seen.w - clean.x);
-                edge += math.abs(i % Width - Width / 2 + 0.5) < 1 ? math.abs(seen.x - clean.x) : 0;
+                key += math.abs(seen.Key - clean.x);
+                over += math.abs(seen.Over - clean.y);
+                edge += math.abs(i % Width - Width / 2 + 0.5) < 1 ? math.abs(seen.Light.x - clean.x) : 0;
             }
             Assert.Less(after, before / 8);
             Assert.AreEqual(whole, sum, whole * 0.03);
             Assert.Less(key / (Width * Height), 0.03, "The key's part.");
+            Assert.Less(over / (Width * Height), 0.03, "The part from above.");
             Assert.Less(edge / (2 * Height), 0.08, "Beside the edge.");
         }
 

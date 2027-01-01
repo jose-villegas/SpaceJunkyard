@@ -1,7 +1,7 @@
 // The yard's dock as one picture with its light in it, and the soft shadow of the ship on the flat top of its platform. The
 // picture is drawn right after the sky and before the ship. YardDock draws the other passes when the ship has moved:
-// the ship as the lamp sees it, then the shadow, worked out once for the whole top instead of for every pixel. Or, where that
-// costs too much, only a soft spot.
+// the ship as the lamp sees it and as the light from above does, then both shadows, worked out once for the whole top instead of
+// for every pixel. Or, where that costs too much, only a soft spot for each.
 Shader "SpaceJunkyard/Dock"
 {
     Properties
@@ -12,7 +12,11 @@ Shader "SpaceJunkyard/Dock"
         [HideInInspector] _AroundBounds ("Middle and size", Vector) = (0,0,0,0)
         // How much of that light comes from the lamp.
         _LampShare ("Share of the lamp", 2D) = "black" {}
-        // White is lit.
+        _OverheadShare ("Share of the light from above", 2D) = "black" {}
+        // What falls of it on the ship, where it comes from in the dock's space, and how soft it is. Written by the bake.
+        [HideInInspector] _OverheadLight ("Light from above", Vector) = (0,0,0,0)
+        [HideInInspector] _OverheadWay ("Way to it and spread", Vector) = (0,0,0,0)
+        // White is lit: red by the lamp, green from above.
         [HideInInspector] _Shadow ("Shadow", 2D) = "white" {}
     }
 
@@ -41,8 +45,12 @@ Shader "SpaceJunkyard/Dock"
         // The height of the platform's top, how wide a square the shadow covers, and the pixels of the shadow and of the
         // lamp's view.
         float4 _DockFlat;
-        // Middle and half size of the soft spot.
+        // Middle and half size of the soft spot, then those of the one from above.
         float4 _DockSpot;
+        float4 _DockOverSpot;
+        // The ship from above: height over the top is x + y * depth, then one over the width of that view, and how far the
+        // shadow's edge is blurred there. 0: no light from above.
+        float4 _DockAbove;
 
         // One triangle over all pixels. Not the library's, which also turns with a phone's screen: this never draws to one.
         float4 WholeVertex(uint id : SV_VertexID) : SV_POSITION
@@ -73,6 +81,7 @@ Shader "SpaceJunkyard/Dock"
             TEXTURE2D(_Around);
             SAMPLER(sampler_Around);
             TEXTURE2D(_LampShare);
+            TEXTURE2D(_OverheadShare);
             TEXTURE2D(_Shadow);
 
             struct Varyings
@@ -117,9 +126,10 @@ Shader "SpaceJunkyard/Dock"
                 UNITY_BRANCH
                 if (onTop > 0)
                 {
-                    half share = SAMPLE_TEXTURE2D_LOD(_LampShare, sampler_LinearClamp, input.uv, 0).r;
-                    half lit = SAMPLE_TEXTURE2D_LOD(_Shadow, sampler_LinearClamp, input.top * _TopFrom.w + 0.5, 0).r;
-                    dock.rgb *= 1 - onTop * share * (1 - lit);
+                    half2 share = half2(SAMPLE_TEXTURE2D_LOD(_LampShare, sampler_LinearClamp, input.uv, 0).r,
+                        SAMPLE_TEXTURE2D_LOD(_OverheadShare, sampler_LinearClamp, input.uv, 0).r);
+                    half2 lit = SAMPLE_TEXTURE2D_LOD(_Shadow, sampler_LinearClamp, input.top * _TopFrom.w + 0.5, 0).rg;
+                    dock.rgb *= 1 - onTop * dot(share, 1 - lit);
                 }
                 return lerp(dock, hall, outer);
             }
@@ -168,6 +178,7 @@ Shader "SpaceJunkyard/Dock"
             #define GOLDEN 2.39996
 
             TEXTURE2D_FLOAT(_DockShip);
+            TEXTURE2D_FLOAT(_DockShipAbove);
 
             // The way from the lamp to the first thing in this direction.
             float Way(float2 uv)
@@ -183,11 +194,27 @@ Shader "SpaceJunkyard/Dock"
                 return side * sqrt((read + 0.5) / reads);
             }
 
+            // The light from above is so soft that one blur fits the whole ship: that of its middle.
+            float FromAbove(float2 top)
+            {
+                if (_DockAbove.w <= 0)
+                {
+                    return 1;
+                }
+                float lit = 0;
+                UNITY_UNROLL
+                for (int i = 0; i < READS; i++)
+                {
+                    float2 uv = top * _DockAbove.z + 0.5 + _DockAbove.w * OnDisc(i, READS);
+                    lit += step(_DockAbove.x + _DockAbove.y * SAMPLE_TEXTURE2D_LOD(_DockShipAbove, sampler_PointClamp, uv, 0).r, CLEAR);
+                }
+                return lit / READS;
+            }
+
             // First how near to the top the ship is, which makes the shadow's edge narrow or wide, then how much of the lamp
             // it hides.
-            half4 ShadowFragment(float4 positionCS : SV_POSITION) : SV_Target
+            float FromLamp(float2 top)
             {
-                float2 top = OnTop(positionCS);
                 float4 clip = mul(_DockToLamp, float4(top.x, _DockFlat.x, top.y, 1));
                 float2 uv = clip.xy / clip.w * 0.5 + 0.5;
                 float across = LAMP / (2 * _DockLampDepth.z * clip.w);
@@ -215,6 +242,12 @@ Shader "SpaceJunkyard/Dock"
                 }
                 return lit / READS;
             }
+
+            half4 ShadowFragment(float4 positionCS : SV_POSITION) : SV_Target
+            {
+                float2 top = OnTop(positionCS);
+                return half4(FromLamp(top), FromAbove(top), 0, 1);
+            }
             ENDHLSL
         }
 
@@ -232,8 +265,9 @@ Shader "SpaceJunkyard/Dock"
 
             half4 SpotFragment(float4 positionCS : SV_POSITION) : SV_Target
             {
-                float from = length((OnTop(positionCS) - _DockSpot.xy) / max(_DockSpot.zw, 0.01));
-                return 1 - DARKEST * (1 - smoothstep(0.4, 1.1, from));
+                float2 top = OnTop(positionCS);
+                float2 from = float2(length((top - _DockSpot.xy) / max(_DockSpot.zw, 0.01)), length((top - _DockOverSpot.xy) / max(_DockOverSpot.zw, 0.01)));
+                return half4(1 - DARKEST * (1 - smoothstep(0.4, 1.1, from)), 0, 1);
             }
             ENDHLSL
         }

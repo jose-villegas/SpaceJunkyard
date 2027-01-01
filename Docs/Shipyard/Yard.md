@@ -1,6 +1,6 @@
 # The yard from parts
 
-The hall around the ship is a picture. It is baked from one file that says which part lies where, and from the `.part` files it names. **Nothing can be in the picture that is no placed part**, lamps and strips of light included. Only the sky is not: that is the game's own.
+The hall around the ship is a picture. It is baked from one file that says which part lies where, and from the `.part` files it names. **Nothing can be in the picture that is no placed part**, lamps and strips of light included. Only the sky is not: that is the game's own. The light from above and that of the planet come from outside. They are no parts, because nothing of them is ever in sight.
 
 ```mermaid
 flowchart LR
@@ -41,15 +41,32 @@ A lamp has no place of its own. It names a part with `On`, and the light leaves 
 
 At build time `YardCheck` refuses an unknown part, tint or lamp colour, a lamp without a part, loose pieces and anything askew without `OffAxis`. The importer checks that `Picture` contains the sharp view.
 
+### The light from above
+
+```json
+"Overhead": {"Light": "studio", "Strength": 14324, "Middle": [-23.9, 100, 10], "Size": [64.4, 40.1], "Half": 15}
+```
+
+A level rectangle of light hangs high over the yard, its sides along the yard's axes, and shines straight down. This one is as large as the floor on the left, with its middle above the left front corner of the opening. It lifts the dark floor and walls and shows in the haze. `Strength` is that of a lamp: all its light together, whatever the size.
+
+`Half` holds it together, as the grid before a studio lamp does: so many degrees beside straight down it is half as bright. At 60 it is a plain glowing rectangle, which lights the whole hall evenly and flat. `YardCheck` wants it above every part, because it has no surface that could hide anything. The hall has no ceiling, so nothing is in its way.
+
+At that size it also reaches the platform and the ship. The game knows it from the same entry, and nothing is set twice:
+
+- **On the ship:** the bake works out how much of it arrives in the middle of the dock, from where and how softly, and writes that into `Dock.mat`. `YardShipLight` gives it to the clay while the yard's own camera draws. Pictures of ships, the tray, the flight and the workshop never get it. What the haze throws onwards still comes from above, so only the rest of it counts as lost. Traced on the platform, this comes out about 14% too bright.
+- **On the platform:** `Dock overhead.png` holds its share, as `Dock lamp.png` does for the key lamp, and the ship throws a second, softer shadow into it.
+
+The freshness test also fails if `Dock.mat` and the yard disagree.
+
 ## The bake
 
-Select `yard.bay.yard` in the Unity Editor. Start with **20-second GPU trial**. It runs the full bake kernels and scheduler on a small dock crop at game texel size, without saving pictures. It reports completed paths and the longest observed submit-to-readback time, including GPU queueing and readback. The time it prints for the full bake is far too short, because light in this crop takes short ways. The whole hall at a quarter of the size and 40 paths took 22 seconds for each picture on an RTX 5080 Laptop at 65 W, so the full bake should take about half an hour there. **Preview** traces 8 paths per pixel and writes 1024 × 512 pictures in `Library/YardBake`. **Bake** writes both 4096 × 2048 pictures and the key-lamp map, then updates the dock material. It traces at least 80 paths per pixel and uses an 8-path pilot to assign up to 400 paths in noisy tiles, within an average budget of 100 paths. The pilot has a fixed share of the result; the extra paths use a separate stochastic sequence.
+Select `yard.bay.yard` in the Unity Editor. Start with **20-second GPU trial**. It runs the full bake kernels and scheduler on a small dock crop at game texel size, without saving pictures. It reports completed paths and the longest observed submit-to-readback time, including GPU queueing and readback. The time it prints for the full bake is far too short, because light in this crop takes short ways. The whole hall at a quarter of the size and 40 paths took 22 seconds for each picture on an RTX 5080 Laptop at 65 W, so the full bake should take about half an hour there. **Preview** traces 8 paths per pixel and writes 1024 × 512 pictures in `Library/YardBake`. **Bake** writes both 4096 × 2048 pictures and the maps of the key lamp and the light from above, then updates the dock material. It traces at least 80 paths per pixel and uses an 8-path pilot to assign up to 400 paths in noisy tiles, within an average budget of 100 paths. The pilot has a fixed share of the result; the extra paths use a separate stochastic sequence.
 
 Light can bounce across the hall, with Russian roulette ending paths without lowering their average contribution. Pixel samples stay inside one texel. A single-sample luminance limit removes rare bright dots without limiting visible emitters; the log reports how much sampled light it removes. The freshness test compares the inputs and PNGs against the fingerprints recorded at bake time and asks for a rebake when they differ.
 
 ### Denoiser
 
-The last step takes the grain out. Even 160 paths leave coloured dots; 40 paths with the denoiser come closer to the truth. It is the Open Image Denoise of Unity's package `com.unity.rendering.denoising`. It runs on the processor in a few seconds and is part of the editor only. It also sees the paint and where each surface faces, which the baker gathers along with the light, so edges and patterns stay. Lamps that one sees directly have no grain; the baker takes them out before and puts them back afterwards. The key lamp's part of the light gets the same treatment, so that the ship's shadow has no grain either. Previews stay raw.
+The last step takes the grain out. Even 160 paths leave coloured dots; 40 paths with the denoiser come closer to the truth. It is the Open Image Denoise of Unity's package `com.unity.rendering.denoising`. It runs on the processor in a few seconds and is part of the editor only. It also sees the paint and where each surface faces, which the baker gathers along with the light, so edges and patterns stay. Lamps that one sees directly have no grain; the baker takes them out before and puts them back afterwards. The parts of the key lamp and the light from above get the same treatment, so that the ship's shadows have no grain either. Previews stay raw.
 
 The pictures from before the denoiser are kept in `Library/YardBake/Raw`. **Use the last bake without denoiser** puts them into the game without another bake, as long as the yard and the baker have not changed. Without the editor window, run `-executeMethod SpaceJunkyard.Presentation.Editor.YardBake.UseRaw -quit`.
 
@@ -67,7 +84,7 @@ Every way of the light goes through this air: from a lamp to a surface, between 
 
 - **The ship** stands in clear air. There is no dust within the shell of its room, a ball with the diagonal of `Zone.Reach` plus `Zone.Air` as its radius. From the shell straight outwards it gets denser and is full after `ShipFade`, without an edge. The ship also stands in front of the picture, so the camera only sees the air behind the middle of the dock.
 - **Over the opening** the picture is not solid: its alpha is the share of the stars that the air swallows, and its colour is added on top. `Dock.shader` already blends that way.
-- **The key lamp's share** in `Dock lamp.png` is its direct light on a surface after both ways through the air. What it scatters in the air stays when the ship takes that share away, so the ship throws no shadow through the air.
+- **The shares** in `Dock lamp.png` and `Dock overhead.png` are the direct light of the key lamp and of the light from above on a surface after both ways through the air. What they scatter in the air stays when the ship takes a share away, so the ship throws no shadow through the air.
 
 ### Clay
 
@@ -75,7 +92,7 @@ Every way of the light goes through this air: from a lamp to a surface, between 
 
 The ship's shader only wraps its light and adds a red tint. The colours here keep the ratio of that tint, 1 to 0.32 to 0.12.
 
-`YardAirTests` compares the shader with answers that are known without it: a slab, one small lamp, a closed white box, and clay that is deep, thin, white or dark. They need Direct3D 12 and a card that traces rays, and are skipped otherwise.
+`YardAirTests` compares the shader with answers that are known without it: a slab, one small lamp, a small light from above, a closed white box, and clay that is deep, thin, white or dark. They need Direct3D 12 and a card that traces rays, and are skipped otherwise.
 
 Up to a brightness of 2 the pictures hold the light as it is. Above that all three colours shrink alike towards the 4 at which the PNG ends, so a lamp keeps its hue.
 

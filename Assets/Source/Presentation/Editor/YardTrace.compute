@@ -15,7 +15,7 @@ struct PathWork
     uint sample, active;
     // The surface behind the air, while the path in the air is traced: its light, already dimmed by that air.
     float3 light, emission;
-    float key, cover, near, far;
+    float key[2], cover, near, far;
 };
 
 // A step that goes on with a part of an earlier one finds its paths from workStart on.
@@ -78,7 +78,8 @@ bool beginAir(float3 from, inout PathWork work, inout uint seed)
     float left = 1 - span.mass;
     work.light = work.path.light * left;
     work.emission = work.path.emission * left;
-    work.key = dot(Luminance, work.path.key) * left;
+    work.key[0] = dot(Luminance, work.path.key[0]) * left;
+    work.key[1] = dot(Luminance, work.path.key[1]) * left;
     work.path = (PathState)0;
     work.path.view = -forward;
     work.path.throughput = 1;
@@ -101,7 +102,8 @@ void addSample(inout Pixel pixel, PathWork work, bool pilot)
     float3 emission = work.emission + work.path.emission, rgb = light * calm + emission;
     pixel.emission += emission * sampleWeight;
     pixel.light += float4(rgb, work.cover) * sampleWeight;
-    pixel.key += (work.key + dot(Luminance, work.path.key)) * calm * sampleWeight;
+    pixel.key += (work.key[0] + dot(Luminance, work.path.key[0])) * calm * sampleWeight;
+    pixel.over += (work.key[1] + dot(Luminance, work.path.key[1])) * calm * sampleWeight;
     if (pilot)
     {
         float value = dot(Luminance, rgb);
@@ -127,6 +129,7 @@ bool advancePaths(uint lane)
     float2 rotation = float2(roll(lensSeed), roll(lensSeed));
     float pickRotation = roll(lampSeed);
     float4 areaRotation = float4(roll(lampSeed), roll(lampSeed), roll(lampSeed), roll(lampSeed));
+    float2 overRotation = float2(roll(lampSeed), roll(lampSeed));
 
     // Bound the work in this dispatch, not the physical path. A path can continue in the next dispatch.
     for (uint step = 0; step < 4 && work.sample < sampleCount; ++step)
@@ -150,7 +153,8 @@ bool advancePaths(uint lane)
         }
         float pick = frac(pickRotation + (reversebits(sequence) >> 8) * (1.0 / 16777216.0));
         float4 area = frac(areaRotation + sequence * float4(.85667488, .73389186, .62870672, .53859726));
-        work.active = bounce(work.path, pixel.seed, pick, area);
+        float2 overArea = frac(overRotation + sequence * float2(.46140459, .39527401));
+        work.active = bounce(work.path, pixel.seed, pick, area, overArea);
         if (!work.active) work.active = beginAir(from, work, pixel.seed);
         if (!work.active)
         {

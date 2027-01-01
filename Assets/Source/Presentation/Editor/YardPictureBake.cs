@@ -53,7 +53,7 @@ namespace SpaceJunkyard.Presentation.Editor
         internal const int TileWidth = 128;
         internal const int TileHeight = 64;
         // The size of PathWork in YardTrace.compute. With another one the paths come back as nonsense, which YardAirTests shows.
-        internal const int PathStride = 284;
+        internal const int PathStride = 312;
         private const int PathBatch = 8;
         // Traced together at most. Cheap places must not grow the work until the next dense one takes far too long.
         private const int MostTiles = 4;
@@ -79,6 +79,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string PrintsTexture = "prints";
         private const string GridLow = "gridLow";
         private const string Keys = "keys";
+        private const string Overheads = "overheads";
         private const string Dimensions = "dimensions";
         private const string Lamps = "lamps";
         private const string Forward = "forward";
@@ -113,7 +114,9 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string SampleWeight = "sampleWeight";
         private const uint AlphaMask = 0xff000000;
         private const uint EmptySky = 1;
-        private const uint KeyWritten = 256;
+        private const uint KeyWritten = 1 << 16;
+        // Above the share of the key.
+        private const int OverShift = 8;
         private const string PictureBuffer = "picture";
         private const string ColorBuffer = "colors";
         private const string KeyBuffer = "shares";
@@ -130,15 +133,18 @@ namespace SpaceJunkyard.Presentation.Editor
         private readonly YardGpuPacer _pacer;
         private readonly YardTileCheckpoint _checkpoint;
         private readonly int _width, _height, _tile, _tileCount, _pixelStride;
-        private readonly bool _preview, _keepKey;
+        private readonly bool _preview, _keepKey, _keepOver;
         private readonly int _trace, _noise, _color, _key;
         private readonly GraphicsBuffer _picture, _colors, _shares, _losses, _variance, _unfinished, _active, _open, _cleaned;
 
         internal byte[] Color { get; private set; }
         internal byte[] Key { get; private set; }
-        // The same two before the denoiser.
+        // The share of the light from above. None without one.
+        internal byte[] Over { get; private set; }
+        // The same before the denoiser.
         internal byte[] RawColor { get; private set; }
         internal byte[] RawKey { get; private set; }
+        internal byte[] RawOver { get; private set; }
         internal int TileCount => _tileCount;
         // The share of the sampled light that the limiter took away. Emitters that a pixel sees directly do not count.
         internal double Lost { get; private set; }
@@ -147,7 +153,7 @@ namespace SpaceJunkyard.Presentation.Editor
             bool preview, bool keepKey, YardGpuPacer pacer, YardTileCheckpoint checkpoint)
         {
             (_shader, _pacer, _checkpoint) = (shader, pacer, checkpoint);
-            (_width, _height, _preview, _keepKey) = (size.x, size.y, preview, keepKey);
+            (_width, _height, _preview, _keepKey, _keepOver) = (size.x, size.y, preview, keepKey, keepKey && yard.Overheads > 0);
             _tile = TileWidth * TileHeight;
             _tileCount = _width * _height / _tile;
             _pixelStride = Marshal.SizeOf<YardSavedPixel>();
@@ -162,7 +168,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 _shares = Allocate(keepKey ? pixels / HalfArea : 1, sizeof(uint));
                 _losses = Allocate((pixels + Group - 1) / Group, Marshal.SizeOf<float2>());
                 _variance = Allocate(_tileCount, sizeof(float));
-                _cleaned = Allocate(preview ? 1 : pixels, Marshal.SizeOf<Vector4>());
+                _cleaned = Allocate(preview ? 1 : pixels, Marshal.SizeOf<YardLitPixel>());
                 _trace = shader.FindKernel(PathKernel);
                 _noise = shader.FindKernel(NoiseKernel);
                 _color = shader.FindKernel(ColorKernel);
@@ -193,7 +199,7 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 yield break;
             }
-            (RawColor, RawKey) = (Color, Key);
+            (RawColor, RawKey, RawOver) = (Color, Key, Over);
             foreach (var request in Denoise().Concat(PackPictures()))
             {
                 yield return request;
@@ -239,19 +245,21 @@ namespace SpaceJunkyard.Presentation.Editor
                     yield return request;
                 }
                 CheckKey(words);
-                var bytes = new byte[words.Length];
-                for (var i = 0; i < bytes.Length; ++i)
-                {
-                    bytes[i] = (byte)words[i];
-                }
-                Key = ImageConversion.EncodeArrayToPNG(bytes, GraphicsFormat.R8_UNorm, (uint)(_width / 2), (uint)(_height / 2));
+                Key = Share(words, 0);
+                Over = _keepOver ? Share(words, OverShift) : null;
             }
         }
 
-        // Takes the grain out of the light and of the key's part of it, apart from the lamps one sees directly.
+        private byte[] Share(uint[] words, int shift)
+        {
+            var bytes = Array.ConvertAll(words, word => (byte)(word >> shift));
+            return ImageConversion.EncodeArrayToPNG(bytes, GraphicsFormat.R8_UNorm, (uint)(_width / 2), (uint)(_height / 2));
+        }
+
+        // Takes the grain out of the light and of the parts of it that the ship can take away, apart from the lamps one sees directly.
         private IEnumerable<YardGpuWork> Denoise()
         {
-            using var layers = new YardDenoiser(new Vector2Int(_width, _height), _keepKey);
+            using var layers = new YardDenoiser(new Vector2Int(_width, _height), _keepKey, _keepOver);
             var step = TransferBytes / _pixelStride;
             for (var first = 0; first < _picture.count; first += step)
             {
@@ -266,7 +274,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 });
             }
             layers.Clean();
-            var tile = new Vector4[_tile];
+            var tile = new YardLitPixel[_tile];
             for (var first = 0; first < _cleaned.count; first += _tile)
             {
                 var started = Stopwatch.GetTimestamp();
@@ -595,6 +603,7 @@ namespace SpaceJunkyard.Presentation.Editor
             math.sincos(math.radians(YardDock.Pitch), out var down, out var away);
             _shader.SetVector(GridLow, new Vector4(yard.Low.x, yard.Low.y, yard.Low.z, 0));
             _shader.SetInt(Keys, yard.Keys);
+            _shader.SetInt(Overheads, yard.Overheads);
             _shader.SetInts(Dimensions, yard.Dimensions.x, yard.Dimensions.y, yard.Dimensions.z);
             _shader.SetInt(Lamps, yard.Lamps);
             _shader.SetVector(Forward, new Vector4(0, -down, away, 0));

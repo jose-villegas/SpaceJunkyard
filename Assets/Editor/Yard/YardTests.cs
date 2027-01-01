@@ -7,6 +7,7 @@ using SpaceJunkyard.Presentation.Clay;
 using SpaceJunkyard.Presentation.Editor;
 using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.World.Ships;
+using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEngine;
@@ -148,6 +149,53 @@ namespace SpaceJunkyard.Tests.Yard
             Assert.Less(Vector3.Distance(light, YardDock.Lamp), 0.05f);
         }
 
+        // It hangs over the yard as one file says. A small one is as bright below as all its light in one point: this strength
+        // through the square of the distance, times what holding it together gives.
+        [TestCase(60, 1)]
+        [TestCase(15, 10.4969)]
+        public void TheShipGetsTheLightFromAboveAsTheYardSays(double half, double held)
+        {
+            const float High = 50;
+            var yard = ReadBay();
+            (yard.Air, yard.Turn) = (null, 90);
+            yard.Overhead = new YardOverhead { Light = "studio", Strength = 1000, Middle = new double[] { 0, High, 0 }, Size = new[] { 1.2, 0.5 }, Half = half };
+            var light = YardOverheadLight.OnShip(yard, new float3(1, 0.5f, 0));
+            var expected = (float)(1000 * held / (High * High));
+            Assert.Less(math.distance(new float3(1, 0.5f, 0) * expected, light.Light), expected * 0.002f);
+            Assert.Less(math.distance(new float3(0, 1, 0), light.Way), 0.0001f);
+            Assert.AreEqual(Mathf.Sqrt((1.2f * 1.2f + 0.5f * 0.5f) / 6) / High, light.Spread, 0.0001f);
+            // A quarter turn puts what lies along x of the yard along z of the dock.
+            yard.Overhead.Middle = new double[] { -High, High, 0 };
+            var beside = YardOverheadLight.OnShip(yard, 1);
+            Assert.Less(math.distance(math.normalize(new float3(0, 1, -1)), beside.Way), 0.001f);
+            Assert.Less(beside.Light.x, light.Light.x);
+        }
+
+        [Test]
+        public void HazeTakesLessOfTheLightFromAboveTheMoreItThrowsOnwards()
+        {
+            var yard = ReadBay();
+            float Light()
+            {
+                return YardOverheadLight.OnShip(yard, 1).Light.x;
+            }
+            var hazy = Light();
+            yard.Air.Forward = 0;
+            Assert.Less(Light(), hazy * 0.9f);
+            yard.Air = null;
+            Assert.Greater(Light(), hazy * 1.2f);
+        }
+
+        [TestCase("\"Light\":\"green\",\"Strength\":1,\"Middle\":[0,9,0],\"Size\":[1,1],\"Half\":15", "The yard has no light green.")]
+        [TestCase("\"Light\":\"warm\",\"Middle\":[0,9,0],\"Size\":[1,1],\"Half\":15", "It needs a Strength.")]
+        [TestCase("\"Light\":\"warm\",\"Strength\":1,\"Middle\":[0,0.4,0],\"Size\":[1,1],\"Half\":15", "It has to hang above every part of the yard.")]
+        [TestCase("\"Light\":\"warm\",\"Strength\":1,\"Middle\":[0,9,0],\"Size\":[1],\"Half\":15", "Size needs two positive numbers.")]
+        [TestCase("\"Light\":\"warm\",\"Strength\":1,\"Middle\":[0,9,0],\"Size\":[1,1],\"Half\":70", "Half goes from 2 to 60 degrees.")]
+        public void ALightFromAboveThatDoesNotFitSaysWhy(string light, string problem)
+        {
+            Assert.AreEqual("Overhead: " + problem, Problems(Block, "", true, $",\"Overhead\":{{{light}}}").Single());
+        }
+
         // They are only for show until one gets a place in the catalogue.
         [Test]
         public void TheKitReachesNeitherTheCatalogueNorADesign()
@@ -210,10 +258,10 @@ namespace SpaceJunkyard.Tests.Yard
             StringAssert.StartsWith("Lamps[0]: " + problem, Problems(Block, lamp).Single());
         }
 
-        private List<string> Problems(string parts, string lamps, bool supports = true)
+        private List<string> Problems(string parts, string lamps, bool supports = true, string more = "")
         {
             var yard = YardDefinition.Read("{\"Version\":1,\"Id\":\"a\",\"Lights\":[{\"Name\":\"warm\",\"Color\":[1,1,1]}]," +
-                Zone + $"\"Parts\":[{parts}],\"Lamps\":[{lamps}]}}");
+                Zone + $"\"Parts\":[{parts}],\"Lamps\":[{lamps}]{more}}}");
             yard.Turn = -YardDock.Yaw;
             if (supports)
             {

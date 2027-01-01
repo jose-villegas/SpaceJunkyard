@@ -112,6 +112,30 @@ namespace SpaceJunkyard.Tests.Yard
             Assert.AreEqual(expected, light, expected * 0.015);
         }
 
+        // The same rectangle without a part, held together downwards.
+        [Test]
+        public void ALightFromAboveIsScatteredAsTheIntegralSays()
+        {
+            const float Far = 12;
+            var from = new float3(-6, 1.6f, 0);
+            var shader = Copy(AskPath);
+            var above = new YardOverhead { Light = "white", Strength = LampLight * 0.6, Middle = new double[] { 0, 2, 0 }, Size = new[] { 1, 0.6 }, Half = 30 };
+            using var yard = Yard(above, ("far", new float3(40, 0, 0), new float3(1, 1, 1), new float3(0, -1, 0), 0.0001f));
+            yard.Bind(shader, shader.FindKernel("Once"));
+            shader.SetTexture(shader.FindKernel("Once"), "prints", Flat());
+            SetScene(shader, yard);
+            shader.SetInt("lamps", 1);
+            YardPictureBake.SetMedia(shader, new YardMedia(-Wide, Wide, 0, Scattering, Absorption, Forward), 0, false);
+            shader.SetVector("probe", new float4(from, 0));
+            shader.SetVector("probeWay", new Vector4(1, 0, 0));
+            shader.SetFloat("probeFar", Far);
+            shader.SetInt("probeRuns", Runs * Repeats);
+            var light = Ask(shader, "Once").Average(answer => (double)answer.x);
+            var beam = math.log(0.5) / math.log(math.cos(math.radians(30.0)));
+            var expected = ScatteredOnce(from, Far, Scattering, Absorption, beam) * (beam + 1) / 2;
+            Assert.AreEqual(expected, light, expected * 0.015);
+        }
+
         // Walls that shine 0.2 and give back half of what falls on them see 0.4 everywhere. Air that swallows nothing cannot
         // change that, however often the light turns in it.
         [TestCase(0f, 0f)]
@@ -268,7 +292,7 @@ namespace SpaceJunkyard.Tests.Yard
         }
 
         // The rectangle hangs at a height of 2 and shines down.
-        private static double ScatteredOnce(float3 from, float far, double scattering, double absorption)
+        private static double ScatteredOnce(float3 from, float far, double scattering, double absorption, double beam = 1)
         {
             const int Steps = 600, Side = 24;
             const double Width = 1, Depth = 0.6, G = Forward, Height = 2;
@@ -283,7 +307,7 @@ namespace SpaceJunkyard.Tests.Yard
                     var way = math.length(to);
                     var turn = to.x / way;
                     var phase = (1 - G * G) / (4 * math.PI_DBL * math.pow(1 + G * G - 2 * G * turn, 1.5));
-                    sum += LampLight * to.y / way / (way * way) * phase * math.exp(-(scattering + absorption) * (way + t));
+                    sum += LampLight * math.pow(to.y / way, beam) / (way * way) * phase * math.exp(-(scattering + absorption) * (way + t));
                 }
             }
             return sum * scattering * far / Steps * Width * Depth / (Side * Side);
@@ -302,7 +326,9 @@ namespace SpaceJunkyard.Tests.Yard
         }
 
         // Half-white boxes that shine so much for each unit of their face.
-        private YardBuffers Yard(params (string Name, float3 At, float3 Size, float3 Out, float Shine)[] boxes)
+        private YardBuffers Yard(params (string Name, float3 At, float3 Size, float3 Out, float Shine)[] boxes) => Yard(null, boxes);
+
+        private YardBuffers Yard(YardOverhead above, params (string Name, float3 At, float3 Size, float3 Out, float Shine)[] boxes)
         {
             var parts = new Dictionary<string, BakedPart>();
             foreach (var box in boxes)
@@ -319,6 +345,7 @@ namespace SpaceJunkyard.Tests.Yard
             return new YardBuffers(new YardDefinition
             {
                 Turn = -YardDock.Yaw,
+                Overhead = above,
                 Lights = new[] { new YardColor { Name = "white", Color = new double[] { 1, 1, 1 } } },
                 Parts = boxes.Select(box => new YardPart { Id = box.Name, Name = box.Name, Position = new double[] { box.At.x, box.At.y, box.At.z } })
                     .ToArray(),
@@ -375,6 +402,7 @@ namespace SpaceJunkyard.Tests.Yard
             shader.SetVector("gridLow", new float4(yard.Low, 0));
             shader.SetInts("dimensions", yard.Dimensions.x, yard.Dimensions.y, yard.Dimensions.z);
             shader.SetInt("keys", yard.Keys);
+            shader.SetInt("overheads", yard.Overheads);
             shader.SetInt("lamps", yard.Lamps);
             shader.SetVector("forward", new Vector4(0, -down, away, 0));
             shader.SetVector("up", new Vector4(0, away, down, 0));

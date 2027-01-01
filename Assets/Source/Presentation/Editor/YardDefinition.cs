@@ -35,6 +35,8 @@ namespace SpaceJunkyard.Presentation.Editor
         public YardColor[] Lights;
         public YardPart[] Parts;
         public YardLamp[] Lamps;
+        // None: only its lamps and the planet light the yard.
+        public YardOverhead Overhead;
 
         // Throws a FormatException that says what is wrong.
         internal static YardDefinition Read(string text)
@@ -132,5 +134,20 @@ namespace SpaceJunkyard.Presentation.Editor
         public double Strength;
         // 1 for the one that throws the ship's shadow. The game draws that shadow, so YardDock has to know where this lamp is.
         public int Key;
+    }
+
+    // A level rectangle of light that hangs high over the yard and shines straight down, held together as by the grid before a
+    // studio lamp. It is no part, because it is never in sight.
+    [Serializable]
+    internal sealed class YardOverhead
+    {
+        public string Light;
+        // As of a lamp: all its light together.
+        public double Strength;
+        public double[] Middle;
+        // Along x and along z.
+        public double[] Size;
+        // So many degrees beside straight down it is half as bright. 60 is a lamp without a grid.
+        public double Half;
     }
 }

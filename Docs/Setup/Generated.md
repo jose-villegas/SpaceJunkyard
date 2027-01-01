@@ -30,7 +30,7 @@ For the Node commands set `NODE_PATH` to the absolute `Temp/AssetTools/node_modu
 
 | File | Source | How to make it again |
 |---|---|---|
-| Yard `Dock.png`, `Dock around.png`, `Dock lamp.png` | `Assets/Yards/yard.bay.yard`, the `.part` files it names, `Impressions.png` and the editor baker | Select the yard in Unity, run **20-second GPU trial**, then **Bake**. It uses the graphics card; see [The bake](../Shipyard/Yard.md#the-bake). `YardBakeTests` checks that they are fresh without baking. |
+| Yard `Dock.png`, `Dock around.png`, `Dock lamp.png`, `Dock overhead.png`, the light from above in `Dock.mat` | `Assets/Yards/yard.bay.yard`, the `.part` files it names, `Impressions.png` and the editor baker | Select the yard in Unity, run **20-second GPU trial**, then **Bake**. It uses the graphics card; see [The bake](../Shipyard/Yard.md#the-bake). `YardBakeTests` checks that they are fresh without baking. |
 | `DeepField*.png`, `Star dust.asset` | `Assets/Art/Source~` paintings, star positions and mesh template | `python "Assets/Art/Source~/skies.py"` |
 | `Impressions.png` | Procedural clay height field and ridges in the script | `python "Assets/Art/Source~/impressions.py"` |
 | `Assets/Art/AppIcon/*.png` | Pencil Rocket outline, layers and clay shading in the script | `python "Assets/Art/Source~/app_icon.py"` |

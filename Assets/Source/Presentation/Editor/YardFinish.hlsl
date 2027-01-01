@@ -3,8 +3,10 @@ RWStructuredBuffer<float2> losses;
 RWStructuredBuffer<float> tileNoise;
 groupshared float2 tileSum[64];
 int preview, denoised;
-// The light without the lamps one sees directly, and the key's part of it, after the denoiser.
-StructuredBuffer<float4> cleaned;
+// The light of a pixel, the key's part of it and that of the light from above.
+struct Lit { float3 light; float2 own; };
+// After the denoiser, without the lamps one sees directly.
+StructuredBuffer<Lit> cleaned;
 
 float2 sumTile(uint local, float2 value)
 {
@@ -53,13 +55,19 @@ float3 intoRange(float3 rgb)
     return most <= 2 ? rgb : rgb * ((4 - 2 * exp(1 - most / 2)) / most);
 }
 
-// The light of a pixel and the key's part of it. Lamps that one sees directly have no grain and must stay sharp.
-float4 lighting(uint index)
+// Lamps that one sees directly have no grain and must stay sharp.
+Lit lighting(uint index)
 {
     Pixel p = picture[index];
-    float4 light = float4(p.light.rgb, p.key);
-    if (denoised) light = cleaned[index] + float4(p.emission, 0);
-    return max(light, 0);
+    Lit lit = {p.light.rgb, float2(p.key, p.over)};
+    if (denoised)
+    {
+        lit = cleaned[index];
+        lit.light += p.emission;
+    }
+    lit.light = max(lit.light, 0);
+    lit.own = max(lit.own, 0);
+    return lit;
 }
 
 float2 packColor(uint index)
@@ -67,7 +75,7 @@ float2 packColor(uint index)
     uint area = tileWide * tileHigh;
     uint2 at = tilePixel(index / area, index % area);
     Pixel p = picture[index];
-    float3 rgb = lighting(index).rgb;
+    float3 rgb = lighting(index).light;
     float3 display = sqrt(intoRange(rgb)) / 2;
     if (preview)
     {
@@ -97,8 +105,9 @@ void Key(uint3 lane : SV_DispatchThreadID)
     uint index = pixelStart + lane.x, across = width / 2;
     uint2 at = uint2(index % across, index / across);
     uint2 top = at * 2;
-    float4 sum = lighting(pictureIndex(top)) + lighting(pictureIndex(top + uint2(1, 0))) +
-        lighting(pictureIndex(top + uint2(0, 1))) + lighting(pictureIndex(top + 1));
-    uint share = uint(saturate(sum.w / max(dot(sum.rgb, Luminance), .0004)) * 255 + .5);
-    shares[(height / 2 - 1 - at.y) * across + at.x] = share | (picture[pictureIndex(top)].seed == 0 ? 0 : 256);
+    Lit a = lighting(pictureIndex(top)), b = lighting(pictureIndex(top + uint2(1, 0))),
+        c = lighting(pictureIndex(top + uint2(0, 1))), d = lighting(pictureIndex(top + 1));
+    float all = max(dot(a.light + b.light + c.light + d.light, Luminance), .0004);
+    uint2 share = uint2(saturate((a.own + b.own + c.own + d.own) / all) * 255 + .5);
+    shares[(height / 2 - 1 - at.y) * across + at.x] = share.x | share.y << 8 | (picture[pictureIndex(top)].seed == 0 ? 0 : 1 << 16);
 }

@@ -24,7 +24,8 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string PartCompiler = SourceFolder + "PartBake.cs";
         internal const string Dock = "Dock.png";
         internal const string Around = "Dock around.png";
-        private const string Lamp = "Dock lamp.png";
+        internal const string Lamp = "Dock lamp.png";
+        internal const string Overhead = "Dock overhead.png";
         private const string Stamp = "yard-bake:";
         private const string PreviewArg = "-yardPreview";
         private const string TrialArg = "-yardTrial";
@@ -52,6 +53,8 @@ namespace SpaceJunkyard.Presentation.Editor
         private static readonly Vector2Int TrialSize = new(512, 256);
         private static readonly Vector2 TrialCenter = new(-5, -1.7f);
         private static readonly string[] Pictures = { Dock, Around, Lamp };
+        private static readonly string[] NoShares = { };
+        private static readonly string[] PicturesWithOverhead = { Dock, Around, Lamp, Overhead };
         private static readonly string[] Sources =
         {
             ShaderPath, SourceFolder + "YardTrace.hlsl", SourceFolder + "YardAir.hlsl", SourceFolder + "YardClay.hlsl", SourceFolder + "YardFinish.hlsl", Impressions, PartCompiler,
@@ -155,7 +158,7 @@ namespace SpaceJunkyard.Presentation.Editor
             var source = Source(asset, yard, parts);
             var folder = Path.Combine(PreviewDirectory(asset), RawName);
             var images = new Dictionary<string, byte[]>();
-            if (!Resume(folder, source, Dock, true, images) || !Resume(folder, source, Around, false, images))
+            if (!Resume(folder, source, Dock, Shares(yard), images) || !Resume(folder, source, Around, NoShares, images))
             {
                 throw new InvalidOperationException(NoRaw);
             }
@@ -167,7 +170,7 @@ namespace SpaceJunkyard.Presentation.Editor
             var parts = YardCheck.AllParts();
             var yard = YardDefinition.Read(File.ReadAllText(asset));
             var source = Source(asset, yard, parts);
-            foreach (var name in Pictures)
+            foreach (var name in yard.Overhead == null ? Pictures : PicturesWithOverhead)
             {
                 var file = ClayFolder + name;
                 if (!File.Exists(file) || AssetImporter.GetAtPath(file)?.userData != Mark(source, File.ReadAllBytes(file)))
@@ -175,7 +178,7 @@ namespace SpaceJunkyard.Presentation.Editor
                     return $"{name} does not match the yard inputs or its recorded pixels; bake the yard again.";
                 }
             }
-            return null;
+            return YardImporter.LightOnShipProblem(yard);
         }
 
         private static void Update()
@@ -271,7 +274,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 var raw = Path.Combine(PreviewDirectory(asset), RawName);
                 var slowStep = new YardSlowStep(checkpoint, source);
                 pacer.Remember(slowStep);
-                foreach (var request in RenderPictures(windows, images, shader, buffers, prints, media, size, preview, checkpoint, raw, source, pacer, timer))
+                foreach (var request in RenderPictures(windows, preview ? NoShares : Shares(yard), images, shader, buffers, prints, media, size, preview, checkpoint, raw, source, pacer, timer))
                 {
                     yield return request;
                 }
@@ -307,15 +310,15 @@ namespace SpaceJunkyard.Presentation.Editor
             }
         }
 
-        private static IEnumerable<YardGpuWork> RenderPictures(Vector4[] windows, Dictionary<string, byte[]> images,
+        private static IEnumerable<YardGpuWork> RenderPictures(Vector4[] windows, string[] shares, Dictionary<string, byte[]> images,
             ComputeShader shader, YardBuffers buffers, Texture prints, YardMedia media, Vector2Int size, bool preview,
             string checkpoint, string raw, string source, YardGpuPacer pacer, Stopwatch timer)
         {
             for (var i = 0; i < windows.Length; ++i)
             {
                 var name = Pictures[i];
-                var keepKey = !preview && i == 0;
-                if (Resume(checkpoint, source, name, keepKey, images))
+                var kept = i == 0 ? shares : NoShares;
+                if (Resume(checkpoint, source, name, kept, images))
                 {
                     Debug.Log($"Resuming yard bake with the completed {name}.");
                     continue;
@@ -323,15 +326,17 @@ namespace SpaceJunkyard.Presentation.Editor
                 Status = $"Baking {name}";
                 Debug.Log(Status);
                 var tiles = checkpoint == null ? null : YardPictureBake.Checkpoint(checkpoint, source, name);
-                using var picture = new YardPictureBake(shader, buffers, prints, media, windows[i], size, preview, keepKey, pacer, tiles);
+                using var picture = new YardPictureBake(shader, buffers, prints, media, windows[i], size, preview, kept.Length > 0, pacer, tiles);
                 foreach (var request in picture.Render())
                 {
                     yield return request;
                 }
                 KeepFile(raw, source, name, picture.RawColor);
                 KeepFile(raw, source, Lamp, picture.RawKey);
+                KeepFile(raw, source, Overhead, picture.RawOver);
                 KeepPicture(images, checkpoint, source, name, picture.Color);
                 KeepPicture(images, checkpoint, source, Lamp, picture.Key);
+                KeepPicture(images, checkpoint, source, Overhead, picture.Over);
                 tiles?.Clear(picture.TileCount);
                 Debug.Log($"{name} baked at {timer.Elapsed.TotalSeconds:F1}s. The bright-dot limiter took {picture.Lost:P3} of its light.");
             }
@@ -358,24 +363,26 @@ namespace SpaceJunkyard.Presentation.Editor
             return Fingerprint.Digest(Encoding.UTF8.GetBytes(text.ToString()));
         }
 
+        // The maps that come with the sharp picture.
+        private static string[] Shares(YardDefinition yard) => yard.Overhead == null ? new[] { Lamp } : new[] { Lamp, Overhead };
+
         private static string Mark(string source, byte[] png) => $"{Stamp}{source}:{Fingerprint.Digest(png)}";
 
-        private static bool Resume(string folder, string source, string name, bool keepKey, Dictionary<string, byte[]> images)
+        private static bool Resume(string folder, string source, string name, string[] shares, Dictionary<string, byte[]> images)
         {
             if (folder == null)
             {
                 return false;
             }
-            var color = ReadCheckpoint(folder, source, name);
-            var key = keepKey ? ReadCheckpoint(folder, source, Lamp) : null;
-            if (color == null || (keepKey && key == null))
+            var names = shares.Prepend(name).ToArray();
+            var found = Array.ConvertAll(names, each => ReadCheckpoint(folder, source, each));
+            if (Array.IndexOf(found, null) >= 0)
             {
                 return false;
             }
-            images.Add(name, color);
-            if (keepKey)
+            for (var i = 0; i < names.Length; i++)
             {
-                images.Add(Lamp, key);
+                images.Add(names[i], found[i]);
             }
             return true;
         }
@@ -420,7 +427,7 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 return;
             }
-            foreach (var name in Pictures)
+            foreach (var name in PicturesWithOverhead)
             {
                 var file = Path.Combine(folder, name);
                 File.Delete(file);

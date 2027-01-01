@@ -514,5 +514,6 @@
     {"On": "post by the house", "Light": "warm", "Strength": 18},
     {"On": "post by the gate", "Light": "warm", "Strength": 18},
     {"On": "key lamp", "Light": "studio", "Strength": 3283.3675, "Key": 1}
-  ]
+  ],
+  "Overhead": {"Light": "studio", "Strength": 14324, "Middle": [-23.9, 100, 10], "Size": [64.4, 40.1], "Half": 15}
 }

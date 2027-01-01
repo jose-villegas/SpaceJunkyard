@@ -26,6 +26,11 @@ namespace SpaceJunkyard.Presentation.Editor
         private const float MostClay = 1;
         private const double MostForward = 0.95;
         private const double Rounding = 0.001;
+        private const double LeastHalf = 2;
+        private const double MostHalf = 60;
+        private const double HalfAsBright = 0.5;
+        private const float Half = 2;
+        private const float Quarter = 4;
         // The cosine of a tenth of a degree.
         private const float Straight = 0.9999985f;
 
@@ -52,6 +57,10 @@ namespace SpaceJunkyard.Presentation.Editor
             if (yard.Air != null)
             {
                 Try(problems, nameof(yard.Air), () => AirBox(yard.Air));
+            }
+            if (yard.Overhead != null)
+            {
+                Try(problems, nameof(yard.Overhead), () => ExpectOverhead(yard, solids));
             }
             var lamps = yard.Lamps ?? Array.Empty<YardLamp>();
             for (var i = 0; i < lamps.Length; i++)
@@ -103,6 +112,28 @@ namespace SpaceJunkyard.Presentation.Editor
             Expect(air.ShipFade > 0 && air.ShipFade <= Most, "ShipFade must be positive and within the yard.");
             Expect(air.DeckFade >= 0 && air.DeckFade <= Most, "DeckFade goes from 0 to the size of the yard.");
             return (low, high);
+        }
+
+        // Its middle and half its size along x and z, along the axes of the yard.
+        internal static (float3 Middle, float2 Reach) OverheadPlace(YardOverhead light)
+        {
+            var middle = Vector(light.Middle, Most, nameof(light.Middle));
+            Expect(light.Size?.Length == 2 && light.Size.All(side => side > 0 && side <= Most), "Size needs two positive numbers.");
+            return (middle, new float2((float)light.Size[0], (float)light.Size[1]) / 2);
+        }
+
+        // The power of the cosine by which its light falls off to the side.
+        internal static float Beam(YardOverhead light)
+        {
+            Expect(light.Half is >= LeastHalf and <= MostHalf, $"Half goes from {LeastHalf} to {MostHalf} degrees.");
+            return (float)(math.log(HalfAsBright) / math.log(math.cos(math.radians(light.Half))));
+        }
+
+        // How bright it is straight below, for each unit of its face. Held together, all its light stays what it was.
+        internal static float Brightness(YardOverhead light)
+        {
+            var (_, reach) = OverheadPlace(light);
+            return (float)light.Strength * (Beam(light) + 1) / (Half * Quarter * reach.x * reach.y);
         }
 
         private static void CheckZone(YardDefinition yard, IReadOnlyDictionary<string, BakedPart> parts,
@@ -172,6 +203,16 @@ namespace SpaceJunkyard.Presentation.Editor
             Expect(Knows(yard.Lights, lamp.Light), $"The yard has no light {lamp.Light}.");
             Expect(lamp.Strength > 0, "A lamp needs a Strength.");
             Expect(lamp.Key is 0 or 1, "Key is 0 or 1.");
+        }
+
+        private static void ExpectOverhead(YardDefinition yard, List<YardSolid> solids)
+        {
+            var light = yard.Overhead;
+            Expect(Knows(yard.Lights, light.Light), $"The yard has no light {light.Light}.");
+            Expect(light.Strength > 0, "It needs a Strength.");
+            var (middle, _) = OverheadPlace(light);
+            Expect(solids.All(solid => solid.Most.y < middle.y), "It has to hang above every part of the yard.");
+            Beam(light);
         }
 
         private static bool Knows(YardColor[] colors, string name)

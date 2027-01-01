@@ -1,8 +1,11 @@
+using System;
 using SpaceJunkyard.Presentation.Yard;
+using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
 using static SpaceJunkyard.Presentation.Editor.DefinitionChecks;
+using Object = UnityEngine.Object;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
@@ -14,8 +17,10 @@ namespace SpaceJunkyard.Presentation.Editor
         internal const string Bay = "Assets/Yards/yard.bay.yard";
         private const string Dock = "Assets/Art/Clay/Dock.mat";
         private const string Around = "Assets/Art/Clay/Dock around.png";
+        private const string Overhead = "Assets/Art/Clay/" + YardBake.Overhead;
         private const string Apply = "Use baked yard";
         private const float Limit = 200;
+        private const float Close = 0.001f;
         private static readonly string[] Platforms = { "Standalone", "Android", "iOS", "WebGL" };
 
         private protected override string What => YardDefinition.What;
@@ -58,8 +63,47 @@ namespace SpaceJunkyard.Presentation.Editor
             Undo.RecordObject(material, Apply);
             material.SetVector(YardDock.BoundsId, BoundsOf(yard));
             material.SetTexture(YardDock.AroundId, AssetDatabase.LoadAssetAtPath<Texture2D>(Around));
+            material.SetTexture(YardDock.OverheadShareId, yard.Overhead == null ? null : OverheadShare(material));
+            var (light, way) = LightOnShip(yard);
+            material.SetVector(YardDock.OverheadLightId, light);
+            material.SetVector(YardDock.OverheadWayId, way);
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssetIfDirty(material);
+        }
+
+        // The light from above on the ship, then where it comes from and how soft it is. Nothing without one.
+        internal static (Vector4 Light, Vector4 Way) LightOnShip(YardDefinition yard)
+        {
+            if (yard.Overhead == null)
+            {
+                return default;
+            }
+            var hue = Vector(Array.Find(yard.Lights, color => color.Name == yard.Overhead.Light).Color, Limit, nameof(yard.Lights));
+            var light = YardOverheadLight.OnShip(yard, hue);
+            return (new float4(light.Light, 0), new float4(light.Way, light.Spread));
+        }
+
+        // The pictures and the ship only fit together if both have the light of the same yard.
+        internal static string LightOnShipProblem(YardDefinition yard)
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(Dock);
+            var (light, way) = LightOnShip(yard);
+            var fits = Vector4.Distance(material.GetVector(YardDock.OverheadLightId), light) < Close &&
+                Vector4.Distance(material.GetVector(YardDock.OverheadWayId), way) < Close;
+            return fits ? null : $"{Dock} does not have the yard's light from above; bake the yard again.";
+        }
+
+        // It comes with the map of the key lamp and is stored like it.
+        private static Texture2D OverheadShare(Material material)
+        {
+            var like = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(material.GetTexture(YardDock.LampShareId)));
+            var target = (TextureImporter)AssetImporter.GetAtPath(Overhead);
+            Expect(target != null, $"Bake {Overhead} first.");
+            var mark = target.userData;
+            EditorUtility.CopySerialized(like, target);
+            target.userData = mark;
+            target.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(Overhead);
         }
 
         internal static Vector4 BoundsOf(YardDefinition yard)

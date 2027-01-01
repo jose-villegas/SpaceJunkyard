@@ -182,10 +182,20 @@ float spanGives(Span span, float3 at, float area, float flux, float3 facing)
     return flux / sqrt(way * way + area) * (saturate(dot(facing, to) / max(way, 1e-6)) + .1);
 }
 
+float lampSpanGives(Span span, Light light)
+{
+    if (light.beam == 1) return spanGives(span, light.at, light.area, light.flux, light.facing);
+    float t = clamp(dot(light.at - span.from, span.way), span.near, span.far);
+    float3 p = span.from + span.way * t, to = p - light.at;
+    float most = max(mostTowards(light, p), max(mostTowards(light, span.from + span.way * span.near), mostTowards(light, span.from + span.way * span.far)));
+    return light.flux / sqrt(dot(to, to) + light.area) * most;
+}
+
 float airGives(Light light, float3 p)
 {
     float3 to = p - light.at;
     float way = max(length(to), 1e-6);
+    if (light.beam != 1) return light.flux / (way * way + light.area) * mostTowards(light, p);
     return light.flux / (way * way + light.area) * (saturate(dot(light.facing, to) / way) + .5 * min(1, light.rootArea / way));
 }
 
@@ -235,7 +245,7 @@ float3 rectangleInAir(Light light, float3 p, float3 way, float2 uv)
     float3 l = to / distance;
     float outwards = -dot(light.facing, l);
     if (outwards <= 0 || (distance > .004 && hit(p, l, distance - .004, t, true))) return 0;
-    return light.color * (airScattering * phase(dot(l, way)) * outwards * light.area / (distance * distance) *
+    return light.color * (airScattering * phase(dot(l, way)) * towards(light, outwards) * light.area / (distance * distance) *
         clearAir(p, l, distance));
 }
 
@@ -311,7 +321,7 @@ float3 lampsInAir(Span span, bool byAngles, float often, float flight, inout uin
             if (kind == 0)
             {
                 Light light = lights[i];
-                gives = byAngles ? spanGives(span, light.at, light.area, light.flux, light.facing) : airGives(light, p);
+                gives = byAngles ? lampSpanGives(span, light) : airGives(light, p);
             }
             else
             {
@@ -338,7 +348,7 @@ float3 lampsInAir(Span span, bool byAngles, float often, float flight, inout uin
             if (kind == 0)
             {
                 Light light = lights[j];
-                gives = byAngles ? airGives(light, p) : spanGives(span, light.at, light.area, light.flux, light.facing);
+                gives = byAngles ? airGives(light, p) : lampSpanGives(span, light);
             }
             else
             {

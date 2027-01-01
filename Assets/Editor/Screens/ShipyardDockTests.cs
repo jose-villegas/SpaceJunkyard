@@ -1,9 +1,11 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation.Clay;
+using SpaceJunkyard.Presentation.Editor;
 using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.Tests.Clay;
 using SpaceJunkyard.Tests.Ships;
@@ -14,6 +16,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.TestTools;
 using UnityEngine.TestTools.Constraints;
 using Is = UnityEngine.TestTools.Constraints.Is;
@@ -26,7 +29,8 @@ namespace SpaceJunkyard.Tests.Screens
         private static readonly Quaternion DockView = Quaternion.Euler(YardDock.Pitch, YardDock.Yaw, 0);
         // Higher than the yard opens. From here no part of these ships hides the middle of another.
         private static readonly Vector2 FromHigher = new(39.2f, 23.1f);
-        private static readonly string[] DockPictures = { "Dock.png", "Dock lamp.png", "Dock around.png" };
+        private static readonly string[] DockPictures = new[] { "Dock.png", "Dock lamp.png", "Dock overhead.png", "Dock around.png" }
+            .Where(name => File.Exists("Assets/Art/Clay/" + name)).ToArray();
 
         private static ShipBlueprint OverTheDock(string ship)
         {
@@ -139,6 +143,119 @@ namespace SpaceJunkyard.Tests.Screens
             var tilted = ReadShadow();
             Assert.Greater(level.Zip(tilted, (one, other) => Mathf.Abs(one - other)).Average(), 0.02f);
             Assert.Greater(level.Count(lit => lit > 0.1f && lit < 0.9f), 0.03f * level.Length, "A soft edge");
+        }
+
+        // Straight below the ship as the light comes, wherever the lamp throws its own shadow, and softer.
+        [UnityTest]
+        public IEnumerator TheLightFromAboveThrowsASecondShadow()
+        {
+            yield return new EnterPlayMode();
+            var above = LightFromAbove(out var look);
+            yield return OpenYard();
+            LoadMochi();
+            yield return Settle();
+            yield return DockSettled();
+            try
+            {
+                foreach (var quality in new[] { DockQuality.Full, DockQuality.Least })
+                {
+                    DockQuality.Current = quality;
+                    yield return null;
+                    yield return null;
+                    var lit = Read(Dock.Shade).Select(pixel => pixel.g).ToArray();
+                    var below = -new Vector2(above.x, above.z) / above.y * (Dock.Height - YardDock.Top);
+                    Assert.Less(Lit(lit, below.x, below.y), 0.25f, $"{quality.ShipShadow}: below the ship");
+                    Assert.Greater(Lit(lit, -4, 4), 0.95f, $"{quality.ShipShadow}: beside it");
+                    Assert.Greater(lit.Zip(ReadShadow(), (one, other) => Mathf.Abs(one - other)).Average(), 0.02f, "Another one than the lamp's");
+                }
+            }
+            finally
+            {
+                DockQuality.Current = DockQuality.Full;
+                Resources.UnloadAsset(look);
+            }
+        }
+
+        // Only clay that the yard's own camera sees has it. Ships in flight have a sun of their own.
+        [UnityTest]
+        public IEnumerator TheLightFromAboveStaysInTheYard()
+        {
+            yield return new EnterPlayMode();
+            LightFromAbove(out var look);
+            var screen = RenderTexture.GetTemporary(320, 144, 24, RenderTextureFormat.ARGBHalf);
+            try
+            {
+                yield return OpenYard();
+                LoadMochi();
+                yield return Settle();
+                yield return DockSettled();
+                var light = Hidden<YardShipLight>("_light");
+                var shell = Hidden<MeshFilter>("_shell").GetComponent<MeshRenderer>();
+                Hidden<MeshRenderer>("_dockPicture").enabled = false;
+                // Smoothing finds other edges in other light, which makes a pixel here and there darker, and dithering is
+                // new in each picture.
+                var eye = _camera.GetComponent<UniversalAdditionalCameraData>();
+                (eye.antialiasing, eye.dithering) = (AntialiasingMode.None, false);
+                var photo = TakePhoto();
+                var flying = SeeInFlight(shell, screen);
+                var with = See(screen);
+                Assert.AreEqual(Vector4.zero, Shader.GetGlobalVector("_ClayAbove"), "Gone after each picture");
+                light.Dispose();
+                var without = See(screen);
+                var bare = TakePhoto();
+                try
+                {
+                    var brighter = with.Zip(without, (one, other) => one.g - other.g).ToArray();
+                    Assert.Greater(brighter.Count(more => more > 0.02f), 0.02f * brighter.Length, "The ship is brighter");
+                    var darkest = Array.IndexOf(brighter, brighter.Min());
+                    Assert.Greater(brighter[darkest], -0.01f, $"Nowhere darker: {darkest % 320}, {darkest / 320} {without[darkest]} {with[darkest]}");
+                    Assert.AreEqual(0, Difference(photo, bare), "A photo is the same");
+                    var apart = flying.Zip(SeeInFlight(shell, screen), (one, other) =>
+                        Mathf.Max((one - other).maxColorComponent, (other - one).maxColorComponent)).Max();
+                    Assert.Less(apart, 0.001f, "And so is clay under the sun");
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(photo);
+                    UnityEngine.Object.DestroyImmediate(bare);
+                }
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(screen);
+                Resources.UnloadAsset(look);
+            }
+        }
+
+        // The hull alone, lit as in flight.
+        private Color[] SeeInFlight(Renderer shell, RenderTexture screen)
+        {
+            var (before, sunny) = (new MaterialPropertyBlock(), new MaterialPropertyBlock());
+            shell.GetPropertyBlock(before);
+            shell.GetPropertyBlock(sunny);
+            sunny.SetVector("_SolarLight", new Vector4(-50, 40, -30, 1));
+            var others = ShipRoot.GetComponentsInChildren<Renderer>().Where(item => item != shell && item.enabled).ToArray();
+            try
+            {
+                shell.SetPropertyBlock(sunny);
+                Array.ForEach(others, item => item.enabled = false);
+                return See(screen);
+            }
+            finally
+            {
+                shell.SetPropertyBlock(before);
+                Array.ForEach(others, item => item.enabled = true);
+            }
+        }
+
+        // As the bake writes it into the dock's material, here only in memory. Unloading the material takes it away again.
+        private static Vector4 LightFromAbove(out Material look)
+        {
+            look = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Clay/Dock.mat");
+            var (light, way) = YardImporter.LightOnShip(YardDefinition.Read(File.ReadAllText(YardImporter.Bay)));
+            look.SetVector(YardDock.OverheadLightId, light);
+            look.SetVector(YardDock.OverheadWayId, way);
+            return way;
         }
 
         [UnityTest]
@@ -344,7 +461,7 @@ namespace SpaceJunkyard.Tests.Screens
                     highest = Mathf.Max(highest, dock.Height);
                     for (var yaw = 0; yaw < 360; yaw += 45)
                     {
-                        var spot = dock.SpotUnder(design, new Vector2(pitch, yaw));
+                        var spot = dock.SpotUnder(YardDock.Outline(design, new Vector2(pitch, yaw)));
                         // Up to here, of its own size, the spot lets less than 0.6 of the light through.
                         Assert.Less(new Vector2(spot.x / spot.z, spot.y / spot.w).magnitude, 0.75f, $"From {pitch}, {yaw}, {dock.Height} up");
                     }
