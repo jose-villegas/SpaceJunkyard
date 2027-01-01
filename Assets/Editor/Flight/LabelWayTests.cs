@@ -255,6 +255,11 @@ namespace SpaceJunkyard.Tests.Flight
             var joined = seats[0].LineEnd(false, 1, out var dot);
             Assert.AreEqual(LabelSeat.DotEdge, Vector2.Distance(joined, at + new Vector2(5, 6)), Slack);
             Assert.Zero(dot, "The letters have a dot already");
+            // In an open ring, or on the ship, the line ends at the edge.
+            var open = seats[0];
+            open.Stop = 20;
+            Assert.AreEqual(open.Stop, Vector2.Distance(open.LineEnd(false, 1, out dot), at), Slack);
+            Assert.Zero(dot);
 
             // When the letters go, the end glides back to the place of the flame.
             labels[1].Point = At(at + new Vector2(200, 0));
@@ -279,6 +284,25 @@ namespace SpaceJunkyard.Tests.Flight
             var alone = _places.Place(View(), new[] { labels[1] }, 4, 2)[0];
             Assert.AreEqual(LabelSeat.DotEdge, Vector2.Distance(alone.LineEnd(false, 1, out dot), alone.Mark), Slack);
             Assert.Zero(dot);
+        }
+
+        [Test]
+        public void PeStaysOffARingThatAFlameHasLeft()
+        {
+            var sky = new LabelBox(new Vector2(400, 300), new Vector2(800, 600));
+            var at = new Vector2(250, 300);
+            var ring = new LabelBox(at + new Vector2(28, 0), new Vector2(2 * MeetingRing.Edge));
+            // The ship covers every near place, so without the ring it would rest to the right, as it wishes.
+            var ship = new LabelBox(at, new Vector2(200));
+            var label = new[] { new LabelCandidate { Key = 3, Sign = LabelSign.Pe, Point = new Vector3((at - sky.Center) * (10 / Focal), 10), Radius = LabelSeat.DotEdge, Number = 260, Outward = 40 * Vector2.UnitX } };
+            Assert.IsTrue(Seat(new[] { ship }).Box.Overlaps(ring));
+            Assert.IsFalse(Seat(new[] { ship, ring }).Box.Overlaps(ring));
+
+            LabelSeat Seat(LabelBox[] inWay)
+            {
+                _places.Reset();
+                return _places.Place(new LabelView(sky, sky.Center, Focal, 10, default, inWay, default), label, 4, 0)[0];
+            }
         }
 
         private static int Clocks(ReadOnlySpan<LabelSeat> seats)

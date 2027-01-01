@@ -51,6 +51,7 @@ namespace SpaceJunkyard.Presentation.Flight
         internal readonly bool IsClock => First == LabelSign.Timer || Second == LabelSign.Timer;
         // A clock at its own point, alone or beside Pe or Ap. Its line ends in the middle of the ring, not at an edge.
         internal readonly bool InRing => First == LabelSign.Timer || Second == LabelSign.Timer && (First == LabelSign.Pe || First == LabelSign.Ap);
+        internal readonly bool OnlyLetters => Second == LabelSign.None && (First == LabelSign.Pe || First == LabelSign.Ap);
         internal readonly float TailStart => Second == LabelSign.None
             ? BeadWidth(First) / 2
             : BeadWidth(First) + 1 + BeadWidth(Second) / 2;
@@ -92,16 +93,18 @@ namespace SpaceJunkyard.Presentation.Flight
         {
             var flame = First == LabelSign.Flame || Second == LabelSign.Flame;
             var own = flame ? Towards(Stop) : LeaderEnd(corners, markScale);
-            var letters = !IsClock && Second == LabelSign.None && (First == LabelSign.Pe || First == LabelSign.Ap);
-            dot = letters ? 0 : (1 - LettersShare) * Math.Max(0, 1 - Stop / DotGone);
-            if (LettersShare == 0)
+            var closed = Math.Max(0, 1 - Stop / DotGone);
+            dot = OnlyLetters ? 0 : (1 - LettersShare) * closed;
+            // The dot of the letters lies in an open ring or on the ship, where no line should go.
+            var share = LettersShare * closed;
+            if (share == 0)
             {
                 return own;
             }
             var other = this;
             other.Mark = Letters;
             other.Radius = DotEdge;
-            return Vector2.Lerp(own, other.LeaderEnd(false, markScale), LettersShare);
+            return Vector2.Lerp(own, other.LeaderEnd(false, markScale), share);
         }
 
         private readonly Vector2 Towards(float stop)
@@ -729,7 +732,7 @@ namespace SpaceJunkyard.Presentation.Flight
         private bool Free(LabelView view, LabelSeat seat, bool corners, bool underPanel)
         {
             var box = seat.Box;
-            if (!view.Clear(box, LabelCircle.Gap) || !underPanel && !view.CanPointTo(seat))
+            if (!view.Clear(box, LabelCircle.Gap) || !underPanel && !view.CanPointTo(seat) || seat.OnlyLetters && view.OverRing(box, LabelCircle.Gap))
             {
                 return false;
             }

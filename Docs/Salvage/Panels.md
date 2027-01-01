@@ -86,7 +86,7 @@ The same signs stand in space and on the small map:
 
 Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`, `LabelCircle`). A label follows its point, with a straight piece of line after the tip. It turns and changes distance in real time, including in a pause. The yard points to the selected part or to a card that was held.
 
-**The line closes on a small dot,** 3.2 points wide inside its dark rim. Only at Pe and Ap, which are dots already, does it add none: there the line has a round end that reaches 0.6 points past the edge of their dot, so it closes without a gap where the dot is dark. **The dot of a clock or a flame sits in the middle of its closed ring.** As the ring opens, the line draws back to its edge and loses the dot. With the engines on it ends just before the ship, so nothing lies on the ship, and near the target just outside the corners. It stays there while its label fades. The line of a flame that has taken the letters of Pe or Ap ends at their dot, and its own dot shrinks away on the way. Line and dot are one outline, so they fade without a seam.
+**The line closes on a small dot,** 3.2 points wide inside its dark rim. Only at Pe and Ap, which are dots already, does it add none: there the line has a round end that reaches 0.6 points past the edge of their dot, so it closes without a gap where the dot is dark. **The dot of a clock or a flame sits in the middle of its closed ring.** As the ring opens, the line draws back to its edge and loses the dot. With the engines on it ends just before the ship, so nothing lies on the ship, and near the target just outside the corners. It stays there while its label fades. The line of a flame that has taken the letters of Pe or Ap ends at their dot while the ring is closed, and its own dot shrinks away on the way. Line and dot are one outline, so they fade without a seam.
 
 ### The ring of a burn
 
@@ -111,7 +111,7 @@ flowchart LR
 
 - **It turns to free sky around its point.** With none at its usual distance, about 50 points from the target and 40 from the ring, it rests over the ship there instead of going farther out. It goes back once there are 12 points of sky more than it needs, so it does not go to and fro at the edge.
 - **The ship counts as the square around its ball** (`ShipExtent`). A turn does not change that, and a wing that sweeps past hardly does, so they move no label.
-- **The ring that a flame has left counts like the ship,** so no other label comes to rest on it.
+- **The ring that a flame has left counts like the ship,** and Pe and Ap never rest on it.
 - **Panels and other labels are never covered.** Where they are in the way, it goes up to 34 points farther out. Only squeezed between them, the label of the target or the ring goes on, up to 165 points. It glides back in once there has been room nearer to its point for 0.3 seconds.
 - **The arrow is for a target beyond the edge or under a panel,** and for one so squeezed between panels that no place is left.
 
