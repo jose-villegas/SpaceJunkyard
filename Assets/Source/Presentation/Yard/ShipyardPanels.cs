@@ -161,6 +161,17 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
+        internal void DeliverStorageNotice() => DesignWrites.Deliver(_toast);
+
+        private void OldGameChanged()
+        {
+            ShowMessages();
+            if (GameStore.OldGameFailed)
+            {
+                ShowReasons();
+            }
+        }
+
         private void Say(MessageLevel level, string key)
         {
             var words = _text.Get(key);
@@ -189,6 +200,10 @@ namespace SpaceJunkyard.Presentation.Yard
         private void ShowMessages()
         {
             var messages = _shown is { } verdict ? verdict.Problems(_text, _catalog, _aboard != null, _askBalance) : new List<YardMessage>();
+            if (GameStore.OldGameFailed)
+            {
+                messages.Insert(0, new YardMessage(MessageLevel.Error, _text.Get(GameStore.OldGameFailedKey)));
+            }
             if (messages.Count == 0 && _aboard != null && _shown is { Changed: false })
             {
                 // A ship as it came for a refit has nothing to check.

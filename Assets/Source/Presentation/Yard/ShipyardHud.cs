@@ -143,6 +143,7 @@ namespace SpaceJunkyard.Presentation.Yard
         internal float TagHead => _partLabel.Head;
         internal bool TagPlaced => _partLabel.Placed;
         internal bool Compact => _compact;
+        internal bool ListingDesigns => _designs.IsOpen;
         // Changes whenever the screen or a panel changes size or place, so the free space needs measuring again.
         internal int Layout { get; private set; }
         internal string DefaultName => _text.Get("yard.name");
@@ -296,6 +297,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _launching.Changed += ShowBadges;
             var taken = new[] { PartsPanel, "edit", "tools", DesignPanel, MessagesPanel, LaunchPanel };
             _toast = new ScreenToast(_yard, taken.Select(name => root.Q(name)).ToArray()) { LastSeat = LastSeat };
+            GameStore.OldGameChanged += OldGameChanged;
             _filter = new PartsFilter(root, _cards, _kinds, () => Slide(-_slid));
             _copies = new PartsCount(_counts, count =>
             {
@@ -304,10 +306,15 @@ namespace SpaceJunkyard.Presentation.Yard
             }, () => Unlinked?.Invoke());
             _question = new Question(root);
             _language = GameLanguage.Watch(Translate);
+            if (GameStore.OldGameFailed)
+            {
+                ShowReasons();
+            }
         }
 
         public void Dispose()
         {
+            GameStore.OldGameChanged -= OldGameChanged;
             HideName();
             _toast.Dispose();
             foreach (var panel in _panels)

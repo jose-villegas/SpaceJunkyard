@@ -70,8 +70,8 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual("info warning", Levels(), "A bare hull is not wrong, only unfinished");
             Assert.AreEqual("refused", Look());
             var hud = Hidden<ShipyardHud>("_hud");
-            hud.Notify("yard.saved", MessageLevel.Info);
-            Assert.AreEqual("Design saved", Toast());
+            hud.Notify("yard.full", MessageLevel.Warning);
+            Assert.AreEqual("No room for more parts", Toast());
             Assert.AreEqual("info warning", Levels(), "An answer pushes nothing away");
             OpenDesign(ShipBlueprintTests.Mochi());
             yield return Settle();
@@ -426,7 +426,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("launch");
                 Press("save");
                 AssertShown("checking", "", "");
-                Assert.AreEqual("Design saved", Toast());
+                yield return DesignStored();
                 Gate.Set();
                 yield return Settle();
                 yield return null;

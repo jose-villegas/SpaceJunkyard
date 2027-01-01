@@ -42,6 +42,10 @@
     --kind: "sign";
     --face: rgba(0, 0, 0, 0);
 }
+/* Still loading, but it takes the tap. */
+.does-go:enabled > .waiting-dots > .dot {
+    background-color: var(--go-ink);
+}
 .does-go > .sign {
     -unity-background-image-tint-color: var(--go-ink);
 }

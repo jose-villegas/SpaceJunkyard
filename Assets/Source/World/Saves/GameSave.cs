@@ -31,6 +31,13 @@ namespace SpaceJunkyard.World.Saves
         public SavedShip[] Ships = Array.Empty<SavedShip>();
         public SavedAge[] Ages = Array.Empty<SavedAge>();
         public SavedPocket[] Pockets = Array.Empty<SavedPocket>();
+
+        internal GameSave ForOwnSlot(int number)
+        {
+            var copy = (GameSave)MemberwiseClone();
+            copy.OwnSave = number;
+            return copy;
+        }
     }
 
     // A double that comes back bit for bit. JSON changes the last digits of some.

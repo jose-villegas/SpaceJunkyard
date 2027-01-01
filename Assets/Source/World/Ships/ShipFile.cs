@@ -42,6 +42,11 @@ namespace SpaceJunkyard.World.Ships
             Saved = WrittenAt(path);
         }
 
+        internal ShipFile(string path, string name, DateTime saved)
+        {
+            (Path, Name, Saved) = (path, OneLine(name), saved);
+        }
+
         // Null if nothing is saved. Read anew each time, as another program may hold it only for a moment.
         internal static ShipFile Find(string path, ShipCatalog catalog)
         {
