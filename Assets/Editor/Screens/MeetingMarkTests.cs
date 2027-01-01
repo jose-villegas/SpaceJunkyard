@@ -564,6 +564,7 @@ namespace SpaceJunkyard.Tests.Screens
             // For each burn on its own, by the key of its label.
             var (waiting, there) = (new int[3], new int[3]);
             string wrong = null;
+            var capture = Time.captureDeltaTime;
             space.generateVisualContent += Paint;
             RenderPipelineManager.beginCameraRendering += Measure;
             try
@@ -579,8 +580,7 @@ namespace SpaceJunkyard.Tests.Screens
                     return away < 5 && Mathf.Abs(away - before) < 0.03f;
                 });
                 var flight = World.GetComponentData<OrbitTransfer>(ship);
-                // The burns follow the captured clock, but the labels glide in real time.
-                TestClock.Hold(TestClock.Step, 60);
+                Time.captureDeltaTime = 1f / 60;
                 bridge.RequestSpeed(20);
                 var ignitions = flight.BurnWindows().xz;
                 yield return Fly(flight.UntilArrival - ignitions.x + 10);
@@ -596,7 +596,7 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 space.generateVisualContent -= Paint;
                 RenderPipelineManager.beginCameraRendering -= Measure;
-                TestClock.Release();
+                Time.captureDeltaTime = capture;
                 bridge.RequestSpeed(1);
             }
 
