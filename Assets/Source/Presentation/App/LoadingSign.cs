@@ -45,10 +45,11 @@ namespace SpaceJunkyard.Presentation.App
 
         internal static bool SavingNow => Saving.Pending > 0;
         internal static bool SavingShown => Saving.Visible;
+        internal static Func<double> Clock { private get; set; } = RealTime;
 
         private void Update()
         {
-            var now = Time.realtimeSinceStartupAsDouble;
+            var now = Clock();
             Loading.Tick(now);
             Saving.Tick(now);
             Draw(now);
@@ -65,6 +66,7 @@ namespace SpaceJunkyard.Presentation.App
         {
             SceneManager.sceneLoaded -= Mount;
             _current = null;
+            Clock = RealTime;
             Loading.Reset();
             Saving.Reset();
         }
@@ -87,7 +89,7 @@ namespace SpaceJunkyard.Presentation.App
 
         private static Job Track(Channel channel, bool immediate)
         {
-            channel.Begin(Time.realtimeSinceStartupAsDouble, immediate);
+            channel.Begin(Clock(), immediate);
             if (_current != null)
             {
                 _current.enabled = true;
@@ -137,7 +139,7 @@ namespace SpaceJunkyard.Presentation.App
                 Translate(Loading, LoadingWord, text);
                 Translate(Saving, SavingWord, text);
             });
-            Draw(Time.realtimeSinceStartupAsDouble);
+            Draw(Clock());
         }
 
         private void Bind(Channel channel, string name)
@@ -183,6 +185,7 @@ namespace SpaceJunkyard.Presentation.App
 
         private static float Progress(double elapsed, float duration) => Mathf.Clamp01((float)(elapsed / duration));
         private static float InsetOf(float value) => float.IsFinite(value) ? value : 0;
+        private static double RealTime() => Time.realtimeSinceStartupAsDouble;
 
         internal sealed class Job : IDisposable
         {
@@ -218,6 +221,7 @@ namespace SpaceJunkyard.Presentation.App
             internal int Pending { get; private set; }
             internal bool Visible { get; private set; }
             internal Label Word { get; private set; }
+            private double FadeStart => Math.Min(_failed, _checked + (_withWord ? HoldWordCheck : HoldCheck));
 
             internal Channel(string seenKey)
             {
@@ -336,7 +340,7 @@ namespace SpaceJunkyard.Presentation.App
 
             private void Remember(double now)
             {
-                if (!_remembered && now - _shown >= SeeWord && Fade(now) == 0)
+                if (!_remembered && Math.Min(now, FadeStart) - _shown >= SeeWord)
                 {
                     _remembered = true;
                     Preferences.Store.SetInt(_seenKey, 1);
@@ -361,7 +365,7 @@ namespace SpaceJunkyard.Presentation.App
 
             private float Fade(double now)
             {
-                var start = Math.Min(_failed, _checked + (_withWord ? HoldWordCheck : HoldCheck));
+                var start = FadeStart;
                 return UiMotion.Reduced ? (now >= start ? 1 : 0) : Mathf.SmoothStep(0, 1, Progress(now - start, UiMotion.Long));
             }
 
