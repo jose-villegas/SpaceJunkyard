@@ -815,7 +815,7 @@ namespace SpaceJunkyard.Tests.SavedGames
 
         internal sealed class StubbornBackend : ISaveBackend
         {
-            private readonly MemoryBackend _memory = new();
+            private readonly ISaveBackend _store;
             private volatile bool _writing;
             private volatile bool _reading;
 
@@ -837,7 +837,12 @@ namespace SpaceJunkyard.Tests.SavedGames
             internal bool Reading => _reading;
             internal bool ReadTimedOut { get; private set; }
             internal int Written { get; private set; }
-            public BackendTraits Traits => Slow ? BackendTraits.Inline | BackendTraits.AnyThread : _memory.Traits;
+            public BackendTraits Traits => Slow ? BackendTraits.Inline | BackendTraits.AnyThread : _store.Traits;
+
+            internal StubbornBackend(ISaveBackend store = null)
+            {
+                _store = store ?? new MemoryBackend();
+            }
 
             public Task<BackendAnswer> ReadAsync(string name, bool older)
             {
@@ -849,7 +854,7 @@ namespace SpaceJunkyard.Tests.SavedGames
                 }
                 return Locked || (older && OlderLocked)
                     ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked."))
-                    : _memory.ReadAsync(name, older);
+                    : _store.ReadAsync(name, older);
             }
 
             public Task<BackendAnswer> WriteAsync(string name, byte[] bytes, string expected)
@@ -873,17 +878,17 @@ namespace SpaceJunkyard.Tests.SavedGames
                 var full = Full || Written >= StopAfter;
                 Refused += full ? 1 : 0;
                 Written += full ? 0 : 1;
-                return full ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Full.")) : _memory.WriteAsync(name, bytes, expected);
+                return full ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Full.")) : _store.WriteAsync(name, bytes, expected);
             }
 
             public Task<BackendAnswer> DeleteAsync(string name, string expected)
             {
-                return Locked ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked.")) : _memory.DeleteAsync(name, expected);
+                return Locked ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked.")) : _store.DeleteAsync(name, expected);
             }
 
             public Task<SaveList> ListAsync(string prefix)
             {
-                return _memory.ListAsync(prefix);
+                return _store.ListAsync(prefix);
             }
         }
     }

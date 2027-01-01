@@ -550,8 +550,12 @@ namespace SpaceJunkyard.Tests.SavedGames
         public IEnumerator AfterTenSecondsANewGameGoesOnAndTheSaveStays([Values] bool answersInTheQuestion)
         {
             yield return new EnterPlayMode();
-            GameStore.Use(_disk = new StubbornBackend());
-            Store(Take(Flying()), GameSaves.Version);
+            var folder = Path.GetFullPath(Path.Combine("Library", $"AbandonedRead-{System.Guid.NewGuid():N}"));
+            var store = new FileBackend(folder);
+            GameStore.Use(_disk = new StubbornBackend(store));
+            var initial = new Saves(store).Open(GameSaves.Named(AutoSlot.Name)).SaveAsync(Take(Flying()));
+            yield return SpaceJunkyardTests.AwaitChange(() => initial.IsCompleted);
+            Assert.AreEqual(SaveStatus.Done, initial.Result.Status);
             var bytes = Read(AutoSlot.Name);
             _disk.Slow = true;
             _disk.ReadGate.Reset();
@@ -594,6 +598,10 @@ namespace SpaceJunkyard.Tests.SavedGames
             finally
             {
                 _disk.ReadGate.Set();
+                if (!GameStore.ReadingMenu && Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
             }
         }
 
