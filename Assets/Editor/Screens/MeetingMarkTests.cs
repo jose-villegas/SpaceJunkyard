@@ -563,17 +563,33 @@ namespace SpaceJunkyard.Tests.Screens
             var planetEntity = World.GetComponentData<OrbiterPoint>(ship).Body;
             var (first, second) = (Field<MeetingRing>(marks, "_first"), Field<MeetingRing>(marks, "_second"));
             var burns = Field<SpaceMarks.BurnLabel[]>(marks, "_burns");
-            var steps = new MarkSteps(space);
+            var steps = new MarkSteps(space, takeCamera: false);
             var tracker = Camera.main.GetComponentInParent<CameraTracker>();
             var ends = new (Vector2 Mark, Vector2 End, bool OnPlace, float Aboard, float Presence, float Ink, float Clearance, bool Line)[seats.Length];
             // For each burn on its own, by the key of its label.
             var (waiting, there) = (new int[3], new int[3]);
             string wrong = null;
-            tracker.enabled = false;
+            var measured = 0;
             space.generateVisualContent += Paint;
             RenderPipelineManager.beginCameraRendering += Measure;
             try
             {
+                // The camera follows the real tracker while we turn it. Check the marks against the view it actually draws.
+                bridge.RequestSpeed(1);
+                for (var i = 0; i < 30; i++)
+                {
+                    MeetingView.Turn(Vector2.right * (0.7f / ViewHands.DegreesPerPoint));
+                    yield return null;
+                }
+                Assert.IsNull(wrong, "With the live tracker");
+                Assert.Greater(measured, 0, "The live camera drew a label");
+
+                bridge.RequestPause(true);
+                steps.TakeCamera();
+                tracker.enabled = false;
+                System.Array.Clear(waiting, 0, waiting.Length);
+                System.Array.Clear(there, 0, there.Length);
+                System.Array.Clear(ends, 0, ends.Length);
                 steps.Speed(20);
                 yield return Fly(steps.Burn(arriving: false).Ignition);
                 yield return Fly(steps.Burn(arriving: true).Ignition);
@@ -588,6 +604,10 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 space.generateVisualContent -= Paint;
                 RenderPipelineManager.beginCameraRendering -= Measure;
+                if (!tracker.enabled)
+                {
+                    steps.GiveCameraBack();
+                }
                 tracker.enabled = true;
                 bridge.RequestSpeed(1);
             }
@@ -653,6 +673,7 @@ namespace SpaceJunkyard.Tests.Screens
                         // After a jump in time a label can fade whose place is behind the camera now.
                         return;
                     }
+                    measured++;
                     var place = space.WorldToLocal(new Vector2(view.x, 1 - view.y) * space.panel.visualTree.layout.size);
                     // The target's line ends at its corners, that of Pe and Ap at the edge of their dot, and so does one with their letters.
                     // That of a flame ends at the edge of its open ring, and then of the ship.
@@ -866,13 +887,18 @@ namespace SpaceJunkyard.Tests.Screens
             private readonly Unity.Entities.Entity _ship, _target;
             private readonly OrbitTransfer _plan;
             private readonly Orbiter _from, _to;
+            private readonly System.Action _updateCamera;
             private Vector3 _center;
 
-            internal MarkSteps(VisualElement space)
+            internal MarkSteps(VisualElement space, bool takeCamera = true)
             {
                 _space = space;
                 var flight = Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight");
-                Bridge.Updated -= (System.Action)System.Delegate.CreateDelegate(typeof(System.Action), flight, "Update");
+                _updateCamera = (System.Action)System.Delegate.CreateDelegate(typeof(System.Action), flight, "Update");
+                if (takeCamera)
+                {
+                    TakeCamera();
+                }
                 _marks = Field<SpaceMarks>(flight, "_marks");
                 _seats = Field<LabelSeat[]>(_marks, "_seats");
                 _presence = Field<LabelPresence[]>(_marks, "_presence");
@@ -890,6 +916,10 @@ namespace SpaceJunkyard.Tests.Screens
             internal MeetingRing First { get; }
             internal MeetingRing Second { get; }
             internal SpaceMarks.BurnLabel[] Burns { get; }
+
+            internal void TakeCamera() => Bridge.Updated -= _updateCamera;
+
+            internal void GiveCameraBack() => Bridge.Updated += _updateCamera;
 
             internal (double Ignition, double Cutoff) Burn(bool arriving)
             {
