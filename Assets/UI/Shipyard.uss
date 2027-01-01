@@ -619,6 +619,10 @@ Button.glyph {
 #status {
     flex-grow: 1;
 }
+/* A single message has little height, and its words stay readable between two soft edges. */
+#status > .fade {
+    height: 9px;
+}
 /* A few lines share the height. */
 #status #unity-content-container {
     min-height: 100%;
