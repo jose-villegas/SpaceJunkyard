@@ -386,6 +386,7 @@ namespace SpaceJunkyard.Tests.Screens
                 toast.Kept = true;
                 yield return OpenBay();
                 Assert.IsFalse(toast.Shown, "Not under the yard");
+                yield return Fold(null, "design-toggle", PanelSize.Open);
                 Press("cancel");
                 yield return LeaveBay();
                 yield return Within(5, () => toast.Shown);

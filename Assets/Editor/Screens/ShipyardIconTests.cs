@@ -355,6 +355,7 @@ namespace SpaceJunkyard.Tests.Screens
             LoadMochi();
             Tap("tank.standard");
             Press("save");
+            yield return DesignStored();
             var saved = File.ReadAllBytes(_yard.DraftPath);
             // Saving again would write another design.
             Tap("drive.booster");
@@ -738,6 +739,7 @@ namespace SpaceJunkyard.Tests.Screens
             Press("save");
             yield return CheckMochiAndSaved(mochi, renamed, "another design renamed Mochi");
 
+            yield return DesignStored();
             var old = ShipBlueprintTests.Mochi();
             old.Parts.RemoveAt(old.Parts.Count - 1);
             Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, old, ShipBlueprintTests.Catalog(), out var error), error);

@@ -198,10 +198,11 @@ namespace SpaceJunkyard.Tests.Screens
 
         private static IEnumerator Locks(VisualElement root, string where)
         {
-            yield return Seconds(0.3f);
-            // With all that lies on them, so also the open icons and the filter, and the lumps of the rows.
-            var parts = root.Query<Button>().ToList().SelectMany(button => button.Query<VisualElement>().ToList())
-                .Concat(root.Query(className: "choice-lump").ToList()).ToList();
+            yield return Dims(root, 1);
+            // Read the painted faces, signs and row lumps, rather than UI Toolkit's internal text elements.
+            var parts = Faces(root).Where(Shown).Select(FaceOf)
+                .SelectMany(face => new[] { face, face.Q(className: "sign") })
+                .Concat(root.Query(className: "choice-lump").ToList()).Where(part => part != null && Shown(part)).Distinct().ToList();
             var before = parts.Select(Colours).ToList();
             var seen = parts.Select(part => part.resolvedStyle.opacity).ToList();
             ButtonLock.Set(root, false);

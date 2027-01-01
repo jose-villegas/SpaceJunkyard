@@ -335,6 +335,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenYard();
             Tap("tank.standard");
             Press("save");
+            yield return DesignStored();
             var saved = File.ReadAllText(_yard.DraftPath);
             var start = _root.Q<Label>("left").text;
             GameCheats.Menu.Open();
@@ -366,12 +367,14 @@ namespace SpaceJunkyard.Tests.Screens
             Press("save");
             yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
+            yield return DesignStored();
             var agreed = File.ReadAllText(_yard.DraftPath);
             Assert.AreNotEqual(saved, agreed);
 
             // Each ship knows for itself where it came from.
             yield return StartOver();
             Press("save");
+            yield return DesignStored();
             var own = File.ReadAllText(_yard.DraftPath);
             Assert.AreEqual(1, JsonUtility.FromJson<ShipBlueprint>(own).Parts.Count, "A fresh start is no cheat");
             Press("undo");
