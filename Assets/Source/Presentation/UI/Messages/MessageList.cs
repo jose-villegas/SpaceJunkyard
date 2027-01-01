@@ -322,10 +322,6 @@ namespace SpaceJunkyard.Presentation.UI.Messages
 
         private void Measure(GeometryChangedEvent evt)
         {
-            foreach (var line in _lines)
-            {
-                line.Close();
-            }
             Arrange();
             Changed?.Invoke();
         }
@@ -423,7 +419,7 @@ namespace SpaceJunkyard.Presentation.UI.Messages
             internal PopUp View => _popUp;
             internal double SecondsLeft => _popUp.SecondsLeft;
             // Rounded to pixels, its height alone cannot tell.
-            internal bool Opened => !_moves && Place.layout.height >= OpenHeight - 0.5f;
+            internal bool Opened => !_moves && Place.layout.height >= OpenHeight - Rounding;
             internal bool Missing => Counts && !Shown;
             // It would be in sight if the list had room.
             internal bool Waits { get; private set; }
@@ -431,6 +427,8 @@ namespace SpaceJunkyard.Presentation.UI.Messages
             internal bool Takes { get; private set; }
             internal float OpenHeight => _receipt ? _height + Gap : UiMotion.Reduced ? Mathf.Max(Row, _height) : Row + Gap;
             internal float Footprint => OpenHeight + (UiMotion.Reduced && !_receipt ? Gap : 0);
+
+            private float Rounding => OnePixel / _popUp.scaledPixelsPerPoint;
 
             // Whether something else in sight says it now, for whoever has such a thing.
             internal Func<bool> Elsewhere { private get; set; }
@@ -451,6 +449,7 @@ namespace SpaceJunkyard.Presentation.UI.Messages
                 Place.RegisterCallback<TransitionRunEvent>(evt => Move(evt, true));
                 Place.RegisterCallback<TransitionEndEvent>(evt => Move(evt, false));
                 Place.RegisterCallback<TransitionCancelEvent>(evt => Move(evt, false));
+                Place.RegisterCallback<GeometryChangedEvent>(MeasurePlace);
                 _popUp.RegisterCallback<GeometryChangedEvent>(MeasureWords);
                 _popUp.Left += Leave;
                 _popUp.Moved += Cut;
@@ -622,17 +621,28 @@ namespace SpaceJunkyard.Presentation.UI.Messages
                 _list.Came?.Invoke();
             }
 
-            // Its place is gone. It only ever closes here, and opens with its words.
-            internal void Close()
+            // Once its place is gone. It only ever closes here, and opens with its words.
+            private void Close()
             {
                 Takes &= Place.ClassListContains("taken") || Place.layout.height > 0.5f;
+            }
+
+            // The list hears nothing of it when another line opens in the same layout, as it stays as high as before.
+            private void MeasurePlace(GeometryChangedEvent evt)
+            {
+                var took = Takes;
+                Close();
+                if (took && !Takes)
+                {
+                    _list.Measure(evt);
+                }
             }
 
             private void MeasureWords(GeometryChangedEvent evt)
             {
                 // Other words need a whole row more or less, which always counts. A single pixel comes and goes with the place of
                 // the line, and would move that place again.
-                if (Shown && evt.newRect.height > 0 && Mathf.Abs(evt.newRect.height - _height) * _popUp.scaledPixelsPerPoint > OnePixel)
+                if (Shown && evt.newRect.height > 0 && Mathf.Abs(evt.newRect.height - _height) > Rounding)
                 {
                     _height = evt.newRect.height;
                     if (_receipt)
