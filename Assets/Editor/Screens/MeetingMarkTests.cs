@@ -553,13 +553,16 @@ namespace SpaceJunkyard.Tests.Screens
             yield return FlyWithOrbit();
             var bridge = FlightBridge;
             yield return PauseOnTheWay(bridge);
+            yield return UsePhone();
             var marks = Field<SpaceMarks>(Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight"), "_marks");
             var seats = Field<LabelSeat[]>(marks, "_seats");
             var presence = Field<LabelPresence[]>(marks, "_presence");
             var space = _root.Q("space");
             var ship = bridge.Selected;
+            var planetEntity = World.GetComponentData<OrbiterPoint>(ship).Body;
             var (first, second) = (Field<MeetingRing>(marks, "_first"), Field<MeetingRing>(marks, "_second"));
             var burns = Field<SpaceMarks.BurnLabel[]>(marks, "_burns");
+            var steps = new MarkSteps(space);
             var ends = new (Vector2 Mark, Vector2 End, bool OnPlace, float Aboard, float Presence, float Ink, float Clearance, bool Line)[seats.Length];
             // For each burn on its own, by the key of its label.
             var (waiting, there) = (new int[3], new int[3]);
@@ -568,23 +571,9 @@ namespace SpaceJunkyard.Tests.Screens
             RenderPipelineManager.beginCameraRendering += Measure;
             try
             {
-                yield return UsePhone();
-                MeetingView.Zoom(0.01f);
-                // It flies in by the real clock, and on a fast machine the burn would be over first.
-                var away = 0f;
-                yield return TestClock.Trip(20, () =>
-                {
-                    var before = away;
-                    away = Vector3.Distance(Camera.main.transform.position, World.GetComponentData<LocalToWorld>(ship).Position);
-                    return away < 5 && Mathf.Abs(away - before) < 0.03f;
-                });
-                var flight = World.GetComponentData<OrbitTransfer>(ship);
-                // The world advances by a fixed step, but the label glides in real time. Leave it real time to get there.
-                TestClock.Hold(TestClock.Step, 60);
-                bridge.RequestSpeed(20);
-                var ignitions = flight.BurnWindows().xz;
-                yield return Fly(flight.UntilArrival - ignitions.x + 10);
-                yield return Fly(flight.UntilArrival - ignitions.y + 10);
+                steps.Speed(20);
+                yield return Fly(steps.Burn(arriving: false).Ignition);
+                yield return Fly(steps.Burn(arriving: true).Ignition);
                 Assert.IsNull(wrong);
                 foreach (var key in new[] { 1, 2 })
                 {
@@ -596,16 +585,16 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 space.generateVisualContent -= Paint;
                 RenderPipelineManager.beginCameraRendering -= Measure;
-                TestClock.Release();
                 bridge.RequestSpeed(1);
             }
 
-            IEnumerator Fly(double left)
+            IEnumerator Fly(double ignition)
             {
-                AdvanceToMeeting(bridge, World.GetComponentData<OrbitTransfer>(ship), left);
-                for (var i = 0; i < 75; i++)
+                // Both the orbit samples and the gliding label take the same steps on every machine. Render each step.
+                for (var i = 0; i < 90; i++)
                 {
-                    MeetingView.Turn(Vector2.right * (0.7f / ViewHands.DegreesPerPoint));
+                    steps.Go(ignition - 10 + i / 3d);
+                    steps.Step(World.GetComponentData<LocalToWorld>(planetEntity).Position);
                     yield return null;
                 }
             }
@@ -629,7 +618,7 @@ namespace SpaceJunkyard.Tests.Screens
                 {
                     return;
                 }
-                var planet = World.GetComponentData<LocalToWorld>(World.GetComponentData<OrbiterPoint>(ship).Body).Position;
+                var planet = World.GetComponentData<LocalToWorld>(planetEntity).Position;
                 var (pe, ap) = MapApsis.Ends(bridge.Exposure.Path);
                 Check(0, trip.Target.Local);
                 CheckBurn(1, second, trip.Meeting.Local, trip.MeetingSeconds > 0);
@@ -930,11 +919,15 @@ namespace SpaceJunkyard.Tests.Screens
             }
 
             // From straight above the ship, which flies up the screen.
-            internal void Step()
+            internal void Step(float3? planet = null)
             {
                 Bridge.Update();
                 float3 ship = -Bridge.PlanetFromShip;
                 Project(ship, 15, new float3(ship.z, 0, -ship.x));
+                if (planet is { } origin)
+                {
+                    _camera.transform.position = (Vector3)origin - _center;
+                }
             }
 
             // All orbits, with this way from the planet up the screen.
