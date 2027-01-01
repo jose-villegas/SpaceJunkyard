@@ -4,6 +4,7 @@
     <Style src="Signs.uss" />
     <Style src="Launcher.uss" />
     <Style src="Question.uss" />
+    <ui:VisualElement name="launcher-backdrop" />
     <SpaceJunkyard.Presentation.UI.Controls.SafeArea name="menu">
         <ui:VisualElement name="home">
             <ui:VisualElement name="title">

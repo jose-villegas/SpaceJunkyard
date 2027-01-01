@@ -1,3 +1,11 @@
+#launcher-backdrop {
+    display: none;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+}
 #menu {
     justify-content: center;
     padding-left: 5%;

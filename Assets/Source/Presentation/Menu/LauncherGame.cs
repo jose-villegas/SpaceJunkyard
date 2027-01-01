@@ -53,6 +53,7 @@ namespace SpaceJunkyard.Presentation.Menu
         private bool _shipsFailed;
         private bool _wayFailed;
         private LoadingSign.Job _opening;
+        private BackdropReveal _backdrop;
         // Until it is known what is stored and whether the player has it in a save.
         private bool _searching;
         private double _since;
@@ -75,6 +76,7 @@ namespace SpaceJunkyard.Presentation.Menu
 
         private void Update()
         {
+            _backdrop.Step(Time.unscaledDeltaTime);
             if (_leaving)
             {
                 return;
@@ -106,6 +108,7 @@ namespace SpaceJunkyard.Presentation.Menu
             _partsFailed = false;
             _screen = new CancellationTokenSource();
             _opening = LoadingSign.StartLoading();
+            _backdrop = new BackdropReveal(_menu.parent.Q("launcher-backdrop"), _camera.backgroundColor);
             _wanted = Way.None;
             _mayHold = GameStore.MayHoldGame;
             FindGame();
@@ -260,6 +263,7 @@ namespace SpaceJunkyard.Presentation.Menu
                 await Awaitable.NextFrameAsync(token);
                 if (await LoadingSteps.Before(LoadingStep.Backdrop, token))
                 {
+                    _backdrop.Reveal();
                     RestoreBackdrop(roots, sky, wasOn);
                 }
             }

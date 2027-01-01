@@ -11,6 +11,7 @@ using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Clay;
 using SpaceJunkyard.Presentation.Crowd;
 using SpaceJunkyard.Presentation.Menu;
+using SpaceJunkyard.Presentation.UI.Controls;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -36,6 +37,43 @@ namespace SpaceJunkyard.Tests.Menu
                 $"Assets/Scenes/{SceneNames.SampleScene}.unity"
             }, scenes);
             Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<SceneAsset>(Studio));
+        }
+
+        [Test]
+        public void TheBackdropFadesBehindTheMenuAndThenStopsDrawing()
+        {
+            var root = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Assets/UI/Launcher.uxml").CloneTree();
+            var veil = root.Q("launcher-backdrop");
+            Assert.Less(root.IndexOf(veil), root.IndexOf(root.Q("menu")));
+            var reduced = UiMotion.Reduced;
+            try
+            {
+                UiMotion.Reduced = false;
+                var sky = new Color(0.025f, 0.039f, 0.12f);
+                var reveal = new BackdropReveal(veil, sky);
+                Assert.AreEqual(PickingMode.Ignore, veil.pickingMode);
+                Assert.AreEqual(sky, veil.style.backgroundColor.value);
+                Assert.AreEqual(DisplayStyle.None, veil.style.display.value);
+
+                reveal.Reveal();
+                Assert.AreEqual(1, veil.style.opacity.value);
+                Assert.AreEqual(DisplayStyle.Flex, veil.style.display.value);
+                reveal.Step(GlideValue.LongestFrame);
+                Assert.That(veil.style.opacity.value, Is.InRange(0.01f, 0.99f));
+                for (var elapsed = 0f; elapsed <= UiMotion.Long; elapsed += GlideValue.LongestFrame)
+                {
+                    reveal.Step(GlideValue.LongestFrame);
+                }
+                Assert.AreEqual(DisplayStyle.None, veil.style.display.value);
+
+                UiMotion.Reduced = true;
+                reveal.Reveal();
+                Assert.AreEqual(DisplayStyle.None, veil.style.display.value, "The backdrop appears at once in reduced motion.");
+            }
+            finally
+            {
+                UiMotion.Reduced = reduced;
+            }
         }
 
         [UnityTest]

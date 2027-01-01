@@ -40,6 +40,7 @@ flowchart TB
 - **Both wait for the part tables,** which come behind the first picture on the way through the studio scene (`GameOpening.LoadParts`). **Continue** also waits for the ships.
 - **Without a file of the automatic save** there is no Continue, and Play waits only for the parts. `GameStore.MayHoldGame` only decides what the menu shows, never what may be written (`OnlyAStoredGameMakesTheMenuExpectOne`).
 - **A store that has not answered after 10 seconds** no longer holds up New game, which then asks as for a save that cannot be read. That save stays, even if the answer still comes (`AfterTenSecondsANewGameGoesOnAndTheSaveStays`).
+- **The backdrop** starts as plain sky. A sky-coloured layer behind the menu fades away when the 3D picture is ready, without holding up either button. With reduced motion the picture appears at once.
 
 The development cheat menu (**Checked** or **Debug** managed code) has a **Loading** group. Each choice is kept between starts. `-loading all=5s` or `-loading ships=5s,backdrop=never` overrides those choices for one run. `-fresh` uses a separate temporary directory and in-memory settings. These arguments work only in development builds. The startup log records these choices; use a run with all cheats off for timing measurements.
 
