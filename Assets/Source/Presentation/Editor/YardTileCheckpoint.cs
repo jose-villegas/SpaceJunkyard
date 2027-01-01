@@ -13,6 +13,7 @@ namespace SpaceJunkyard.Presentation.Editor
         internal float Key, SquaredLight;
         internal uint Seed;
         internal float Lost, Transport;
+        internal float3 Emission, Paint, Face;
     }
 
     internal sealed class YardTileCheckpoint

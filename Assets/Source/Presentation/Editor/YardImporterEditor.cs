@@ -11,6 +11,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string PreviewLabel = "Preview";
         private const string BakeLabel = "Bake";
         private const string TrialLabel = "20-second GPU trial";
+        private const string RawLabel = "Use the last bake without denoiser";
         private const string ShareLabel = "GPU share";
         private const string CancelLabel = "Cancel";
         private const string CardLabel = "Graphics card";
@@ -60,6 +61,10 @@ namespace SpaceJunkyard.Presentation.Editor
                     if (GUILayout.Button(BakeLabel))
                     {
                         YardBake.Start(asset, false, _share);
+                    }
+                    if (GUILayout.Button(RawLabel))
+                    {
+                        YardBake.UseRaw();
                     }
                 }
             }

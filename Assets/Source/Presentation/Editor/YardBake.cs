@@ -43,6 +43,8 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string PendingSuffix = ".pending";
         private const string BackupSuffix = ".previous";
         private const string CheckpointName = "Checkpoint";
+        private const string RawName = "Raw";
+        private const string NoRaw = "There are no raw pictures of this very yard and baker. Bake the yard first.";
         private const string PreviewCheckpointName = "PreviewCheckpoint";
         private const string MarkSuffix = ".stamp";
         private static readonly Vector2Int PreviewSize = new(1024, 512);
@@ -53,7 +55,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private static readonly string[] Sources =
         {
             ShaderPath, SourceFolder + "YardTrace.hlsl", SourceFolder + "YardAir.hlsl", SourceFolder + "YardClay.hlsl", SourceFolder + "YardFinish.hlsl", Impressions, PartCompiler,
-            SourceFolder + "YardBake.cs", SourceFolder + "YardBuffers.cs", SourceFolder + "YardPictureBake.cs",
+            SourceFolder + "YardBake.cs", SourceFolder + "YardBuffers.cs", SourceFolder + "YardPictureBake.cs", SourceFolder + "YardDenoiser.cs",
             SourceFolder + "YardGpuPacer.cs", SourceFolder + "YardGpuCard.cs", SourceFolder + "YardTileCheckpoint.cs",
             SourceFolder + "YardCheck.cs", SourceFolder + "YardDefinition.cs", SourceFolder + "YardImporter.cs",
             SourceFolder + "PartDefinition.cs", SourceFolder + "PartImporter.cs", SourceFolder + "DefinitionImporter.cs",
@@ -142,6 +144,22 @@ namespace SpaceJunkyard.Presentation.Editor
             }
             var share = args.Contains(FullShareArg) ? YardGpuShare.Full : args.Contains(LowShareArg) ? YardGpuShare.Low : YardGpuShare.Normal;
             Start(YardImporter.Bay, args.Contains(PreviewArg), share, args.Contains(TrialArg), true);
+        }
+
+        // Puts the last bake into the game as it was before the denoiser. Needs no card.
+        public static void UseRaw()
+        {
+            var asset = YardImporter.Bay;
+            var parts = YardCheck.AllParts();
+            var yard = YardDefinition.Load(asset, parts);
+            var source = Source(asset, yard, parts);
+            var folder = Path.Combine(PreviewDirectory(asset), RawName);
+            var images = new Dictionary<string, byte[]>();
+            if (!Resume(folder, source, Dock, true, images) || !Resume(folder, source, Around, false, images))
+            {
+                throw new InvalidOperationException(NoRaw);
+            }
+            Save(asset, yard, images, source, false);
         }
 
         internal static string FreshnessProblem(string asset)
@@ -250,7 +268,8 @@ namespace SpaceJunkyard.Presentation.Editor
                 var images = new Dictionary<string, byte[]>();
                 var size = preview ? PreviewSize : GameSize;
                 var checkpoint = Path.Combine(PreviewDirectory(asset), preview ? PreviewCheckpointName : CheckpointName);
-                foreach (var request in RenderPictures(windows, images, shader, buffers, prints, media, size, preview, checkpoint, source, pacer, timer))
+                var raw = Path.Combine(PreviewDirectory(asset), RawName);
+                foreach (var request in RenderPictures(windows, images, shader, buffers, prints, media, size, preview, checkpoint, raw, source, pacer, timer))
                 {
                     yield return request;
                 }
@@ -287,7 +306,7 @@ namespace SpaceJunkyard.Presentation.Editor
 
         private static IEnumerable<YardGpuWork> RenderPictures(Vector4[] windows, Dictionary<string, byte[]> images,
             ComputeShader shader, YardBuffers buffers, Texture prints, YardMedia media, Vector2Int size, bool preview,
-            string checkpoint, string source, YardGpuPacer pacer, Stopwatch timer)
+            string checkpoint, string raw, string source, YardGpuPacer pacer, Stopwatch timer)
         {
             for (var i = 0; i < windows.Length; ++i)
             {
@@ -306,6 +325,8 @@ namespace SpaceJunkyard.Presentation.Editor
                 {
                     yield return request;
                 }
+                KeepFile(raw, source, name, picture.RawColor);
+                KeepFile(raw, source, Lamp, picture.RawKey);
                 KeepPicture(images, checkpoint, source, name, picture.Color);
                 KeepPicture(images, checkpoint, source, Lamp, picture.Key);
                 tiles?.Clear(picture.TileCount);
@@ -375,7 +396,12 @@ namespace SpaceJunkyard.Presentation.Editor
                 return;
             }
             images.Add(name, bytes);
-            if (folder == null)
+            KeepFile(folder, source, name, bytes);
+        }
+
+        private static void KeepFile(string folder, string source, string name, byte[] bytes)
+        {
+            if (folder == null || bytes == null)
             {
                 return;
             }

@@ -48,7 +48,7 @@ namespace SpaceJunkyard.Presentation.Editor
     // One picture at a time. A small readback fences each tile before another can be submitted.
     internal sealed class YardPictureBake : IDisposable
     {
-        internal const int AverageSamples = 40;
+        internal const int AverageSamples = 100;
         private const int Group = 64;
         internal const int TileWidth = 128;
         internal const int TileHeight = 64;
@@ -63,8 +63,8 @@ namespace SpaceJunkyard.Presentation.Editor
         private const int PackGroups = 128;
         private const int PreviewSamples = 8;
         private const int PilotSamples = 8;
-        private const int BaseSamples = 32;
-        private const int MaximumSamples = 160;
+        private const int BaseSamples = 80;
+        private const int MaximumSamples = 400;
         private const int SampleStep = 8;
         private const int BudgetSearchSteps = 16;
         private const float PilotShare = 1f / 8;
@@ -118,6 +118,8 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string LossBuffer = "losses";
         private const string NoiseBuffer = "tileNoise";
         private const string PreviewFlag = "preview";
+        private const string CleanedBuffer = "cleaned";
+        private const string DenoisedFlag = "denoised";
         private const string ActivePaths = "activePaths";
         private const string Unfinished = "unfinished";
         private const string OpenTiles = "openTiles";
@@ -128,10 +130,13 @@ namespace SpaceJunkyard.Presentation.Editor
         private readonly int _width, _height, _tile, _tileCount, _pixelStride;
         private readonly bool _preview, _keepKey;
         private readonly int _trace, _noise, _color, _key;
-        private readonly GraphicsBuffer _picture, _colors, _shares, _losses, _variance, _unfinished, _active, _open;
+        private readonly GraphicsBuffer _picture, _colors, _shares, _losses, _variance, _unfinished, _active, _open, _cleaned;
 
         internal byte[] Color { get; private set; }
         internal byte[] Key { get; private set; }
+        // The same two before the denoiser.
+        internal byte[] RawColor { get; private set; }
+        internal byte[] RawKey { get; private set; }
         internal int TileCount => _tileCount;
         // The share of the sampled light that the limiter took away. Emitters that a pixel sees directly do not count.
         internal double Lost { get; private set; }
@@ -155,6 +160,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 _shares = Allocate(keepKey ? pixels / HalfArea : 1, sizeof(uint));
                 _losses = Allocate((pixels + Group - 1) / Group, Marshal.SizeOf<float2>());
                 _variance = Allocate(_tileCount, sizeof(float));
+                _cleaned = Allocate(preview ? 1 : pixels, Marshal.SizeOf<Vector4>());
                 _trace = shader.FindKernel(PathKernel);
                 _noise = shader.FindKernel(NoiseKernel);
                 _color = shader.FindKernel(ColorKernel);
@@ -177,11 +183,24 @@ namespace SpaceJunkyard.Presentation.Editor
 
         internal IEnumerable<YardGpuWork> Render()
         {
-            var pixels = _width * _height;
-            foreach (var request in WarmUp().Concat(_preview ? Preview() : Bake()))
+            foreach (var request in WarmUp().Concat(_preview ? Preview() : Bake()).Concat(PackPictures()))
             {
                 yield return request;
             }
+            if (_preview)
+            {
+                yield break;
+            }
+            (RawColor, RawKey) = (Color, Key);
+            foreach (var request in Denoise().Concat(PackPictures()))
+            {
+                yield return request;
+            }
+        }
+
+        private IEnumerable<YardGpuWork> PackPictures()
+        {
+            var pixels = _width * _height;
             foreach (var request in Pack(_color, YardGpuStage.Color, _losses, pixels))
             {
                 yield return request;
@@ -225,6 +244,46 @@ namespace SpaceJunkyard.Presentation.Editor
                 }
                 Key = ImageConversion.EncodeArrayToPNG(bytes, GraphicsFormat.R8_UNorm, (uint)(_width / 2), (uint)(_height / 2));
             }
+        }
+
+        // Takes the grain out of the light and of the key's part of it, apart from the lamps one sees directly.
+        private IEnumerable<YardGpuWork> Denoise()
+        {
+            using var layers = new YardDenoiser(new Vector2Int(_width, _height), _keepKey);
+            var step = TransferBytes / _pixelStride;
+            for (var first = 0; first < _picture.count; first += step)
+            {
+                var start = first;
+                yield return Read(_picture, math.min(step, _picture.count - start) * _pixelStride, start * _pixelStride, Stopwatch.GetTimestamp(), request =>
+                {
+                    var pixels = request.GetData<YardSavedPixel>();
+                    for (var i = 0; i < pixels.Length; ++i)
+                    {
+                        layers.Put(PlaceOf(start + i), pixels[i]);
+                    }
+                });
+            }
+            layers.Clean();
+            var tile = new Vector4[_tile];
+            for (var first = 0; first < _cleaned.count; first += _tile)
+            {
+                var started = Stopwatch.GetTimestamp();
+                for (var i = 0; i < _tile; ++i)
+                {
+                    tile[i] = layers.Take(PlaceOf(first + i));
+                }
+                _cleaned.SetData(tile, 0, first, _tile);
+                yield return Read(_cleaned, _cleaned.stride, first * _cleaned.stride, started);
+            }
+            _shader.SetInt(DenoisedFlag, 1);
+        }
+
+        // The pixels lie tile by tile, as tilePixel in YardTrace.hlsl says. This is the place in rows over the whole picture.
+        private int PlaceOf(int index)
+        {
+            var (tile, pixel) = (index / _tile, index % _tile);
+            var across = _width / TileWidth;
+            return (tile / across * TileHeight + pixel / TileWidth) * _width + tile % across * TileWidth + pixel % TileWidth;
         }
 
         // Unity and the driver may compile a kernel at its first dispatch. Without pixels that time is not taken for a slow card.
@@ -541,7 +600,10 @@ namespace SpaceJunkyard.Presentation.Editor
             _shader.SetBuffer(_color, LossBuffer, _losses);
             _shader.SetBuffer(_key, PictureBuffer, _picture);
             _shader.SetBuffer(_key, KeyBuffer, _shares);
+            _shader.SetBuffer(_color, CleanedBuffer, _cleaned);
+            _shader.SetBuffer(_key, CleanedBuffer, _cleaned);
             _shader.SetInt(PreviewFlag, _preview ? 1 : 0);
+            _shader.SetInt(DenoisedFlag, 0);
         }
 
         private void MeasureLoss(float2[] result)

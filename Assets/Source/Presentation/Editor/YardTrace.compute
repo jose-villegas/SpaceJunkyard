@@ -97,7 +97,8 @@ void addSample(inout Pixel pixel, PathWork work, bool pilot)
     float calm = min(1, BrightDot / max(.001, luminance));
     pixel.lost += max(0, luminance - BrightDot) * sampleWeight;
     pixel.transport += luminance * sampleWeight;
-    float3 rgb = light * calm + work.emission + work.path.emission;
+    float3 emission = work.emission + work.path.emission, rgb = light * calm + emission;
+    pixel.emission += emission * sampleWeight;
     pixel.light += float4(rgb, work.cover) * sampleWeight;
     pixel.key += (work.key + dot(Luminance, work.path.key)) * calm * sampleWeight;
     if (pilot)
@@ -136,6 +137,12 @@ bool advancePaths(uint lane)
             uint sample = work.sample;
             bool seen = beginSample(from, work);
             work.sample = sample;
+            if (work.active)
+            {
+                Point p = work.path.p;
+                pixel.paint += (p.glass < 0 ? saturate(p.paint) : 1) * sampleWeight;
+                pixel.face += p.normal * sampleWeight;
+            }
             if (!seen) ++work.sample;
             else if (!work.active) work.active = beginAir(from, work, pixel.seed) ? 1 : 0;
             continue;

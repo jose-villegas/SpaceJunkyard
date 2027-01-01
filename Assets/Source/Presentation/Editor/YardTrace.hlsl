@@ -49,6 +49,8 @@ struct Pixel
     float key, squaredLight;
     uint seed;
     float lost, transport;
+    // For the denoiser: the light of the lamps one sees directly, which is also in light, then the paint and where it faces.
+    float3 emission, paint, face;
 };
 
 StructuredBuffer<Solid> solids;

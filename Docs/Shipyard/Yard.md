@@ -43,9 +43,15 @@ At build time `YardCheck` refuses an unknown part, tint or lamp colour, a lamp w
 
 ## The bake
 
-Select `yard.bay.yard` in the Unity Editor. Start with **20-second GPU trial**. It runs the full bake kernels and scheduler on a small dock crop at game texel size, without saving pictures. It reports completed paths and the longest observed submit-to-readback time, including GPU queueing and readback. The time it prints for the full bake is far too short, because light in this crop takes short ways: it said 7 minutes on an RTX 5080 Laptop, and the bake took 39. Take it times six. **Preview** traces 8 paths per pixel and writes 1024 × 512 pictures in `Library/YardBake`. **Bake** writes both 4096 × 2048 pictures and the key-lamp map, then updates the dock material. It traces at least 32 paths per pixel and uses an 8-path pilot to assign up to 160 paths in noisy tiles, within an average budget of 40 paths. The pilot has a fixed share of the result; the extra paths use a separate stochastic sequence.
+Select `yard.bay.yard` in the Unity Editor. Start with **20-second GPU trial**. It runs the full bake kernels and scheduler on a small dock crop at game texel size, without saving pictures. It reports completed paths and the longest observed submit-to-readback time, including GPU queueing and readback. The time it prints for the full bake is far too short, because light in this crop takes short ways. The whole hall at a quarter of the size and 40 paths took 22 seconds for each picture on an RTX 5080 Laptop at 65 W, so the full bake should take about half an hour there. **Preview** traces 8 paths per pixel and writes 1024 × 512 pictures in `Library/YardBake`. **Bake** writes both 4096 × 2048 pictures and the key-lamp map, then updates the dock material. It traces at least 80 paths per pixel and uses an 8-path pilot to assign up to 400 paths in noisy tiles, within an average budget of 100 paths. The pilot has a fixed share of the result; the extra paths use a separate stochastic sequence.
 
-Light can bounce across the hall, with Russian roulette ending paths without lowering their average contribution. Pixel samples stay inside one texel, and the light is packed without smoothing. A single-sample luminance limit removes rare bright dots without limiting visible emitters; the log reports how much sampled light it removes. The freshness test compares the inputs and PNGs against the fingerprints recorded at bake time and asks for a rebake when they differ.
+Light can bounce across the hall, with Russian roulette ending paths without lowering their average contribution. Pixel samples stay inside one texel. A single-sample luminance limit removes rare bright dots without limiting visible emitters; the log reports how much sampled light it removes. The freshness test compares the inputs and PNGs against the fingerprints recorded at bake time and asks for a rebake when they differ.
+
+### Denoiser
+
+The last step takes the grain out. Even 160 paths leave coloured dots; 40 paths with the denoiser come closer to the truth. It is the Open Image Denoise of Unity's package `com.unity.rendering.denoising`. It runs on the processor in a few seconds and is part of the editor only. It also sees the paint and where each surface faces, which the baker gathers along with the light, so edges and patterns stay. Lamps that one sees directly have no grain; the baker takes them out before and puts them back afterwards. The key lamp's part of the light gets the same treatment, so that the ship's shadow has no grain either. Previews stay raw.
+
+The pictures from before the denoiser are kept in `Library/YardBake/Raw`. **Use the last bake without denoiser** puts them into the game without another bake, as long as the yard and the baker have not changed. Without the editor window, run `-executeMethod SpaceJunkyard.Presentation.Editor.YardBake.UseRaw -quit`.
 
 ### Air
 
@@ -65,11 +71,11 @@ Every way of the light goes through this air: from a lamp to a surface, between 
 
 ### Clay
 
-`"Clay": [0.035, 0.0112, 0.0042]` lets light into the clay. The numbers are the mean free paths of red, green and blue in units of the yard. Light enters, scatters evenly inside the real shapes and leaves somewhere near, so edges, thin parts and the borders of shadows turn soft and warm. A deep flat piece still gives back exactly its paint. Shapes that touch count as one piece of clay. Keep the path well below the thickness of the parts: from about 0.06 red light goes straight through the struts and dark steel looks rusty. Lamps stay as they are, and so does the shine on the surface. Without `Clay` light turns back where it falls.
+`"Clay": [0.035, 0.0112, 0.0042]` lets light into the clay. The numbers are the mean free paths of red, green and blue in white clay, in units of the yard. Pigment swallows light on top of that: the darker the paint, the shorter the path. Without this, light would leave the seams and edges of dark clay almost unpainted, and they would glow red. Light enters, scatters evenly inside the real shapes and leaves somewhere near, so edges, thin parts and the borders of shadows turn soft and warm. A deep flat piece still gives back exactly its paint. Shapes that touch count as one piece of clay. Keep the path well below the thickness of the parts. Lamps stay as they are, and so does the shine on the surface. Without `Clay` light turns back where it falls.
 
 The ship's shader only wraps its light and adds a red tint. The colours here keep the ratio of that tint, 1 to 0.32 to 0.12.
 
-`YardAirTests` compares the shader with answers that are known without it: a slab, one small lamp, a closed white box, and clay that is deep, thin or white. They need Direct3D 12 and a card that traces rays, and are skipped otherwise.
+`YardAirTests` compares the shader with answers that are known without it: a slab, one small lamp, a closed white box, and clay that is deep, thin, white or dark. They need Direct3D 12 and a card that traces rays, and are skipped otherwise.
 
 Up to a brightness of 2 the pictures hold the light as it is. Above that all three colours shrink alike towards the 4 at which the PNG ends, so a lamp keeps its hue.
 

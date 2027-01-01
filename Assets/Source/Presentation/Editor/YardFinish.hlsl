@@ -2,7 +2,9 @@ RWStructuredBuffer<uint> colors, shares;
 RWStructuredBuffer<float2> losses;
 RWStructuredBuffer<float> tileNoise;
 groupshared float2 tileSum[64];
-int preview;
+int preview, denoised;
+// The light without the lamps one sees directly, and the key's part of it, after the denoiser.
+StructuredBuffer<float4> cleaned;
 
 float2 sumTile(uint local, float2 value)
 {
@@ -51,12 +53,21 @@ float3 intoRange(float3 rgb)
     return most <= 2 ? rgb : rgb * ((4 - 2 * exp(1 - most / 2)) / most);
 }
 
+// The light of a pixel and the key's part of it. Lamps that one sees directly have no grain and must stay sharp.
+float4 lighting(uint index)
+{
+    Pixel p = picture[index];
+    float4 light = float4(p.light.rgb, p.key);
+    if (denoised) light = cleaned[index] + float4(p.emission, 0);
+    return max(light, 0);
+}
+
 float2 packColor(uint index)
 {
     uint area = tileWide * tileHigh;
     uint2 at = tilePixel(index / area, index % area);
     Pixel p = picture[index];
-    float3 rgb = max(p.light.rgb, 0);
+    float3 rgb = lighting(index).rgb;
     float3 display = sqrt(intoRange(rgb)) / 2;
     if (preview)
     {
@@ -77,12 +88,6 @@ void Color(uint3 lane : SV_DispatchThreadID, uint local : SV_GroupIndex, uint3 g
     if (lane.x < pixelCount) loss = packColor(pixelStart + lane.x);
     float2 sum = sumTile(local, loss);
     if (local == 0) losses[pixelStart / 64 + group.x] = sum;
-}
-
-float4 lighting(uint index)
-{
-    Pixel p = picture[index];
-    return max(float4(p.light.rgb, p.key), 0);
 }
 
 [numthreads(64, 1, 1)]
