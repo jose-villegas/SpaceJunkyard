@@ -20,6 +20,8 @@ namespace SpaceJunkyard.Presentation.Flight
     {
         // The class of the state in PanelHead.uss.
         internal const string OutOfEnergy = "kind-energy";
+        private const string HoldFull = "hud.full";
+        private const string Idle = "hud.idle";
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
         [SerializeField] private Camera _camera;
@@ -480,23 +482,7 @@ namespace SpaceJunkyard.Presentation.Flight
             {
                 return "hud.lowBattery";
             }
-            if (phase == CollectionPhase.FlyingToBuyer)
-            {
-                return "hud.buyer";
-            }
-            if (flying)
-            {
-                return phase == CollectionPhase.FlyingToDepot ? "hud.depot" : "hud.matching";
-            }
-            return phase switch
-            {
-                CollectionPhase.Searching => "hud.search",
-                CollectionPhase.WaitingForDebris or CollectionPhase.PausedPickup or CollectionPhase.PausedRefill => "hud.wait",
-                CollectionPhase.Collecting => "hud.collecting",
-                CollectionPhase.FlyingToDepot => "hud.depot",
-                CollectionPhase.Refueling => "hud.refueling",
-                _ => full ? "hud.full" : "hud.idle"
-            };
+            return FleetShip.Work(phase, flying).Word ?? (full ? HoldFull : Idle);
         }
     }
 }

@@ -8,6 +8,14 @@ namespace SpaceJunkyard.Presentation.Flight
     // One of the player's ships as the fleet shows it.
     internal readonly struct FleetShip
     {
+        private const string Buyer = "hud.buyer";
+        private const string Depot = "hud.depot";
+        private const string Matching = "hud.matching";
+        private const string Searching = "hud.search";
+        private const string Collecting = "hud.collecting";
+        private const string Refueling = "hud.refueling";
+        private const string Waiting = "hud.wait";
+
         internal readonly Entity Ship;
         internal readonly int Number;
         // Null for a ship that never was in the yard, or where none could be taken.
@@ -46,15 +54,23 @@ namespace SpaceJunkyard.Presentation.Flight
             {
                 return (MessageLevel.Warning, BadgeSign.Fuel);
             }
-            return (MessageLevel.Info, phase switch
+            return (MessageLevel.Info, Work(phase, flying).Badge);
+        }
+
+        internal static (string Word, BadgeSign Badge) Work(CollectionPhase phase, bool flying)
+        {
+            return (phase, flying) switch
             {
-                CollectionPhase.FlyingToBuyer => BadgeSign.Selling,
-                _ when flying => BadgeSign.Flying,
-                CollectionPhase.FlyingToDepot => BadgeSign.Flying,
-                CollectionPhase.Collecting => BadgeSign.Collecting,
-                CollectionPhase.Refueling => BadgeSign.Refueling,
-                _ => BadgeSign.Idle
-            });
+                (CollectionPhase.FlyingToBuyer, _) => (Buyer, BadgeSign.Selling),
+                (CollectionPhase.FlyingToDepot, _) => (Depot, BadgeSign.Flying),
+                (_, true) => (Matching, BadgeSign.Flying),
+                (CollectionPhase.Searching, _) => (Searching, BadgeSign.Idle),
+                (CollectionPhase.Collecting, _) => (Collecting, BadgeSign.Collecting),
+                (CollectionPhase.Refueling, _) => (Refueling, BadgeSign.Refueling),
+                (CollectionPhase.WaitingForDebris or CollectionPhase.PausedPickup or CollectionPhase.PausedRefill, _) =>
+                    (Waiting, BadgeSign.Idle),
+                _ => (null, BadgeSign.Idle)
+            };
         }
     }
 }
