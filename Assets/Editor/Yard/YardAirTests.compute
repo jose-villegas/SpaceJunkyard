@@ -1,8 +1,8 @@
 #pragma kernel Clear
 #pragma kernel Once
 #pragma kernel Clay
-#pragma only_renderers d3d12
-#pragma use_dxc d3d12
+#pragma only_renderers dx12
+#pragma use_dxc dx12
 #pragma require inlineraytracing
 
 // Asks the functions of the yard's bake for things that have a known answer. See YardAirTests.

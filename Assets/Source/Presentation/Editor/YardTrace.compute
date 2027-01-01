@@ -2,8 +2,8 @@
 #pragma kernel Noise
 #pragma kernel Color
 #pragma kernel Key
-#pragma only_renderers d3d12
-#pragma use_dxc d3d12
+#pragma only_renderers dx12
+#pragma use_dxc dx12
 #pragma require inlineraytracing
 
 #include "YardTrace.hlsl"
