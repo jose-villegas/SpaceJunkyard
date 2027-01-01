@@ -46,6 +46,7 @@ namespace SpaceJunkyard.Tests.Screens
         private VisualElement _root;
         private Camera _camera;
         private ShipSpecs _specs;
+        private Action _leavePhone;
 
         [UnityTearDown]
         public IEnumerator LeaveYard()
@@ -56,6 +57,8 @@ namespace SpaceJunkyard.Tests.Screens
             }
             _choicesTakeTime?.Invoke();
             _choicesTakeTime = null;
+            _leavePhone?.Invoke();
+            _leavePhone = null;
             if (Application.isPlaying)
             {
                 yield return new ExitPlayMode();

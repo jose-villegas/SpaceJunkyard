@@ -86,6 +86,8 @@
     --bead-ink: rgb(31, 38, 88);
     --bead-tip: rgb(236, 220, 192);
     --bead-shadow: rgba(0, 0, 8, 0.6);
+    /* The push of a burn, at its ring. */
+    --flame: rgb(255, 146, 58);
     /* What a value counts, after the real thing: gold coins, a spark, oil against the light, cardboard, a kettlebell. A bar
        has the colour of its sign, but for fuel, which is darker over a larger face. */
     --money: rgb(255, 193, 77);

@@ -70,14 +70,17 @@ The same signs stand in space and on the small map:
 | Sign | Means |
 |---|---|
 | Four corners | The pocket or berth the ship is bound for |
+| Ring, in space with the flame at it, on the map with a small one in it | Where the ship leaves its orbit |
 | Ring, in space with the clock at it | Where they meet |
+| Orange arrow out of a ring | Which way the engines push there, and how much |
 | Dashed path, amber path | The way of the ship, and that of its target |
-| Flame, clock | Time until the engines start, and until they meet |
+| Flame, clock | Time until the engines start to leave, and until they start to arrive. While they burn, the time until they stop |
 | **Pe**, **Ap** | Lowest and highest point of the orbit |
 
 - **Long dashes are sunlight, short ones shadow,** for where planets and moons are now. A shadow can move before the ship gets there.
 - **Both paths are cut from one set of points** and shorten as the ship flies. They are only worked out again when trip, light or bodies change.
-- **In space the ring lies around the paths,** in the plane of the orbit and 33 points wide at any distance (`MeetingRing`). In a low view it is raised, so that it never looks flatter than 1 to 4. The paths run over its far side and under its near side: the order of drawing decides that, not the depth. The map has a small round ring.
+- **Each of the two burns has a ring around its middle,** and both rings are the same (`MeetingRing`). See [below](#the-ring-of-a-burn).
+- **In space the ring lies around the paths,** in the plane of the orbit and 33 points wide at any distance. In a low view it is raised, so that it never looks flatter than 1 to 4. The paths run over its far side and under its near side: the order of drawing decides that, not the depth. The map has a small round ring.
 - **The clock stands above the ring where there is room,** and its line ends in the middle. When it moves aside, it turns around the ring instead of moving straight across it.
 - **Tip and line always come out of the first sign,** on every side: the target, Pe or Ap, or else the clock or flame alone. That sign runs on the circle, and what belongs to it stands on its side away from the point. Above or below the point it may lean either way. So the line never runs behind another sign of its label. Pe or Ap joins the clock or flame within 10 points and leaves beyond 14. It takes over the place on the circle, and the rest folds out beside it.
 - **What is covered turns dark and does not go.** That is the part of the ring, of the corners or of a dot behind a planet, a ship or a station, and the part of a path behind a planet. Only the small direction marks still turn dark as a whole, and only behind a planet. Labels stay as they are. For the paths, [the shader of a planet marks its pixels](../Clay/README.md#what-the-shader-of-a-planet-has-to-write).
@@ -85,12 +88,32 @@ The same signs stand in space and on the small map:
 
 Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`, `LabelCircle`). A label follows its point, with a straight piece of line after the tip. It turns and changes distance in real time, including in a pause. The yard points to the selected part or to a card that was held.
 
-**The line closes on a small dot,** 3.2 points wide inside its dark rim. Only at Pe and Ap, which are dots already, does it add none: there the line has a round end that reaches 0.6 points past the edge of their dot, so it closes without a gap where the dot is dark. The line of a flame that has taken their letters ends there too, and its own dot shrinks away on the way. Line and dot are one outline, so they fade without a seam.
+**The line closes on a small dot,** 3.2 points wide inside its dark rim. Only at Pe and Ap, which are dots already, does it add none: there the line has a round end that reaches 0.6 points past the edge of their dot, so it closes without a gap where the dot is dark. **The dot of a clock or a flame sits in the middle of its closed ring.** As the ring opens, the line draws back to its edge and loses the dot. With the engines on it ends just before the ship, so nothing lies on the ship, and near the target just outside the corners. It stays there while its label fades. The line of a flame that has taken the letters of Pe or Ap ends at their dot while the ring is closed, and its own dot shrinks away on the way. Line and dot are one outline, so they fade without a seam.
+
+### The ring of a burn
+
+```mermaid
+flowchart LR
+    Closed["Closed"] -->|"3 s before the ship<br/>folds or turns"| Opens["Opens: gap and arrow"]
+    Opens -->|"ignition"| Ship["Its label goes<br/>over to the ship"]
+    Ship -->|"the ship is at<br/>its middle"| Gone["Widens and fades"]
+    Opens -->|"no trip any more"| Closed
+```
+
+- **The arrow** points where the engines push, along the orbit. Its length is how much they change the speed, on one scale for both burns and every trip: most are 16 to 38 points long, and none is shorter than 11 or longer than 40.
+- **It opens over 3 seconds of real time,** so early that it is open when the ship begins to fold or turn. At 20x that is one minute of the game before, at 120x six. With less time left it starts at once and is open at ignition, but never takes less than 0.25 seconds. Once begun it goes on, also when the time runs slower.
+- **Three values decide when:** `OpenSeconds`, `OpenLead` and `LeaveLead` in `MeetingRing`. The last one is how long before the middle of the burn the ring goes, and is 0.
+- **The stage comes from the ship** (`SalvageHudSystem.Flight`), not from the trip that is drawn, which may only be looked at. A later stage than the ring's own also counts as passed, as a long step can skip the burn.
+- **Any other end is no arrival.** When the trip is lost or another ship is chosen, the ring closes and fades where it is. Planned anew it glides over to a place within 24 points. The labels of the new trip stand at their own places at once.
+- **The label stands beside the arrow,** on one side for the whole burn. From the opening to ignition its number also stays on its side of the sign, as long as it has room there. The clock of the second ring turns into its flame as the ring opens, with the same number, as both count to ignition. If the burn is over before the label has reached the ship, as at 120x, it still goes there and only then fades.
+- **Never both open at once.** On one orbit both burns share a place, so the second ring comes when the first is gone, and the clock leaves while the first is open.
+- **With less motion** the ring fades out, changes out of sight and fades in again. The label goes at the ring and comes at the ship.
 
 **In flight a label stays near its point,** also while the own ship covers that point (`LabelSeats.Search`):
 
 - **It turns to free sky around its point.** With none at its usual distance, about 50 points from the target and 40 from the ring, it rests over the ship there instead of going farther out. It goes back once there are 12 points of sky more than it needs, so it does not go to and fro at the edge.
 - **The ship counts as the square around its ball** (`ShipExtent`). A turn does not change that, and a wing that sweeps past hardly does, so they move no label.
+- **The ring that a flame has left counts like the ship,** and Pe and Ap never rest on it.
 - **Panels and other labels are never covered.** Where they are in the way, it goes up to 34 points farther out. Only squeezed between them, the label of the target or the ring goes on, up to 165 points. It glides back in once there has been room nearer to its point for 0.3 seconds.
 - **The arrow is for a target beyond the edge or under a panel,** and for one so squeezed between panels that no place is left.
 
@@ -98,7 +121,7 @@ Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`
 
 - **It stays or turns where the way is free.** If the short way round is not, it takes the other one, which also has to be free of panels. Where a label ranking before it moves in and they already overlap, it may turn out of the overlap.
 - **With no way free it first looks up to 34 points farther out,** then fades out, changes its place unseen and fades in, 0.15 seconds each.
-- **One clock is shown while a trip is counted.** It joins the target as soon as the meeting point is within 6 points of the corners, or of the arrow of a target beyond the edge, because no line could end there without crossing them. It leaves again 4 points farther out. The label that takes over has the clock from the same frame on. It is missing in two cases: for a moment in the middle of a fade over, and while a target squeezed between panels has no room for it. The map still counts.
+- **One clock is shown while a trip is counted.** It joins the target as soon as the meeting point is within 6 points of the corners, or of the arrow of a target beyond the edge, because no line could end there without crossing them. It leaves again 4 points farther out. The label that takes over has the clock from the same frame on. It is missing while the second ring is open, as its flame counts the same time, on one orbit also while the first is, for a moment in the middle of a fade over, and while a target squeezed between panels has no room for it. The map still counts.
 
 Flight labels and numbers on the map plot shrink evenly toward their beads and fade with their marks over 0.15 seconds (`LabelPresence`). In flight a departing label still follows its point while it can be projected, but frees its seat and stops accepting taps immediately. At the edge the target keeps its label while the corners and arrow trade places; a four-point return margin prevents flicker. With reduced motion, only opacity changes as a label comes or goes.
 
@@ -136,7 +159,7 @@ Flight labels and numbers on the map plot shrink evenly toward their beads and f
 | Messages, low fuel and energy | `MessageListTests.cs`, `MessageTimeTests.cs`, `LowPulseTests.cs` |
 | Fleet | `FleetListTests.cs`, `ShipyardFleetTests.cs` |
 | Paths and numbers of the map | `TripPredictionTests.cs`, `OrbitBeadTests.cs`, `OrbitBeadPanelTests.cs` |
-| Ring, corners, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `TargetCornerTests.cs`, `LabelSeatsTests.cs`, `LabelWayTests.cs`, `LabelOverShipTests.cs`, `LabelTapTests.cs` |
+| Rings, corners, dots and labels in space | `MeetingRingTests.cs`, `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `TargetCornerTests.cs`, `LabelSeatsTests.cs`, `LabelWayTests.cs`, `LabelOverShipTests.cs`, `LabelTapTests.cs` |
 | View and hands | `FlightViewTests.cs`, `FlightTurnTests.cs`, `FlightLookTests.cs`, `FlightZoomLimitTests.cs` |
 | Whether all of it fits | `FlightPanelTests.cs`, `PhoneSizeTests.cs` |
 

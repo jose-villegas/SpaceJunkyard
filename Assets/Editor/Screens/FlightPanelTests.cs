@@ -503,9 +503,9 @@ namespace SpaceJunkyard.Tests.Screens
             var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
             bridge.RequestPause(true);
             yield return Within(5, () => bridge.Paused);
-            var seconds = (int)System.Math.Ceiling(World.GetComponentData<OrbitTransfer>(ship).UntilArrival);
+            var seconds = (int)System.Math.Ceiling(World.GetComponentData<OrbitTransfer>(ship).BurnWindows().z);
             var hidden = $"{seconds / 60}:{seconds % 60:00}";
-            Assert.AreEqual(hidden, Figures(arrival), "The closed icon counts down to the meeting");
+            Assert.AreEqual(hidden, Figures(arrival), "The closed icon counts down to the second ignition");
             yield return Fold(null, "orbit-toggle", PanelSize.Open);
             Assert.AreEqual(hidden, Figures(_flight.Q("map-clock")));
             bridge.RequestPause(false);
@@ -625,7 +625,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return Within(5, () => bridge.Paused);
                 var ship = bridge.Selected;
                 var flight = World.GetComponentData<OrbitTransfer>(ship);
-                yield return ReadAndToggleMap((int)System.Math.Ceiling(flight.UntilArrival), bridge.Exposure.Ends);
+                yield return ReadAndToggleMap((int)System.Math.Ceiling(flight.BurnWindows().z), bridge.Exposure.Ends);
 
                 // Pause after the meeting, while the second burn is still running.
                 AdvanceToMeeting(bridge, flight, (flight.UntilArrival - flight.Remaining) / 2);

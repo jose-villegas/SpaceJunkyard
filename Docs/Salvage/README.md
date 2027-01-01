@@ -80,7 +80,7 @@ From a pocket to a habitat with a full hold takes 27 to 59 minutes of game time 
 - **Once ignited, both burns happen,** whatever comes. That is why their energy and fuel are checked before.
 - **On arrival the ship takes over the target's orbit exactly.** `StationBerth.InFormation` relies on it.
 
-**The stage of a flight** has one answer, `ShipFlight.Of`: in orbit, waiting, preparing, first burn, coasting, preparing again, second burn. It is separate from the order, as every order flies the same way.
+**The stage of a flight** has one answer, `ShipFlight.Of`: in orbit, waiting, preparing, first burn, coasting, preparing again, second burn. It is separate from the order, as every order flies the same way. With it come the seconds until the ship begins to prepare, until ignition or cutoff, and until the middle of the burn, which go below zero once it is over.
 
 - **Worked out, never stored,** from the trip and the wings as they are after a step. So a save needs no field for it.
 - **Preparing** begins with the first fold or turn and ends at ignition. A ship with folded wings that need not turn skips it.

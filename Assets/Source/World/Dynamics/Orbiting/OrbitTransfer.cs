@@ -83,6 +83,8 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         public double Heading { get; private set; }
         internal double Attitude => Heading + _trim;
         internal double Trim => _trim;
+        // Where the ship leaves its first orbit, had that burn taken no time. Arrival is the same for the second one.
+        internal Orbiter Departure => new(_axis * (1 - _eccentricity), _departure);
         public Orbiter Arrival => _arrival;
         // When the ship would be at the point where Arrival is, had its second burn taken no time.
         internal double UntilArrival => _duration - _elapsed;
@@ -317,7 +319,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         private readonly double FindImpulse(bool arrival, double mass)
         {
             // Vis-viva in the same distance and time units as Orbiter.Period.
-            var point = arrival ? _arrival : new Orbiter(_axis * (1 - _eccentricity));
+            var point = arrival ? _arrival : Departure;
             var circular = point.CircularSpeed(mass);
             var transfer = circular * math.sqrt(2 - point.Radius / _axis);
             return arrival ? circular - transfer : transfer - circular;
@@ -346,7 +348,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         private readonly State PoweredArc(double mass, bool end)
         {
             var offset = end ? _halfBurn : -_halfBurn;
-            var circle = end ? _arrival : new Orbiter(_axis * (1 - _eccentricity));
+            var circle = end ? _arrival : Departure;
             var velocity = circle.CircularSpeed(mass);
             var angle = (end ? _sweep : 0) + offset * velocity / circle.Radius;
             math.sincos(angle, out var sin, out var cos);
