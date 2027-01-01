@@ -9,6 +9,128 @@ namespace SpaceJunkyard.Tests.Yard
     public sealed class YardGpuPacerTests
     {
         private const YardGpuStage Trace = YardGpuStage.Trace;
+        private const double Slow = 244.8;
+        private string _folder;
+
+        [SetUp]
+        public void MakeAFolder() => _folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+
+        [TearDown]
+        public void RemoveTheFolder()
+        {
+            if (Directory.Exists(_folder))
+            {
+                Directory.Delete(_folder, true);
+            }
+        }
+
+        // A pacer that has just finished 8192 pixels of a tile well.
+        private YardGpuPacer Going(YardSlowStep record, double good = 12)
+        {
+            var pacer = new YardGpuPacer(YardGpuShare.Full);
+            if (record != null)
+            {
+                pacer.Remember(record);
+            }
+            pacer.Enter("tile 42");
+            pacer.Units(Trace, 8192);
+            pacer.Record(Trace, 8192, good, false);
+            return pacer;
+        }
+
+        private YardSlowStep Record() => new(_folder, "source");
+
+        [Test]
+        public void OneSlowStepIsForgivenAndItsPixelsGoOnInPieces()
+        {
+            var record = Record();
+            var pacer = Going(record);
+            pacer.Record(Trace, 8192, Slow, false, 100);
+            Assert.IsTrue(pacer.InDoubt);
+            Assert.AreEqual(5000, pacer.Pause);
+            Assert.IsFalse(pacer.CanSubmit);
+            Assert.IsTrue(record.Used, "Written down before anything goes on.");
+            Assert.AreEqual(8192, record.Units);
+            var note = File.ReadAllText(Directory.GetFiles(_folder, "*", SearchOption.AllDirectories)[0]);
+            StringAssert.Contains("Trace 244.8 ms for 8192, number 100 to 8291, at tile 42; 8192 went well there in 12.0 ms at ", note);
+
+            pacer.Record(YardGpuStage.Empty, 1, 19.9, false);
+            for (var i = 0; i < 4; ++i)
+            {
+                Assert.AreEqual(2048, pacer.Units(Trace, 8192), "The pieces do not grow.");
+                pacer.Record(Trace, 2048, 1, false);
+            }
+            pacer.Record(Trace, 2048, 49.9, false);
+            pacer.Trust();
+            Assert.IsFalse(pacer.InDoubt);
+            for (var i = 0; i < 20; ++i)
+            {
+                pacer.Record(Trace, pacer.Units(Trace, 32768), 1, false);
+            }
+            Assert.AreEqual(4096, pacer.Units(Trace, 32768), "Never more than half of it again.");
+            Assert.Throws<TimeoutException>(() => pacer.Record(Trace, 4096, 50, false), "The limit stays at half.");
+        }
+
+        [Test]
+        public void ASlowPieceOrABusyCardEndsTheBake()
+        {
+            var pacer = Going(Record());
+            pacer.Record(Trace, 8192, Slow, false);
+            Assert.Throws<TimeoutException>(() => pacer.Record(YardGpuStage.Empty, 1, 20, false));
+            Assert.Throws<TimeoutException>(() => pacer.Record(Trace, 2048, 50, false));
+        }
+
+        [Test]
+        public void ABakeStartedAgainGetsNoOtherException()
+        {
+            Going(Record()).Record(Trace, 8192, Slow, false);
+            var again = Going(Record());
+            Assert.Throws<TimeoutException>(() => again.Record(Trace, 8192, Slow, false));
+            Assert.Throws<TimeoutException>(() => again.Record(Trace, 4096, 50, false));
+            for (var i = 0; i < 20; ++i)
+            {
+                again.Record(Trace, again.Units(Trace, 32768), 1, false);
+            }
+            Assert.AreEqual(4096, again.Units(Trace, 32768));
+
+            var damaged = Directory.GetFiles(_folder, "*", SearchOption.AllDirectories)[0];
+            File.WriteAllBytes(damaged, Array.Empty<byte>());
+            Assert.Throws<TimeoutException>(() => Going(Record()).Record(Trace, 8192, Slow, false), "A damaged record counts.");
+
+            Assert.DoesNotThrow(() => Going(new YardSlowStep(_folder, "other source")).Record(Trace, 8192, Slow, false));
+            Record().Clear();
+            Assert.DoesNotThrow(() => Going(Record()).Record(Trace, 8192, Slow, false), "A finished bake clears it.");
+        }
+
+        [Test]
+        public void OtherSlowStepsEndTheBake()
+        {
+            Assert.Throws<TimeoutException>(() => Going(null).Record(Trace, 8192, Slow, false), "Nowhere to write it down.");
+            Assert.Throws<TimeoutException>(() => Going(Record()).Record(Trace, 8192, 300.1, false), "Too slow.");
+            Assert.Throws<TimeoutException>(() => Going(Record()).Record(Trace, 8193, Slow, false), "Larger than what went well.");
+            Assert.Throws<TimeoutException>(() => Going(Record(), 15.1).Record(Trace, 8192, Slow, false), "It did not go well before.");
+            Assert.Throws<TimeoutException>(() => Going(Record()).Record(Trace, 3, Slow, false), "Too small for pieces.");
+            Assert.Throws<TimeoutException>(() => Going(Record()).Record(YardGpuStage.Color, 1, Slow, false));
+            Assert.Throws<TimeoutException>(() => Going(Record()).Record(YardGpuStage.Read, 1, Slow, false));
+            Assert.Throws<InvalidOperationException>(() => Going(Record()).Record(Trace, 8192, Slow, true), "A lost card.");
+            var elsewhere = Going(Record());
+            elsewhere.Enter("tile 43");
+            Assert.Throws<TimeoutException>(() => elsewhere.Record(Trace, 8192, Slow, false), "Another tile.");
+            var tail = Going(Record(), 40);
+            tail.Record(Trace, 8192, 1, false);
+            Assert.Throws<TimeoutException>(() => tail.Record(Trace, 8192, Slow, false), "Only the last few paths went well.");
+            Assert.IsFalse(Record().Used);
+        }
+
+        [Test]
+        public void ALoopThatDoesNotAskWaitsAllTheSame()
+        {
+            var pacer = new YardGpuPacer(YardGpuShare.Normal);
+            pacer.Record(Trace, 1, 60, false);
+            Assert.IsFalse(pacer.CanSubmit);
+            pacer.AwaitTurn();
+            Assert.IsTrue(pacer.CanSubmit);
+        }
 
         [Test]
         public void SlowestDispatchSizesTheNextWork()

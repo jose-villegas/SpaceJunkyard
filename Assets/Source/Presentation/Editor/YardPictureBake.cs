@@ -59,6 +59,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private const int MostTiles = 4;
         private const string Pilot = "pilot";
         private const string Final = "final";
+        private const string TileSeparator = " + ";
         private const int TransferBytes = 256 * 1024;
         private const int PackGroups = 128;
         private const int PreviewSamples = 8;
@@ -104,6 +105,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string SampleStart = "sampleStart";
         private const string SampleCount = "sampleCount";
         private const string ResumePaths = "resumePaths";
+        private const string WorkStart = "workStart";
         private const string TileWide = "tileWide";
         private const string TileHigh = "tileHigh";
         private const string PilotCount = "pilotSamples";
@@ -385,7 +387,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 {
                     ++count;
                 }
-                _pacer.Enter($"{(pilot ? Pilot : Final)} tile {order[first]} of {_tileCount}");
+                _pacer.Enter($"{(pilot ? Pilot : Final)} tile {string.Join(TileSeparator, order.Skip(first).Take(count))} of {_tileCount}");
                 foreach (var request in TraceTogether(first * _tile, count * _tile, start, end))
                 {
                     yield return request;
@@ -410,7 +412,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 for (var offset = 0; offset < pixels;)
                 {
                     var count = _pacer.Units(YardGpuStage.Trace, pixels - offset);
-                    foreach (var request in TraceSlice(first + offset, count, sample, math.min(PathBatch, end - sample)))
+                    foreach (var request in TraceSlice(first, offset, count, sample, math.min(PathBatch, end - sample)))
                     {
                         yield return request;
                     }
@@ -419,14 +421,42 @@ namespace SpaceJunkyard.Presentation.Editor
             }
         }
 
-        private IEnumerable<YardGpuWork> TraceSlice(int first, int count, int sample, int samples)
+        private IEnumerable<YardGpuWork> TraceSlice(int first, int offset, int count, int sample, int samples)
         {
-            var groups = (count + Group - 1) / Group;
-            _shader.SetInt(PixelStart, first);
-            _shader.SetInt(PixelCount, count);
             _shader.SetInt(SampleStart, sample);
             _shader.SetInt(SampleCount, samples);
-            _shader.SetInt(ResumePaths, 0);
+            foreach (var request in TracePart(first, offset, count, 0, samples))
+            {
+                yield return request;
+            }
+            if (!_pacer.InDoubt)
+            {
+                yield break;
+            }
+            // One step was slow. First nothing at all, which shows whether the card is free, then the same pixels in small pieces.
+            _shader.SetInt(PixelCount, 0);
+            yield return Dispatch(_trace, 1, _active, _active.stride, 0, YardGpuStage.Empty, 1);
+            for (var lane = 0; lane < count;)
+            {
+                var piece = _pacer.Units(YardGpuStage.Trace, count - lane);
+                foreach (var request in TracePart(first, offset + lane, piece, lane, samples, true))
+                {
+                    yield return request;
+                }
+                lane += piece;
+            }
+            _pacer.Trust();
+        }
+
+        // Until all paths of these pixels are done, or until a step was slow: then its caller goes on with their rest. The paths
+        // lie from the given lane on.
+        private IEnumerable<YardGpuWork> TracePart(int first, int offset, int count, int lane, int samples, bool rest = false)
+        {
+            var groups = (count + Group - 1) / Group;
+            _shader.SetInt(PixelStart, first + offset);
+            _shader.SetInt(PixelCount, count);
+            _shader.SetInt(WorkStart, lane);
+            _shader.SetInt(ResumePaths, rest ? 1 : 0);
             var active = true;
             while (active)
             {
@@ -438,7 +468,15 @@ namespace SpaceJunkyard.Presentation.Editor
                         {
                             _pacer.CountPaths(count * samples);
                         }
-                    });
+                    }, offset);
+                if (_pacer.InDoubt && !rest)
+                {
+                    if (!active)
+                    {
+                        _pacer.StopUntested();
+                    }
+                    yield break;
+                }
                 _shader.SetInt(ResumePaths, 1);
             }
         }
@@ -541,14 +579,15 @@ namespace SpaceJunkyard.Presentation.Editor
 
         private static YardGpuWork Read(GraphicsBuffer output, int size, int offset, long started,
             Action<AsyncGPUReadbackRequest> consume = null) =>
-            new(AsyncGPUReadback.Request(output, size, offset), started, YardGpuStage.Read, 1, consume);
+            new(AsyncGPUReadback.Request(output, size, offset), started, YardGpuStage.Read, 1, 0, consume);
 
         private YardGpuWork Dispatch(int kernel, int groups, GraphicsBuffer output, int size, int offset,
-            YardGpuStage stage, int units, Action<AsyncGPUReadbackRequest> consume = null)
+            YardGpuStage stage, int units, Action<AsyncGPUReadbackRequest> consume = null, int first = 0)
         {
+            _pacer.AwaitTurn();
             var started = Stopwatch.GetTimestamp();
             _shader.Dispatch(kernel, groups, 1, 1);
-            return new YardGpuWork(AsyncGPUReadback.Request(output, size, offset), started, stage, units, consume);
+            return new YardGpuWork(AsyncGPUReadback.Request(output, size, offset), started, stage, units, first, consume);
         }
 
         private void SetScene(YardBuffers yard, int side, Vector4 window)

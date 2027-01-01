@@ -78,6 +78,7 @@ RWStructuredBuffer<Pixel> picture;
     uint pixelStart, pixelCount, sampleStart, sampleCount;
     uint tileWide, tileHigh, pilotSamples, resumePaths;
     float sampleWeight, pilotShare;
+    uint workStart;
 
 uint2 tilePixel(uint tile, uint pixel)
 {

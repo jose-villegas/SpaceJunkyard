@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using NUnit.Framework;
@@ -214,6 +215,56 @@ namespace SpaceJunkyard.Tests.Yard
             using var yard = Box();
             var empty = Trace(yard, default);
             CollectionAssert.AreEqual(empty, Trace(yard, new YardMedia(Wide, Wide * 2, 0, Scattering, Absorption, Forward)));
+        }
+
+        // One step says that it was slow, and the bake goes on as it does then: after its pause, in small pieces.
+        [Test]
+        public void ThePictureIsTheSameAfterASlowStep()
+        {
+            using var yard = Box();
+            CollectionAssert.AreEqual(Bake(yard, false), Bake(yard, true));
+        }
+
+        private byte[] Bake(YardBuffers yard, bool slow)
+        {
+            const int Enough = 1000;
+            const double TooLong = 150;
+            var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            var record = new YardSlowStep(folder, "source");
+            var pacer = new YardGpuPacer(YardGpuShare.Full);
+            pacer.Remember(record);
+            try
+            {
+                using var picture = new YardPictureBake(Copy(TracePath), yard, Flat(), new YardMedia(-Wide, Wide, 0, Scattering, 0, Forward),
+                    new Vector4(0, 0, 4, 2), new Vector2Int(YardPictureBake.TileWidth, YardPictureBake.TileHeight), false, false, pacer, null);
+                YardGpuWork before = default;
+                foreach (var work in picture.Render())
+                {
+                    // Not the first step of these pixels, so that as many went well before.
+                    if (slow && !record.Used && work.Stage == YardGpuStage.Trace && work.Units >= Enough &&
+                        before.Stage == YardGpuStage.Trace && (before.Units, before.First) == (work.Units, work.First))
+                    {
+                        work.Wait();
+                        pacer.Record(work.Stage, work.Units, TooLong, false, work.First);
+                        work.Consume();
+                    }
+                    else
+                    {
+                        pacer.Complete(work);
+                    }
+                    before = work;
+                }
+                Assert.AreEqual(slow, record.Used);
+                Assert.IsFalse(pacer.InDoubt);
+                return picture.RawColor;
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
         }
 
         // The rectangle hangs at a height of 2 and shines down.

@@ -20,7 +20,7 @@ namespace SpaceJunkyard.Presentation.Editor
     {
         private const string TileSuffix = ".tile";
         private const string TemporarySuffix = ".writing";
-        private const string FolderName = "Tiles";
+        internal const string FolderName = "Tiles";
         private const string Pilot = "pilot";
         private const string Final = "final";
         private static readonly int DigestLength = Fingerprint.Digest(Array.Empty<byte>()).Length;
