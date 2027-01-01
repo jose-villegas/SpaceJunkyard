@@ -72,7 +72,7 @@ namespace SpaceJunkyard.Tests.Menu
                     System.TimeSpan.FromSeconds(30), () => Assert.Fail("Play did not open the shipyard"));
                 yield return null;
                 var yard = UseYard();
-                Assert.AreEqual("Lanzar", yard.Q<Button>("launch").text);
+                Assert.AreEqual("Lanzar", SpaceJunkyardTests.Word(yard, "launch"));
                 Submit(yard, "launch");
                 yield return null;
                 Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
