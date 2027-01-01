@@ -658,7 +658,7 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 CheckRefusal(_root.Q("refusal"), ship, panels, where);
             }
-            CheckFingers(_root, where);
+            CheckFingers(_root, where, inFlight: true);
         }
 
         // One picture for all ships of a design. A refit makes a new design, and the other ship keeps the old one's.

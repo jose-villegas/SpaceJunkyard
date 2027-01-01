@@ -346,8 +346,8 @@ namespace SpaceJunkyard.Tests.Screens
                         var (ship, panels) = CheckFlightPanels(resources.rootVisualElement, camera, tracker.TrackedEntity, where);
                         if (language == text.Source)
                         {
-                            CheckFingers(_root, where);
-                            CheckFingers(resources.rootVisualElement, where);
+                            CheckFingers(_root, where, inFlight: true);
+                            CheckFingers(resources.rootVisualElement, where, inFlight: true);
                         }
 
                         Assert.AreEqual(RoleText.Bare(text.Get("hud.noEnergy")), Said(), where);
@@ -1293,9 +1293,10 @@ namespace SpaceJunkyard.Tests.Screens
             return Hidden<ShipyardHud>("_hud").Bench;
         }
 
-        // Every button and field at least 44 points of the layout and 48 dp on the glass both ways, and every word at least 11 dp
-        // tall. The x of a message is only for the mouse.
-        private void CheckFingers(VisualElement root, string where, List<string> misses = null)
+        // Every button and field at least 48 dp on the glass both ways, and every word at least 11 dp tall. Outside the flight also
+        // 44 points of the layout: enlarged, the flight has fewer points for a button that is still as large for the finger. The x
+        // of a message is only for the mouse.
+        private void CheckFingers(VisualElement root, string where, List<string> misses = null, bool inFlight = false)
         {
             var dp = DpPerPoint;
             // The head of a panel without its picture takes no finger.
@@ -1305,7 +1306,7 @@ namespace SpaceJunkyard.Tests.Screens
                 // Its own size: a pressed button shrinks for a moment, but not where a finger finds it.
                 var size = control.layout.size;
                 var least = Mathf.Min(size.x, size.y);
-                Check(misses, () => Assert.GreaterOrEqual(least, UiSize.SmallestButton - 0.5f, $"{where}: {control.name} is {size} points"));
+                Check(misses, () => Assert.IsTrue(inFlight || least >= UiSize.SmallestButton - 0.5f, $"{where}: {control.name} is {size} points"));
                 Check(misses, () => Assert.GreaterOrEqual(least * dp, UiSize.FingerDp - 0.5f, $"{where}: {control.name} is {size * dp} dp"));
             }
             foreach (var label in root.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Shown(item)).ToList())
