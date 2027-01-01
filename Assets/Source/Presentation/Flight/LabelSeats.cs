@@ -22,6 +22,8 @@ namespace SpaceJunkyard.Presentation.Flight
         // Seconds or tenths, so the caller need not format text to find it a place.
         internal int? Number;
         internal int Places;
+        // The number stays on its side of the sign as long as it has room there.
+        internal bool KeepSide;
     }
 
     internal struct LabelSeat
@@ -29,8 +31,8 @@ namespace SpaceJunkyard.Presentation.Flight
         internal const float CornerStroke = 4;
         // The line of Pe or Ap ends here, at the edge of their dot.
         internal const float DotEdge = 2;
-        // Outside the rim of the ignition bars, with room for the dot of the line.
-        internal const float BurnEdge = 12;
+        // So far from its point the line of a flame has lost its dot.
+        private const float DotGone = 6;
         internal int Key;
         internal LabelSign First;
         internal LabelSign Second;
@@ -41,14 +43,18 @@ namespace SpaceJunkyard.Presentation.Flight
         internal float Scale;
         internal bool Arrow;
         internal LabelWay Way;
+        internal bool KeepSide;
         // The point of the Pe or Ap that a flame has taken, and how far its line has moved over to it.
         internal Vector2 Letters;
         internal float LettersShare;
+        // How far from its point the line of a flame ends: nothing in a closed ring, then at the edge of an open one or of the ship.
+        internal float Stop;
         internal LabelBox Box;
 
         internal readonly bool IsClock => First == LabelSign.Timer || Second == LabelSign.Timer;
         // A clock at its own point, alone or beside Pe or Ap. Its line ends in the middle of the ring, not at an edge.
         internal readonly bool InRing => First == LabelSign.Timer || Second == LabelSign.Timer && (First == LabelSign.Pe || First == LabelSign.Ap);
+        internal readonly bool OnlyLetters => Second == LabelSign.None && (First == LabelSign.Pe || First == LabelSign.Ap);
         internal readonly float TailStart => Second == LabelSign.None
             ? BeadWidth(First) / 2
             : BeadWidth(First) + 1 + BeadWidth(Second) / 2;
@@ -88,17 +94,26 @@ namespace SpaceJunkyard.Presentation.Flight
         // Where the line is drawn to, and how much of its dot it has there. Pe and Ap are dots already.
         internal readonly Vector2 LineEnd(bool corners, float markScale, out float dot)
         {
-            var own = LeaderEnd(corners, markScale);
-            var letters = !IsClock && Second == LabelSign.None && (First == LabelSign.Pe || First == LabelSign.Ap);
-            dot = letters ? 0 : 1 - LettersShare;
-            if (LettersShare == 0)
+            var flame = First == LabelSign.Flame || Second == LabelSign.Flame;
+            var own = flame ? Towards(Stop) : LeaderEnd(corners, markScale);
+            var closed = Math.Max(0, 1 - Stop / DotGone);
+            dot = OnlyLetters ? 0 : (1 - LettersShare) * closed;
+            // The dot of the letters lies in an open ring or on the ship, where no line should go.
+            var share = LettersShare * closed;
+            if (share == 0)
             {
                 return own;
             }
             var other = this;
             other.Mark = Letters;
             other.Radius = DotEdge;
-            return Vector2.Lerp(own, other.LeaderEnd(false, markScale), LettersShare);
+            return Vector2.Lerp(own, other.LeaderEnd(false, markScale), share);
+        }
+
+        private readonly Vector2 Towards(float stop)
+        {
+            var line = Bead - Mark;
+            return line.Length() > stop ? Mark + stop / Math.Max(stop, line.Length()) * line : Bead;
         }
 
         internal readonly LabelNumber Kind
@@ -148,6 +163,8 @@ namespace SpaceJunkyard.Presentation.Flight
         // How much farther out a label looks where panels or other labels are in the way. Only squeezed between panels it goes on.
         private const float NearbyReach = 34;
         private const float FoldCost = 0.35f;
+        // More than any turn, but less than to lie over the ship.
+        private const float SideCost = 5;
         // More than any turn: at the same distance sky always comes before the ship.
         private const float ShipCost = 20;
         // It comes down from the ship only when there is this much more sky than it needs.
@@ -299,7 +316,7 @@ namespace SpaceJunkyard.Presentation.Flight
                 _inView[slot] = mark.Visible;
                 var seat = new LabelSeat
                 {
-                    Key = item.Key, Mark = point, Radius = item.Radius, First = item.Sign, Number = item.Number
+                    Key = item.Key, Mark = point, Radius = item.Radius, First = item.Sign, Number = item.Number, KeepSide = item.KeepSide
                 };
                 if (item.Number is int value)
                 {
@@ -559,6 +576,11 @@ namespace SpaceJunkyard.Presentation.Flight
             {
                 return;
             }
+            var slot = Slot(seat.Key);
+            if (seat.KeepSide && _scales[slot] > 0 && left != _folds[slot].Left)
+            {
+                cost += SideCost;
+            }
             var ray = LabelCircle.Ray(angle);
             // Leaning towards its point, it needs a line steep enough not to run behind its own second sign or number.
             if (left == ray.X > 0 && MathF.Abs(ray.Y) * LabelSeat.BeadWidth(seat.First) * seat.Scale < MathF.Abs(ray.X) * half.Y * 2)
@@ -720,7 +742,7 @@ namespace SpaceJunkyard.Presentation.Flight
         private bool Free(LabelView view, LabelSeat seat, bool corners, bool underPanel)
         {
             var box = seat.Box;
-            if (!view.Clear(box, LabelCircle.Gap) || !underPanel && !view.CanPointTo(seat))
+            if (!view.Clear(box, LabelCircle.Gap) || !underPanel && !view.CanPointTo(seat) || seat.OnlyLetters && view.OverRing(box, LabelCircle.Gap))
             {
                 return false;
             }
@@ -751,9 +773,9 @@ namespace SpaceJunkyard.Presentation.Flight
                 {
                     continue;
                 }
-                // At the ship the line of the flame comes from beyond the hull. That is no reason for others to stay away from it.
+                // At the ship the label of the flame stays beyond the hull. That is no reason for others to keep away from it.
                 var others = mark.Candidate.Sign == LabelSign.Flame && mark.Candidate.Key != seat.Key;
-                var space = (others ? Math.Min(mark.Seat.Radius, LabelSeat.BurnEdge) : mark.Seat.Radius) + LabelCircle.Gap;
+                var space = (others ? Math.Min(mark.Seat.Radius, MeetingRing.Edge) : mark.Seat.Radius) + LabelCircle.Gap;
                 var delta = Vector2.Max(Vector2.Zero, Vector2.Abs(seat.Box.Center - mark.Seat.Mark) - seat.Box.Half);
                 if (delta.LengthSquared() < space * space || mark.Candidate.MayPoint && mark.Candidate.Key != seat.Key &&
                     new LabelBox(mark.Seat.Mark, new Vector2(2 * space)).Crosses(start, stop, 0))

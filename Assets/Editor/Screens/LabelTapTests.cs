@@ -232,14 +232,14 @@ namespace SpaceJunkyard.Tests.Screens
                     var heading = text.Get(key + "Heading");
                     Assert.AreEqual((heading, text.Get(key)), Sign(sign).Explain(text, ellipse, false));
                     Assert.AreEqual((text.Get("label.roundHeading"), text.Get("label.round")), Sign(sign).Explain(text, round, false));
-                    Assert.AreEqual((heading, text.Get(key) + "\n" + text.Get("label.meet")),
+                    Assert.AreEqual((heading, text.Get(key) + "\n" + text.Get("label.burn")),
                         Sign(sign, LabelSign.Timer).Explain(text, ellipse, false));
                     Assert.AreEqual((heading, text.Get(key) + "\n" + text.Get("yard.burn")),
                         Sign(sign, LabelSign.Flame).Explain(text, ellipse, true));
                 }
-                Assert.AreEqual(("", text.Get("label.debris") + "\n" + text.Get("label.meetTarget")),
+                Assert.AreEqual(("", text.Get("label.debris") + "\n" + text.Get("label.burn")),
                     Sign(LabelSign.Magnet, LabelSign.Timer).Explain(text, ellipse, false));
-                Assert.AreEqual(("", text.Get("label.meetTarget")), Sign(LabelSign.Timer, map: true).Explain(text, ellipse, false));
+                Assert.AreEqual(("", text.Get("label.burn")), Sign(LabelSign.Timer, map: true).Explain(text, ellipse, false));
                 Assert.AreEqual(("", text.Get("label.burn")), Sign(LabelSign.Flame).Explain(text, ellipse, false));
                 Assert.AreEqual(("", text.Get("label.depot")), Sign(LabelSign.Fuel).Explain(text, ellipse, false));
                 Assert.AreEqual(("", text.Get("label.buyer")), Sign(LabelSign.Coins).Explain(text, ellipse, false));
@@ -291,6 +291,10 @@ namespace SpaceJunkyard.Tests.Screens
                     }));
                     yield return Within(3, () => tag.Shown && tag.resolvedStyle.opacity == 1);
                     Assert.AreEqual(LocalizerHost.Current.Get("label.debris"), tag.Q<RoleText>(className: "words").Words);
+                    // The note follows the corners, and the camera may still have been on its way.
+                    hit = new LabelHit(default, owner);
+                    map.Offer(ref hit);
+                    marks.Offer(ref hit);
                     Assert.IsFalse(tag.worldBound.Overlaps(hit.Bounds));
                     tag.Leave(MessageEnd.SentAway, true);
                 }
@@ -299,8 +303,13 @@ namespace SpaceJunkyard.Tests.Screens
                 var burn = _root.Q("map-burn");
                 yield return TestClock.Trip(5, () => bridge.Trip.ToCutoff > 0 && Shown(burn));
                 yield return LayoutSettles();
-                var flame = _root.Q("space").Query<OrbitBead>().Where(bead => bead.Sign == LabelSign.Flame).First();
-                Assert.IsNotNull(flame);
+                // Of the second burn, whose clock has to fade first. The hidden label of the first burn still has a flame too.
+                OrbitBead flame = null;
+                yield return Within(5, () =>
+                {
+                    flame = _root.Q("orbit-sign-1").Query<OrbitBead>().Where(bead => bead.Sign == LabelSign.Flame).First();
+                    return flame != null && Shown(flame);
+                });
                 var radius = map.ShipRadius;
                 Tap(burn.worldBound.center);
                 yield return Within(3, () => map.ShipRadius > radius * 1.1f);
@@ -359,7 +368,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return LayoutSettles();
                 Assert.IsTrue(tag.Shown);
                 Assert.IsFalse(Shown(heading));
-                StringAssert.Contains(LocalizerHost.Current.Get("label.meetTarget"), body.Words);
+                StringAssert.Contains(LocalizerHost.Current.Get("label.burn"), body.Words);
                 Assert.AreEqual(1, _root.Query<PopUp>("orbit-note").ToList().Count);
                 Assert.IsFalse(_root.ClassListContains(InputInUse.Keys));
                 var sign = CheckSpaceClock(_root.Q("space"), clock);

@@ -27,14 +27,19 @@ namespace SpaceJunkyard.Tests.Flight
             Assert.AreEqual(before, trip.Flight.Remaining);
             Assert.AreEqual(angle, trip.Orbit.CurrentAngle);
             Assert.AreEqual(TripPhase.Waiting, view.Phase);
-            Assert.AreEqual(from != to, view.Bars);
+            Assert.AreEqual(from == to, view.OneOrbit);
             Assert.AreEqual(trip.Flight.UntilBurn, view.UntilBurn);
-            CheckAt(trip, view, view.UntilBurn);
+            CheckAt(trip, view, view.UntilMeeting * 0.23);
             CheckPath(view.ShipPath, trip, true);
             CheckPath(view.TargetPath, trip, false);
             Assert.AreEqual(view.ShipPath[0].Local, view.TargetPath[0].Local);
             CheckPoint(view.Meeting, trip.Flight.Arrival);
             var windows = trip.Flight.BurnWindows();
+            Assert.AreEqual(math.ceil(windows.z), view.MeetingSeconds, "To the second ignition");
+            var middle = trip;
+            Step(ref middle, (windows.x + windows.y) / 2);
+            Assert.IsTrue(view.BeforeDeparture);
+            Assert.Less(math.distance(view.Departure, middle.Orbit.CalculateCurrentEllipticalPosition(default)), 0.03f, "Where the ship is in the middle of its burn");
             if (burn > 0)
             {
                 CheckSample(view.ShipPath, trip, windows.x + (windows.y - windows.x) * 0.4);
@@ -54,9 +59,13 @@ namespace SpaceJunkyard.Tests.Flight
             view.Update(trip);
             Assert.AreEqual(TripPhase.Burn, view.Phase);
             Assert.IsFalse(view.Changed);
-            Assert.IsFalse(view.Bars);
             Assert.AreEqual(0, view.UntilBurn);
-            Step(ref trip, 8);
+            Assert.AreEqual(7.9, view.ToCutoff, 1e-8);
+            Assert.IsTrue(view.BeforeDeparture, "The engines are on, but the ship is not in the ring yet");
+            Step(ref trip, 4);
+            view.Update(trip);
+            Assert.AreEqual((TripPhase.Burn, false), (view.Phase, view.BeforeDeparture));
+            Step(ref trip, 4);
             view.Update(trip);
             Assert.AreEqual(TripPhase.Coast, view.Phase);
             Assert.AreEqual(cached.Local, view.ShipPath[80].Local);
@@ -66,7 +75,8 @@ namespace SpaceJunkyard.Tests.Flight
             Assert.AreEqual(TripPhase.SecondBurn, view.Phase);
             Assert.AreEqual(meeting.Local, view.Meeting.Local);
             Assert.AreEqual(3, view.UntilMeeting, 1e-8);
-            Assert.AreEqual(0, view.ToCutoff);
+            Assert.AreEqual(7, view.ToCutoff, 1e-8);
+            Assert.AreEqual(0, view.MeetingSeconds);
             Step(ref trip, trip.Flight.UntilArrival);
             view.Update(trip);
             Assert.AreEqual(TripPhase.SecondBurn, view.Phase);
@@ -148,7 +158,6 @@ namespace SpaceJunkyard.Tests.Flight
             var trip = Plan(44, 44, gap);
             var view = new TripPrediction();
             view.Update(trip);
-            Assert.IsFalse(view.Bars);
             Assert.Greater(view.UntilBurn, 0);
             var farthest = 0f;
             for (var i = 0; i < view.ShipPath.Count; i++)
@@ -170,7 +179,6 @@ namespace SpaceJunkyard.Tests.Flight
             Assert.AreEqual(TripPhase.Arrived, view.Phase);
             Assert.AreEqual(0, view.ShipPath.Count);
             Assert.AreEqual(Entity.Null, view.ShipMark.Body);
-            Assert.IsFalse(view.Bars);
             CheckPoint(view.Target, trip.Orbit);
             trip.Destination = trip.Destination.Offset(0.1);
             view.Update(trip);
@@ -277,7 +285,6 @@ namespace SpaceJunkyard.Tests.Flight
             var trip = Plan(44, 44, 0);
             view.Update(trip);
             Assert.AreEqual(TripPhase.Arrived, view.Phase);
-            Assert.IsFalse(view.Bars);
             Assert.AreEqual(0, view.ShipPath.Count);
             Assert.AreEqual(0, view.UntilMeeting);
             CheckPoint(view.Target, trip.Orbit);
@@ -295,7 +302,6 @@ namespace SpaceJunkyard.Tests.Flight
             CheckPath(view.ShipPath, trip, true);
             view.Update(first);
             Assert.IsTrue(view.Changed);
-            Assert.IsTrue(view.Bars);
             CheckPath(view.ShipPath, first, true);
         }
 

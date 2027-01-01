@@ -26,12 +26,18 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         internal readonly double Seconds;
         // The change of speed by the burn that is next or under way, all of it. Negative against the direction of travel.
         internal readonly double Push;
+        // Until the middle of the same burn. Below zero once that is behind the ship.
+        internal readonly double UntilMiddle;
+        // Until the ship begins to fold or turn for it. Zero from then on.
+        internal readonly double UntilPreparing;
 
-        private ShipFlight(FlightStage stage, double seconds, double push)
+        private ShipFlight(FlightStage stage, double seconds, double push, double untilMiddle, double untilPreparing = 0)
         {
             Stage = stage;
             Seconds = seconds;
             Push = push;
+            UntilMiddle = untilMiddle;
+            UntilPreparing = untilPreparing;
         }
 
         // Both as they are after the same step.
@@ -45,10 +51,11 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             var departing = windows.y > 0;
             var (ignition, cutoff) = departing ? (windows.x, windows.y) : (windows.z, windows.w);
             var push = flight.Push;
+            var middle = (ignition + cutoff) / 2;
             // A step can end right at ignition.
             if (ignition <= Rounding)
             {
-                return new ShipFlight(departing ? FlightStage.Departure : FlightStage.Arrival, cutoff, push);
+                return new ShipFlight(departing ? FlightStage.Departure : FlightStage.Arrival, cutoff, push, middle);
             }
             // The wings need as long to fold as they took to open.
             var needed = math.max(ShipTurn.Seconds(flight.Trim, ShipTurn.ForImpulse(push)), energy.OpenSeconds);
@@ -56,7 +63,7 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
             var stage = departing
                 ? preparing ? FlightStage.PrepareDeparture : FlightStage.Wait
                 : preparing ? FlightStage.PrepareArrival : FlightStage.Coast;
-            return new ShipFlight(stage, ignition, push);
+            return new ShipFlight(stage, ignition, push, middle, preparing ? 0 : ignition - needed);
         }
     }
 }
