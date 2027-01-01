@@ -1,6 +1,8 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation.Flight;
@@ -175,17 +177,27 @@ namespace SpaceJunkyard.Tests.Screens
             try
             {
                 UiMotion.Reduced = true;
-                yield return AskToBuy();
+                // The clock of the question stands still until the test moves it.
+                var now = 0d;
+                object dialog = GameObject.Find("Commands").GetComponent<SalvageHud>();
+                foreach (var name in new[] { "_fleet", "_question", "_question", "_dialog" })
+                {
+                    dialog = Field<object>(dialog, name);
+                }
+                dialog.GetType().GetField("_now", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(dialog, (Func<double>)(() => now));
+                PressFlight("again");
+                now = 1;
                 var buy = Asked.Q<Button>("ask-yes");
                 buy.Focus();
                 yield return AskMore(ship, buy, "Buy $900");
 
+                now = 1 + Question.SettleSeconds - 0.001;
                 AnswerBuy();
                 Assert.IsTrue(Shown(Asked), "Enter must not accept the changed price immediately");
                 Tap(buy.worldBound.center);
                 Assert.AreEqual((0, 2500L, true), (Launches(), Cash(World), Shown(Asked)), "A tap must wait too");
 
-                yield return Seconds(Question.SettleSeconds);
+                now = 1 + Question.SettleSeconds;
                 AnswerBuy();
                 yield return TestClock.Trip(10, () => Ship(World) != ship);
                 Assert.AreEqual(1600L, Cash(World));

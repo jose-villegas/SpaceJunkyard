@@ -53,7 +53,7 @@ namespace SpaceJunkyard.Tests.Flight
                 yield return Tap();
                 Assert.AreEqual((side, 48f), (Mathf.Round(_host.layout.width), Mathf.Round(_host.layout.height)), $"{screen}: the row");
                 Assert.AreEqual(corner, _rocket.worldBound, $"{screen}: the row");
-                var buttons = _host.Query(className: "ship-command").ToList().Select(Seen).ToList();
+                var buttons = _host.Query(className: "cell").ToList().Select(Seen).ToList();
                 for (var i = 0; i < 4; i++)
                 {
                     Assert.AreEqual(48 + i * (side - 48) / 4, buttons[i].xMin, 0.6f, $"{screen}: command {i}");
@@ -65,7 +65,7 @@ namespace SpaceJunkyard.Tests.Flight
                 _frame.Head.ShowState("Something else that takes a while to say", "", false);
                 yield return null;
                 Assert.AreEqual(tab, Seen(_host.Q("ship-head")), $"{screen}: words do not move the tab");
-                Assert.AreEqual(buttons, _host.Query(className: "ship-command").ToList().Select(Seen).ToList(), $"{screen}: nor the commands");
+                Assert.AreEqual(buttons, _host.Query(className: "cell").ToList().Select(Seen).ToList(), $"{screen}: nor the commands");
 
                 yield return Tap();
                 Assert.AreEqual((48f, 48f), (_host.layout.width, _host.layout.height), $"{screen}: the icon");
@@ -200,6 +200,8 @@ namespace SpaceJunkyard.Tests.Flight
             SpaceJunkyardTests.Submit(_rocket);
             Assert.AreEqual((DisplayStyle.Flex, DisplayStyle.Flex), (commands.style.display.value, head.style.display.value));
             Assert.IsFalse(commands.enabledInHierarchy || head.enabledInHierarchy, "It can still be used");
+            yield return null;
+            Assert.AreEqual(_frame.Slide.Rise / PanelSlide.Tab, commands.resolvedStyle.opacity, 0.001f, "Nothing dims it besides");
             var before = 1.01f;
             for (var i = 0; i < 4; i++)
             {

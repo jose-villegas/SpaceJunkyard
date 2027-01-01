@@ -59,12 +59,11 @@ namespace SpaceJunkyard.Tests.Screens
             }
         }
 
-        // On the bench, away from every button, part and handle. Join and Remove count at their full size while they still grow.
+        // On the bench, away from every button, part and handle.
         private Vector2 FreePlace()
         {
             const float finger = 48;
             var bench = Bench();
-            var actions = Grown(Hidden<ShipyardHud>("_hud").Actions, 6);
             var gizmo = Hidden<YardGizmo>("_gizmo");
             var yard = typeof(Presentation.Yard.Shipyard);
             const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -74,7 +73,7 @@ namespace SpaceJunkyard.Tests.Screens
                 {
                     var place = new Vector2(x, y);
                     var ray = yard.GetMethod("RayAt", hidden).Invoke(_yard, new object[] { place });
-                    if (!actions.Contains(place) && _root.panel.Pick(place) == _root.Q("space") && gizmo.Find(place, finger) < 0 &&
+                    if (_root.panel.Pick(place) == _root.Q("space") && gizmo.Find(place, finger) < 0 &&
                         (int)yard.GetMethod("Pick", hidden).Invoke(_yard, new[] { ray }) < 0)
                     {
                         return place;

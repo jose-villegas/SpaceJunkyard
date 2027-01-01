@@ -354,7 +354,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return phone ? UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi) : UseScreen(1600, 900, 96);
                 if (phone)
                 {
-                    yield return Open("tray");
+                    yield return Open("parts");
                 }
                 OpenDesign(Bare());
                 yield return RoomMade();
@@ -366,6 +366,8 @@ namespace SpaceJunkyard.Tests.Screens
                 var look = LookPoint();
                 Touch(0, card, TouchPhase.Began);
                 yield return Within(3, () => button.style.scale.keyword != StyleKeyword.Null);
+                // Sideways, or it would slide the list.
+                Touch(0, new Vector2(free.xMin + 2, card.y), TouchPhase.Moved);
                 foreach (var points in new[] { 2, 12 })
                 {
                     Touch(0, Beside(points), TouchPhase.Moved);
@@ -393,6 +395,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return RoomMade();
                 var pivot = Hidden<Vector3>("_pivot");
                 Touch(0, card, TouchPhase.Began);
+                Touch(0, new Vector2(free.xMin + 12, card.y), TouchPhase.Moved);
                 Touch(0, Beside(12), TouchPhase.Moved);
                 yield return null;
                 yield return null;
@@ -616,7 +619,7 @@ namespace SpaceJunkyard.Tests.Screens
             var design = LargerAreaTests.Outrigger();
             OpenDesign(design);
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             Press("save");
             yield return StartOver();
             OpenSaved();

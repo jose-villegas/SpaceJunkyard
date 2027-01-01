@@ -51,7 +51,7 @@ namespace SpaceJunkyard.Tests.Screens
             }
             yield return Settle();
             AssertSpecs("$800", "$200", "24", "3");
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
 
             var loose = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint));
             loose.Parts[3].Position = new Vector3(-0.2f, -2, 0);

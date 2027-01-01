@@ -24,6 +24,7 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
+            LoadMochi();
             Press("reset");
             var ask = _root.Q("ask");
             yield return null;
@@ -115,7 +116,7 @@ namespace SpaceJunkyard.Tests.Screens
             TapOnly("hold.standard");
             Press("save");
             yield return Within(5, () => !_yard.Placing);
-            Assert.AreEqual("Design saved", Status());
+            Assert.AreEqual("Design saved", Toast());
             Hands("ResetDraft");
             OpenSaved();
             Assert.AreEqual(start + 2, Count());
@@ -145,7 +146,7 @@ namespace SpaceJunkyard.Tests.Screens
             TapOnly("hold.large");
             Press("launch");
             yield return Within(5, () => !_yard.Placing);
-            Assert.AreEqual("No room for more parts", Status());
+            Assert.AreEqual("No room for more parts", Toast());
             yield return Settle();
             yield return null;
             Assert.IsFalse(Hidden<bool>("_launching") || Hidden<bool>("_departing") || Hidden<bool>("_launched"));
@@ -192,11 +193,13 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsNotNull(Hidden<System.Action>("_afterTaps"));
 
             Press("reset");
+            Assert.IsFalse(Shown(_root.Q("ask")), "The part first");
+            yield return Within(5, () => Shown(_root.Q("ask")));
             Assert.AreEqual("Reset the design?", _root.Q<Label>("ask-question").text);
             Assert.IsNull(Hidden<System.Action>("_afterTaps"));
             yield return Settle();
             Assert.IsTrue(Shown(_root.Q("ask")), "The question was left open");
-            Assert.AreEqual(start + 1, Count(), "The part may still be placed");
+            Assert.AreEqual(start + 1, Count(), "The part was placed");
             Assert.AreEqual(0, Launches());
             Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath));
         }

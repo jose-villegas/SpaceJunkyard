@@ -27,6 +27,7 @@ namespace SpaceJunkyard.Presentation.UI.Controls
         private readonly SafeArea _area;
         private readonly string _key;
         private readonly PanelSize _first;
+        private readonly bool _iconIfNarrow;
         private readonly bool _line;
         private readonly Button _icon;
         private readonly List<Label> _values;
@@ -67,6 +68,9 @@ namespace SpaceJunkyard.Presentation.UI.Controls
         // Something of the open panel went by itself. The next tap brings it back instead of closing the panel.
         internal Func<bool> Missing { private get; set; }
 
+        // The tap was about something else, such as the name of the icon.
+        internal Func<bool> Ignores { private get; set; }
+
         // What the player chose, and what there is room for.
         internal PanelSize Chosen { get; private set; }
         internal PanelSize Size => _givesWay && Chosen == PanelSize.Open ? Smaller : Chosen;
@@ -76,9 +80,10 @@ namespace SpaceJunkyard.Presentation.UI.Controls
 
         // The panel has the class "fold" and holds a button "fold-icon" with a face for each state, with a label
         // "fold-value" if there is a number to show, and what unfolds as "fold-body". With a line in between, the panel
-        // has the class "line" as well. The first size is that of a new game.
-        internal IconToggle(VisualElement panel, string key, PanelSize first = PanelSize.Icon, bool line = false)
+        // has the class "line" as well. The first size is that of a new game, unless the smallest screens begin with the icon.
+        internal IconToggle(VisualElement panel, string key, PanelSize first = PanelSize.Icon, bool line = false, bool iconIfNarrow = false)
         {
+            _iconIfNarrow = iconIfNarrow;
             _panel = panel;
             _key = Preference + key;
             _first = first;
@@ -130,27 +135,47 @@ namespace SpaceJunkyard.Presentation.UI.Controls
             }
         }
 
+        // The player asked for what lies on it in another way than by the icon.
+        internal void Open()
+        {
+            if (Size != PanelSize.Open)
+            {
+                Choose(PanelSize.Open);
+            }
+        }
+
         private void Tap()
         {
-            if (Size == Chosen && !(Size == PanelSize.Open && Missing?.Invoke() == true))
+            if (Ignores?.Invoke() == true)
             {
-                Chosen = Chosen switch
-                {
-                    PanelSize.Icon => PanelSize.Open,
-                    PanelSize.Open => Smaller,
-                    _ => PanelSize.Icon
-                };
-                Preferences.Store.SetInt(Key, (int)Chosen);
+                return;
+            }
+            var stays = Size != Chosen || Size == PanelSize.Open && Missing?.Invoke() == true;
+            Choose(stays ? Chosen : Chosen switch
+            {
+                PanelSize.Icon => PanelSize.Open,
+                PanelSize.Open => Smaller,
+                _ => PanelSize.Icon
+            });
+            Tapped?.Invoke();
+        }
+
+        private void Choose(PanelSize size)
+        {
+            if (size != Chosen)
+            {
+                Chosen = size;
+                Preferences.Store.SetInt(Key, (int)size);
                 Preferences.Store.Save();
             }
             _givesWay = false;
             Show(!UiMotion.Reduced);
-            Tapped?.Invoke();
         }
 
         private void Restore()
         {
-            Chosen = (PanelSize)Preferences.Store.GetInt(Key, (int)_first);
+            var first = _iconIfNarrow && _area.layout.width < SafeArea.NarrowWidth ? PanelSize.Icon : _first;
+            Chosen = (PanelSize)Preferences.Store.GetInt(Key, (int)first);
             _givesWay = false;
             Show(false);
         }

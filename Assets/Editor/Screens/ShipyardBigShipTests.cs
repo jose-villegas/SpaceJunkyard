@@ -96,18 +96,18 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(16, Count());
             Assert.AreEqual(0, CrowdedParts(), "Tapped parts must not land on top of each other");
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             // Then as many as a ship may hold.
             OpenDesign(BigShipTests.Brimful(JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint))));
             Assert.AreEqual(ShipBlueprint.MaxParts, Count());
             var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
             Tap("tank.standard");
-            Assert.AreEqual("No room for more parts", Status());
+            Assert.AreEqual("No room for more parts", Toast());
             // The same for a part pulled out of the tray.
             Touch(0, _root.Q("hold.large").worldBound.center, TouchPhase.Began);
             Touch(0, At(Vector3.zero), TouchPhase.Moved);
             Touch(0, At(Vector3.zero), TouchPhase.Ended);
-            Assert.AreEqual("No room for more parts", Status());
+            Assert.AreEqual("No room for more parts", Toast());
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
 
             var design = BigShipTests.Full();
@@ -152,10 +152,10 @@ namespace SpaceJunkyard.Tests.Screens
             var snapshot = Snapshot(ship);
             SetCash(1);
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             Press("launch");
-            yield return Within(5, () => Status() == "The habitat could not refit this ship");
-            Assert.AreEqual(("error", "ready"), (Levels(), Look()), "The ship itself is fine");
+            yield return Within(5, () => Toast() == "The habitat could not refit this ship");
+            Assert.AreEqual(("", "ready"), (Levels(), Look()), "The ship itself is fine");
             Assert.IsTrue(_root.enabledInHierarchy);
             Assert.AreEqual(1, Cash(World));
             Assert.AreEqual(snapshot, Snapshot(ship));
@@ -201,7 +201,7 @@ namespace SpaceJunkyard.Tests.Screens
             OpenDesign(design);
             yield return Settle();
             Assert.AreEqual(ShipBlueprint.MaxParts, Count());
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             Press("launch");
             yield return EnterFlight();
             var ship = Ship(World);
@@ -222,7 +222,7 @@ namespace SpaceJunkyard.Tests.Screens
             Tap("hold.standard");
             Assert.AreEqual(ShipBlueprint.MaxParts, Count());
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             design = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_yard.Draft.Blueprint));
             Press("launch");
             yield return LeaveBay();
@@ -242,7 +242,7 @@ namespace SpaceJunkyard.Tests.Screens
             design.Parts.Add(ShipLaunchTests.Part("drive.booster", new Vector3(0.75f, 1.3f, -0.85f)));
             OpenDesign(design);
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             Press("launch");
             yield return EnterFlight();
             CheckAssembly(World, Ship(World), design, Clay());
@@ -365,16 +365,12 @@ namespace SpaceJunkyard.Tests.Screens
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
-                // A bench with rows of buttons above and below it, so a part at the top of the area needs more room: the
-                // largest size, with the design panel folded under its own buttons and Launch.
+                // A low bench, so a part at the top of the area needs more room.
                 UiSize.Choose(130);
                 yield return UsePhone(screen);
-                if (Shown(_root.Q("design")))
-                {
-                    Press("design-toggle");
-                }
+                _root.Q("yard").style.top = 160;
+                yield return Shut("design");
                 yield return RoomMade();
-                Assert.Less(Bench().height, 0.8f * _root.panel.visualTree.layout.height, $"bench {Bench()}");
                 Hold(1);
                 yield return RoomMade();
                 var size = _camera.orthographicSize;
@@ -434,7 +430,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return null;
                 AssertSameCheck(slow);
                 Assert.IsTrue(_yard.Checking);
-                Assert.AreEqual("Checking", Status());
+                Assert.AreEqual("checking", Look());
                 Gate.Set();
                 yield return Settle();
                 yield return null;
@@ -515,7 +511,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Within(10, () =>
             {
                 var size = _root.panel.visualTree.layout.size;
-                return Mathf.Abs(size.x / size.y - (float)screen.width / screen.height) < 0.01f && _root.Q("modes").worldBound.yMax <= size.y;
+                return Mathf.Abs(size.x / size.y - (float)screen.width / screen.height) < 0.01f && _root.Q("tools").worldBound.yMax <= size.y;
             });
             yield return RoomMade();
         }

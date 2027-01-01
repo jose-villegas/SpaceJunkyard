@@ -123,7 +123,7 @@ namespace SpaceJunkyard.Tests.Flight
             var chosen = new List<OrderAction>();
             _frame.Commands.Chosen += chosen.Add;
             var orders = new[] { OrderAction.Refuel, OrderAction.Refit, OrderAction.Collect, OrderAction.Sell };
-            var buttons = _host.Query<Button>(className: "ship-command").ToList();
+            var buttons = _host.Query<Button>(className: "cell").ToList();
             Assert.AreEqual(orders, buttons.Select(_frame.Commands.OrderOf), "As they are read");
             Assert.AreEqual(OrderAction.None, _frame.Commands.OrderOf(_rocket));
             buttons.ForEach(Press);

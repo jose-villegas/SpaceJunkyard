@@ -27,6 +27,11 @@ namespace SpaceJunkyard.Tests.Screens
                 UiSize.Choose(phone ? 130 : 100);
                 yield return phone ? UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi) : UseScreen(1600, 900, 96);
                 LoadMochi();
+                if (phone && tool != "place")
+                {
+                    // Beside the open list this screen has no room for handles and a name.
+                    yield return Shut("parts");
+                }
                 Press(tool);
                 var faults = new List<string>();
                 foreach (var view in new[] { new Vector2(39, 23), new Vector2(0, 0), new Vector2(-39, 200) })
@@ -86,8 +91,8 @@ namespace SpaceJunkyard.Tests.Screens
                 var changes = new (string Name, System.Action Do)[]
                 {
                     ("as it is", () => { }), ("German", () => text.Use(text.Set.Find("de"))), ("Japanese", () => text.Use(text.Set.Find("ja"))),
-                    ("small text", () => UiSize.Choose(100)), ("tray", () => Press("tray-toggle")), ("English", () => text.Use(text.Source)),
-                    ("large text", () => UiSize.Choose(130)), ("tray again", () => Press("tray-toggle"))
+                    ("small text", () => UiSize.Choose(100)), ("no parts", () => Press("parts-toggle")), ("English", () => text.Use(text.Source)),
+                    ("large text", () => UiSize.Choose(130)), ("parts again", () => Press("parts-toggle"))
                 };
                 foreach (var (name, change) in changes)
                 {
@@ -235,10 +240,9 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsTrue(Named(), "Let go");
         }
 
-        // How much of a name may lie on the outline of its part: as good as nothing, only its edge where Join and Remove take
-        // the one side with room, and more where the part itself leaves no room.
+        // How much of a name may lie on the outline of its part: as good as nothing, and more where the
+        // part itself leaves no room.
         private const float Clear = 0.02f;
-        private const float EdgeOnly = 0.06f;
         private const float Crowded = 0.2f;
 
         // What is wrong with where the name stands, or null.
@@ -254,25 +258,16 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 return $"{tag} outside {bench}";
             }
-            var actions = Hidden<ShipyardHud>("_hud").Actions;
-            if (actions.width > 0 && tag.Overlaps(actions))
-            {
-                return $"{tag} on what can be done with the part {actions}";
-            }
             var outline = Outline(Part(part));
             // Solar wings can leave no room on a small phone. Even then most of the name is off them. Arrows point down below.
             var level = Mathf.Max(tool == "offset" ? 0 : bench.yMax - outline.yMax, outline.yMin - bench.yMin) < tag.height + 12;
             var tight = level && Mathf.Max(bench.xMax - outline.xMax, outline.xMin - bench.xMin) < tag.width + 12;
-            // A name beside the part stands level with its top. Join and Remove take that place where they reach down to it.
-            var top = Mathf.Max(outline.yMin, bench.yMin + 6);
-            var from = actions.width > 0 && actions.yMin < top + tag.height && actions.yMax > top ? actions.xMax : bench.xMin;
-            var taken = level && Mathf.Max(bench.xMax - outline.xMax, outline.xMin - from) < tag.width + 12;
-            var limit = tight ? Crowded : taken ? EdgeOnly : Clear;
+            var limit = tight ? Crowded : Clear;
             var shared = Mathf.Max(Mathf.Min(tag.xMax, outline.xMax) - Mathf.Max(tag.xMin, outline.xMin), 0) *
                 Mathf.Max(Mathf.Min(tag.yMax, outline.yMax) - Mathf.Max(tag.yMin, outline.yMin), 0) / (tag.width * tag.height);
             if (shared > limit)
             {
-                return $"{tag} covers the part at {outline} by {shared}, over {limit}, beside {actions} in {bench}";
+                return $"{tag} covers the part at {outline} by {shared}, over {limit}, in {bench}";
             }
             var handles = tool == "place" ? Enumerable.Empty<Vector2>()
                 : tool == "offset" ? Enumerable.Range(0, 3).SelectMany(axis => Enumerable.Range(3, 9)

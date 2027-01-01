@@ -44,7 +44,7 @@ namespace SpaceJunkyard.Tests.Screens
                     yield return Pass(0.5f);
                     foreach (var name in new[] { "refuel", "refit", "collect", "sell" })
                     {
-                        CheckPair(_root.Q(name).Q(className: "command-face"), $"{screen.Item1}, {name}");
+                        CheckPair(_root.Q(name).Q(className: "cell-face"), $"{screen.Item1}, {name}");
                     }
                     foreach (var size in new[] { PanelSize.Open, PanelSize.Icon })
                     {

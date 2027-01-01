@@ -39,6 +39,22 @@ namespace SpaceJunkyard.Tests.UI.Skin
             Assert.AreEqual(PanelSlide.Tab, before);
         }
 
+        // The plain colour, before there is a picture, has its curves between the same lines: each touches the edge where both curves meet.
+        [Test]
+        public void ThePlainOutlineRunsAlongTheSameEdge()
+        {
+            var body = new Vector2(236, 48);
+            for (var rise = 0.25f; rise <= PanelSlide.Tab; rise += 0.25f)
+            {
+                var shape = new FaceShape(PanelSlide.TabStart, rise);
+                var line = new Vector2(2 * shape.Cross(Corner), rise);
+                var middle = new Vector2(PanelSlide.TabStart, body.y + rise / 2);
+                Assert.AreEqual(0, shape.Edge(body, Corner, middle, out var way), 0.001f, $"{rise}");
+                Assert.AreEqual(0, Vector2.Dot(way, line.normalized), 0.001f, $"{rise}: another slope");
+                Assert.GreaterOrEqual(line.x, -0.001f, $"{rise}: it leans over");
+            }
+        }
+
         // The approved places: the curves of the whole tab have their middles at 26, 70 and at 70, 72.
         [Test]
         public void TheWholeTabHasItsCurvesWhereTheyWereDrawn()

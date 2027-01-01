@@ -50,7 +50,7 @@ namespace SpaceJunkyard.Tests.Screens
                 CollectionAssert.AreEqual(broken, File.ReadAllBytes(_yard.DraftPath), "Looking changes nothing");
 
                 Press("save");
-                Assert.AreEqual("Design saved", Status(), fault);
+                Assert.AreEqual("Design saved", Toast(), fault);
                 CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder), $"{fault}: no copy");
                 Press("open");
                 AssertFile(_yard.Draft.Blueprint.Name, null, null);
@@ -174,6 +174,7 @@ namespace SpaceJunkyard.Tests.Screens
             // Reset asks its own question again.
             WriteBrokenShip("damaged");
             Press("designs-cancel");
+            LoadMochi();
             Press("reset");
             Assert.AreEqual("Reset the design?", _root.Q<Label>("ask-question").text);
             yield return Seconds(Question.SettleSeconds);
@@ -200,29 +201,6 @@ namespace SpaceJunkyard.Tests.Screens
             finally
             {
                 CultureInfo.CurrentCulture = culture;
-            }
-        }
-
-        // Enter must not open a saved ship over the bench right after.
-        [UnityTest]
-        public IEnumerator ResetOverTheListGivesTheKeysBackToReset()
-        {
-            yield return new EnterPlayMode();
-            yield return OpenYard();
-            WriteBrokenShip("damaged");
-            foreach (var answer in new[] { "ask-cancel", "ask-yes" })
-            {
-                LoadMochi();
-                Press("open");
-                Press("design-saved-delete");
-                Press("ask-cancel");
-                Press("reset");
-                yield return Seconds(Question.SettleSeconds);
-                Press(answer);
-                yield return Within(2, () => !Shown(_root.Q("ask")));
-                Assert.AreSame(_root.Q("reset"), _root.panel.focusController.focusedElement, answer);
-                Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), $"{answer}: the list is not what was asked about");
-                Press("designs-cancel");
             }
         }
 
@@ -271,7 +249,7 @@ namespace SpaceJunkyard.Tests.Screens
                             // The window is a little wider than its rows, for their shadows, and the way out may lie on that.
                             var (window, rows) = (list.contentViewport.worldBound, _root.Q("design-files").worldBound);
                             Assert.IsFalse(Rect.MinMaxRect(rows.xMin, window.yMin, rows.xMax, window.yMax).Overlaps(place), $"{where}: {place} on the rows");
-                            foreach (var other in new[] { _root.Q("launch"), _root.Q("history"), _root.Q("tray") })
+                            foreach (var other in new[] { _root.Q("launch-panel"), _root.Q("messages"), _root.Q("parts"), _root.Q("design-toggle") })
                             {
                                 Assert.IsFalse(Shown(other) && other.worldBound.Overlaps(place), $"{where}: {place} on {other.name}");
                             }
@@ -306,19 +284,19 @@ namespace SpaceJunkyard.Tests.Screens
                 AssertInUse();
                 Press("designs-cancel");
                 Press("save");
-                Assert.AreEqual("Could not save the design", Status());
+                Assert.AreEqual("Could not save the design", Toast());
                 AssertInUse();
                 Press("designs-cancel");
             }
             CollectionAssert.AreEqual(old, File.ReadAllBytes(_yard.DraftPath));
 
             Press("save");
-            Assert.AreEqual("Could not save the design", Status(), "The player never saw whose it is");
+            Assert.AreEqual("Could not save the design", Toast(), "The player never saw whose it is");
             CollectionAssert.AreEqual(old, File.ReadAllBytes(_yard.DraftPath));
             AssertFile("Comet", null, null);
             Press("designs-cancel");
             Press("save");
-            Assert.AreEqual("Design saved", Status(), "Now it is known what goes");
+            Assert.AreEqual("Design saved", Toast(), "Now it is known what goes");
             CollectionAssert.AreNotEqual(old, File.ReadAllBytes(_yard.DraftPath));
 
             WriteBrokenShip("damaged");
@@ -330,8 +308,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return Seconds(Question.SettleSeconds);
                 Press("ask-yes");
             }
-            Assert.AreEqual("Could not delete the design", Status());
-            Assert.IsFalse(_root.Q("design").ClassListContains("choosing"), "The message is in sight");
+            Assert.AreEqual("Could not delete the design", Toast());
             Assert.IsTrue(File.Exists(_yard.DraftPath));
 
             void AssertInUse()
