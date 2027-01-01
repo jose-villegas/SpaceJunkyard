@@ -150,6 +150,28 @@ namespace SpaceJunkyard.Tests.Yard
             Assert.Less(math.cmax(math.abs(all - back - through)), 0.015f, $"Goes through: {all - back}");
         }
 
+        // The same equation for a sheet of 0.1 whose pigment swallows light on top of what white clay does. Without that on top, the
+        // darkest would let through 0.31 instead of 0.009, and every dark edge would glow.
+        [Test]
+        public void DarkClayLetsNoLightThrough()
+        {
+            float3 size = new(6, 0.1f, 6), paint = new(0.7f, 0.3f, 0.05f);
+            float3 comesBack = new(0.3888f, 0.2613f, 0.0512f), through = new(0.5715f, 0.3644f, 0.0094f);
+            var all = LeavesClay(size, 0.12f, paint, Runs);
+            var back = LeavesClay(size, 0.12f, paint, Runs, true);
+            Assert.Less(math.cmax(math.abs(back - comesBack)), 0.012f, $"Comes back: {back}");
+            Assert.Less(math.cmax(math.abs(all - back - through)), 0.012f, $"Goes through: {all - back}");
+        }
+
+        // The paint of the decks at the paths of the yard. They are so short that light could get lost right below the surface.
+        [Test]
+        public void TheDarkestDeckKeepsItsPaint()
+        {
+            var paint = new float3(0.02f, 0.025f, 0.05f);
+            var light = LeavesClay(new float3(6, 3, 6), new float3(0.035f, 0.0112f, 0.0042f), paint, Runs * Repeats);
+            Assert.Less(math.cmax(math.abs(light / paint - 1)), 0.05f, $"{light}");
+        }
+
         // The place that so much dust lies before, through both fades at the size of the hall: from beside the ship and from far out.
         [TestCase(-6f, 1.6f, 0.3f)]
         [TestCase(-40f, 20f, -30f)]

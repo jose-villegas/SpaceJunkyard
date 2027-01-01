@@ -1,13 +1,13 @@
 // Clay lets light in. It scatters below the surface and leaves somewhere near, red after the longest way. The walk goes
 // through the real shapes, all pressed together as one, so thin parts and edges let light through.
-float3 clayPath; // mean free path of red, green and blue; 0: light turns back right where it falls
+float3 clayPath; // mean free path of red, green and blue in white clay; 0: light turns back right where it falls
 
-static const float ClaySkin = .0001, ClayFaint = .02;
+// The skin is a few steps of a float at the walls of the hall, and far thinner than the shortest path, so that little light is lost
+// in it. That path in turn is a quarter of a pixel.
+static const float ClaySkin = .00003, ShortestClayPath = .002, ClayFaint = .02;
 static const uint FirstWalks = 8; // for each path of the camera; later places need only one
 static const uint ClayTurns = 16; // steps at a time; every other path waits for the longest of its group
 static const uint OnClay = 0, InClay = 1, LeavesClay = 2;
-
-float3 clayDensity() { return 1 / max(clayPath, 1e-5); }
 
 // How much of the light goes on at each turn, for a deep flat piece to give back just this paint (Kulla and Conty 2017,
 // even scattering). Paint stays the colour one sees.
@@ -16,6 +16,10 @@ float3 clayTurns(float3 paint)
     float3 s = 4.09712 + 4.20863 * paint - sqrt(9.59217 + 41.6808 * paint + 17.7126 * paint * paint);
     return saturate(1 - s * s);
 }
+
+// Pigment swallows light and turns none, so it comes on top of what white clay does: the darker the clay, the shorter the way in
+// it. Otherwise light would go through the edges of dark clay almost without its colour.
+float3 clayDensity(float3 turns) { return 1 / max(clayPath * turns, ShortestClayPath); }
 
 // From the surface to just below it. False if there is no clay to speak of.
 bool enterClay(inout Point p)

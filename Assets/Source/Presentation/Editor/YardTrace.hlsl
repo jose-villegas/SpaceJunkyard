@@ -449,7 +449,7 @@ bool doneInClay(inout PathState state, inout uint seed)
 {
     ClayWalks walks = state.walks;
     uint most = state.depth == 0 ? FirstWalks : 1;
-    float3 density = clayDensity(), turns = clayTurns(state.p.paint);
+    float3 turns = clayTurns(state.p.paint), density = clayDensity(turns);
     [loop] for (uint i = 0; i < ClayTurns && walks.count < most; ++i)
     {
         walkInClay(walks.now, density, turns, seed);
