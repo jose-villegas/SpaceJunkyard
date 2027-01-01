@@ -10,9 +10,11 @@ using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Clay;
 using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.Presentation.Yard.Checks;
+using SpaceJunkyard.Tests.Clay;
 using SpaceJunkyard.Tests.Ships;
 using SpaceJunkyard.Tests.UI.Skin;
 using SpaceJunkyard.Tests.Yard.Checks;
+using SpaceJunkyard.World.Ships;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -426,6 +428,13 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsFalse(chain.enabledSelf, "But the count is not about it");
             var tag = _root.Q("tag").parent;
             Assert.IsFalse(tag.ClassListContains("counted"));
+            Press("parts-count");
+            yield return Rested();
+            Tap(chain.worldBound.center);
+            yield return null;
+            Assert.AreEqual(LocalizerHost.Current.Get("yard.tapFirst"), Toast(), "It is chosen and has a copy");
+            Press("parts-count");
+            yield return Rested();
             yield return Choose("copies-1");
             Assert.AreEqual((3, "copies-1"), (Count(), sign.Sign), "It keeps its copy");
             Assert.AreNotEqual(0, Part(1).Group);
@@ -452,6 +461,55 @@ namespace SpaceJunkyard.Tests.Screens
             Press("tank.standard");
             _yard.FinishTaps();
             Assert.AreEqual((3, 0, "copies-1"), (Count(), Part(2).Group, sign.Sign), "The next part comes single");
+        }
+
+        // A finger reaches the handles from the middle of the part. Its first tap means the part all the same, unless it is right on one.
+        [UnityTest]
+        public IEnumerator AFingerBetweenTheHandlesMeansThePartJustPlaced([Values("offset", "turn")] string tool)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            OpenDesign(Bare());
+            Press(tool);
+            yield return RoomMade();
+            yield return Choose("copies-2");
+            Press("tank.standard");
+            _yard.FinishTaps();
+            yield return RoomMade();
+            yield return Choose("copies-1");
+            var (tag, sign, gizmo) = (_root.Q("tag").parent, _root.Q("parts-count").Q<FilterIcon>(), Hidden<YardGizmo>("_gizmo"));
+            var spots = Enumerable.Range(0, 61 * 61).Select(i => At(Part(1).Position) + new Vector2(i % 61 - 30, i / 61 - 30) * 3).ToArray();
+            Tap(spots.First(spot => gizmo.Find(spot, 3) >= 0));
+            Assert.AreEqual((false, "copies-1"), (tag.ClassListContains("counted"), sign.Sign), "Right on a handle");
+            Tap(spots.First(spot => gizmo.Find(spot, 35) >= 0 && gizmo.Find(spot, 10) < 0 && Hit(spot) == 1));
+            Assert.AreEqual((true, "copies-2"), (tag.ClassListContains("counted"), sign.Sign), "Beside them");
+            Assert.IsTrue(_root.Q("copies-chain").enabledSelf);
+            yield return Choose("copies-4");
+            Assert.AreEqual(5, Count());
+        }
+
+        // A tank with room for a mirror image, on a ship with one place left or none.
+        [UnityTest]
+        public IEnumerator ACopyNeedsAPlaceInTheList([Values(ShipBlueprint.MaxParts - 1, ShipBlueprint.MaxParts)] int parts)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var design = Bare();
+            design.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, 1.62f)));
+            OpenDesign(BigShipTests.Brimful(design, parts));
+            Hold(1);
+            var before = (JsonUtility.ToJson(_yard.Draft.Blueprint), _yard.Draft.Revision, _yard.Draft.CanUndo);
+            Hands("Count", 2);
+            Assert.AreEqual(ShipBlueprint.MaxParts, Count());
+            if (parts == ShipBlueprint.MaxParts)
+            {
+                Assert.AreEqual(LocalizerHost.Current.Get("yard.full"), Toast());
+                Assert.AreEqual(before, (JsonUtility.ToJson(_yard.Draft.Blueprint), _yard.Draft.Revision, _yard.Draft.CanUndo), "Nothing happens");
+            }
+            else
+            {
+                Assert.AreEqual(2, _yard.Draft.Blueprint.Copies(Hidden<int>("_selected")).Count);
+            }
         }
 
         // Without a part the count is for those still to come, and with one it changes that at once. The chain only sets copies free.
@@ -529,7 +587,7 @@ namespace SpaceJunkyard.Tests.Screens
         }
 
         // Tanks around the hull as copies of each other, so far from its middle.
-        private static World.Ships.ShipBlueprint Around(int count, float far)
+        private static ShipBlueprint Around(int count, float far)
         {
             var design = Bare();
             for (var i = 0; i < count; i++)

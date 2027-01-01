@@ -113,6 +113,7 @@ yard.noJoin = Bagian ini tidak punya sambungan halus
 yard.noCopies = Bagian ini tidak punya salinan
 yard.remove = Hapus
 yard.chooseFirst = Pilih bagian dulu
+yard.tapFirst = Ketuk dulu bagian di kapal
 yard.undo = Urungkan
 yard.nothingToUndo = Tidak ada yang bisa diurungkan
 yard.reset = Ulang

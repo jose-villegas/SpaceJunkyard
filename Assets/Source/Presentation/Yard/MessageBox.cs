@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.UI.Messages;
 using UnityEngine;
@@ -17,10 +16,10 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private readonly List<MessageRow> _rows = new();
         private readonly ScrollView _list;
+        private readonly List<YardMessage> _said = new();
         private int _last;
         // The most important of the worst level: what is wrong comes before a hint.
         private int _worst;
-        private string _said;
 
         internal MessageBox(ScrollView list)
         {
@@ -60,12 +59,22 @@ namespace SpaceJunkyard.Presentation.Yard
                 }
             }
             // The same news again leaves the list where the player has it.
-            var said = string.Join("\n", messages.Select(message => (message.Level, message.Text)));
-            if (said != _said)
+            if (!IsSaid(messages))
             {
-                _said = said;
+                _said.Clear();
+                _said.AddRange(messages);
                 ShowFirst();
             }
+        }
+
+        private bool IsSaid(IReadOnlyList<YardMessage> messages)
+        {
+            var same = _said.Count == messages.Count;
+            for (var i = 0; same && i < messages.Count; i++)
+            {
+                same = _said[i].Level == messages[i].Level && _said[i].Text == messages[i].Text;
+            }
+            return same;
         }
 
         // As many as there is room for, but from the worst on in any case. The list always begins with the first line of a message, so

@@ -641,15 +641,20 @@ namespace SpaceJunkyard.Tests.Screens
         // Where the yard itself finds the part, as with the wings, whose middle is covered by the hull.
         private Vector2 Spot(Vector3 part)
         {
-            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var type = typeof(Presentation.Yard.Shipyard);
             var index = _yard.Draft.Blueprint.Parts.FindIndex(each => each.Position == part);
             var spot = Enumerable.Range(0, 31 * 31).Select(i => At(part) + new Vector2(i % 31 - 15, i / 31 - 15) * 10)
                 .OrderBy(each => Vector2.Distance(each, At(part)))
-                .FirstOrDefault(each => (int)type.GetMethod("Pick", hidden).Invoke(_yard,
-                    new object[] { type.GetMethod("RayAt", hidden).Invoke(_yard, new object[] { each }) }) == index);
+                .FirstOrDefault(each => Hit(each) == index);
             Assert.AreNotEqual(Vector2.zero, spot, $"No part at {part}");
             return spot;
+        }
+
+        // The part that the yard finds there, or -1.
+        private int Hit(Vector2 spot)
+        {
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var type = typeof(Presentation.Yard.Shipyard);
+            return (int)type.GetMethod("Pick", hidden).Invoke(_yard, new[] { type.GetMethod("RayAt", hidden).Invoke(_yard, new object[] { spot }) });
         }
 
         private void Tap(Vector2 position)

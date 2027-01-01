@@ -132,6 +132,8 @@ namespace SpaceJunkyard.Presentation.Yard
         private bool _compact;
         // A part is chosen that something can be done with.
         private bool _chosen;
+        // It has no copies.
+        private bool _alone;
         // Where a kind or Remove was pressed, and until when a repeat of that goes nowhere, as what was there is gone.
         private Vector2 _spentAt;
         private float _spent;
@@ -404,7 +406,9 @@ namespace SpaceJunkyard.Presentation.Yard
             ShowPrices();
             var gap = false;
             _partLabel.Body.EnableInClassList("counted", counted);
-            _copies.Show(counted ? draft.Blueprint.Places(selected, out gap) : 0, gap);
+            var places = selected < 0 ? 0 : draft.Blueprint.Places(selected, out gap);
+            _alone = places == 1;
+            _copies.Show(counted ? places : 0, counted && gap);
             _name.SetValueWithoutNotify(draft.Blueprint.Name);
             Allow(UndoButton, draft.CanUndo || waits);
             Allow(ResetButton, draft.CanReset || waits);

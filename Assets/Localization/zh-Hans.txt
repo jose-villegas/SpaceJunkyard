@@ -113,6 +113,7 @@ yard.noJoin = 这个部件没有柔和接缝
 yard.noCopies = 这个部件没有关联部件
 yard.remove = 移除
 yard.chooseFirst = 请先选择部件
+yard.tapFirst = 请先选择飞船上的部件
 yard.undo = 撤销
 yard.nothingToUndo = 没有可撤销的操作
 yard.reset = 重置

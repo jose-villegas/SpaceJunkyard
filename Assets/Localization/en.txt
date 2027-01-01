@@ -113,6 +113,7 @@ yard.noJoin = This part has no soft joins
 yard.noCopies = This part has no copies
 yard.remove = Remove
 yard.chooseFirst = Choose a part first
+yard.tapFirst = Tap the part on the ship first
 yard.undo = Undo
 yard.nothingToUndo = Nothing to undo
 yard.reset = Reset

@@ -27,7 +27,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         // Of the parts still to come.
         internal int Now { get; private set; } = 1;
-        internal bool OfOne => _there > 0;
+        private bool OfOne => _there > 0;
         private int Shown => OfOne ? _there : Now;
 
         internal PartsCount(TrayChoice choice, Action<int> counted, Action unlinked)

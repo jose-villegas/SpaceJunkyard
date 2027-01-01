@@ -57,6 +57,11 @@ namespace SpaceJunkyard.Presentation.Yard
         private bool _fresh;
         // The count is about the chosen part, and not about the next one.
         private bool Counted => _selected >= 0 && !_fresh;
+        private (int Part, bool Fresh) Chosen
+        {
+            get => (_selected, _fresh);
+            set => (_selected, _fresh) = value;
+        }
         private bool _holding;
         // The chosen part goes the way of a finger anywhere on the bench, once that is more than a tap. From afar the finger
         // did not land on it, and only the part itself counts.

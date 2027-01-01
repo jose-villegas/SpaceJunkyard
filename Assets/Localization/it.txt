@@ -113,6 +113,7 @@ yard.noJoin = Questo pezzo non ha giunzioni morbide
 yard.noCopies = Questo pezzo non ha copie
 yard.remove = Rimuovi
 yard.chooseFirst = Scegli prima un pezzo
+yard.tapFirst = Tocca prima il pezzo sulla nave
 yard.undo = Annulla
 yard.nothingToUndo = Niente da annullare
 yard.reset = Azzera

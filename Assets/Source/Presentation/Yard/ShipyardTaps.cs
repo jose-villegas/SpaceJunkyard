@@ -28,14 +28,14 @@ namespace SpaceJunkyard.Presentation.Yard
             internal int Count;
             internal float Time;
             // The part that was chosen before, in case there is no room, and in which design.
-            internal int Chosen;
+            internal (int Part, bool Fresh) Chosen;
             internal int Revision;
         }
 
         private void Tap(string id)
         {
             LetGo();
-            _taps.Add(new PartTap { Id = id, Count = _count, Time = Time.unscaledTime, Chosen = _selected, Revision = _draft.Revision });
+            _taps.Add(new PartTap { Id = id, Count = _count, Time = Time.unscaledTime, Chosen = Chosen, Revision = _draft.Revision });
             // The new part will be the chosen one. Until then no edit is meant for the last one, and the ship does not leave.
             _selected = -1;
             _launching = _departing = false;
@@ -97,7 +97,7 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             else
             {
-                _selected = _selected < 0 && tap.Revision == _draft.Revision ? tap.Chosen : _selected;
+                Chosen = _selected < 0 && tap.Revision == _draft.Revision ? tap.Chosen : Chosen;
                 // Without the part it is not the ship that was to leave.
                 _afterTaps = _afterTaps == Launch ? null : _afterTaps;
                 Inspect();
@@ -128,7 +128,7 @@ namespace SpaceJunkyard.Presentation.Yard
             if (!Placing)
             {
                 DropTaps();
-                _selected = tap.Revision == _draft.Revision ? tap.Chosen : -1;
+                Chosen = tap.Revision == _draft.Revision ? tap.Chosen : (-1, false);
             }
             ShowTaps();
             Inspect();

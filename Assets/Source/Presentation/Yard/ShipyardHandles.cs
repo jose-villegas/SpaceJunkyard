@@ -227,10 +227,11 @@ namespace SpaceJunkyard.Presentation.Yard
             _gizmo.Hold(_handle, position);
         }
 
-        // A press that went nowhere chooses the part under it or none, unless it was meant for a handle.
+        // A press that went nowhere chooses the part under it or none, unless it was meant for a handle. A finger reaches those from the
+        // middle of the part, so one that was just placed is only kept from a tap right on a handle.
         private void ChooseAt(int part, Vector2 position, bool handle)
         {
-            if (handle && (part < 0 || part == _selected || _gizmo.Find(position, ExactReach) >= 0))
+            if (handle && (part < 0 || part == _selected && !_fresh || _gizmo.Find(position, ExactReach) >= 0))
             {
                 return;
             }

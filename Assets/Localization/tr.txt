@@ -113,6 +113,7 @@ yard.noJoin = Bu parçanın yumuşak birleşimi yok
 yard.noCopies = Bu parçanın kopyası yok
 yard.remove = Çıkar
 yard.chooseFirst = Önce bir parça seç
+yard.tapFirst = Önce gemideki parçaya dokun
 yard.undo = Geri al
 yard.nothingToUndo = Geri alınacak bir şey yok
 yard.reset = Sıfırla

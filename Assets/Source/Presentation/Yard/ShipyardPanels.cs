@@ -21,6 +21,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private const string Remembered = "Yard.";
         private const string NoJoin = "yard.noJoin";
         private const string NoCopies = "yard.noCopies";
+        private const string TapFirst = "yard.tapFirst";
         // A ship on the bench is about this many times as wide as it is high.
         private const float ShipShape = 1.6f;
         // One message has the height of an icon. With this much height there is room for two, and on a large screen for four.
@@ -140,8 +141,13 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 return;
             }
-            Say(MessageLevel.Info, _chosen && control.name == JoinButton ? NoJoin
-                : _copies.OfOne && control.name == PartsCount.Chain ? NoCopies : reason);
+            Say(MessageLevel.Info, control.name switch
+            {
+                JoinButton when _chosen => NoJoin,
+                PartsCount.Chain when _alone => NoCopies,
+                PartsCount.Chain when _chosen => TapFirst,
+                _ => reason
+            });
             GameSound.Act(GameSound.Book?.Refuse);
         }
 

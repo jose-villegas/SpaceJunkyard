@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using SpaceJunkyard.Presentation.Clay;
@@ -148,13 +149,14 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
             hands.CopyTo(seats);
         }
 
-        // Puts all copies where they go with the first of these. False if one has no room for its turn there, so none may move.
-        internal static bool TryCopy(HandSeat[] seats, Held[] held)
+        // Puts all copies where they go with the first of these, beside others of the ring that stay where they are. False if one has no room for its turn there, so none may move.
+        internal static bool TryCopy(HandSeat[] seats, Held[] held, params Pose[] standing)
         {
             using var hands = new NativeArray<HandSeat>(seats, Allocator.TempJob);
             using var places = new NativeArray<Held>(held, Allocator.TempJob);
             using var kept = new NativeReference<bool>(true, Allocator.TempJob);
-            var job = new CopyJob { Seats = hands, Held = places, Kept = kept };
+            using var others = new NativeArray<Pose>(standing, Allocator.TempJob);
+            var job = new CopyJob { Seats = hands, Held = places, Standing = others, Kept = kept };
             job.Run();
             places.CopyTo(held);
             return kept.Value;
@@ -174,9 +176,10 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
             places.CopyTo(held);
         }
 
-        // Where copies of a part on the ship go, in place of those it has. What hangs on it is not copied. False in the middle,
-        // where they would all be one, and where a new one has no room or is too deep in other clay.
-        internal static bool TryCopies(ShipBlueprint ship, int part, int count, out Pose[] copies)
+        // Where the copies go that are missing in the ring of a part on the ship, which comes first in it. Those that it has here stay,
+        // and its others are off the ship. What hangs on it is not copied. False in the middle, where they would all be one, and where
+        // a new one has no room or is too deep in other clay.
+        internal static bool TryCopies(ShipBlueprint ship, int part, Pose?[] ring, out Pose[] copies)
         {
             copies = null;
             var before = ship.Copies(part);
@@ -188,7 +191,8 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
             }
             var load = new ShipLoad(ship, part, carried.Where(each => !before.Contains(each)));
             var seat = Of(ship, load.Parts, attached, loose, others);
-            seat.Symmetry = new Symmetry { Count = count, Joins = true, Core = CoreLine.Ship };
+            var taken = Enumerable.Range(1, ring.Length - 1).Where(number => ring[number] != null).ToArray();
+            seat.Symmetry = new Symmetry { Count = ring.Length, Gaps = taken.Aggregate(0u, (gaps, number) => gaps | 1u << number), Joins = true, Core = CoreLine.Ship };
             var first = seat.Take(-math.up());
             var spot = first.Stance.Place;
             if (seat.Draw(ref first, ref spot))
@@ -202,12 +206,12 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
             bare._load.Pieces.Add(seat._load.Pieces[0]);
             // Only the part that is there may stay as deep as a turn has left it.
             bare._turned = default;
-            var seats = Enumerable.Repeat(bare, count).ToArray();
+            var seats = Enumerable.Repeat(bare, ring.Length - taken.Length).ToArray();
             seats[0] = seat;
-            var held = new Held[count];
+            var held = new Held[seats.Length];
             held[0] = first;
             // This one does not make way for them.
-            if (!TryCopy(seats, held) || math.any(held[0].Over != 0) || held.Skip(1).Any(copy => copy.Blocked))
+            if (!TryCopy(seats, held, Array.ConvertAll(taken, number => ring[number].Value)) || math.any(held[0].Over != 0) || held.Skip(1).Any(copy => copy.Blocked))
             {
                 return false;
             }
@@ -572,6 +576,7 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
         {
             [ReadOnly] internal NativeArray<HandSeat> Seats;
             internal NativeArray<Held> Held;
+            [ReadOnly] internal NativeArray<Pose> Standing;
             internal NativeReference<bool> Kept;
 
             // One after the other: of two copies that are too deep in each other only the later one does not fit.
@@ -586,6 +591,12 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
                 Held[0] = first;
                 var (ship, attached) = (Seats[0]._ground.Clay, Seats[0]._attached);
                 Seats[0].Keep(first, ref ship, ref attached);
+                foreach (var pose in Standing)
+                {
+                    var other = new Held { Pose = pose, OnClay = true, Image = float3x3.identity };
+                    Seats[^1].Judge(ref other, ship, attached);
+                    Seats[^1].Keep(other, ref ship, ref attached);
+                }
                 for (var i = 1; i < Seats.Length; i++)
                 {
                     var seat = Seats[i];

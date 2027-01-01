@@ -113,6 +113,7 @@ yard.noJoin = Esta peça não tem junções suaves
 yard.noCopies = Esta peça não tem cópias
 yard.remove = Remover
 yard.chooseFirst = Escolhe primeiro uma peça
+yard.tapFirst = Toca primeiro na peça da nave
 yard.undo = Anular
 yard.nothingToUndo = Nada para anular
 yard.reset = Limpar

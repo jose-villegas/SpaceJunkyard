@@ -113,6 +113,7 @@ yard.noJoin = Tässä osassa ei ole pehmeitä liitoksia
 yard.noCopies = Tällä osalla ei ole kopioita
 yard.remove = Poista
 yard.chooseFirst = Valitse ensin osa
+yard.tapFirst = Napauta ensin osaa aluksessa
 yard.undo = Kumoa
 yard.nothingToUndo = Ei kumottavaa
 yard.reset = Tyhjennä

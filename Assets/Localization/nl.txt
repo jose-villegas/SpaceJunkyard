@@ -113,6 +113,7 @@ yard.noJoin = Dit onderdeel heeft geen zachte overgangen
 yard.noCopies = Dit onderdeel heeft geen kopieën
 yard.remove = Verwijder
 yard.chooseFirst = Kies eerst een onderdeel
+yard.tapFirst = Tik eerst op het onderdeel op het schip
 yard.undo = Herstel
 yard.nothingToUndo = Niets ongedaan te maken
 yard.reset = Wissen

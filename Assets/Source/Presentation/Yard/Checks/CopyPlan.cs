@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using SpaceJunkyard.World.Ships;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace SpaceJunkyard.Presentation.Yard.Checks
@@ -9,8 +11,8 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
     // place for it, and all others go with what hangs on them. With the same count only the gaps are filled.
     internal sealed class CopyPlan
     {
-        // A copy this near to a place of the new ring has that place.
-        private const float Near = 0.1f;
+        // A copy this near to a place of the new ring has that place, in degrees.
+        private const float Near = 4;
 
         private readonly ShipBlueprint _ship;
         private readonly ShipPart _part;
@@ -38,39 +40,72 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
         internal static CopyPlan Of(ShipBlueprint ship, int part, int count)
         {
             var plan = new CopyPlan(ship, part);
-            if (count > 1 && !plan.Spread(count))
-            {
-                return null;
-            }
-            foreach (var copy in plan._copies.Where(copy => copy != plan._part && !plan.Others.Contains(copy)))
+            var ring = plan.Standing(count);
+            foreach (var copy in plan._copies.Where(copy => !ring.Contains(copy)))
             {
                 plan.Gone.UnionWith(Carried(plan.Left(), copy).Append(copy));
             }
-            return plan.Fits() ? plan : null;
+            if (!plan.Fill(ring))
+            {
+                return null;
+            }
+            plan.Others.AddRange(ring.Skip(1));
+            return plan;
         }
 
-        private bool Spread(int count)
+        // The new ring from the part on, with the copies that have their place already and null where one is missing.
+        private ShipPart[] Standing(int count)
         {
-            // What hangs on the copies must not be in the way of those themselves.
-            var bare = _copies.Where(copy => copy != _part).SelectMany(copy => Carried(_ship, copy)).ToHashSet();
-            var ship = With(_ship.Parts.Where(part => !bare.Contains(part)));
-            if (!HandSeat.TryCopies(ship, ship.Parts.IndexOf(_part), count, out var places))
+            var ring = new ShipPart[count];
+            ring[0] = _part;
+            for (var number = 1; number < count; number++)
+            {
+                var at = _copies.FindIndex(copy => !ring.Contains(copy) && Has(copy, number, count));
+                ring[number] = at < 0 ? null : _copies[at];
+            }
+            return ring;
+        }
+
+        // By the angle around the ship, as each one stands on clay of its own. In the same ring its number says it.
+        private bool Has(ShipPart copy, int number, int count)
+        {
+            if (count == _ring)
+            {
+                return _numbers[_copies.IndexOf(copy)] == number;
+            }
+            var line = CoreLine.Ship.At(_part.Position);
+            var off = line.Off(_part.Position);
+            off = count == 2 ? off * new float3(1, 1, -1) : math.rotate(new Symmetry { Count = count }.Round(line, number), off);
+            return Vector3.Angle(off, line.Off(copy.Position)) < Near;
+        }
+
+        // What hangs on the copies must not be in the way of those themselves, but new ones may be too deep in it.
+        private bool Fill(ShipPart[] ring)
+        {
+            var missing = ring.Count(part => part == null);
+            var left = Left();
+            if (missing == 0 || left.Parts.Count + missing > ShipBlueprint.MaxParts)
+            {
+                return missing == 0;
+            }
+            var hung = _copies.Where(copy => copy != _part).SelectMany(copy => Carried(_ship, copy)).ToHashSet();
+            var bare = With(_ship.Parts.Where(part => !hung.Contains(part)));
+            var standing = Array.ConvertAll(ring, part => part == null ? (Pose?)null : new Pose(part.Position, part.Rotation));
+            if (!HandSeat.TryCopies(bare, bare.Parts.IndexOf(_part), standing, out var places))
             {
                 return false;
             }
-            for (var i = 0; i < places.Length; i++)
+            foreach (var place in places)
             {
-                Others.Add(Standing(i + 1, count, places[i]) ?? New(places[i]));
+                var copy = New(place);
+                ring[Array.IndexOf(ring, null)] = copy;
+                left.Parts.Add(copy);
+                if (!HandSeat.HasRoom(left, left.Parts.Count - 1))
+                {
+                    return false;
+                }
             }
             return true;
-        }
-
-        // The copy that has this place already, or null.
-        private ShipPart Standing(int number, int count, Pose place)
-        {
-            return _copies.Where((copy, i) => copy != _part && !Others.Contains(copy) &&
-                    (count == _ring ? _numbers[i] == number : Vector3.Distance(copy.Position, place.position) < Near))
-                .FirstOrDefault();
         }
 
         private ShipPart New(Pose place)
@@ -78,21 +113,6 @@ namespace SpaceJunkyard.Presentation.Yard.Checks
             var copy = _part.Copy();
             (copy.Position, copy.Rotation) = (place.position, place.rotation);
             return copy;
-        }
-
-        // New ones may be too deep in what stays on the others.
-        private bool Fits()
-        {
-            var ship = Left();
-            foreach (var copy in Others.Where(copy => !_copies.Contains(copy)))
-            {
-                ship.Parts.Add(copy);
-                if (ship.Parts.Count > ShipBlueprint.MaxParts || !HandSeat.HasRoom(ship, ship.Parts.Count - 1))
-                {
-                    return false;
-                }
-            }
-            return true;
         }
 
         private ShipBlueprint Left()

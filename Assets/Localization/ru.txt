@@ -113,6 +113,7 @@ yard.noJoin = У этой детали нет мягких стыков
 yard.noCopies = У этой детали нет копий
 yard.remove = Убрать
 yard.chooseFirst = Сначала выбери деталь
+yard.tapFirst = Сначала нажми на деталь на корабле
 yard.undo = Отмена
 yard.nothingToUndo = Нечего отменять
 yard.reset = Сброс

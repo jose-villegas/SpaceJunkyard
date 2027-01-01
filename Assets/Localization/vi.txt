@@ -113,6 +113,7 @@ yard.noJoin = Bộ phận này không có mối nối mềm
 yard.noCopies = Bộ phận này không có bản sao
 yard.remove = Gỡ
 yard.chooseFirst = Hãy chọn một bộ phận trước
+yard.tapFirst = Hãy chạm vào bộ phận trên tàu trước
 yard.undo = Hoàn tác
 yard.nothingToUndo = Không có gì để hoàn tác
 yard.reset = Làm lại

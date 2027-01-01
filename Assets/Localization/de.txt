@@ -113,6 +113,7 @@ yard.noJoin = Dieses Teil hat keine weichen Übergänge
 yard.noCopies = Dieses Teil hat keine Kopien
 yard.remove = Entfernen
 yard.chooseFirst = Wähle zuerst ein Teil
+yard.tapFirst = Tippe zuerst auf das Teil am Schiff
 yard.undo = Zurück
 yard.nothingToUndo = Nichts rückgängig zu machen
 yard.reset = Leeren
