@@ -655,7 +655,7 @@ namespace SpaceJunkyard.Presentation.Flight
                 seat.FollowMark(view.Project(point));
             }
             // The ship goes on while it fades, and its wings open.
-            seat.Stop = Stop(seat);
+            seat.Stop = _burns[key].Aboard > 0 ? Stop(seat) : seat.Stop;
             _labels[key].PlaceInSpace(seat, presence);
         }
 

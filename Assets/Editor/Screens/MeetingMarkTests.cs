@@ -1,5 +1,6 @@
 using System.Collections;
 using NUnit.Framework;
+using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Flight;
 using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.Presentation.UI.Controls;
@@ -551,7 +552,6 @@ namespace SpaceJunkyard.Tests.Screens
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
             var bridge = FlightBridge;
-            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
             yield return PauseOnTheWay(bridge);
             var marks = Field<SpaceMarks>(Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight"), "_marks");
             var seats = Field<LabelSeat[]>(marks, "_seats");
@@ -569,7 +569,7 @@ namespace SpaceJunkyard.Tests.Screens
             RenderPipelineManager.beginCameraRendering += Measure;
             try
             {
-                yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 66, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
+                yield return UsePhone();
                 MeetingView.Zoom(0.01f);
                 // It flies in by the real clock, and on a fast machine the burn would be over first.
                 var away = 0f;
@@ -598,7 +598,6 @@ namespace SpaceJunkyard.Tests.Screens
                 RenderPipelineManager.beginCameraRendering -= Measure;
                 Time.captureDeltaTime = capture;
                 bridge.RequestSpeed(1);
-                LeaveFlightScreen(settings, null);
             }
 
             IEnumerator Fly(double left)
@@ -684,6 +683,16 @@ namespace SpaceJunkyard.Tests.Screens
             }
         }
 
+        // Until the test is over, however it ends.
+        private IEnumerator UsePhone()
+        {
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            _leavePhone = () => LeaveFlightScreen(settings, saved);
+            yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 66, 100), resources);
+        }
+
         // The engines can be off again before the label has got there.
         [UnityTest]
         public IEnumerator TheLabelOfABurnReachesTheShipAt120x([Values] bool arriving)
@@ -691,7 +700,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
             yield return PauseOnTheWay(FlightBridge);
-            yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 66, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
+            yield return UsePhone();
             var steps = new MarkSteps(_root.Q("space"));
             var key = arriving ? 1 : 2;
             var (ignition, cutoff) = steps.Burn(arriving);
@@ -791,7 +800,7 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return FlyWithOrbit(false);
-            yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 66, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
+            yield return UsePhone();
             var steps = new MarkSteps(_root.Q("space"));
             using var query = World.CreateEntityQuery(typeof(GarbageSpawnControl), typeof(StationId));
             using var stations = query.ToEntityArray(Unity.Collections.Allocator.Temp);
@@ -829,7 +838,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
             yield return PauseOnTheWay(FlightBridge);
-            yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 66, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
+            yield return UsePhone();
             var steps = new MarkSteps(_root.Q("space"));
             var ship = steps.Bridge.Selected;
             steps.Go(steps.Burn(false).Ignition + 1);
