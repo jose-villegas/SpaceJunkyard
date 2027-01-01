@@ -173,7 +173,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.AreSame(digits, hit.Face);
                 Assert.AreEqual(LabelSign.Flame, hit.First);
                 // Sample between ticks: advancing through a long wait can land just above a whole second.
-                var braking = MapTrip(-1.5);
+                var braking = MapTrip(-5.5);
                 prediction.Update(braking);
                 map.Show(braking.Orbit, braking.Flight, prediction, exposure, true);
                 Assert.IsFalse(panel.Q("arrival").ClassListContains("flying"), "The meeting has passed, though the engine is still on");
@@ -184,7 +184,6 @@ namespace SpaceJunkyard.Tests.Screens
                 prediction.Update(preparation);
                 map.Show(preparation.Orbit, preparation.Flight, prediction, exposure, true);
                 yield return LayoutSettles();
-                Assert.IsFalse(prediction.Bars);
                 Assert.IsTrue(Shown(panel.Q("map-burn")));
                 Assert.AreEqual("0:08", Figures(panel.Q("map-burn")));
             }
@@ -211,7 +210,7 @@ namespace SpaceJunkyard.Tests.Screens
             var anchor = World.GetComponentData<Collector>(ship).Target;
             var target = World.GetComponentData<GarbagePatch>(anchor).PocketOrbit(World.GetComponentData<Orbiter>(anchor));
             var flight = OrbitTransfer.Plan(orbit, target, mass, preparation: 6500);
-            AdvanceToMeeting(bridge, flight, 5999.5);
+            AdvanceToMeeting(bridge, flight, 5999.5 + flight.UntilArrival - flight.BurnWindows().z);
             var clock = _root.Q("map-clock");
             yield return TestClock.Trip(5, () => Shown(clock) && Figures(clock) == "100:00");
             yield return LayoutSettles();
@@ -654,7 +653,7 @@ namespace SpaceJunkyard.Tests.Screens
         private static TripSnapshot MapTrip(double remaining)
         {
             var trip = TripPredictionTests.Plan(26, 44, 1.48, 8, 61000);
-            TripPredictionTests.Step(ref trip, trip.Flight.UntilArrival - remaining);
+            TripPredictionTests.Step(ref trip, trip.Flight.BurnWindows().z - remaining);
             return trip;
         }
 

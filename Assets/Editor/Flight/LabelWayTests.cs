@@ -256,7 +256,7 @@ namespace SpaceJunkyard.Tests.Flight
             Assert.AreEqual(LabelSeat.DotEdge, Vector2.Distance(joined, at + new Vector2(5, 6)), Slack);
             Assert.Zero(dot, "The letters have a dot already");
 
-            // When the letters go, the end glides back to the edge of the ship.
+            // When the letters go, the end glides back to the place of the flame.
             labels[1].Point = At(at + new Vector2(200, 0));
             var last = joined;
             var before = 0f;
@@ -271,7 +271,7 @@ namespace SpaceJunkyard.Tests.Flight
                 Assert.Less(Vector2.Distance(last, end), 5, $"Frame {i}");
                 last = end;
             }
-            Assert.AreEqual(20, Vector2.Distance(last, at), Slack);
+            Assert.AreEqual(0, Vector2.Distance(last, at), Slack);
             Assert.AreEqual(1, before);
             Assert.IsFalse(_places.Moving);
 

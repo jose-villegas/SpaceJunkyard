@@ -10,7 +10,9 @@ using SpaceJunkyard.World.Dynamics.Orbiting;
 using SpaceJunkyard.World.Garbage;
 using SpaceJunkyard.World.Spacing;
 using Unity.Mathematics;
+using Unity.Transforms;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -207,7 +209,8 @@ namespace SpaceJunkyard.Tests.Screens
             yield return ZoomOutToMeeting();
             var map = _root.Q("map-clock");
             var space = _root.Q("space");
-            AdvanceToMeeting(bridge, World.GetComponentData<OrbitTransfer>(bridge.Selected), 599.5);
+            var flight = World.GetComponentData<OrbitTransfer>(bridge.Selected);
+            AdvanceToMeeting(bridge, flight, 599.5 + flight.UntilArrival - flight.BurnWindows().z);
             yield return TestClock.Trip(5, () => Figures(map) == "10:00");
             // A simulated second can take less real time than the drum turn after the jump.
             yield return Seconds(UiMotion.Long);
@@ -322,7 +325,8 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return TestClock.Trip(5, () => trip.Phase == TripPhase.Lost && !Shown(_root.Q("map-clock")));
                 Assert.IsFalse(note.Running);
                 Assert.IsTrue(current.enabled);
-                Assert.IsFalse(ring.enabled || shipPath.enabled || targetPath.enabled || Shown(_root.Q("map-burn")));
+                yield return Within(1, () => !ring.enabled);
+                Assert.IsFalse( shipPath.enabled || targetPath.enabled || Shown(_root.Q("map-burn")));
                 current.GetPropertyBlock(properties);
                 Assert.AreEqual(1, properties.GetFloat("_Strength"));
                 Assert.AreEqual(left, World.GetComponentData<OrbitTransfer>(ship).UntilArrival);
@@ -346,7 +350,8 @@ namespace SpaceJunkyard.Tests.Screens
         public IEnumerator OneClockIsSeenInEveryFrameWhileItJoinsAndLeavesTheTarget()
         {
             const float from = 300;
-            const float until = 6;
+            // Later the second ring opens, and the clock becomes its flame.
+            const float until = 25;
             const int frames = 150;
             yield return new EnterPlayMode();
             yield return FlyWithOrbit();
@@ -538,6 +543,205 @@ namespace SpaceJunkyard.Tests.Screens
             }
         }
 
+        // As painted, against the place in space through the camera that draws this very frame.
+        [UnityTest]
+        public IEnumerator EveryLineEndsOnItsPlaceInEveryDrawnFrame()
+        {
+            const float within = 0.5f;
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit();
+            var bridge = FlightBridge;
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            yield return PauseOnTheWay(bridge);
+            var marks = Field<SpaceMarks>(Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight"), "_marks");
+            var seats = Field<LabelSeat[]>(marks, "_seats");
+            var presence = Field<LabelPresence[]>(marks, "_presence");
+            var space = _root.Q("space");
+            var ship = bridge.Selected;
+            var (first, second) = (Field<MeetingRing>(marks, "_first"), Field<MeetingRing>(marks, "_second"));
+            var burns = Field<SpaceMarks.BurnLabel[]>(marks, "_burns");
+            var ends = new (Vector2 Mark, Vector2 End, bool OnPlace, float Aboard, float Presence, float Ink)[seats.Length];
+            var (waiting, burning, fading) = (0, 0, 0);
+            string wrong = null;
+            var capture = Time.captureDeltaTime;
+            space.generateVisualContent += Paint;
+            RenderPipelineManager.beginCameraRendering += Measure;
+            try
+            {
+                yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 66, 100), GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement);
+                MeetingView.Zoom(0.01f);
+                var flight = World.GetComponentData<OrbitTransfer>(ship);
+                Time.captureDeltaTime = 1f / 60;
+                bridge.RequestSpeed(20);
+                yield return Fly(flight.UntilArrival - flight.UntilBurn + 5);
+                yield return Fly(5);
+                Assert.IsNull(wrong);
+                Assert.Greater(Mathf.Min(waiting, burning, fading), 3, $"Before the burn {waiting}, at the ship {burning}, fading {fading}");
+            }
+            finally
+            {
+                space.generateVisualContent -= Paint;
+                RenderPipelineManager.beginCameraRendering -= Measure;
+                Time.captureDeltaTime = capture;
+                bridge.RequestSpeed(1);
+                LeaveFlightScreen(settings, null);
+            }
+
+            IEnumerator Fly(double left)
+            {
+                AdvanceToMeeting(bridge, World.GetComponentData<OrbitTransfer>(ship), left);
+                for (var i = 0; i < 60; i++)
+                {
+                    MeetingView.Turn(Vector2.right * (0.7f / ViewHands.DegreesPerPoint));
+                    yield return null;
+                }
+            }
+
+            void Paint(MeshGenerationContext context)
+            {
+                for (var key = 0; key < ends.Length; key++)
+                {
+                    var seat = seats[key];
+                    var end = seat.LineEnd(false, 1, out _);
+                    ends[key] = (new Vector2(seat.Mark.X, seat.Mark.Y), new Vector2(end.X, end.Y),
+                        seat.LettersShare == 0 && seat.Stop == 0, burns[key].Aboard, presence[key].Amount,
+                        seat.Arrow ? 0 : presence[key].Amount * seat.Opacity);
+                }
+            }
+
+            void Measure(ScriptableRenderContext context, Camera eye)
+            {
+                var trip = bridge.Trip;
+                if (eye != Camera.main || !trip.Active)
+                {
+                    return;
+                }
+                var planet = World.GetComponentData<LocalToWorld>(World.GetComponentData<OrbiterPoint>(ship).Body).Position;
+                var (pe, ap) = MapApsis.Ends(bridge.Exposure.Path);
+                Check(0, trip.Target.Local);
+                CheckBurn(1, second, trip.Meeting.Local, trip.MeetingSeconds > 0);
+                CheckBurn(2, first, trip.Departure, trip.UntilBurn > 0);
+                Check(3, new float3(pe.x, 0, -pe.y));
+                Check(4, new float3(ap.x, 0, -ap.y));
+
+                // At its ring, on the way over, or at the ship.
+                void CheckBurn(int key, MeetingRing ring, float3 place, bool waits)
+                {
+                    var aboard = ends[key].Aboard;
+                    if (aboard > 0 || waits)
+                    {
+                        Check(key, waits ? place : math.lerp(ring.Place, trip.Ship.Local, Mathf.SmoothStep(0, 1, aboard)));
+                    }
+                }
+
+                void Check(int key, float3 local)
+                {
+                    var (mark, end, onPlace, aboard, shown, ink) = ends[key];
+                    if (ink <= 0)
+                    {
+                        return;
+                    }
+                    var view = eye.WorldToViewportPoint(planet + local);
+                    if (view.z <= 0)
+                    {
+                        // After a jump in time a label can fade whose place is behind the camera now.
+                        return;
+                    }
+                    var place = space.WorldToLocal(new Vector2(view.x, 1 - view.y) * space.panel.visualTree.layout.size);
+                    // The target's line ends at its corners, that of Pe and Ap at the edge of their dot, and so does one with their letters.
+                    // That of a flame ends at the edge of its open ring, and then of the ship.
+                    var burn = key is 1 or 2;
+                    var named = burn && onPlace;
+                    var off = Vector2.Distance(named ? end : mark, place);
+                    if (off > within)
+                    {
+                        wrong ??= $"Label {key} is {off:F1} points off, {trip.Phase}, shown {shown:F2}, {trip.UntilBurn:F1} s before the burn, {trip.ToCutoff:F1} s to its end";
+                    }
+                    if (burn)
+                    {
+                        waiting += aboard == 0 ? 1 : 0;
+                        burning += aboard > 0 && trip.ToCutoff > 0 ? 1 : 0;
+                        fading += aboard > 0 && shown < 1 && trip.ToCutoff <= 0 ? 1 : 0;
+                        if (aboard == 1 && Vector2.Distance(end, mark) < 6)
+                        {
+                            wrong ??= $"The line of label {key} lies on the ship";
+                        }
+                    }
+                }
+            }
+        }
+
+        // On a ship that has really been sent. Time only jumps, so nothing plans the trip anew.
+        [UnityTest]
+        public IEnumerator TheRingsFollowTheStagesOfAShipThatWasSent()
+        {
+            yield return new EnterPlayMode();
+            yield return FlyWithOrbit();
+            var bridge = FlightBridge;
+            Assert.AreEqual(FlightStage.Orbit, bridge.Flight.Stage);
+            yield return PauseOnTheWay(bridge);
+            Assert.That(bridge.Flight.Stage, Is.InRange(FlightStage.Wait, FlightStage.PrepareDeparture));
+            var marks = Field<SpaceMarks>(Field<FlightCamera>(Object.FindAnyObjectByType<SalvageHud>(), "_flight"), "_marks");
+            var (first, second) = (Field<MeetingRing>(marks, "_first"), Field<MeetingRing>(marks, "_second"));
+            var ship = bridge.Selected;
+            var plan = World.GetComponentData<OrbitTransfer>(ship);
+            var start = (World.GetComponentData<Orbiter>(ship), World.GetComponentData<Orbiter>(World.GetComponentData<Collector>(ship).Target));
+            var (departure, arrival) = (plan.UntilArrival - plan.BurnWindows().x, 4f);
+            try
+            {
+                yield return Within(2, () => second.Visible && !second.Opening);
+                yield return At(departure - 3.5);
+                Assert.AreEqual(FlightStage.Departure, bridge.Flight.Stage);
+                yield return Within(1, () => first.Opened == 1);
+                Assert.IsFalse(second.Opening);
+
+                // From the first burn back to none: it closes, and does not go as if the ship had come.
+                World.SetComponentData(ship, plan.StopWaiting());
+                yield return Gone(first, false);
+                Assert.AreEqual(FlightStage.Orbit, bridge.Flight.Stage);
+
+                // One step over the middle of the burn.
+                yield return At(departure - 3.5);
+                yield return Within(1, () => first.Opened == 1);
+                yield return At(departure - 100);
+                Assert.AreEqual(FlightStage.Coast, bridge.Flight.Stage);
+                yield return Gone(first, true);
+                yield return At(arrival + 0.5);
+                Assert.AreEqual(FlightStage.PrepareArrival, bridge.Flight.Stage);
+                yield return Within(3, () => second.Opened == 1);
+
+                // And over all that is left of the trip.
+                yield return At(-10);
+                Assert.AreEqual((FlightStage.Orbit, TripPhase.Arrived), (bridge.Flight.Stage, bridge.Trip.Phase));
+                yield return Gone(second, true);
+                Assert.IsFalse(first.Visible);
+            }
+            finally
+            {
+                bridge.RequestPause(false);
+            }
+
+            IEnumerator At(double left)
+            {
+                World.SetComponentData(ship, start.Item1);
+                World.SetComponentData(World.GetComponentData<Collector>(ship).Target, start.Item2);
+                AdvanceToMeeting(bridge, plan, left);
+                yield return null;
+                yield return null;
+            }
+
+            IEnumerator Gone(MeetingRing ring, bool widens)
+            {
+                var wide = false;
+                yield return Within(1, () =>
+                {
+                    wide |= Field<float>(ring, "_leaving") > 0;
+                    return !ring.Visible;
+                });
+                Assert.AreEqual(widens, wide);
+            }
+        }
+
         private IEnumerator PauseOnTheWay(SalvageHudSystem bridge)
         {
             yield return TestClock.Trip(60, () => bridge.Can(OrderAction.Collect));
@@ -557,7 +761,7 @@ namespace SpaceJunkyard.Tests.Screens
 
         private static bool CheckClockFrame(SalvageHudSystem bridge, VisualElement map, VisualElement space, ref int previous)
         {
-            var seconds = (int)math.ceil(bridge.Trip.UntilMeeting);
+            var seconds = bridge.Trip.MeetingSeconds;
             Assert.Greater(seconds, 0);
             Assert.LessOrEqual(seconds, previous);
             previous = seconds;

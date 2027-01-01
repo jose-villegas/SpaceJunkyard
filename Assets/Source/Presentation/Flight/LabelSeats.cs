@@ -29,8 +29,8 @@ namespace SpaceJunkyard.Presentation.Flight
         internal const float CornerStroke = 4;
         // The line of Pe or Ap ends here, at the edge of their dot.
         internal const float DotEdge = 2;
-        // Outside the rim of the ignition bars, with room for the dot of the line.
-        internal const float BurnEdge = 12;
+        // So far from its point the line of a flame has lost its dot.
+        private const float DotGone = 6;
         internal int Key;
         internal LabelSign First;
         internal LabelSign Second;
@@ -44,6 +44,8 @@ namespace SpaceJunkyard.Presentation.Flight
         // The point of the Pe or Ap that a flame has taken, and how far its line has moved over to it.
         internal Vector2 Letters;
         internal float LettersShare;
+        // How far from its point the line of a flame ends: nothing in a closed ring, then at the edge of an open one or of the ship.
+        internal float Stop;
         internal LabelBox Box;
 
         internal readonly bool IsClock => First == LabelSign.Timer || Second == LabelSign.Timer;
@@ -88,9 +90,10 @@ namespace SpaceJunkyard.Presentation.Flight
         // Where the line is drawn to, and how much of its dot it has there. Pe and Ap are dots already.
         internal readonly Vector2 LineEnd(bool corners, float markScale, out float dot)
         {
-            var own = LeaderEnd(corners, markScale);
+            var flame = First == LabelSign.Flame || Second == LabelSign.Flame;
+            var own = flame ? Towards(Stop) : LeaderEnd(corners, markScale);
             var letters = !IsClock && Second == LabelSign.None && (First == LabelSign.Pe || First == LabelSign.Ap);
-            dot = letters ? 0 : 1 - LettersShare;
+            dot = letters ? 0 : (1 - LettersShare) * Math.Max(0, 1 - Stop / DotGone);
             if (LettersShare == 0)
             {
                 return own;
@@ -99,6 +102,12 @@ namespace SpaceJunkyard.Presentation.Flight
             other.Mark = Letters;
             other.Radius = DotEdge;
             return Vector2.Lerp(own, other.LeaderEnd(false, markScale), LettersShare);
+        }
+
+        private readonly Vector2 Towards(float stop)
+        {
+            var line = Bead - Mark;
+            return line.Length() > stop ? Mark + stop / Math.Max(stop, line.Length()) * line : Bead;
         }
 
         internal readonly LabelNumber Kind
@@ -751,9 +760,9 @@ namespace SpaceJunkyard.Presentation.Flight
                 {
                     continue;
                 }
-                // At the ship the line of the flame comes from beyond the hull. That is no reason for others to stay away from it.
+                // At the ship the label of the flame stays beyond the hull. That is no reason for others to keep away from it.
                 var others = mark.Candidate.Sign == LabelSign.Flame && mark.Candidate.Key != seat.Key;
-                var space = (others ? Math.Min(mark.Seat.Radius, LabelSeat.BurnEdge) : mark.Seat.Radius) + LabelCircle.Gap;
+                var space = (others ? Math.Min(mark.Seat.Radius, MeetingRing.Edge) : mark.Seat.Radius) + LabelCircle.Gap;
                 var delta = Vector2.Max(Vector2.Zero, Vector2.Abs(seat.Box.Center - mark.Seat.Mark) - seat.Box.Half);
                 if (delta.LengthSquared() < space * space || mark.Candidate.MayPoint && mark.Candidate.Key != seat.Key &&
                     new LabelBox(mark.Seat.Mark, new Vector2(2 * space)).Crosses(start, stop, 0))

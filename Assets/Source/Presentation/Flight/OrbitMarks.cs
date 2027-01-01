@@ -210,11 +210,11 @@ namespace SpaceJunkyard.Presentation.Flight
             }
         }
 
-        internal static void Direction(Painter2D pen, OrbitColors colors, Vector2 at, Vector2 forward, bool bar, float size,
+        internal static void Direction(Painter2D pen, OrbitColors colors, Vector2 at, Vector2 forward, float size,
             bool covered = false)
         {
             var across = new Vector2(-forward.y, forward.x) * size;
-            var back = bar ? at : at - forward * size;
+            var back = at - forward * size;
             pen.lineCap = LineCap.Round;
             pen.lineJoin = LineJoin.Round;
             for (var pass = 0; pass < 2; pass++)
@@ -223,10 +223,7 @@ namespace SpaceJunkyard.Presentation.Flight
                 pen.lineWidth = size * 0.42f + (pass == 0 ? 2 : 0);
                 pen.BeginPath();
                 pen.MoveTo(back + across);
-                if (!bar)
-                {
-                    pen.LineTo(at);
-                }
+                pen.LineTo(at);
                 pen.LineTo(back - across);
                 pen.Stroke();
             }
