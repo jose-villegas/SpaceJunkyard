@@ -189,6 +189,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.AreEqual(kinds.Length, options.Query<Button>(className: "filter-choice").ToList().Count);
                 Press("filter-" + kinds[Mathf.Min(i, kinds.Length - 1)].ToString().ToLowerInvariant());
                 yield return Rested();
+                yield return PressesRest();
                 Assert.IsFalse(Shown(options));
                 AssertFilterButton(kind);
                 CollectionAssert.AreEqual(kind == PartKind.None ? Array.Empty<string>() : new[] { "filter-" + kind.ToString().ToLowerInvariant() },
@@ -459,6 +460,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return null;
             Press("filter-beam");
             yield return Rested();
+            yield return PressesRest();
             Assert.AreEqual(1, Cards().Count(Shown));
             AssertFilterButton(PartKind.Beam);
             Press("launch");
@@ -547,7 +549,8 @@ namespace SpaceJunkyard.Tests.Screens
         // Pressed clay is flatter and wider than it lies.
         private IEnumerator PressesRest()
         {
-            yield return Within(5, () => _root.Query<Button>().ToList().All(button => button.style.scale.keyword == StyleKeyword.Null));
+            var clay = _root.Query<Button>().ToList().Concat<VisualElement>(_root.Query(className: Presses.FaceClass).ToList()).ToList();
+            yield return Within(5, () => clay.All(each => each.style.scale.keyword == StyleKeyword.Null));
         }
 
         // Inside the panel of parts, and clear of everything else in it and beside it.

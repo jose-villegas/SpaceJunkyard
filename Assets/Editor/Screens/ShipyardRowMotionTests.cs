@@ -149,12 +149,14 @@ namespace SpaceJunkyard.Tests.Screens
                     Assert.IsEmpty(Chosen(), $"{end}: nothing was chosen");
                     Press("parts-filter");
                     yield return Rested();
+                    yield return PressesRest();
                     AssertFilterButton(PartKind.None);
                 }
                 yield return ShowFirst("parts-filter", slot);
                 Assert.AreNotEqual(StyleKeyword.Null, _root.Q("filter-options").style.opacity.keyword, "On their way");
                 Tap(Box(slot).max - Vector2.one * 4);
                 yield return Rested();
+                yield return PressesRest();
                 AssertFilterButton(PartKind.Tanks);
                 Assert.AreEqual(1, Count());
             }
