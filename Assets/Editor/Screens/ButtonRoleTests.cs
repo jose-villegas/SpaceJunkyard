@@ -199,10 +199,11 @@ namespace SpaceJunkyard.Tests.Screens
         private static IEnumerator Locks(VisualElement root, string where)
         {
             yield return Dims(root, 1);
-            // Read the painted faces, signs and row lumps, rather than UI Toolkit's internal text elements.
-            var parts = Faces(root).Where(Shown).Select(FaceOf)
-                .SelectMany(face => new[] { face, face.Q(className: "sign") })
-                .Concat(root.Query(className: "choice-lump").ToList()).Where(part => part != null && Shown(part)).Distinct().ToList();
+            // Some button roles change the ink of idle dots under a covered screen. Those dots draw nothing.
+            // Keep every label, icon, face and visible dot in the comparison.
+            var parts = root.Query<Button>().ToList().SelectMany(button => button.Query<VisualElement>().ToList())
+                .Concat(root.Query(className: "choice-lump").ToList()).Distinct()
+                .Where(part => !part.ClassListContains("dot") || Shown(part) && part.parent.resolvedStyle.opacity > 0).ToList();
             var before = parts.Select(Colours).ToList();
             var seen = parts.Select(part => part.resolvedStyle.opacity).ToList();
             ButtonLock.Set(root, false);
@@ -210,7 +211,8 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(PaletteTests.Covered, root.resolvedStyle.opacity, 0.01f, $"{where} dims as one");
             for (var i = 0; i < parts.Count; i++)
             {
-                AssertSame(before[i], Colours(parts[i]), $"{where}, covered: {parts[i].name}");
+                var part = parts[i];
+                AssertSame(before[i], Colours(part), $"{where}, covered: {part.name} [{string.Join(", ", part.GetClasses())}]");
                 Assert.IsTrue(parts[i] is not Button || Mathf.Abs(parts[i].resolvedStyle.opacity - seen[i]) < 0.01f, $"{where}: {parts[i].name} dims twice");
             }
             AssertLooks(root, $"{where}, covered");
