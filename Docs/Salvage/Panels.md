@@ -18,7 +18,7 @@ flowchart TB
 |---|---|
 | **Everything together** | `SalvageHud`, with `SalvageHud.Refusals.cs` for reasons and `SalvageHudSaves.cs` for saving on the way out |
 | **Money**, top left | `SalvageHud`, `NumberDrum` |
-| **Ship**, bottom left | `ShipFrame`: `PanelHead`, `ShipCommands`, `ShipReadings`, `StationList` |
+| **Ship**, bottom left | `ShipFrame`: `PanelHead`, `ShipCommands`, `ShipReadings`, `StationList`, `PanelSlide` |
 | **Messages** above it | `ShipMessages`, `MessageList` |
 | **Time**, top right | `TimeControls` |
 | **Map** below it | `MapFrame`: `OrbitMap` and `MapStations` |
@@ -28,9 +28,12 @@ flowchart TB
 
 ## Room on the screen
 
-- **Every panel shrinks to its icon,** and the icon is what opens it (`IconToggle`). It never moves. The ship has a size in between: a line with the commands.
+- **Every panel shrinks to its icon,** and the icon is what opens it (`IconToggle`). It never moves. The ship has a size in between: a line with the four commands, and above them a tab with its picture, its name and what it does. The commands have the same places for every ship and state.
+- **The tab depends on the screen alone,** never on words. It runs from the rocket to the end of the panel. A long name ends in dots. What the ship does gets smaller letters instead, down to 11 points, and to 9 only on screens narrower than 530.
+- **From one size to the next the clay slides** for 0.2 seconds (`PanelSlide`), with tab and picture, and turns round from where it is. Every curve of its edge keeps the panel's radius on the way. At rest nothing of that runs, and with less motion it is there at once.
+- **A switch between two pages fills its row** up to the icon. A groove means choose one, and what acts at once lies on the panel itself.
 - **The choice is kept between games,** apart for small screens, which are narrower than 1,000 or lower than 560 points. Which page a panel is on (`PanelFrame`) is the same on every screen.
-- **Three widths:** 206 points on screens narrower than 530, 276 on large ones, 236 in between.
+- **One width for each side:** 206 points on screens narrower than 530, 276 on large ones, 236 in between. The left side has 224 on those in between that are narrower than 600 or lower than 320 (`PanelFrame.LeftSide`).
 - **Whoever came last has the room.** On a small phone an open ship panel becomes a line while there is a message, and a tap on the rocket brings it back (`ShipRoom`). Map and fleet share the right side in the same way (`FleetControls.MakeRoom`).
 - **Giving way changes no choice.** `IconToggle.GiveWay` keeps what the player had chosen.
 - **An open list of stations is never taken away.** Messages wait.
@@ -55,6 +58,7 @@ A command opens a list and sends nobody. The arrow of a row sends the ship.
 
 - **One limit for all:** `RunningLow` calls fuel low from 20 % down. Energy is low from 20 % until it is back at 30 %, but only while work waits for it, as every long shadow drains the battery. A ship that has too little for its trip is short at any level.
 - **Badges** come from `FleetShip.State`, for the rocket and the fleet alike: energy first, then fuel, then what the ship is doing. The fleet's icon shows the worst of the ships that are not in view.
+- **The list of messages knows its height before the layout,** from its lines (`MessageList.Content`). A height read from the layout is rounded to pixels by where the list is, which would follow from it again, without end.
 - **Messages** leave after 3 seconds and 0.06 for each letter, twice that for warnings and errors, in real time (`MessageTime`). Their reason still counts on the speech bubble.
 - **What the open panel says already** is not said again as a message.
 
@@ -82,10 +86,17 @@ Flight, map and yard use the same pointer and circular motion (`LabelPointerInk`
 
 **The line closes on a small dot,** 3.2 points wide inside its dark rim. Only at Pe and Ap, which are dots already, does it add none: there the line has a round end that reaches 0.6 points past the edge of their dot, so it closes without a gap where the dot is dark. The line of a flame that has taken their letters ends there too, and its own dot shrinks away on the way. Line and dot are one outline, so they fade without a seam.
 
+**In flight a label stays near its point,** also while the own ship covers that point (`LabelSeats.Search`):
+
+- **It turns to free sky around its point.** With none at its usual distance, about 50 points from the target and 40 from the ring, it rests over the ship there instead of going farther out. It goes back once there are 12 points of sky more than it needs, so it does not go to and fro at the edge.
+- **The ship counts as the square around its ball** (`ShipExtent`). A turn does not change that, and a wing that sweeps past hardly does, so they move no label.
+- **Panels and other labels are never covered.** Where they are in the way, it goes up to 34 points farther out. Only squeezed between them, the label of the target or the ring goes on, up to 165 points. It glides back in once there has been room nearer to its point for 0.3 seconds.
+- **The arrow is for a target beyond the edge or under a panel,** and for one so squeezed between panels that no place is left.
+
 **In flight a label does not turn across one that ranks before it** (`LabelSeats`, in the order target, clock, burn, Pe, Ap):
 
-- **It stays or turns where the way is free.** If the short way round is not, it takes the other one, which also has to be free of ships and panels. Where a label ranking before it moves in and they already overlap, it may turn out of the overlap.
-- **With no way free it first looks up to 56 points farther out,** then fades out, changes its place unseen and fades in, 0.15 seconds each.
+- **It stays or turns where the way is free.** If the short way round is not, it takes the other one, which also has to be free of panels. Where a label ranking before it moves in and they already overlap, it may turn out of the overlap.
+- **With no way free it first looks up to 34 points farther out,** then fades out, changes its place unseen and fades in, 0.15 seconds each.
 - **One clock is shown while a trip is counted.** It joins the target as soon as the meeting point is within 6 points of the corners, or of the arrow of a target beyond the edge, because no line could end there without crossing them. It leaves again 4 points farther out. The label that takes over has the clock from the same frame on. It is missing in two cases: for a moment in the middle of a fade over, and while a target squeezed between panels has no room for it. The map still counts.
 
 Flight labels and numbers on the map plot shrink evenly toward their beads and fade with their marks over 0.15 seconds (`LabelPresence`). In flight a departing label still follows its point while it can be projected, but frees its seat and stops accepting taps immediately. At the edge the target keeps its label while the corners and arrow trade places; a four-point return margin prevents flicker. With reduced motion, only opacity changes as a label comes or goes.
@@ -118,12 +129,13 @@ Flight labels and numbers on the map plot shrink evenly toward their beads and f
 | Change | File |
 |---|---|
 | Sizes and pages of the ship panel | `ShipFrameTests.cs` |
+| Its tab, its width and its slide | `ShipRowTests.cs`, `FaceShapeTests.cs`, `PanelHeadTests.cs` |
 | Lists of stations | `StationListTests.cs`, `PlaceRowsTests.cs`, `MapFrameTests.cs` |
 | Reasons for grey buttons | `FlightRefusalTests.cs` |
 | Messages, low fuel and energy | `MessageListTests.cs`, `MessageTimeTests.cs`, `LowPulseTests.cs` |
 | Fleet | `FleetListTests.cs`, `ShipyardFleetTests.cs` |
 | Paths and numbers of the map | `TripPredictionTests.cs`, `OrbitBeadTests.cs`, `OrbitBeadPanelTests.cs` |
-| Ring, corners, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `TargetCornerTests.cs`, `LabelSeatsTests.cs`, `LabelWayTests.cs`, `LabelTapTests.cs` |
+| Ring, corners, dots and labels in space | `SpaceMarkTests.cs`, `MeetingMarkTests.cs`, `TargetCornerTests.cs`, `LabelSeatsTests.cs`, `LabelWayTests.cs`, `LabelOverShipTests.cs`, `LabelTapTests.cs` |
 | View and hands | `FlightViewTests.cs`, `FlightTurnTests.cs`, `FlightLookTests.cs`, `FlightZoomLimitTests.cs` |
 | Whether all of it fits | `FlightPanelTests.cs`, `PhoneSizeTests.cs` |
 

@@ -154,6 +154,7 @@ namespace SpaceJunkyard.Tests.Screens
                 bridge.RequestPause(true);
                 yield return Within(5, () => bridge.Paused);
                 yield return null;
+                Assert.AreEqual((TripPhase.Waiting, FlightStage.Orbit), (bridge.Trip.Phase, bridge.Flight.Stage), "A way that is only looked at");
                 var station = World.GetComponentData<GarbageSpawnControl>(anchor).Station;
                 var place = World.GetComponentData<LocalToWorld>(station).Value;
                 var box = World.GetComponentData<RenderBounds>(station).Value;
@@ -210,6 +211,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return null;
                 Assert.IsTrue(bridge.Trip.Approaching, "Just before they meet");
                 var (depth, radius, open) = (Before(), Field<float>(marks, "_radius"), 0f);
+                var closed = radius;
                 yield return TestClock.Trip(10, () =>
                 {
                     var (now, wide) = (Before(), Field<float>(marks, "_radius"));
@@ -226,7 +228,7 @@ namespace SpaceJunkyard.Tests.Screens
                 });
                 var clearance = Field<float>(marks, "_clearance");
                 Assert.AreEqual(Mathf.Max(12, clearance + 4), radius, 0.1f, "Outside the ship");
-                Assert.LessOrEqual(open, 0.3f * Mathf.Abs(radius - 14) + 1, "It opens little by little");
+                Assert.LessOrEqual(open, 0.3f * Mathf.Abs(radius - closed) + 1, "It opens little by little");
                 yield return Seconds(0.5f);
                 CheckLight("Around the ship");
 

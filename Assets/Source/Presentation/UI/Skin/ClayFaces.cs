@@ -11,6 +11,8 @@ namespace SpaceJunkyard.Presentation.UI.Skin
     internal sealed class ClayFaces : IDisposable
     {
         private static readonly ConditionalWeakTable<VisualElement, ClayFace> Faces = new();
+        // Of clay with a tab, also before its element has a face.
+        private static readonly ConditionalWeakTable<VisualElement, StrongBox<FaceShape?>> Shapes = new();
         // Where the pictures of a screen are kept.
         private static readonly ConditionalWeakTable<VisualElement, FacePictures.Album> Albums = new();
 
@@ -66,6 +68,21 @@ namespace SpaceJunkyard.Presentation.UI.Skin
             {
                 clay.Stretch(scale);
             }
+        }
+
+        // Null for clay without a tab.
+        internal static void Shape(VisualElement element, FaceShape? shape)
+        {
+            Shapes.GetOrCreateValue(element).Value = shape;
+            if (Faces.TryGetValue(element, out var clay))
+            {
+                clay.Shape(shape);
+            }
+        }
+
+        internal static FaceShape? ShapeOf(VisualElement element)
+        {
+            return Shapes.TryGetValue(element, out var shape) ? shape.Value : null;
         }
 
         // Null for what lies on no screen, or on one that is gone.
