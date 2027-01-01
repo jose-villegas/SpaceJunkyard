@@ -49,6 +49,7 @@
 }
 #sign-position .waiting-dots {
     top: 27px;
+    transition-duration: 0s;
 }
 #sign-position .dot {
     background-color: var(--work-ink);

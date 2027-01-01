@@ -96,6 +96,7 @@ namespace SpaceJunkyard.Tests.Menu
                 Assert.IsTrue(File.Exists(draft.DraftPath), "The badge confirms a stored design.");
                 now = 5.5;
                 yield return Capture("saving-check-in-the-yard", overlay);
+                Assert.AreEqual(0, root.Q<WaitingDots>().resolvedStyle.opacity, 0.01f, "The dots have left the check on its own.");
             }
             finally
             {
