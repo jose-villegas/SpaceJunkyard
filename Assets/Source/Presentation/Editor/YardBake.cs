@@ -309,7 +309,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 KeepPicture(images, checkpoint, source, name, picture.Color);
                 KeepPicture(images, checkpoint, source, Lamp, picture.Key);
                 tiles?.Clear(picture.TileCount);
-                Debug.Log($"{name} baked at {timer.Elapsed.TotalSeconds:F1}s.");
+                Debug.Log($"{name} baked at {timer.Elapsed.TotalSeconds:F1}s. The bright-dot limiter took {picture.Lost:P3} of its light.");
             }
         }
 

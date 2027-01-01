@@ -1,6 +1,7 @@
 #pragma kernel Clear
 #pragma kernel Once
 #pragma kernel Clay
+#pragma kernel Back
 #pragma only_renderers dx12
 #pragma use_dxc dx12
 #pragma require inlineraytracing
@@ -28,6 +29,25 @@ void Clear(uint3 lane : SV_DispatchThreadID)
     uint seed = laneSeed(lane.x);
     float3 way = around(float3(0, 0, 1), 1 - 2 * roll(seed), 6.2831853 * roll(seed));
     results[lane.x] = float4(way, clearAir(probe, way, probeFar));
+}
+
+// A place on a ray in any direction, found by the dust before it: by how much that misses, the same as a distance, and the place.
+[numthreads(64, 1, 1)]
+void Back(uint3 lane : SV_DispatchThreadID)
+{
+    uint seed = laneSeed(lane.x);
+    float4 worst = 0;
+    for (uint i = 0; i < probeRuns; ++i)
+    {
+        Span span = spanOf(probe, around(float3(0, 0, 1), 1 - 2 * roll(seed), 6.2831853 * roll(seed)), probeNear, probeFar);
+        float share = roll(seed);
+        if (!inAir(span)) continue;
+        float way = share * airWay(span, span.far), t = afterWay(span, way), miss = abs(airWay(span, t) - way), thick = dust(span, t);
+        if (miss > worst.x) worst.xz = float2(miss, t);
+        if (thick > .01) worst.y = max(worst.y, miss / thick);
+        worst.w += 1;
+    }
+    results[lane.x] = worst;
 }
 
 // The light that reaches the probe after it was scattered once. w is the share of flights that end in the air.

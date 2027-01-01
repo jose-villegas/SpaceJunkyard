@@ -138,15 +138,38 @@ namespace SpaceJunkyard.Tests.Yard
             }
         }
 
-        // What does not come back from a thin sheet of white clay has gone through it.
+        // A thin sheet of white clay loses nothing. How much comes back and how much goes through is known from the exact equation
+        // for light that scatters evenly between two open sides, here for 0.83, 2.5 and 6.7 mean free paths.
         [Test]
-        public void WhiteClayLosesNothing()
+        public void WhiteClaySplitsTheLightAsTheoryDoes()
         {
-            var light = LeavesClay(new float3(6, 0.1f, 6), new float3(0.12f, 0.04f, 0.015f), 1, 4);
-            Assert.Less(math.cmax(math.abs(light - 1)), 0.04f);
+            float3 size = new(6, 0.1f, 6), path = new(0.12f, 0.04f, 0.015f), through = new(0.5955f, 0.3402f, 0.1649f);
+            var all = LeavesClay(size, path, 1, Runs);
+            var back = LeavesClay(size, path, 1, Runs, true);
+            Assert.Less(math.cmax(math.abs(back - (1 - through))), 0.015f, $"Comes back: {back}");
+            Assert.Less(math.cmax(math.abs(all - back - through)), 0.015f, $"Goes through: {all - back}");
         }
 
-        private float3 LeavesClay(float3 size, float3 path, float3 paint, int runs)
+        // The place that so much dust lies before, through both fades at the size of the hall: from beside the ship and from far out.
+        [TestCase(-6f, 1.6f, 0.3f)]
+        [TestCase(-40f, 20f, -30f)]
+        [TestCase(12f, -7f, 9f)]
+        public void TheWayThroughTheFadesIsFoundAgain(float x, float y, float z)
+        {
+            var shader = Copy(AskPath);
+            YardPictureBake.SetMedia(shader, new YardMedia(new float3(-90, -8.2f, -85), new float3(30.5f, 66, 24.5f), 0, 0.006f, 0.00067f, Forward, default,
+                new float2(9.74f, 23.74f), 6), 0, false);
+            shader.SetVector("probe", new Vector4(x, y, z, 0));
+            shader.SetFloat("probeNear", 0);
+            shader.SetFloat("probeFar", 1000);
+            shader.SetInt("probeRuns", Runs);
+            var answers = Ask(shader, "Back");
+            Assert.Greater(answers.Average(answer => answer.w), Runs / 2);
+            Assert.Less(answers.Max(answer => answer.x), 0.002f, "As dust.");
+            Assert.Less(answers.Max(answer => answer.y), 0.02f, "As a distance.");
+        }
+
+        private float3 LeavesClay(float3 size, float3 path, float3 paint, int runs, bool onlyBack = false)
         {
             var shader = Copy(AskPath);
             var kernel = shader.FindKernel("Clay");
@@ -158,7 +181,7 @@ namespace SpaceJunkyard.Tests.Yard
             shader.SetVector("probe", new Vector4(0.01f, 0.0005f, 0.02f, 0));
             shader.SetVector("probePaint", new float4(paint, 0));
             shader.SetInt("probeRuns", runs);
-            shader.SetInt("probeAir", 0);
+            shader.SetInt("probeAir", onlyBack ? 1 : 0);
             var answers = Ask(shader, "Clay");
             return answers.Aggregate(float3.zero, (sum, answer) => sum + answer.xyz) / answers.Length;
         }

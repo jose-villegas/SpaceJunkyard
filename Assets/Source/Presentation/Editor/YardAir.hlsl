@@ -110,9 +110,9 @@ float afterWay(Span span, float way)
         float over = dustBetween(span, piece.x, t) - way;
         if (over > 0) high = t;
         else low = t;
-        // Newton, or the middle where that would leave the piece.
+        // Newton, or the middle where that would leave the piece. Once it is exact it stays on the bound it has just set.
         float next = t - over / max(1e-6, dust(span, t));
-        t = next > low && next < high ? next : (low + high) / 2;
+        t = next >= low && next <= high ? next : (low + high) / 2;
     }
     return t;
 }

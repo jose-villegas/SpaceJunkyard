@@ -133,6 +133,8 @@ namespace SpaceJunkyard.Presentation.Editor
         internal byte[] Color { get; private set; }
         internal byte[] Key { get; private set; }
         internal int TileCount => _tileCount;
+        // The share of the sampled light that the limiter took away. Emitters that a pixel sees directly do not count.
+        internal double Lost { get; private set; }
 
         internal YardPictureBake(ComputeShader shader, YardBuffers yard, Texture prints, YardMedia media, Vector4 window, Vector2Int size,
             bool preview, bool keepKey, YardGpuPacer pacer, YardTileCheckpoint checkpoint)
@@ -189,7 +191,7 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 yield return request;
             }
-            ReportLoss(totals);
+            MeasureLoss(totals);
             var rgba = new uint[pixels];
             foreach (var request in Download(_colors, rgba, sizeof(uint)))
             {
@@ -542,7 +544,7 @@ namespace SpaceJunkyard.Presentation.Editor
             _shader.SetInt(PreviewFlag, _preview ? 1 : 0);
         }
 
-        private static void ReportLoss(float2[] result)
+        private void MeasureLoss(float2[] result)
         {
             double lost = 0, total = 0;
             foreach (var value in result)
@@ -550,8 +552,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 lost += value.x;
                 total += value.y;
             }
-            var fraction = total > 0 ? lost / total : 0;
-            Debug.Log($"Bright-dot limiter removed {fraction:P4} of the sampled light, excluding directly visible emission.");
+            Lost = total > 0 ? lost / total : 0;
         }
 
         private GraphicsBuffer Allocate(int count, int stride)

@@ -23,13 +23,16 @@ RWStructuredBuffer<uint> activePaths;
 // The tiles that are still to be traced. pixelStart counts along them, so one dispatch can take pixels of several.
 StructuredBuffer<uint> openTiles;
 
-uint raySeed(uint2 xy, bool followUp)
+static const uint RaySeed = 0, LensSeed = 2, LampSeed = 4; // one more for the paths after the pilot
+
+// Another number for each pixel and use, up to 32768 x 16384 pixels, and never 0: each step can be undone, so no two can meet.
+// It mixes as MurmurHash3 ends. Neighbours have nothing in common.
+uint seedOf(uint2 xy, uint use)
 {
-    uint seed = followUp ? ((xy.x + 1) * 1597334677u ^ (xy.y + 1) * 668265263u ^ 0x27d4eb2fu)
-        : (xy.y * 73856093u ^ xy.x * 19349663u ^ 0x9e3779b9u);
-    seed |= 1;
-    [unroll] for (uint i = 0; i < 4; ++i) roll(seed);
-    return seed;
+    uint seed = (use << 29 | xy.y << 15 | xy.x) ^ 0xd1b54a35u;
+    seed = (seed ^ seed >> 16) * 0x85ebca6bu;
+    seed = (seed ^ seed >> 13) * 0xc2b2ae35u;
+    return seed ^ seed >> 16;
 }
 
 float3 cameraStart(uint2 xy, uint sequence, float2 rotation)
@@ -116,15 +119,10 @@ bool advancePaths(uint lane)
     if (work.sample == sampleCount) return false;
     Pixel pixel = (Pixel)0;
     if (resumePaths || sampleStart != 0) pixel = picture[index];
-    if (!resumePaths && first == 0) pixel.seed = raySeed(xy, followUp);
+    if (!resumePaths && first == 0) pixel.seed = seedOf(xy, RaySeed + followUp);
 
-    uint lensSeed = followUp ? ((xy.x + 1) * 2246822519u ^ (xy.y + 1) * 3266489917u ^ 0xc2b2ae35u)
-        : (xy.x * 1597334677u ^ xy.y * 3812015801u ^ 0x85ebca6bu);
-    lensSeed |= 1;
-    roll(lensSeed);
-    roll(lensSeed);
+    uint lensSeed = seedOf(xy, LensSeed + followUp), lampSeed = seedOf(xy, LampSeed + followUp);
     float2 rotation = float2(roll(lensSeed), roll(lensSeed));
-    uint lampSeed = (lensSeed ^ 0x94d049bbu) | 1;
     float pickRotation = roll(lampSeed);
     float4 areaRotation = float4(roll(lampSeed), roll(lampSeed), roll(lampSeed), roll(lampSeed));
 
