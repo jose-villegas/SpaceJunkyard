@@ -110,6 +110,7 @@ yard.edit = Editar
 yard.tools = Herramientas
 yard.blend = Fundir
 yard.noJoin = Esta pieza no tiene uniones suaves
+yard.noCopies = Esta pieza no tiene copias
 yard.remove = Quitar
 yard.chooseFirst = Elige primero una pieza
 yard.undo = Deshacer

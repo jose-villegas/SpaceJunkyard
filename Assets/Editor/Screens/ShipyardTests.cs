@@ -1001,12 +1001,11 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(cargo, _root.Q<Label>("cargo").text, design);
         }
 
-        // Copies around the ship with one tap, as with that count above the list. They are chosen then, and the count would be theirs.
+        // Copies around the ship with one tap, as with that count above the list.
         private void TapAll(string id, int count)
         {
             Hands("Count", count);
             Tap(id);
-            Hold(-1);
             Hands("Count", 1);
         }
 

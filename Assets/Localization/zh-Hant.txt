@@ -110,6 +110,7 @@ yard.edit = 編輯
 yard.tools = 工具
 yard.blend = 柔和
 yard.noJoin = 這個部件沒有柔和接縫
+yard.noCopies = 這個部件沒有關聯部件
 yard.remove = 移除
 yard.chooseFirst = 請先選擇部件
 yard.undo = 復原

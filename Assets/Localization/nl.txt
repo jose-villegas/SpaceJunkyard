@@ -110,6 +110,7 @@ yard.edit = Bewerken
 yard.tools = Gereedschap
 yard.blend = Zacht
 yard.noJoin = Dit onderdeel heeft geen zachte overgangen
+yard.noCopies = Dit onderdeel heeft geen kopieën
 yard.remove = Verwijder
 yard.chooseFirst = Kies eerst een onderdeel
 yard.undo = Herstel

@@ -110,6 +110,7 @@ yard.edit = Muokkaa
 yard.tools = Työkalut
 yard.blend = Pehmeä
 yard.noJoin = Tässä osassa ei ole pehmeitä liitoksia
+yard.noCopies = Tällä osalla ei ole kopioita
 yard.remove = Poista
 yard.chooseFirst = Valitse ensin osa
 yard.undo = Kumoa

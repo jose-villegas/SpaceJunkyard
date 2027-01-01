@@ -110,6 +110,7 @@ yard.edit = 편집
 yard.tools = 도구
 yard.blend = 부드럽게
 yard.noJoin = 이 부품은 부드럽게 이을 수 없습니다
+yard.noCopies = 이 부품은 연결된 부품이 없습니다
 yard.remove = 제거
 yard.chooseFirst = 먼저 부품을 선택하세요
 yard.undo = 실행 취소

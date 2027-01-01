@@ -381,7 +381,7 @@ namespace SpaceJunkyard.Presentation.Yard
         }
 
         // A held part gets its check only once it is dropped, so the last verdict stays for as long.
-        internal void Show(ShipDraft draft, in ShipInspection inspection, int selected, bool held, bool waits)
+        internal void Show(ShipDraft draft, in ShipInspection inspection, int selected, bool counted, bool held, bool waits)
         {
             var last = _specs;
             _specs = draft.Specs;
@@ -403,7 +403,8 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             ShowPrices();
             var gap = false;
-            _copies.Show(selected < 0 ? 0 : draft.Blueprint.Places(selected, out gap), gap);
+            _partLabel.Body.EnableInClassList("counted", counted);
+            _copies.Show(counted ? draft.Blueprint.Places(selected, out gap) : 0, gap);
             _name.SetValueWithoutNotify(draft.Blueprint.Name);
             Allow(UndoButton, draft.CanUndo || waits);
             Allow(ResetButton, draft.CanReset || waits);

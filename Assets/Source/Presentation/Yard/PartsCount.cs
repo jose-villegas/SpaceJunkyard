@@ -6,8 +6,9 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation.Yard
 {
-    // How many of a part there are around the ship. With one chosen on the bench this is about that, and another count changes it at
-    // once. Without one it is about the parts still to come, and the count chosen again goes back to one. The chain sets copies free.
+    // How many of a part there are around the ship. Once one was tapped on the ship this is about that, and another count changes it at
+    // once. Until then, also right after one was placed, it is about the next part, and the count chosen again goes back to one. The
+    // chain sets copies free.
     internal sealed class PartsCount
     {
         internal const string Chain = "copies-chain";
@@ -18,14 +19,16 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly Button _chain;
         private readonly Action<int> _counted;
         private ILocalizer _text;
-        // How many places there are for the part that is chosen on the bench, or 0 without one.
+        // How many places there are for the part that was tapped on the ship, or 0 without one.
         private int _there;
         // One of them is free.
         private bool _gap;
+        private int _last = 1;
 
         // Of the parts still to come.
         internal int Now { get; private set; } = 1;
-        private int Shown => _there > 0 ? _there : Now;
+        internal bool OfOne => _there > 0;
+        private int Shown => OfOne ? _there : Now;
 
         internal PartsCount(TrayChoice choice, Action<int> counted, Action unlinked)
         {
@@ -63,11 +66,12 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
-        // An old design may have a ring of any count.
+        // An old design may have a ring of any count. About a part on the ship the button is always mint, as the name there.
         private void Show()
         {
             var known = Array.IndexOf(Counts, Shown);
-            _choice.Choose(known < 0 ? null : _choice.Buttons[known], Shown == 1, SignOf(known < 0 ? 1 : Shown));
+            _choice.Choose(known < 0 ? null : _choice.Buttons[known], !OfOne && Now == 1, SignOf(known < 0 ? 1 : Shown), Shown.CompareTo(_last));
+            _last = Shown;
             ButtonLock.Set(_chain, _there > 1);
             Name();
         }
@@ -80,7 +84,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private void Select(int count)
         {
             _choice.Close(true);
-            if (_there == 0)
+            if (!OfOne)
             {
                 Now = count == Now ? 1 : count;
                 Show();

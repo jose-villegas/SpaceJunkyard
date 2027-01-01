@@ -110,6 +110,7 @@ yard.edit = Правка
 yard.tools = Инструменты
 yard.blend = Мягко
 yard.noJoin = У этой детали нет мягких стыков
+yard.noCopies = У этой детали нет копий
 yard.remove = Убрать
 yard.chooseFirst = Сначала выбери деталь
 yard.undo = Отмена

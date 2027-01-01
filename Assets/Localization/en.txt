@@ -110,6 +110,7 @@ yard.edit = Edit
 yard.tools = Tools
 yard.blend = Soft joins
 yard.noJoin = This part has no soft joins
+yard.noCopies = This part has no copies
 yard.remove = Remove
 yard.chooseFirst = Choose a part first
 yard.undo = Undo

@@ -110,6 +110,7 @@ yard.edit = Edycja
 yard.tools = Narzędzia
 yard.blend = Miękko
 yard.noJoin = Ta część nie ma miękkich połączeń
+yard.noCopies = Ta część nie ma kopii
 yard.remove = Usuń
 yard.chooseFirst = Najpierw wybierz część
 yard.undo = Cofnij

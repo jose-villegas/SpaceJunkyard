@@ -415,7 +415,12 @@ namespace SpaceJunkyard.Presentation.Yard
                 CancelChangedTapAction();
                 StartCheck();
             }
-            _hud.Show(_draft, _inspection, _selected, _holding, Placing);
+            ShowDraft();
+        }
+
+        private void ShowDraft()
+        {
+            _hud.Show(_draft, _inspection, _selected, Counted, _holding, Placing);
         }
 
         // Never lets more than one run. One about an older design gives up early, and the next starts once it has ended.
@@ -513,11 +518,11 @@ namespace SpaceJunkyard.Presentation.Yard
             Refresh();
         }
 
-        // Of the chosen part, from where it stands. Without one, of the parts still to come.
+        // Of the part that was tapped on the ship, from where it stands. Without one, of the parts still to come.
         private void Count(int count)
         {
             LetGo();
-            if (_selected < 0)
+            if (!Counted)
             {
                 _count = count;
                 return;
@@ -535,7 +540,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private void Unlink()
         {
             LetGo();
-            if (_selected >= 0)
+            if (Counted)
             {
                 _draft.Separate(_selected);
                 GameSound.Act(GameSound.Book.Place);

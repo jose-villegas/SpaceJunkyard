@@ -91,7 +91,7 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 // This was already asked for when Save or Launch was pressed.
                 _afterTapsFor = _draft.Revision;
-                _selected = _draft.Blueprint.Parts.Count - tap.Count;
+                (_selected, _fresh) = (_draft.Blueprint.Parts.Count - tap.Count, true);
                 GameSound.Act(GameSound.Book.Place);
                 Refresh();
             }

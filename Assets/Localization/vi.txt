@@ -110,6 +110,7 @@ yard.edit = Sửa
 yard.tools = Công cụ
 yard.blend = Mềm
 yard.noJoin = Bộ phận này không có mối nối mềm
+yard.noCopies = Bộ phận này không có bản sao
 yard.remove = Gỡ
 yard.chooseFirst = Hãy chọn một bộ phận trước
 yard.undo = Hoàn tác

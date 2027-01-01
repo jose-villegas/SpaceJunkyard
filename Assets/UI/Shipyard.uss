@@ -39,6 +39,11 @@ Button {
     --kind: "panel";
     --face: var(--panel);
 }
+/* The count above the parts is about this one. */
+.part-pointing-label.counted > .part-pointing-name {
+    --face: var(--chosen);
+    color: var(--chosen-ink);
+}
 .part-pointing-glyph {
     position: absolute;
     width: 13px;

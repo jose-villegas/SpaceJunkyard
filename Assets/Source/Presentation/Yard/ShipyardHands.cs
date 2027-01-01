@@ -53,6 +53,10 @@ namespace SpaceJunkyard.Presentation.Yard
         private Tool _tool;
         // Index of a movable part, or -1. The hull can be anywhere in the list but is never selected.
         private int _selected = -1;
+        // The chosen part was just placed, and nobody has tapped it on the ship yet.
+        private bool _fresh;
+        // The count is about the chosen part, and not about the next one.
+        private bool Counted => _selected >= 0 && !_fresh;
         private bool _holding;
         // The chosen part goes the way of a finger anywhere on the bench, once that is more than a tap. From afar the finger
         // did not land on it, and only the part itself counts.
@@ -179,12 +183,12 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             else if (part >= 0)
             {
-                _selected = part;
+                (_selected, _fresh) = (part, false);
                 _draft.Begin();
                 PickUp(false);
                 _holding = true;
                 GameSound.Act(GameSound.Book.Pick);
-                _hud.Show(_draft, _inspection, _selected, _holding, Placing);
+                ShowDraft();
             }
         }
 
@@ -195,7 +199,7 @@ namespace SpaceJunkyard.Presentation.Yard
             PickUp(false);
             (_holding, _stroke, _afar, _inland) = (true, true, afar, !afar);
             _early = Time.unscaledTime + EarlySeconds;
-            _hud.Show(_draft, _inspection, _selected, _holding, Placing);
+            ShowDraft();
         }
 
         private void TakeFromTray(string id, int pointer, Vector2 position)
@@ -209,7 +213,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 _hud.Notify("yard.full", MessageLevel.Warning);
                 return;
             }
-            _selected = _draft.Blueprint.Parts.Count - _count;
+            (_selected, _fresh) = (_draft.Blueprint.Parts.Count - _count, true);
             PickUp(true);
             _holding = _moved = _carried = true;
             _inland = Push(position) == Vector2.zero;

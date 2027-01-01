@@ -110,6 +110,7 @@ yard.edit = Éditer
 yard.tools = Outils
 yard.blend = Fondre
 yard.noJoin = Cette pièce n’a pas de raccords doux
+yard.noCopies = Cette pièce n’a pas de copies
 yard.remove = Retirer
 yard.chooseFirst = Choisis d’abord une pièce
 yard.undo = Annuler

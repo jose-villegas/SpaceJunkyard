@@ -110,6 +110,7 @@ yard.edit = 編集
 yard.tools = ツール
 yard.blend = なめらか
 yard.noJoin = このパーツはなめらかにつなげません
+yard.noCopies = このパーツは連結されていません
 yard.remove = 外す
 yard.chooseFirst = 先にパーツを選んでください
 yard.undo = 元に戻す

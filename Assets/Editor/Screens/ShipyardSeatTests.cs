@@ -408,6 +408,52 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
         }
 
+        // Right after placing, the count is for the next part. The part on the ship has it from the first tap on it, and keeps it until
+        // the second.
+        [UnityTest]
+        public IEnumerator TheCountIsForTheNextPartUntilOneIsTapped()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            OpenDesign(Bare());
+            yield return RoomMade();
+            var (chain, sign) = (_root.Q("copies-chain"), _root.Q("parts-count").Q<FilterIcon>());
+            yield return Choose("copies-2");
+            Press("tank.standard");
+            _yard.FinishTaps();
+            yield return RoomMade();
+            Assert.IsTrue(_root.Q("remove").enabledSelf, "It is chosen");
+            Assert.IsFalse(chain.enabledSelf, "But the count is not about it");
+            var tag = _root.Q("tag").parent;
+            Assert.IsFalse(tag.ClassListContains("counted"));
+            yield return Choose("copies-1");
+            Assert.AreEqual((3, "copies-1"), (Count(), sign.Sign), "It keeps its copy");
+            Assert.AreNotEqual(0, Part(1).Group);
+
+            Tap(Spot(Part(1).Position));
+            Assert.AreEqual((true, true, "copies-2"), (_root.Q("remove").enabledSelf, chain.enabledSelf, sign.Sign), "The tap means it");
+            Assert.IsTrue(tag.ClassListContains("counted"), "The name on the ship says so too");
+            Assert.Greater(sign.style.translate.value.y.value, 0, "The number rolls up");
+            yield return Rested();
+            Assert.AreEqual(0, sign.style.translate.value.y.value);
+            yield return Choose("copies-4");
+            Assert.AreEqual((5, "copies-4"), (Count(), sign.Sign), "Changed at once");
+            yield return Choose("copies-1");
+            Press("parts-count");
+            yield return Rested();
+            Tap(chain.worldBound.center);
+            yield return null;
+            Assert.AreEqual((2, LocalizerHost.Current.Get("yard.noCopies")), (Count(), Toast()), "Alone it has nothing to set free");
+            Press("parts-count");
+            yield return Rested();
+            Tap(Spot(Part(1).Position));
+            Assert.AreEqual((false, "copies-1"), (_root.Q("remove").enabledSelf, sign.Sign), "The next tap lets it go");
+
+            Press("tank.standard");
+            _yard.FinishTaps();
+            Assert.AreEqual((3, 0, "copies-1"), (Count(), Part(2).Group, sign.Sign), "The next part comes single");
+        }
+
         // Without a part the count is for those still to come, and with one it changes that at once. The chain only sets copies free.
         [UnityTest]
         public IEnumerator TheCountChangesTheChosenPart()
@@ -425,11 +471,13 @@ namespace SpaceJunkyard.Tests.Screens
             _yard.FinishTaps();
             Assert.AreEqual(3, Count());
             Assert.AreNotEqual(0, Part(1).Group);
+            yield return RoomMade();
+            Tap(Spot(Part(1).Position));
             var places = new[] { Part(1).Position, Part(2).Position };
             yield return Choose("copies-chain");
             CollectionAssert.AreEqual(new[] { 0, 0 }, new[] { Part(1).Group, Part(2).Group });
             CollectionAssert.AreEqual(places, new[] { Part(1).Position, Part(2).Position });
-            Assert.IsFalse(chain.enabledSelf || count.ClassListContains("active"), "It stands alone");
+            Assert.AreEqual((false, "copies-1"), (chain.enabledSelf, count.Q<FilterIcon>().Sign), "It stands alone");
             Press("undo");
             Assert.AreEqual(Part(1).Group, Part(2).Group);
             Assert.AreNotEqual(0, Part(1).Group);
@@ -448,7 +496,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Choose("copies-2");
             Assert.AreEqual((3, edit, undo), (Count(), _yard.Draft.Revision, _yard.Draft.CanUndo), "Nothing happens");
             Assert.AreEqual(LocalizerHost.Current.Get("yard.full"), Toast());
-            Assert.IsFalse(count.ClassListContains("active"));
+            Assert.AreEqual("copies-1", count.Q<FilterIcon>().Sign);
             yield return Choose("copies-3");
             Assert.AreEqual(5, Count());
             Assert.AreEqual(3, _yard.Draft.Blueprint.Parts.Count(part => part.Group != 0));

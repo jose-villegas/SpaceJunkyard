@@ -110,6 +110,7 @@ yard.edit = Edit
 yard.tools = Alat
 yard.blend = Lebur
 yard.noJoin = Bagian ini tidak punya sambungan halus
+yard.noCopies = Bagian ini tidak punya salinan
 yard.remove = Hapus
 yard.chooseFirst = Pilih bagian dulu
 yard.undo = Urungkan

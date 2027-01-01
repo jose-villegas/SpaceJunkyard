@@ -130,7 +130,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _draft.Begin();
             PickUp(false);
             _holding = true;
-            _hud.Show(_draft, _inspection, _selected, _holding, Placing);
+            ShowDraft();
             return true;
         }
 
@@ -235,12 +235,13 @@ namespace SpaceJunkyard.Presentation.Yard
                 return;
             }
             // Wherever it lands, it lets the chosen part go. Zoomed in there may be no free space. Only another one in sight
-            // takes over.
-            if (part >= 0 && _selected >= 0 && (part == _selected || !InSight(RayAt(position), part)))
+            // takes over. One that was just placed stays, as this tap is the first that means it.
+            var meant = _fresh && part == _selected;
+            if (part >= 0 && _selected >= 0 && !meant && (part == _selected || !InSight(RayAt(position), part)))
             {
                 part = -1;
             }
-            _selected = part;
+            (_selected, _fresh) = (part, false);
             if (part >= 0)
             {
                 GameSound.Act(GameSound.Book.Pick);
