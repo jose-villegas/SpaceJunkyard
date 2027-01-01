@@ -59,6 +59,7 @@ A command opens a list and sends nobody. The arrow of a row sends the ship.
 
 - **One limit for all:** `RunningLow` calls fuel low from 20 % down. Energy is low from 20 % until it is back at 30 %, but only while work waits for it, as every long shadow drains the battery. A ship that has too little for its trip is short at any level.
 - **Badges** come from `FleetShip.State`, for the rocket and the fleet alike: energy first, then fuel, then what the ship is doing. The fleet's icon shows the worst of the ships that are not in view.
+- **The list of messages knows its height before the layout,** from its lines (`MessageList.Content`). A height read from the layout is rounded to pixels by where the list is, which would follow from it again, without end.
 - **Messages** leave after 3 seconds and 0.06 for each letter, twice that for warnings and errors, in real time (`MessageTime`). Their reason still counts on the speech bubble.
 - **What the open panel says already** is not said again as a message.
 
