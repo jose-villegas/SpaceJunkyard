@@ -718,13 +718,15 @@ namespace SpaceJunkyard.Presentation.Yard
         private void Allow(string name, bool allowed)
         {
             var button = _root.Q<Button>(name);
+            // Asked first, as a disabled button may have lost them already.
+            var hasKeys = _root.focusController?.focusedElement == button;
             ButtonLock.Set(button, allowed);
             if (allowed)
             {
                 return;
             }
             LetGo(button);
-            if (_root.focusController?.focusedElement == button)
+            if (hasKeys)
             {
                 Space.Focus();
             }

@@ -11,6 +11,7 @@ namespace SpaceJunkyard.Presentation.Yard
     {
         private readonly List<MessageRow> _rows = new();
         private readonly ScrollView _list;
+        private int _last;
 
         internal MessageBox(ScrollView list)
         {
@@ -30,6 +31,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 _rows.Add(row);
                 _list.Add(row);
             }
+            _last = messages.Count - 1;
             for (var i = 0; i < _rows.Count; i++)
             {
                 if (i < messages.Count)
@@ -46,12 +48,13 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
+        // The most important one, from its first word on where it is higher than the list.
         internal void ShowFirst()
         {
             var beyond = _list.contentContainer.layout.height - _list.contentViewport.layout.height;
-            if (beyond > 0)
+            if (beyond > 0 && _last >= 0)
             {
-                _list.scrollOffset = new Vector2(0, beyond);
+                _list.scrollOffset = new Vector2(0, Mathf.Min(beyond, _rows[_last].layout.y));
             }
         }
     }

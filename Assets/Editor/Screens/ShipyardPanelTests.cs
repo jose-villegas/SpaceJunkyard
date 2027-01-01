@@ -142,6 +142,16 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenYard();
             try
             {
+                // What a new ship needs first is longer than the smallest row, and begins with its first word.
+                UiSize.Choose(130);
+                yield return UseScreen(1280, 720, 320);
+                yield return Open("messages");
+                var news = _root.Q("news");
+                var first = _root.Q("status").Query(className: "message").ToList().Last(Shown);
+                Assert.Greater(first.worldBound.height, news.worldBound.height);
+                Assert.AreEqual(news.worldBound.yMin, first.worldBound.yMin, 1);
+                UiSize.Choose(100);
+
                 LoadMochi();
                 yield return Settle();
                 foreach (var (width, height, dpi, rows) in new[] { (2360, 1640, 264f, 3), (2074, 960, 360f, 2), (1280, 720, 320f, 1) })
