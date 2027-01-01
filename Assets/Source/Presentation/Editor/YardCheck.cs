@@ -100,6 +100,8 @@ namespace SpaceJunkyard.Presentation.Editor
             Expect(math.all(high > low), "The air's High must lie beyond its Low.");
             Expect(air.Scattering is >= 0 and <= 1 && air.Absorption is >= 0 and <= 1, "Scattering and Absorption go from 0 to 1.");
             Expect(math.abs(air.Forward) <= MostForward, "Forward goes from -0.95 to 0.95.");
+            Expect(air.ShipFade > 0 && air.ShipFade <= Most, "ShipFade must be positive and within the yard.");
+            Expect(air.DeckFade >= 0 && air.DeckFade <= Most, "DeckFade goes from 0 to the size of the yard.");
             return (low, high);
         }
 

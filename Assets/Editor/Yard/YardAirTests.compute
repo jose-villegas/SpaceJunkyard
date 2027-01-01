@@ -1,7 +1,9 @@
 #pragma kernel Clear
 #pragma kernel Once
 #pragma kernel Clay
-#pragma only_renderers d3d11
+#pragma only_renderers d3d12
+#pragma use_dxc d3d12
+#pragma require inlineraytracing
 
 // Asks the functions of the yard's bake for things that have a known answer. See YardAirTests.
 #include "../../Source/Presentation/Editor/YardTrace.hlsl"
@@ -36,7 +38,7 @@ void Once(uint3 lane : SV_DispatchThreadID)
     float4 sum = 0;
     for (uint i = 0; i < probeRuns; ++i)
     {
-        Span span = {probe, probeWay, probeNear, probeFar, 1, 0, 0};
+        Span span = spanOf(probe, probeWay, probeNear, probeFar);
         if (!inAir(span)) continue;
         if (probeAir) span.mass = 1 - exp(-airDensity() * airWay(span, span.far));
         Flight flight = throughAir(span, seed);

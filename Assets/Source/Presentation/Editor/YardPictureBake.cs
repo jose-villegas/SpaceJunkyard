@@ -18,13 +18,14 @@ namespace SpaceJunkyard.Presentation.Editor
         internal readonly float3 Low, High;
         internal readonly float Turn, Scattering, Absorption, Forward;
         internal readonly float3 Clay;
-        // Radius of the ball around the ship without air.
-        internal readonly float Clear;
+        // Radius of the shell around the ship without dust and where the dust is full, and the same above the deck.
+        internal readonly float2 Shell;
+        internal readonly float Fade;
 
         internal YardMedia(float3 low, float3 high, float turn, float scattering, float absorption, float forward,
-            float3 clay = default, float clear = 0) =>
-            (Low, High, Turn, Scattering, Absorption, Forward, Clay, Clear) =
-            (low, high, turn, scattering, absorption, forward, clay, clear);
+            float3 clay = default, float2 shell = default, float fade = 0) =>
+            (Low, High, Turn, Scattering, Absorption, Forward, Clay, Shell, Fade) =
+            (low, high, turn, scattering, absorption, forward, clay, shell, fade);
 
         internal YardMedia(YardDefinition yard)
         {
@@ -37,7 +38,8 @@ namespace SpaceJunkyard.Presentation.Editor
             if (yard.Air != null)
             {
                 (Low, High) = YardCheck.AirBox(yard.Air);
-                Clear = YardCheck.ShipRoom(yard);
+                var room = YardCheck.ShipRoom(yard);
+                (Shell, Fade) = (new float2(room, room + (float)yard.Air.ShipFade), (float)yard.Air.DeckFade);
                 (Scattering, Absorption, Forward) = ((float)yard.Air.Scattering, (float)yard.Air.Absorption, (float)yard.Air.Forward);
             }
         }
@@ -93,7 +95,8 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string AirAbsorption = "airAbsorption";
         private const string AirForward = "airForward";
         private const string ClayPath = "clayPath";
-        private const string AirClear = "airClear";
+        private const string AirShell = "airShell";
+        private const string AirFade = "airFade";
         private const string GlowRays = "glowRays";
         private const string GlowCount = "glowCount";
         private const string PixelStart = "pixelStart";
@@ -498,7 +501,8 @@ namespace SpaceJunkyard.Presentation.Editor
             shader.SetFloat(AirScattering, media.Scattering);
             shader.SetFloat(AirAbsorption, media.Absorption);
             shader.SetFloat(AirForward, media.Forward);
-            shader.SetFloat(AirClear, media.Clear);
+            shader.SetVector(AirShell, new float4(media.Shell, 0, 0));
+            shader.SetFloat(AirFade, media.Fade);
             shader.SetVector(ClayPath, new float4(media.Clay, 0));
             shader.SetInt(GlowRays, glowRays ? 1 : 0);
             shader.SetInt(GlowCount, glows);

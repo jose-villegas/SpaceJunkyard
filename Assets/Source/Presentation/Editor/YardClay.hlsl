@@ -53,7 +53,7 @@ ClayWalk beginWalk(Point inside, inout uint seed)
 void walkInClay(inout ClayWalk walk, float3 paint, inout uint seed)
 {
     float3 density = 1 / max(clayPath, 1e-5), turns = clayTurns(paint);
-    for (uint i = 0; i < 48 && walk.where == InClay && !walk.lost; ++i)
+    [loop] for (uint i = 0; i < 48 && walk.where == InClay && !walk.lost; ++i)
     {
         uint solid;
         float d = nearest(walk.at, solid);

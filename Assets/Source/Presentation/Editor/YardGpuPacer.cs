@@ -5,6 +5,9 @@ using UnityEngine.Rendering;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
+    // How much of its time the card works for the bake. Full leaves no rest, for when nobody else needs the card.
+    internal enum YardGpuShare { Low, Normal, Full }
+
     internal enum YardGpuStage { Trace, Noise, Color, Key, Read, Warm }
 
     internal readonly struct YardGpuWork
@@ -53,12 +56,13 @@ namespace SpaceJunkyard.Presentation.Editor
         // The slowest dispatch of each stage, with its size and where it was.
         internal string Report => string.Join("; ", _worst.Where(worst => worst != null));
         internal double Pause { get; private set; }
+        internal bool Rests => _pause > 0;
         internal long FinishedPaths { get; private set; }
         internal bool CanSubmit => Stopwatch.GetTimestamp() >= _nextSubmit;
 
-        internal YardGpuPacer(bool lowShare)
+        internal YardGpuPacer(YardGpuShare share)
         {
-            _pause = lowShare ? LowPause : NormalPause;
+            _pause = share switch { YardGpuShare.Low => LowPause, YardGpuShare.Full => 0, _ => NormalPause };
             Array.Fill(_next, 1);
         }
 

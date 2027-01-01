@@ -1,7 +1,10 @@
 // The air of the hall: thin, even dust in a box along the axes of the yard, which ends without a surface at its faces.
 // Everything here counts light once: lamps are only ever sampled, and a path that meets one by chance adds nothing.
 float3 airLow, airHigh;
-float airClear; // radius of the ball around the ship that has no air in it; 0: none
+// There is no dust within the shell around the ship. From there it gets denser straight outwards, and upwards from the lower
+// face, without an edge that would show the shape of either.
+float2 airShell; // radius of the shell, and where the dust is full; 0: no shell
+float airFade;   // height above the lower face where the dust is full; 0: it ends there at once
 float2 airTurn; // cosine and sine of the yard's turn against the view
 float airScattering, airAbsorption, airForward;
 uint glowRays, glowCount;
@@ -11,8 +14,20 @@ struct Glow { float3 at; float reach, area, flux; };
 StructuredBuffer<Glow> glows;
 
 // A piece of a ray that lies in the air. mass is the chance to scatter in it, or 1 where a flight may also end behind it.
-// From clearNear to clearFar it crosses the clear ball.
-struct Span { float3 from, way; float near, far, mass, clearNear, clearFar; };
+// shell: where the ray enters the fading dust, then the shell, and leaves both again. deck: where it crosses the height of
+// full dust. The distance to the ship squared is (t + 2 ball.x) t + ball.y, the height above the lower face rise.x t + rise.y.
+struct Span { float3 from, way; float near, far, mass; float4 shell; float deck; float2 ball, rise; };
+
+Span spanOf(float3 from, float3 way, float near, float far)
+{
+    Span span = (Span)0;
+    span.from = from;
+    span.way = way;
+    span.near = near;
+    span.far = far;
+    span.mass = 1;
+    return span;
+}
 
 float airDensity() { return airScattering + airAbsorption; }
 
@@ -21,10 +36,85 @@ float3 intoYard(float3 v)
     return float3(airTurn.x * v.x - airTurn.y * v.z, v.y, airTurn.y * v.x + airTurn.x * v.z);
 }
 
-// How much of the way to t lies in the air.
+// The share of the full dust at t.
+float dust(Span span, float t)
+{
+    float share = 1;
+    if (airShell.x > 0)
+    {
+        float2 square = airShell * airShell;
+        float out_ = saturate(((t + 2 * span.ball.x) * t + span.ball.y - square.x) / (square.y - square.x));
+        share = out_ * out_ * (3 - 2 * out_);
+    }
+    if (airFade > 0)
+    {
+        float up_ = saturate((span.rise.x * t + span.rise.y) / airFade);
+        share *= up_ * up_ * (3 - 2 * up_);
+    }
+    return share;
+}
+
+// The sum of dust over a piece without a bend. There it is a polynomial of degree 9 at most, for which five places are exact
+// (Gauss and Legendre).
+float dustBetween(Span span, float from, float to)
+{
+    float middle = (from + to) / 2, reach = (to - from) / 2;
+    return reach * (.56888889 * dust(span, middle) +
+        .47862867 * (dust(span, middle - .53846931 * reach) + dust(span, middle + .53846931 * reach)) +
+        .23692689 * (dust(span, middle - .90617985 * reach) + dust(span, middle + .90617985 * reach)));
+}
+
+// The pieces of a span between the places where its dust bends. Four around the shell, each in two at the height of full dust.
+float2 pieceOf(Span span, uint i)
+{
+    uint at = i / 2;
+    float from = at == 0 ? span.near : at == 1 ? span.shell.x : at == 2 ? span.shell.z : span.shell.w;
+    float to = at == 0 ? span.shell.x : at == 1 ? span.shell.y : at == 2 ? span.shell.w : span.far;
+    float deck = clamp(span.deck, from, to);
+    return i % 2 == 0 ? float2(from, deck) : float2(deck, to);
+}
+
+// The way to t as if all dust on it were full.
 float airWay(Span span, float t)
 {
-    return t - span.near - (clamp(t, span.clearNear, span.clearFar) - span.clearNear);
+    if (airShell.x <= 0 && airFade <= 0) return t - span.near;
+    float way = 0;
+    [loop] for (uint i = 0; i < 8; ++i)
+    {
+        float2 piece = pieceOf(span, i);
+        piece.y = min(piece.y, t);
+        if (piece.y > piece.x) way += dustBetween(span, piece.x, piece.y);
+    }
+    return way;
+}
+
+// Where that way is this long.
+float afterWay(Span span, float way)
+{
+    if (airShell.x <= 0 && airFade <= 0) return span.near + way;
+    float2 piece = span.far;
+    bool found = false;
+    [loop] for (uint i = 0; i < 8; ++i)
+    {
+        float2 next = pieceOf(span, i);
+        if (found || next.y <= next.x) continue;
+        float all = dustBetween(span, next.x, next.y);
+        piece = next;
+        found = way <= all;
+        if (!found) way -= all;
+    }
+    if (!found) return span.far;
+    float low = piece.x, high = piece.y, t = (low + high) / 2;
+    [loop] for (uint k = 0; k < 12; ++k)
+    {
+        float over = dustBetween(span, piece.x, t) - way;
+        if (over > 0) high = t;
+        else low = t;
+        // Newton, or the middle where that would leave the piece.
+        float next = t - over / max(1e-6, dust(span, t));
+        t = next > low && next < high ? next : (low + high) / 2;
+    }
+    return t;
 }
 
 bool inAir(inout Span span)
@@ -35,15 +125,18 @@ bool inAir(inout Span span)
     float3 a = (airLow - from) / way, b = (airHigh - from) / way, first = min(a, b), last = max(a, b);
     span.near = max(span.near, max(first.x, max(first.y, first.z)));
     span.far = min(span.far, min(last.x, min(last.y, last.z)));
-    span.clearNear = span.clearFar = span.far;
     if (span.far <= span.near) return false;
-    float middle = -dot(span.from, span.way);
-    float3 off = span.from + span.way * middle;
-    float inside = airClear * airClear - dot(off, off);
-    if (inside > 0)
+    span.shell = span.deck = span.far;
+    if (airShell.x > 0)
     {
-        span.clearNear = clamp(middle - sqrt(inside), span.near, span.far);
-        span.clearFar = clamp(middle + sqrt(inside), span.near, span.far);
+        span.ball = float2(dot(span.from, span.way), dot(span.from, span.from));
+        float2 halves = sqrt(max(0, airShell * airShell - span.ball.y + span.ball.x * span.ball.x));
+        span.shell = clamp(float4(-halves.y, -halves.x, halves.x, halves.y) - span.ball.x, span.near, span.far);
+    }
+    if (airFade > 0)
+    {
+        span.rise = float2(way.y, from.y - airLow.y);
+        span.deck = clamp((airFade - span.rise.y) / way.y, span.near, span.far);
     }
     return airWay(span, span.far) > 0;
 }
@@ -51,7 +144,7 @@ bool inAir(inout Span span)
 // How much light is left after this way.
 float clearAir(float3 from, float3 way, float far)
 {
-    Span span = {from, way, 0, far, 1, 0, 0};
+    Span span = spanOf(from, way, 0, far);
     return inAir(span) ? exp(-airDensity() * airWay(span, span.far)) : 1;
 }
 
@@ -131,7 +224,7 @@ float byAngle(Span span, Angles a, float u)
 
 float flightDensity(Span span, float t)
 {
-    return airDensity() * exp(-airDensity() * airWay(span, t)) / span.mass;
+    return airDensity() * dust(span, t) * exp(-airDensity() * airWay(span, t)) / span.mass;
 }
 
 // The light of a rectangle that one place in the air sends along the ray, for each unit of its way.
@@ -141,7 +234,7 @@ float3 rectangleInAir(Light light, float3 p, float3 way, float2 uv)
     float distance = max(length(to), 1e-4), t;
     float3 l = to / distance;
     float outwards = -dot(light.facing, l);
-    if (outwards <= 0 || (distance > .004 && hit(p, l, distance - .004, t))) return 0;
+    if (outwards <= 0 || (distance > .004 && hit(p, l, distance - .004, t, true))) return 0;
     return light.color * (airScattering * phase(dot(l, way)) * outwards * light.area / (distance * distance) *
         clearAir(p, l, distance));
 }
@@ -207,7 +300,7 @@ float3 lampsInAir(Span span, bool byAngles, float often, float flight, inout uin
     float3 result = 0;
     float left = airDensity(), sum = 0, give = 0;
     uint chosen = 0;
-    for (uint kind = 0; kind < 2; ++kind)
+    [loop] for (uint kind = 0; kind < 2; ++kind)
     {
         uint count = kind == 0 ? lamps : (glowRays ? glowCount : 0);
         float3 p = span.from + span.way * flight;
@@ -236,8 +329,6 @@ float3 lampsInAir(Span span, bool byAngles, float often, float flight, inout uin
         float3 at = kind == 0 ? lights[chosen].at : glows[chosen].at;
         Angles angles = anglesOf(span, at);
         float t = byAngles ? byAngle(span, angles, roll(seed)) : flight;
-        // Nothing scatters in the clear ball.
-        if (t > span.clearNear && t < span.clearFar) continue;
         p = span.from + span.way * t;
         // The chance that the other way would have chosen this lamp.
         float otherSum = 0, otherGive = 0;
@@ -262,7 +353,7 @@ float3 lampsInAir(Span span, bool byAngles, float often, float flight, inout uin
             flightDensity(span, t) * (byAngles ? other : mine);
         float3 light = kind == 0 ? rectangleInAir(lights[chosen], p, span.way, rectangleSample(seed))
             : glowInAir(chosen, p, span.way, seed);
-        result += light * (exp(-left * airWay(span, t)) / density);
+        result += light * (dust(span, t) * exp(-left * airWay(span, t)) / density);
     }
     return result;
 }
@@ -278,11 +369,11 @@ Flight throughAir(Span span, inout uint seed)
     float often = span.mass < 1 ? 1 : clamp(4 * airScattering * length, .05, 1);
     float3 byAngles = 0, byFlight = 0;
     if (roll(seed) <= often) byAngles = lampsInAir(span, true, often, 0, seed);
-    flight.t = span.near - log(max(1e-12, 1 - roll(seed) * span.mass)) / airDensity();
-    // The clear ball does not count as a way through air.
-    if (flight.t > span.clearNear) flight.t += span.clearFar - span.clearNear;
-    if (span.mass < 1) flight.t = min(flight.t, span.far);
-    flight.ends = flight.t <= span.far ? 1 : 0;
+    float way = -log(max(1e-12, 1 - roll(seed) * span.mass)) / airDensity();
+    if (span.mass < 1) way = min(way, length);
+    flight.ends = way <= length ? 1 : 0;
+    flight.t = span.far;
+    if (flight.ends) flight.t = min(span.far, afterWay(span, way));
     if (flight.ends) byFlight = lampsInAir(span, false, often, flight.t, seed);
     flight.light = byAngles + byFlight;
     return flight;

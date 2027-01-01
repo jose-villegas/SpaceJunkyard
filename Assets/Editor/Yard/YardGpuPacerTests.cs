@@ -13,7 +13,7 @@ namespace SpaceJunkyard.Tests.Yard
         [Test]
         public void SlowestDispatchSizesTheNextWork()
         {
-            var pacer = new YardGpuPacer(false);
+            var pacer = new YardGpuPacer(YardGpuShare.Normal);
             Assert.AreEqual(1, pacer.Units(Trace, 8192), "It starts with one pixel.");
             var units = 1;
             for (var i = 0; i < 20; i++)
@@ -36,7 +36,7 @@ namespace SpaceJunkyard.Tests.Yard
         [Test]
         public void ANewPlaceStartsSmallerAndIsNamed()
         {
-            var pacer = new YardGpuPacer(false);
+            var pacer = new YardGpuPacer(YardGpuShare.Normal);
             pacer.Enter("tile 1");
             pacer.Record(Trace, 800, 15, false);
             pacer.Enter("tile 2");
@@ -49,12 +49,17 @@ namespace SpaceJunkyard.Tests.Yard
         [Test]
         public void PausesAndStops()
         {
-            var pacer = new YardGpuPacer(false);
+            var pacer = new YardGpuPacer(YardGpuShare.Normal);
             pacer.Record(Trace, 1, 20, false);
             Assert.AreEqual(20, pacer.Pause);
-            var low = new YardGpuPacer(true);
+            var low = new YardGpuPacer(YardGpuShare.Low);
             low.Record(Trace, 1, 20, false);
             Assert.AreEqual(60, low.Pause);
+            var full = new YardGpuPacer(YardGpuShare.Full);
+            full.Record(Trace, 1, 20, false);
+            Assert.AreEqual(0, full.Pause);
+            Assert.IsTrue(full.CanSubmit);
+            Assert.Throws<TimeoutException>(() => full.Record(Trace, 1, 100, false));
             Assert.DoesNotThrow(() => pacer.Record(YardGpuStage.Warm, 1, 3000, false));
             Assert.Throws<TimeoutException>(() => pacer.Record(Trace, 1, 100, false));
             Assert.Throws<InvalidOperationException>(() => pacer.Record(YardGpuStage.Warm, 1, 1, true));

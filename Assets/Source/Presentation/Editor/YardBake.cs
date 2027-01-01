@@ -29,6 +29,9 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string PreviewArg = "-yardPreview";
         private const string TrialArg = "-yardTrial";
         private const string LowShareArg = "-yardLowShare";
+        private const string FullShareArg = "-yardFullShare";
+        // How long a bake without rests keeps the editor from handling events.
+        private const int FullTurnMilliseconds = 100;
         private const string QuitArg = "-quit";
         private const string TrialStarting = "Starting the yard GPU trial.";
         private const string Preparing = "Preparing the yard.";
@@ -70,14 +73,14 @@ namespace SpaceJunkyard.Presentation.Editor
         internal static string PreviewDirectory(string asset) =>
             asset == YardImporter.Bay ? PreviewFolder : Path.Combine(PreviewFolder, AssetDatabase.AssetPathToGUID(asset));
 
-        internal static void Start(string asset, bool preview, bool lowShare, bool trial = false, bool batch = false)
+        internal static void Start(string asset, bool preview, YardGpuShare share, bool trial = false, bool batch = false)
         {
             if (Busy)
             {
                 return;
             }
             (_batch, _trial, _stopping, _exitCode) = (batch, trial, false, 0);
-            _pacer = new YardGpuPacer(lowShare);
+            _pacer = new YardGpuPacer(share);
             TrialClock.Reset();
             _work = Render(asset, preview, trial, _pacer).GetEnumerator();
             Status = trial ? TrialStarting : Preparing;
@@ -137,7 +140,8 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 throw new ArgumentException("The asynchronous yard batch needs no -quit and accepts only one of -yardTrial and -yardPreview.");
             }
-            Start(YardImporter.Bay, args.Contains(PreviewArg), args.Contains(LowShareArg), args.Contains(TrialArg), true);
+            var share = args.Contains(FullShareArg) ? YardGpuShare.Full : args.Contains(LowShareArg) ? YardGpuShare.Low : YardGpuShare.Normal;
+            Start(YardImporter.Bay, args.Contains(PreviewArg), share, args.Contains(TrialArg), true);
         }
 
         internal static string FreshnessProblem(string asset)
@@ -158,9 +162,14 @@ namespace SpaceJunkyard.Presentation.Editor
 
         private static void Update()
         {
+            var turn = Stopwatch.StartNew();
             try
             {
-                Advance();
+                do
+                {
+                    Advance();
+                }
+                while (Busy && !_stopping && !_pacer.Rests && turn.ElapsedMilliseconds < FullTurnMilliseconds);
             }
             catch (Exception problem)
             {
@@ -196,7 +205,7 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 TrialClock.Start();
             }
-            // One request for each editor update, and none is left on the card when this returns.
+            // One request at a time, and none is left on the card when this returns.
             _pacer.Complete(_work.Current);
         }
 
@@ -473,12 +482,12 @@ namespace SpaceJunkyard.Presentation.Editor
             }
         }
 
-        private static void RequireDevice()
+        internal static void RequireDevice()
         {
-            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11 ||
-                !SystemInfo.supportsComputeShaders || !SystemInfo.supportsAsyncGPUReadback)
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12 ||
+                !SystemInfo.supportsInlineRayTracing || !SystemInfo.supportsAsyncGPUReadback)
             {
-                throw new NotSupportedException("The yard baker needs a Direct3D 11 graphics device. Start Unity with -force-d3d11 and without -nographics.");
+                throw new NotSupportedException("The yard baker needs Direct3D 12 and a card that traces rays. Start Unity with -force-d3d12 and without -nographics.");
             }
             YardGpuCard.Require();
             if (AssetDatabase.LoadAssetAtPath<ComputeShader>(ShaderPath) == null)

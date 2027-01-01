@@ -2,7 +2,9 @@
 #pragma kernel Noise
 #pragma kernel Color
 #pragma kernel Key
-#pragma only_renderers d3d11
+#pragma only_renderers d3d12
+#pragma use_dxc d3d12
+#pragma require inlineraytracing
 
 #include "YardTrace.hlsl"
 #include "YardFinish.hlsl"
@@ -40,12 +42,7 @@ float3 cameraStart(uint2 xy, uint sequence, float2 rotation)
 // after the first place go through all of it.
 bool cameraSpan(float3 from, float near, float far, out Span span)
 {
-    span.from = from;
-    span.way = forward;
-    span.near = near;
-    span.far = far;
-    span.mass = 1;
-    span.clearNear = span.clearFar = far;
+    span = spanOf(from, forward, near, far);
     if (!inAir(span)) return false;
     span.mass = 1 - exp(-airDensity() * airWay(span, span.far));
     return span.mass > 0;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -7,6 +8,8 @@ using SpaceJunkyard.Presentation.Clay;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
+using Debug = UnityEngine.Debug;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
@@ -33,6 +36,9 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string GlassBuffer = "glasses";
         private const string CellsBuffer = "cells";
         private const string MembersBuffer = "members";
+        private const string BoxTree = "boxes";
+        // As in YardTrace.hlsl.
+        private const float BoxMargin = 0.003f;
         private static readonly float3 Luminance = new(0.2126f, 0.7152f, 0.0722f);
 
         private readonly Dictionary<string, GraphicsBuffer> _buffers = new();
@@ -44,6 +50,8 @@ namespace SpaceJunkyard.Presentation.Editor
         private readonly List<Light> _lights = new();
         private readonly List<Glass> _glass = new();
         private readonly List<Glow> _glows = new();
+        private RayTracingAccelerationStructure _tree;
+        private GraphicsBuffer _boxes;
 
         internal float3 Low { get; private set; }
         internal int3 Dimensions { get; private set; }
@@ -67,6 +75,7 @@ namespace SpaceJunkyard.Presentation.Editor
                 Upload(GlowsBuffer, _glows);
                 Upload(CellsBuffer, cells);
                 Upload(MembersBuffer, members);
+                GrowTree();
             }
             catch
             {
@@ -81,6 +90,7 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 shader.SetBuffer(kernel, name, buffer);
             }
+            shader.SetRayTracingAccelerationStructure(kernel, BoxTree, _tree);
         }
 
         public void Dispose()
@@ -90,6 +100,29 @@ namespace SpaceJunkyard.Presentation.Editor
                 buffer.Dispose();
             }
             _buffers.Clear();
+            _tree?.Dispose();
+            _boxes?.Dispose();
+            (_tree, _boxes) = (null, null);
+        }
+
+        // The box with the number of a solid is the one around it.
+        private void GrowTree()
+        {
+            var boxes = _solids.Select(s => new Box { Low = s.At - s.Reach - BoxMargin, High = s.At + s.Reach + BoxMargin }).ToList();
+            _boxes = new GraphicsBuffer(GraphicsBuffer.Target.Structured, boxes.Count, Marshal.SizeOf<Box>());
+            _boxes.SetData(boxes);
+            _tree = new RayTracingAccelerationStructure();
+            _tree.AddInstance(new RayTracingAABBsInstanceConfig(_boxes, boxes.Count, false, null), Matrix4x4.identity);
+            var timer = Stopwatch.StartNew();
+            _tree.Build();
+            // Nothing else goes to the card before it is done with this.
+            var built = AsyncGPUReadback.Request(_boxes, sizeof(float), 0);
+            built.WaitForCompletion();
+            if (built.hasError)
+            {
+                throw new InvalidOperationException("The GPU was lost while it sorted the yard's boxes.");
+            }
+            Debug.Log($"Yard bake: {boxes.Count} boxes sorted for ray tracing in {timer.Elapsed.TotalMilliseconds:F1} ms.");
         }
 
         private void Assemble(YardDefinition yard, IReadOnlyDictionary<string, BakedPart> parts)
@@ -436,6 +469,11 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             public float3 Color;
             public int Strong;
+        }
+
+        private struct Box
+        {
+            public float3 Low, High;
         }
 
         private struct Cell

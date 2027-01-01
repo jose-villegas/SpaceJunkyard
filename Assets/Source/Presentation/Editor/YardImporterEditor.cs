@@ -11,7 +11,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private const string PreviewLabel = "Preview";
         private const string BakeLabel = "Bake";
         private const string TrialLabel = "20-second GPU trial";
-        private const string LowShareLabel = "Lower GPU share";
+        private const string ShareLabel = "GPU share";
         private const string CancelLabel = "Cancel";
         private const string CardLabel = "Graphics card";
         private static readonly string[] Views = { "Dock", "Whole hall" };
@@ -19,7 +19,7 @@ namespace SpaceJunkyard.Presentation.Editor
         private readonly Texture2D[] _previews = new Texture2D[2];
         private readonly long[] _versions = new long[2];
         private int _view;
-        private bool _lowShare;
+        private YardGpuShare _share = YardGpuShare.Normal;
 
         public override bool showImportedObject => false;
         protected override bool needsApplyRevert => false;
@@ -46,20 +46,20 @@ namespace SpaceJunkyard.Presentation.Editor
             EditorGUILayout.LabelField(CardLabel, SystemInfo.graphicsDeviceName);
             using (new EditorGUI.DisabledScope(YardBake.Busy || YardBake.ScriptsUnready))
             {
-                _lowShare = EditorGUILayout.Toggle(LowShareLabel, _lowShare);
+                _share = (YardGpuShare)EditorGUILayout.EnumPopup(ShareLabel, _share);
                 if (GUILayout.Button(PreviewLabel))
                 {
-                    YardBake.Start(asset, true, _lowShare);
+                    YardBake.Start(asset, true, _share);
                 }
                 using (new EditorGUI.DisabledScope(asset != YardImporter.Bay))
                 {
                     if (GUILayout.Button(TrialLabel))
                     {
-                        YardBake.Start(asset, false, _lowShare, trial: true);
+                        YardBake.Start(asset, false, _share, trial: true);
                     }
                     if (GUILayout.Button(BakeLabel))
                     {
-                        YardBake.Start(asset, false, _lowShare);
+                        YardBake.Start(asset, false, _share);
                     }
                 }
             }

@@ -35,9 +35,9 @@ namespace SpaceJunkyard.Tests.Yard
         [SetUp]
         public void NeedsADevice()
         {
-            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11 || !SystemInfo.supportsComputeShaders)
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12 || !SystemInfo.supportsInlineRayTracing)
             {
-                Assert.Ignore("The yard's bake needs Direct3D 11.");
+                Assert.Ignore("The yard's bake needs Direct3D 12 and a card that traces rays.");
             }
         }
 
@@ -50,26 +50,38 @@ namespace SpaceJunkyard.Tests.Yard
             _made.Clear();
         }
 
-        [TestCase(0f)]
-        [TestCase(1.5f)]
-        public void ASlabLetsThroughWhatBeerSays(float clear)
+        [TestCase(0f, 0f)]
+        [TestCase(1.5f, 0f)]
+        [TestCase(0f, 2f)]
+        [TestCase(1.5f, 2f)]
+        public void ASlabLetsThroughWhatBeerSays(float shell, float fade)
         {
             float3 low = new(-3, -2, -1), high = new(4, 5, 2), from = new(0.5f, 1, 0.3f);
             const float Far = 9;
             var shader = Copy(AskPath);
-            YardPictureBake.SetMedia(shader, new YardMedia(low, high, 0, Scattering, Absorption, Forward, default, clear), 0, false);
+            YardPictureBake.SetMedia(shader, new YardMedia(low, high, 0, Scattering, Absorption, Forward, default, new float2(shell, shell * 2), fade), 0, false);
             shader.SetVector("probe", new float4(from, 0));
             shader.SetFloat("probeFar", Far);
             foreach (var answer in Ask(shader, "Clear"))
             {
                 var ends = math.max((low - from) / answer.xyz, (high - from) / answer.xyz);
-                var way = math.min(Far, math.cmin(ends));
-                // The way through the ball around the middle has no air.
-                var middle = -math.dot(from, answer.xyz);
-                var half = math.sqrt(math.max(0, clear * clear - math.lengthsq(from + answer.xyz * middle)));
-                way -= math.clamp(middle + half, 0, way) - math.clamp(middle - half, 0, way);
-                Assert.AreEqual(math.exp(-(Scattering + Absorption) * way), answer.w, 2e-5f);
+                var far = math.min(Far, math.cmin(ends));
+                Assert.AreEqual(math.exp(-(Scattering + Absorption) * Dust(from, answer.xyz, far, low.y, shell, fade)), answer.w, 2e-5f);
             }
+        }
+
+        // Counted in small steps.
+        private static double Dust(float3 from, float3 way, double far, double deck, double shell, double fade)
+        {
+            const int Steps = 400;
+            var sum = 0.0;
+            for (var i = 0; i < Steps; ++i)
+            {
+                var at = new double3(from) + new double3(way) * ((i + 0.5) * far / Steps);
+                var ship = shell > 0 ? math.smoothstep(shell * shell, 4 * shell * shell, math.lengthsq(at)) : 1;
+                sum += ship * (fade > 0 ? math.smoothstep(0, fade, at.y - deck) : 1);
+            }
+            return sum * far / Steps;
         }
 
         [TestCase(0, 1f)]

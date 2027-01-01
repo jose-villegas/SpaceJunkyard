@@ -80,6 +80,9 @@ namespace SpaceJunkyard.Presentation.Editor
         public double Absorption;
         // From -1, all light comes back, to 1, all goes on. 0 is even.
         public double Forward;
+        // How far outside the ship's room, which has no dust, and how high above its lower face the dust is full.
+        public double ShipFade;
+        public double DeckFade;
     }
 
     // Which piece of the view the picture shows: its middle, and how wide and high it is.

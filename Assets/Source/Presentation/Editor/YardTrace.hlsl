@@ -238,27 +238,55 @@ float nearest(float3 p, out uint solid)
     return best;
 }
 
-bool hit(float3 from, float3 way, float far, out float t)
+// One box around each of the solids, for the card's own ray tracing. What is hit in a box is the same shape as in nearest.
+RaytracingAccelerationStructure boxes;
+static const float BoxMargin = .003; // as in YardBuffers.cs; more than the distance that counts as a hit
+static const uint MostSteps = 1000; // for one ray in all its boxes together, so that no ray can keep the card busy
+
+float solidD(Solid s, float3 p)
 {
-    // Nothing outside the padded grid can cast a shadow or return a bounce.
-    float3 direction = float3(way.x < 0 ? -1 : 1, way.y < 0 ? -1 : 1, way.z < 0 ? -1 : 1);
-    float3 face = dimensions * saturate(direction);
-    float3 end = (gridLow + face - from) * direction / max(abs(way), 1e-8);
-    far = min(far, min(end.x, min(end.y, end.z)));
-    t = 0;
-    bool found = false;
-    for (int i = 0; i < 500 && t < far; ++i)
+    if (s.shape < 0)
     {
-        uint solid;
-        float d = nearest(from + way * t, solid);
-        if (d < .0025)
-        {
-            found = true;
-            break;
-        }
+        Place place = places[s.place];
+        return partD(parts[place.part], own(place, p)) * place.scale;
+    }
+    float3 offset = p - s.at;
+    return roundD(float3(dot(offset, s.x), dot(offset, s.y), dot(offset, s.z)), s.inner, s.disc, s.ring, s.radius);
+}
+
+bool solidHit(Solid s, float3 from, float3 way, float far, inout uint steps, out float t)
+{
+    float3 over = 1 / (abs(way) < 1e-8 ? 1e-8 : way), middle = (s.at - from) * over, half_ = (s.reach + BoxMargin) * abs(over);
+    float3 first = middle - half_, last = middle + half_;
+    t = max(0, max(first.x, max(first.y, first.z)));
+    far = min(far, min(last.x, min(last.y, last.z)));
+    [loop] for (; steps < MostSteps && t < far; ++steps)
+    {
+        float d = solidD(s, from + way * t);
+        if (d < .0025) return true;
         t += d * .92;
     }
-    return found;
+    return false;
+}
+
+// any: whatever is in the way will do, for shadows.
+bool hit(float3 from, float3 way, float far, out float t, bool any = false)
+{
+    t = far = min(far, 1e9);
+    // The card's answer to a ray that is no ray is not defined, so it never gets one.
+    if (!all(isfinite(from)) || !(dot(way, way) > .5 && dot(way, way) < 2) || !(far > 0)) return false;
+    RayDesc ray = {from, 0, way, far};
+    uint steps = 0;
+    RayQuery<RAY_FLAG_SKIP_TRIANGLES> query;
+    query.TraceRayInline(boxes, any ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : RAY_FLAG_NONE, 255, ray);
+    [loop] while (query.Proceed())
+    {
+        float at;
+        if (solidHit(solids[query.CandidatePrimitiveIndex()], from, way, query.CommittedRayT(), steps, at)) query.CommitProceduralPrimitiveHit(at);
+        if (steps >= MostSteps) query.Abort();
+    }
+    t = query.CommittedRayT();
+    return query.CommittedStatus() == COMMITTED_PROCEDURAL_PRIMITIVE_HIT;
 }
 
 float3 texel(int2 at)
@@ -342,7 +370,7 @@ float3 lightAt(Light light, Point p, float3 v, float weight, bool shiny, float2 
     float3 start = p.at + p.normal * .03;
     float3 shadow = target - start;
     float distance = length(shadow);
-    if (distance > .004 && hit(start, shadow / distance, distance - .004, t)) return 0;
+    if (distance > .004 && hit(start, shadow / distance, distance - .004, t, true)) return 0;
     float3 energy = light.color * (weight * outwards * light.area / (way * way));
     if (airDensity() > 0) energy *= clearAir(p.at, l, way);
     float3 clay = p.paint * energy * (side / 3.14159);
@@ -521,7 +549,7 @@ bool bounce(inout PathState state, inout uint seed, float pickAt, float4 area)
     bool found = hit(start, way, asfloat(0x7f800000u), t);
     ++state.depth;
     state.view = -way;
-    Span span = {start, way, 0, found ? t : 1e9, 1, 0, 0};
+    Span span = spanOf(start, way, 0, found ? t : 1e9);
     Flight flight = (Flight)0;
     if (inAir(span)) flight = throughAir(span, seed);
     state.light += state.throughput * flight.light;
