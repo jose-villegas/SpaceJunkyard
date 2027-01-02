@@ -26,19 +26,12 @@ namespace SpaceJunkyard.Presentation.App
         }
 
         internal static Task<DesignResult> Save(DesignLibrary library, string path, ShipBlueprint blueprint, bool creating,
-            bool propose = false)
+            bool propose = false, ShipFile confirmed = null)
         {
             var copy = ShipBlueprintFile.Read(JsonUtility.ToJson(blueprint));
-            return Apply(LoadingStep.Design, () =>
-            {
-                var result = creating ? library.SaveNew(path, copy) : library.Save(path, copy);
-                if (propose && result.Fault == DesignFault.Used)
-                {
-                    copy.Name = library.Propose(copy.Name);
-                    return creating ? library.SaveNew(path, copy) : library.Save(path, copy);
-                }
-                return result;
-            });
+            return Apply(LoadingStep.Design, () => creating
+                ? library.SaveNew(path, copy, propose)
+                : library.Save(path, copy, propose, confirmed));
         }
 
         internal static Task<DesignResult> Replace(DesignLibrary library, ShipFile target, ShipBlueprint blueprint)

@@ -169,7 +169,7 @@ namespace SpaceJunkyard.World.Ships
         // The whole file, or as much of one that is too large as a ship may take.
         internal static string ReadStart(string path, out bool whole)
         {
-            using var stream = File.OpenRead(path);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             whole = stream.Length <= MaxBytes;
             using var reader = new BinaryReader(stream);
             var content = reader.ReadBytes((int)Math.Min(stream.Length, MaxBytes));

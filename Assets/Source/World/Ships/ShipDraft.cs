@@ -341,7 +341,14 @@ namespace SpaceJunkyard.World.Ships
             }
         }
 
-        // Keeps the previous name if the new one is blank.
+        // A numbered name from a save changes neither undo history nor the check in progress.
+        internal void AcceptSavedName(string name)
+        {
+            Blueprint.Name = name;
+            _compared = -1;
+        }
+
+        // Keep the previous name when the field does not fit the save.
         internal void Rename(string name)
         {
             name = Fit(name);

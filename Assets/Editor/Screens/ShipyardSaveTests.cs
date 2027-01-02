@@ -227,7 +227,7 @@ namespace SpaceJunkyard.Tests.Screens
             var enabled = EditorSettings.enterPlayModeOptionsEnabled;
             var options = EditorSettings.enterPlayModeOptions;
             var folder = Path.GetFullPath(Path.Combine("Library", $"DesignSession-{Guid.NewGuid():N}"));
-            var path = Path.Combine(folder, "draft.json");
+            var path = Path.Combine(folder, "session.json");
             try
             {
                 EditorSettings.enterPlayModeOptionsEnabled = true;

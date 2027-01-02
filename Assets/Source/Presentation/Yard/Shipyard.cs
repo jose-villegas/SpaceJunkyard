@@ -631,7 +631,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 var example = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_example));
                 // It has no opinion on parts that are still to come.
                 example.Join = _draft.Blueprint.Join;
-                if (!trial)
+                if (!trial && _personal)
                 {
                     ForgetDesign();
                 }
@@ -755,7 +755,7 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
-        private async void SaveDesign()
+        private async void SaveDesign(ShipFile confirmed = null)
         {
             if (!_draft.Blueprint.TryDerive(_catalog, out _, out var error))
             {
@@ -771,18 +771,19 @@ namespace SpaceJunkyard.Presentation.Yard
             _personal = true;
             var path = DraftPath;
             var number = ++_saveNumber;
+            var revision = _draft.Revision;
             var name = _draft.Blueprint.Name;
-            var result = await DesignWrites.Save(library, path, _draft.Blueprint, creating, propose: true);
+            var result = await DesignWrites.Save(library, path, _draft.Blueprint, creating, propose: true, confirmed: confirmed);
             if (this == null)
             {
                 return;
             }
             if (path == DraftPath && number == _saveNumber)
             {
-                if (result.Fault == DesignFault.None && _draft.Blueprint.Name == name && result.Ship.Name != name)
+                if (result.Fault == DesignFault.None && _draft.Revision == revision && result.Ship.Name != name)
                 {
-                    _draft.Blueprint.Name = result.Ship.Name;
-                    Refresh();
+                    _draft.AcceptSavedName(result.Ship.Name);
+                    Redraw();
                 }
                 else if (result.Fault != DesignFault.None && !File.Exists(path))
                 {
@@ -802,6 +803,7 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             _personal = false;
             _saveNumber++;
+            DraftPath = Library.NewPath();
         }
 
         private void ListDesigns()
@@ -867,7 +869,6 @@ namespace SpaceJunkyard.Presentation.Yard
             if (result.Fault == DesignFault.None && DraftPath == file.Path)
             {
                 ForgetDesign();
-                DraftPath = Library.NewPath();
             }
             RefreshDesigns();
         }
@@ -879,6 +880,5 @@ namespace SpaceJunkyard.Presentation.Yard
                 ListDesigns();
             }
         }
-
     }
 }
