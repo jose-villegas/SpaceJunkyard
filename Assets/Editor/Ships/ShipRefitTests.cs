@@ -63,6 +63,27 @@ namespace SpaceJunkyard.Tests.Ships
         }
 
         [Test]
+        public void ALoadedGroundedArrivalSellsEvenWhenAnotherShipIsAtTheBerth()
+        {
+            var berth = Berth();
+            Equip(ShipBlueprintTests.Mochi(), berth);
+            _ship = Equip(ShipBlueprintTests.Mochi(), berth);
+            // After a continued flight ends, the grounded ship has cargo but no active order.
+            _manager.AddComponent<Grounded>(_ship);
+            var order = Order();
+            order.LastSale = new CargoSale { Number = 1, Buyer = _buyer };
+            _manager.SetComponentData(_ship, order);
+            _manager.SetComponentData(_ship, new ShipCargo { Count = 5, Capacity = 24 });
+
+            CollectionTests.SolarTick(_world, 1);
+            CollectionTests.SolarTick(_world, 10);
+            Assert.AreEqual((2, _buyer, 65L), (Order().LastSale.Number, Order().LastSale.Buyer, Cash));
+            Assert.AreEqual(0, _manager.GetComponentData<ShipCargo>(_ship).Count);
+            Assert.AreEqual(0, _manager.GetComponentData<OrbitTransfer>(_ship).Remaining);
+            Assert.IsTrue(RefitBay.TryOpen(_manager, _ship));
+        }
+
+        [Test]
         public void SaleLeavesAReceiptAndTheShipInItsBerthUntilTheNextOrder()
         {
             Moor(ShipBlueprintTests.Mochi());
