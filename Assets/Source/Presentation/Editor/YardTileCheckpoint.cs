@@ -2,21 +2,9 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
-using Unity.Mathematics;
 
 namespace SpaceJunkyard.Presentation.Editor
 {
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct YardSavedPixel
-    {
-        internal float4 Light;
-        internal float Key, SquaredLight;
-        internal uint Seed;
-        internal float Lost, Transport;
-        internal float3 Emission, Paint, Face;
-        internal float Over;
-    }
-
     internal sealed class YardTileCheckpoint
     {
         private const string TileSuffix = ".tile";

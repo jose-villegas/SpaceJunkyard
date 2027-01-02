@@ -55,11 +55,11 @@ namespace SpaceJunkyard.Presentation.Editor
         private static readonly string[] Pictures = { Dock, Around, Lamp };
         private static readonly string[] NoShares = { };
         private static readonly string[] PicturesWithOverhead = { Dock, Around, Lamp, Overhead };
-        private static readonly string[] Sources =
+        // Everything that decides a pixel. What only paces the card or keeps tiles is not in it.
+        internal static readonly string[] Sources =
         {
             ShaderPath, SourceFolder + "YardTrace.hlsl", SourceFolder + "YardAir.hlsl", SourceFolder + "YardClay.hlsl", SourceFolder + "YardFinish.hlsl", Impressions, PartCompiler,
             SourceFolder + "YardBake.cs", SourceFolder + "YardBuffers.cs", SourceFolder + "YardPictureBake.cs", SourceFolder + "YardDenoiser.cs",
-            SourceFolder + "YardGpuPacer.cs", SourceFolder + "YardGpuCard.cs", SourceFolder + "YardTileCheckpoint.cs", SourceFolder + "YardSlowStep.cs",
             SourceFolder + "YardCheck.cs", SourceFolder + "YardDefinition.cs", SourceFolder + "YardImporter.cs",
             SourceFolder + "PartDefinition.cs", SourceFolder + "PartImporter.cs", SourceFolder + "DefinitionImporter.cs",
             SourceFolder + "DefinitionFields.cs", SourceFolder + "DefinitionChecks.cs",
@@ -272,8 +272,6 @@ namespace SpaceJunkyard.Presentation.Editor
                 var size = preview ? PreviewSize : GameSize;
                 var checkpoint = Path.Combine(PreviewDirectory(asset), preview ? PreviewCheckpointName : CheckpointName);
                 var raw = Path.Combine(PreviewDirectory(asset), RawName);
-                var slowStep = new YardSlowStep(checkpoint, source);
-                pacer.Remember(slowStep);
                 foreach (var request in RenderPictures(windows, preview ? NoShares : Shares(yard), images, shader, buffers, prints, media, size, preview, checkpoint, raw, source, pacer, timer))
                 {
                     yield return request;
@@ -284,7 +282,6 @@ namespace SpaceJunkyard.Presentation.Editor
                 }
                 Save(asset, yard, images, source, preview);
                 ClearCheckpoint(checkpoint);
-                slowStep.Clear();
                 Status = $"{(preview ? PreviewTitle : YardTitle)} baked in {timer.Elapsed.TotalSeconds:F1}s on {SystemInfo.graphicsDeviceName}.";
                 Debug.Log(Status);
             }

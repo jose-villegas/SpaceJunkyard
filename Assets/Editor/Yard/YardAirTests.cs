@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using NUnit.Framework;
@@ -253,42 +252,32 @@ namespace SpaceJunkyard.Tests.Yard
         {
             const int Enough = 1000;
             const double TooLong = 150;
-            var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-            var record = new YardSlowStep(folder, "source");
             var pacer = new YardGpuPacer(YardGpuShare.Full);
-            pacer.Remember(record);
-            try
+            using var picture = new YardPictureBake(Copy(TracePath), yard, Flat(), new YardMedia(-Wide, Wide, 0, Scattering, 0, Forward),
+                new Vector4(0, 0, 4, 2), new Vector2Int(YardPictureBake.TileWidth, YardPictureBake.TileHeight), false, false, pacer, null);
+            YardGpuWork before = default;
+            var told = false;
+            foreach (var work in picture.Render())
             {
-                using var picture = new YardPictureBake(Copy(TracePath), yard, Flat(), new YardMedia(-Wide, Wide, 0, Scattering, 0, Forward),
-                    new Vector4(0, 0, 4, 2), new Vector2Int(YardPictureBake.TileWidth, YardPictureBake.TileHeight), false, false, pacer, null);
-                YardGpuWork before = default;
-                foreach (var work in picture.Render())
+                // Not the first step of these pixels, so that their paths are on their way.
+                if (slow && !told && work.Stage == YardGpuStage.Trace && work.Units >= Enough &&
+                    before.Stage == YardGpuStage.Trace && (before.Units, before.First) == (work.Units, work.First))
                 {
-                    // Not the first step of these pixels, so that as many went well before.
-                    if (slow && !record.Used && work.Stage == YardGpuStage.Trace && work.Units >= Enough &&
-                        before.Stage == YardGpuStage.Trace && (before.Units, before.First) == (work.Units, work.First))
-                    {
-                        work.Wait();
-                        pacer.Record(work.Stage, work.Units, TooLong, false, work.First);
-                        work.Consume();
-                    }
-                    else
-                    {
-                        pacer.Complete(work);
-                    }
-                    before = work;
+                    work.Wait();
+                    pacer.Record(work.Stage, work.Units, TooLong, false, work.First);
+                    work.Consume();
+                    told = true;
                 }
-                Assert.AreEqual(slow, record.Used);
-                Assert.IsFalse(pacer.InDoubt);
-                return picture.RawColor;
-            }
-            finally
-            {
-                if (Directory.Exists(folder))
+                else
                 {
-                    Directory.Delete(folder, true);
+                    pacer.Complete(work);
                 }
+                before = work;
             }
+            Assert.AreEqual(slow, told);
+            Assert.IsTrue(!slow || pacer.Pauses > 0);
+            Assert.IsFalse(pacer.Asks);
+            return picture.RawColor;
         }
 
         // The rectangle hangs at a height of 2 and shines down.
