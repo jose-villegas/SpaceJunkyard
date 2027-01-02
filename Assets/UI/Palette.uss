@@ -42,7 +42,7 @@
     --done: rgb(126, 214, 98);
     --done-clear: rgba(126, 214, 98, 0);
     --work-ink: rgb(255, 244, 214);
-    --work-glow: rgb(8, 11, 29);
+    --work-glow: rgb(28, 36, 68);
 
     /* Buttons. Light is the face under the mouse, a little darker, ink what stands on it. */
     --button: rgb(67, 80, 154);

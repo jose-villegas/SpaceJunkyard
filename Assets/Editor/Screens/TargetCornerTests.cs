@@ -154,7 +154,8 @@ namespace SpaceJunkyard.Tests.Screens
                 bridge.RequestPause(true);
                 yield return Within(5, () => bridge.Paused);
                 yield return null;
-                Assert.AreEqual((TripPhase.Waiting, FlightStage.Orbit), (bridge.Trip.Phase, bridge.Flight.Stage), "A way that is only looked at");
+                Assert.AreEqual((TripPhase.OnTheWay, FlightStage.Orbit), (bridge.Trip.Phase, bridge.Flight.Stage), "A way that is only looked at");
+                Assert.Greater(bridge.Trip.UntilBurn, 0);
                 var station = World.GetComponentData<GarbageSpawnControl>(anchor).Station;
                 var place = World.GetComponentData<LocalToWorld>(station).Value;
                 var box = World.GetComponentData<RenderBounds>(station).Value;
