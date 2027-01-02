@@ -215,7 +215,12 @@ namespace SpaceJunkyard.Presentation.Yard
             _leading = false;
             _choices.scrollOffset = new Vector2(0, goal);
             ShowWindow();
-            _choices.schedule.Execute(Focus);
+            _choices.schedule.Execute(() =>
+            {
+                Focus();
+                // A row with a long reason is higher than the others.
+                _choices.ScrollTo(Asked());
+            });
         }
 
         private int Index(string path)
