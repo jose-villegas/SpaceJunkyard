@@ -93,7 +93,7 @@ Shader "SpaceJunkyard/Pressed Clay"
                 }
 
                 // Full relief reads as a net on a large flat face, so it loses this much there.
-                static const half FlatCalm = .65h;
+                static const half FlatCalm = .52h;
                 // The large faces of the hull, as ClayBrushes.LargeFaces finds them. Those of the pieces come with their paint.
                 static const float3 HullFaces = float3(0, 1, 0);
 
