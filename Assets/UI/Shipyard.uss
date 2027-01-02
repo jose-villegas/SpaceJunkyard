@@ -699,15 +699,22 @@ Button.glyph {
 }
 /* Open: the designs to choose from over the figures, below a title in the row of the icon. */
 #designs {
-    display: none;
+    /* The Back face keeps its size while hidden, so its clay is ready when Open is pressed. */
+    visibility: hidden;
     position: absolute;
     left: 0;
     right: 0;
-    top: 0;
+    top: 52px;
     bottom: 0;
-    padding: 52px 9px 9px;
+    padding: 0 9px 9px;
 }
 .choosing #designs {
+    visibility: visible;
+}
+#choices, #designs-title, #designs-cancel {
+    display: none;
+}
+.choosing #choices, .choosing #designs-title, .choosing #designs-cancel {
     display: flex;
 }
 /* Covered by the list, so no key reaches them. They keep their place and scroll for when it closes. */
@@ -724,13 +731,17 @@ Button.glyph {
     position: absolute;
     left: 0;
     right: 52px;
-    top: 0;
-    height: 48px;
+    top: -52px;
+    height: 52px;
+    align-items: flex-start;
+    /* The list fades into the panel below the Back button's shadow. */
+    overflow: hidden;
 }
 #designs-title {
     flex-shrink: 1;
     min-width: 0;
     margin-left: 14px;
+    height: 48px;
     font-size: 16px;
     white-space: nowrap;
     -unity-text-auto-size: best-fit 11px 16px;
@@ -974,10 +985,10 @@ Button.glyph {
     font-size: 16px;
 }
 /* The back face has the button radius plus a two-point gap to the panel's corner. */
-.compact #design.choosing {
+.compact #design {
     border-top-left-radius: var(--round-panel-inset);
 }
-.compact #designs-cancel {
+.compact .choosing #designs-cancel {
     display: none;
 }
 .compact #designs-close {

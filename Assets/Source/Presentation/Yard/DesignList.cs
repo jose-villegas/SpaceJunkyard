@@ -37,6 +37,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private ShipFile _file;
         // The bin the keys are being returned to.
         private Button _returned;
+        private bool _focusFirst;
 
         internal bool IsOpen => _design.ClassListContains("choosing");
 
@@ -55,6 +56,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _yard = yard;
             _connect = connect;
             EdgeFades.Watch(_choices);
+            _choices.RegisterCallback<GeometryChangedEvent>(_ => FocusFirst());
             root.Q<Button>("designs-cancel").clicked += () => GameSound.Press(Close);
             _close = root.Q<Button>("designs-close");
             connect(_close, Close);
@@ -87,14 +89,17 @@ namespace SpaceJunkyard.Presentation.Yard
                 return;
             }
             _design.AddToClassList("choosing");
-            _choices.Q("design-mochi").Focus();
             _choices.scrollOffset = Vector2.zero;
+            // Until the new visibility is resolved, Unity won't focus anything in the list.
+            _focusFirst = true;
+            FocusFirst();
         }
 
         internal void Close()
         {
             if (IsOpen)
             {
+                _focusFirst = false;
                 _design.RemoveFromClassList("choosing");
                 // Unless the keys are elsewhere, as on Launch.
                 if (_design.focusController.focusedElement is not VisualElement focused || _list.Contains(focused))
@@ -119,6 +124,16 @@ namespace SpaceJunkyard.Presentation.Yard
             var back = _returned == button;
             _returned = null;
             return back;
+        }
+
+        private void FocusFirst()
+        {
+            if (!_focusFirst || _list.resolvedStyle.visibility != Visibility.Visible)
+            {
+                return;
+            }
+            _focusFirst = false;
+            _choices.Q("design-mochi").Focus();
         }
 
         private void Fill()
