@@ -111,23 +111,27 @@ namespace SpaceJunkyard.Tests.Yard
         [Test]
         public void ABusyCardPausesTheBakeUntilItIsCalm()
         {
-            var card = Shared(2 * Second, 30 * Second);
-            card.BakeUntil(1.9 * Second);
-            Assert.AreEqual(Tile, card.Largest);
-            LogAssert.Expect(LogType.Log, new Regex(@"^Yard bake pauses for 5 s: the card is busy with other programs, 300\.0 ms for no work\. Yard step at .*: Trace 778\.0 ms for 8192, .*8192 went well there in 4\.0 ms at "));
+            // A new place starts with half the size, so this is the whole one here.
+            const int Whole = Tile / 2;
+            var card = new Card();
+            card.BakeUntil(2 * Second);
+            Assert.AreEqual(Whole, card.Largest);
+            // In the middle of the second step of the next place.
+            card.Takes = Shared(card.Now + 6, 30 * Second).Takes;
+            LogAssert.Expect(LogType.Log, new Regex(@"^Yard bake pauses for 5 s: the card is busy with other programs, 300\.0 ms for no work\. Yard step at .*: Trace 778\.0 ms for 4096, .*4096 went well there in 4\.0 ms at "));
             card.BakeUntil(40 * Second);
-            CollectionAssert.AreEqual(new[] { Tile }, card.Slow, "No work is sent while the card is busy.");
+            CollectionAssert.AreEqual(new[] { Whole }, card.Slow, "No work is sent while the card is busy.");
             CollectionAssert.AreEqual(new[] { 5 * Second, 10 * Second, 20 * Second }, card.Pauses);
             StringAssert.EndsWith("; 3 pauses, 35 s in all", card.Pacer.Report);
 
             card.Bake("small");
-            Assert.AreEqual(2048, card.Largest);
+            Assert.AreEqual(Whole / 4, card.Largest);
             card.BakeUntil(50 * Second);
             card.Bake("half");
-            Assert.AreEqual(4096, card.Largest, "It grows back in steps.");
+            Assert.AreEqual(Whole / 2, card.Largest, "It grows back in steps.");
             card.BakeUntil(90 * Second);
             card.Bake("whole");
-            Assert.AreEqual(Tile, card.Largest);
+            Assert.AreEqual(Whole, card.Largest);
             Assert.AreEqual(int.MaxValue, card.Pacer.Most);
         }
 
@@ -178,7 +182,7 @@ namespace SpaceJunkyard.Tests.Yard
         {
             var card = new Card();
             card.Bake("tile 1", 8 * Tile);
-            card.Takes = (stage, _, units, _) => stage == Empty ? 1 : units * 0.05;
+            card.Takes = (stage, _, units, _) => stage == Empty ? 1 : units * 0.04;
             card.Bake("tile 2");
             Assert.AreEqual(1, card.Slow.Count);
             Assert.AreEqual(1, card.Pauses.Count);
