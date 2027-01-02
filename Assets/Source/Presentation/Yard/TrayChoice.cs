@@ -13,6 +13,8 @@ namespace SpaceJunkyard.Presentation.Yard
     internal sealed class TrayChoice
     {
         private const string Space = "space";
+        // As far as a sign rolls, in points: its own height.
+        private const float Roll = 24;
 
         private readonly VisualElement _panel;
         private readonly VisualElement _tray;
@@ -36,6 +38,8 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly Action _beforeOpen;
         private readonly Action<EventBase> _pressed;
         private readonly Action _closed;
+        // The sign goes up, down, or not at all.
+        private int _rolls;
         // The choices have the keys. Whatever takes them away closes them.
         private bool _focused;
         // The button gets the keys back.
@@ -64,6 +68,9 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 _icon.style.opacity = share;
                 _past.style.opacity = 1 - share;
+                var way = _sign.Running && !UiMotion.Reduced ? _rolls * Roll : 0;
+                _icon.style.translate = new Translate(0, way * (1 - share));
+                _past.style.translate = new Translate(0, -way * share);
             });
             var face = _handle.Q(className: Presses.FaceClass);
             face.Add(_icon);
@@ -113,8 +120,9 @@ namespace SpaceJunkyard.Presentation.Yard
             return button;
         }
 
-        // Marks what is chosen, if anything. The button that opens the choices carries its sign, and is mint unless all is as usual.
-        internal void Choose(Button choice, bool usual, string sign)
+        // Marks what is chosen, if anything. The button that opens the choices carries its sign, and is mint unless all is as usual. A
+        // number rolls up to a larger one and down to a smaller one.
+        internal void Choose(Button choice, bool usual, string sign, int rolls = 0)
         {
             Current = choice;
             foreach (var button in _buttons)
@@ -127,6 +135,7 @@ namespace SpaceJunkyard.Presentation.Yard
             if (last != null && last != sign)
             {
                 _past.Show(last);
+                _rolls = rolls;
                 _sign.Restart(UiMotion.Short);
             }
         }

@@ -125,7 +125,7 @@ A tap on a crowded ship may look at over 400 places, so each gets only a quick t
 
 - A second tap waits its turn and searches the ship after the first tap is resolved. A new tap clears any deferred Save or Launch.
 - Undo takes back the newest waiting tap first. Each placed part or set of copies is a normal Undo step.
-- Changing symmetry affects future taps. A waiting tap keeps the copy count it had when pressed.
+- Another count for the next part affects future taps. A waiting tap keeps the copy count it had when pressed.
 - Leaving the yard, resetting or switching designs discards waiting taps and any deferred Save or Launch. Jobs release their memory after they finish and cannot change the ship.
 
 Save and Launch wait for the parts. An edit or a question cancels either pending action; placing parts that were already queued does not. If one has no room, the deferred Launch is cancelled.

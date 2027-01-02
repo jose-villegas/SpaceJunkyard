@@ -131,6 +131,8 @@ namespace SpaceJunkyard.Tests.Screens
             Touch(0, At(spot), TouchPhase.Ended);
             yield return Hear("letting it go", "Place");
             Tap(At(spot));
+            yield return Hear("the first tap on the one just placed", "Pick");
+            Tap(At(spot));
             yield return Hear("a tap on the chosen one");
             Touch(0, At(spot), TouchPhase.Began);
             Touch(0, At(spot), TouchPhase.Ended);

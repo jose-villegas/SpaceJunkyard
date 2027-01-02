@@ -13,13 +13,13 @@ UPSTREAM = "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/
 # Keep the previous coverage as well as today's tables so editing a line does not shrink the fonts.
 FACES = {
     "JP": ("ja", "f396a3b57256e4515be9cb41f7aac54766d654890082a9f1b5c2451b5c093d8a",
-           "ソ・下出変昇更短規試全搭済確認", 3881482872),
+           "ソ・下出変昇更短規試全搭済確認連結", 3881482872),
     "KR": ("ko", "b46988ef13e8bac08f3933af686eaf770972994f9b6d335be0184d60169b5431",
-           "단변승써입차최출든완인템확", 3881482874),
+           "단변승써입차최출든완인템확연결", 3881482874),
     "SC": ("zh-Hans", "7633f5a016d4dd95e685a69633d818aabc4644c4b08e26bd35b1b30c45ed5dda",
-           "了化变尝快抬注试降所查检系统", 3881482876),
+           "了化变尝快抬注试降所查检系统关联", 3881482876),
     "TC": ("zh-Hant", "bf206dca0975779bac71cb49a037a364156ca98a0c431b1b7d6b29fb8952ac7e",
-           "了化嘗快注試變距降所查檢系統", 3881482878),
+           "了化嘗快注試變距降所查檢系統關聯", 3881482878),
 }
 
 

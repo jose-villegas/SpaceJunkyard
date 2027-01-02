@@ -16,6 +16,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private readonly List<MessageRow> _rows = new();
         private readonly ScrollView _list;
+        private readonly List<YardMessage> _said = new();
         private int _last;
         // The most important of the worst level: what is wrong comes before a hint.
         private int _worst;
@@ -57,8 +58,23 @@ namespace SpaceJunkyard.Presentation.Yard
                     _rows[i].FocusOnTap(null);
                 }
             }
-            // The same lines may matter differently now. Others are laid out first, and come here by themselves.
-            ShowFirst();
+            // The same news again leaves the list where the player has it.
+            if (!IsSaid(messages))
+            {
+                _said.Clear();
+                _said.AddRange(messages);
+                ShowFirst();
+            }
+        }
+
+        private bool IsSaid(IReadOnlyList<YardMessage> messages)
+        {
+            var same = _said.Count == messages.Count;
+            for (var i = 0; same && i < messages.Count; i++)
+            {
+                same = _said[i].Level == messages[i].Level && _said[i].Text == messages[i].Text;
+            }
+            return same;
         }
 
         // As many as there is room for, but from the worst on in any case. The list always begins with the first line of a message, so
