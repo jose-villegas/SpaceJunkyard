@@ -21,8 +21,13 @@ namespace SpaceJunkyard.Presentation.Yard
         Free,
         // Another design, which can be replaced.
         Design,
-        // The built-in one, or the design that is about to be opened.
-        Reserved
+        // The one that is about to be opened.
+        Next,
+        BuiltIn,
+        // That of the built-in one, which this ship still has. It can keep it, but not be saved under it.
+        Kept,
+        // Empty or too long.
+        Wrong
     }
 
     // The name of the design in place of its figures: one line to write on, what is wrong with it, and what becomes of it.
@@ -52,6 +57,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly Label _reason;
         private readonly Button _save;
         private readonly Button _rename;
+        private readonly Button _keep;
         private string _mode = Draft;
         private string _wrong;
         // Null until the designs were read.
@@ -78,6 +84,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _reason = root.Q<Label>("name-reason");
             _save = root.Q<Button>(SaveButton);
             _rename = root.Q<Button>(RenameButton);
+            _keep = root.Q<Button>(KeepButton);
             foreach (var (name, act) in new[] { (KeepButton, NameAct.Keep), (RenameButton, NameAct.Rename), (SaveButton, NameAct.Save) })
             {
                 connect(root.Q<Button>(name), () =>
@@ -105,16 +112,33 @@ namespace SpaceJunkyard.Presentation.Yard
 
         internal void Show(string mode, string name)
         {
+            (_wrong, _uses) = (null, null);
+            ShowUse();
+            SetMode(mode);
+            _panel.AddToClassList(Open);
+            Propose(name);
+        }
+
+        // What was typed stays. False if nothing changes.
+        internal bool Follow(bool saved)
+        {
+            var mode = saved ? Saved : _mode == Saved ? Draft : _mode;
+            if (mode == _mode)
+            {
+                return false;
+            }
+            SetMode(mode);
+            return true;
+        }
+
+        private void SetMode(string mode)
+        {
             _mode = mode;
             foreach (var each in new[] { Draft, First, Saved })
             {
                 _panel.EnableInClassList(each, each == mode);
             }
-            (_wrong, _uses) = (null, null);
-            ShowUse();
             Translate(_text);
-            _panel.AddToClassList(Open);
-            Propose(name);
         }
 
         internal void Propose(string name)
@@ -148,12 +172,13 @@ namespace SpaceJunkyard.Presentation.Yard
                 return;
             }
             _use = use;
+            Give(_keep, use is NameUse.Wrong or NameUse.BuiltIn ? ButtonRole.Refused : ButtonRole.GoLight);
             Give(_rename, use == NameUse.Free ? ButtonRole.GoLight : ButtonRole.Refused);
             Give(_save, use switch
             {
                 NameUse.Design => ButtonRole.TakeLight,
-                NameUse.Reserved => ButtonRole.Refused,
-                _ => ButtonRole.GoLight
+                NameUse.Free => ButtonRole.GoLight,
+                _ => ButtonRole.Refused
             });
             var word = _save.Q<Label>();
             var text = _text.Get(SaveKey);

@@ -577,6 +577,14 @@ namespace SpaceJunkyard.Presentation.Yard
             SayTitle(_naming.Title);
         }
 
+        internal void FollowName(bool saved)
+        {
+            if (_naming.Follow(saved))
+            {
+                SayTitle(_naming.Title);
+            }
+        }
+
         internal void ProposeName(string name) => _naming.Propose(name);
 
         internal void KnowNames(Func<string, NameUse> uses) => _naming.Know(uses);

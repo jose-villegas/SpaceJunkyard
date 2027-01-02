@@ -747,7 +747,7 @@ namespace SpaceJunkyard.Tests.Screens
 
             yield return StartOver();
             Tap("drive.booster");
-            NameShip("Comet");
+            yield return RenameTo("Comet");
             Assert.AreEqual("Comet", _yard.Draft.Blueprint.Name);
             SaveShip();
             yield return DesignStored();

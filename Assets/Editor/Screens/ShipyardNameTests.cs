@@ -6,6 +6,7 @@ using NUnit.Framework;
 using Shared.Localization;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Controls;
+using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.Tests.Ships;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
@@ -180,6 +181,155 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual("My ship", ShownName(), "Nothing was named");
 
             bool Writing() => _root.focusController.focusedElement is VisualElement focused && (focused == Typed || Typed.Contains(focused));
+        }
+
+        [UnityTest]
+        public IEnumerator UndoToAnotherDesignTakesTheNameFieldAlong()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            SaveShip("Hauler");
+            yield return DesignStored();
+            LoadMochi();
+            SaveShip("Tug");
+            yield return DesignStored();
+            var tug = _yard.DraftPath;
+
+            // Done under the name of an unsaved ship, when Undo has brought Tug back.
+            LoadMochi();
+            Press("name-edit");
+            Typed.value = "Foo";
+            Press("undo");
+            Assert.IsFalse(Naming);
+            Press("name-keep");
+            Assert.AreEqual("Tug", ShownName());
+            Press("save");
+            yield return DesignStored();
+            Assert.AreEqual("Tug", Stored(tug).Name);
+
+            // A copy that still waits for the files is not made of Hauler, and after Back nothing asks about it.
+            foreach (var (name, leave) in new[] { ("Hauler", "designs-close"), ("Copy", "undo") })
+            {
+                var release = HoldDesignWrites();
+                try
+                {
+                    Press("save");
+                    Press("name-edit");
+                    Typed.value = name;
+                    Press("name-save");
+                    Press(leave);
+                    Assert.IsFalse(Naming, leave);
+                }
+                finally
+                {
+                    ResumeDesignWrites(release);
+                }
+                yield return Within(4, () => !DesignWrites.Pending);
+                yield return Seconds(0.2f);
+                Assert.IsFalse(Shown(_root.Q("ask")), leave);
+                CollectionAssert.AreEqual(new[] { "Hauler", "Tug" }, Names(), leave);
+            }
+            Assert.AreEqual("Hauler", ShownName());
+
+            // Rename, when Undo has brought Hauler back.
+            Pick("design-mochi");
+            SaveShip("Van");
+            yield return DesignStored();
+            Press("name-edit");
+            Typed.value = "Van XL";
+            Press("undo");
+            Assert.IsFalse(Naming);
+            Press("name-rename");
+            yield return Within(4, () => !DesignWrites.Pending);
+            Assert.AreEqual("Hauler", ShownName());
+            CollectionAssert.AreEqual(new[] { "Hauler", "Tug", "Van" }, Names());
+        }
+
+        [UnityTest]
+        public IEnumerator SaveDuringARenameKeepsTheNewNameAndTheFieldOpenedSince()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            // The first save ends under a name view that was opened for a ship without a file.
+            var release = HoldDesignWrites();
+            try
+            {
+                SaveShip("Tug");
+                Press("designs-close");
+                Press("name-edit");
+                Typed.value = "Half";
+                Assert.IsTrue(_root.Q("design").ClassListContains(NameView.Draft));
+            }
+            finally
+            {
+                ResumeDesignWrites(release);
+            }
+            yield return Within(4, () => !DesignWrites.Pending && _root.Q("design").ClassListContains(NameView.Saved));
+            Assert.AreEqual((true, "Half", "Tug"), (Naming, Typed.text, ShownName()));
+            Press("designs-close");
+            var path = _yard.DraftPath;
+
+            release = HoldDesignWrites();
+            try
+            {
+                Press("name-edit");
+                Typed.value = "Courier";
+                Press("name-rename");
+                Press("designs-close");
+                Tap("tank.standard");
+                Press("save");
+                Press("name-edit");
+                Typed.value = "Half";
+            }
+            finally
+            {
+                ResumeDesignWrites(release);
+            }
+            yield return Within(4, () => !DesignWrites.Pending && ShownName() == "Courier");
+            Assert.AreEqual(("Courier", 2), Stored(path));
+            Assert.AreEqual((true, "Half"), (Naming, Typed.text));
+        }
+
+        [UnityTest]
+        public IEnumerator ANameThatCannotBeUsedFlattensItsButtonsAndATapSaysWhy()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var tooLong = new string('x', 62);
+            Press("name-edit");
+            foreach (var (name, reason) in new[] { ("  ", "yard.nameBlank"), (tooLong, "yard.nameLong"), ("mochi", "yard.nameBuiltIn") })
+            {
+                Typed.value = "Free";
+                Assert.AreEqual(ButtonRole.GoLight, ButtonRole.All.Single(_root.Q("name-keep").ClassListContains));
+                Typed.value = name;
+                Assert.AreEqual(ButtonRole.Refused, ButtonRole.All.Single(_root.Q("name-keep").ClassListContains), reason);
+                Press("name-keep");
+                Assert.AreEqual(LocalizerHost.Current.Get(reason), _root.Q<Label>("name-reason").text);
+                Assert.IsTrue(Naming);
+            }
+            Press("designs-close");
+
+            LoadMochi();
+            Press("name-edit");
+            Assert.AreEqual(("Mochi", ButtonRole.GoLight), (Typed.value, ButtonRole.All.Single(_root.Q("name-keep").ClassListContains)), "It has that name");
+            Press("name-keep");
+            Assert.IsFalse(Naming);
+            Press("save");
+            foreach (var name in new[] { "", tooLong, "Mochi" })
+            {
+                Typed.value = name;
+                Assert.AreEqual(ButtonRole.Refused, NameButtons().Save, name);
+            }
+            Press("designs-close");
+
+            SaveShip("Tug");
+            yield return DesignStored();
+            Press("name-edit");
+            foreach (var name in new[] { "", tooLong })
+            {
+                Typed.value = name;
+                Assert.AreEqual(("Save as new", ButtonRole.Refused, ButtonRole.Refused), NameButtons(), name);
+            }
         }
 
         // Each of its forms, with the longest reasons, on the smallest phone and on a tablet.

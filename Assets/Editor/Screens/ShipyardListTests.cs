@@ -97,14 +97,32 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), "Back in the list");
             Assert.AreEqual(2, Count());
 
+            // Undo while the name is asked for forgets where the player wanted to go.
+            LoadMochi();
+            Tap("tank.standard");
+            Press("open");
             SpaceJunkyardTests.Submit(Row("Hauler"));
             yield return AnswerWith("ask-save");
             yield return Within(2, () => Naming);
-            Typed.value = "Tug";
+            Press("undo");
+            Press("undo");
+            Assert.IsFalse(Naming, "Another ship is on the bench");
+            Assert.AreEqual(2, Count());
+            SaveShip("Tug");
+            yield return DesignStored();
+            Assert.AreEqual("Tug", ShownName());
+            LoadMochi();
+            Tap("tank.standard");
+
+            Press("open");
+            SpaceJunkyardTests.Submit(Row("Hauler"));
+            yield return AnswerWith("ask-save");
+            yield return Within(2, () => Naming);
+            Typed.value = "Van";
             Press("name-save");
             yield return Within(4, () => ShownName() == "Hauler");
             Assert.AreEqual(kept, File.ReadAllText(other));
-            CollectionAssert.AreEqual(new[] { "Hauler", "Tug" }, Names());
+            CollectionAssert.AreEqual(new[] { "Hauler", "Tug", "Van" }, Names());
         }
 
         [UnityTest]
