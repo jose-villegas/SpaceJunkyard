@@ -1054,7 +1054,7 @@ namespace SpaceJunkyard.Tests.Screens
             var catalog = ShipBlueprintTests.Catalog();
             Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, catalog, out var error), error);
             // Past the list, which would leave the design on the bench alone and ask about changes.
-            typeof(Shipyard).GetMethod("Load", BindingFlags.Instance | BindingFlags.NonPublic)
+            typeof(Shipyard).GetMethod("LoadDesign", BindingFlags.Instance | BindingFlags.NonPublic)
                 .Invoke(_yard, new object[] { ShipFile.Find(_yard.DraftPath, catalog), true });
             _specs = _yard.Draft.Specs;
         }

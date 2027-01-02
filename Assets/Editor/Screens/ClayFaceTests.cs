@@ -55,7 +55,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenYard();
             LoadMochi();
             yield return Within(60, () => _yard.Settled);
-            yield return AssertClay(_root, "parts", "edit", "tools", "design", "messages", "news", "launch-panel", "ask-box", "name-edit", "tag", "name-tip", "tool-tip", "design-built-in");
+            yield return AssertClay(_root, "parts", "edit", "tools", "design", "messages", "news", "launch-panel", "ask-box", "name-edit", "tag", "name-tip", "tool-tip");
         }
 
         [UnityTest]

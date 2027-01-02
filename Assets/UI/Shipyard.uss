@@ -1148,7 +1148,7 @@ Button.glyph {
     font-size: 17px;
 }
 /* A date stands whole in place of a name. */
-.compact.narrow .design-line .design-name {
+.compact.narrow .design-date {
     font-size: 13px;
 }
 .compact .design-line {

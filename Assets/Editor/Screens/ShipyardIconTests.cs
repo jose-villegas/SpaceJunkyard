@@ -434,6 +434,7 @@ namespace SpaceJunkyard.Tests.Screens
                 {
                     Press(way);
                 }
+                yield return null;
                 if (Shown(_root.Q("ask")))
                 {
                     // Once, as the booster was never saved.

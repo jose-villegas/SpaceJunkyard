@@ -482,7 +482,7 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             else
             {
-                Load(file, pending);
+                LoadDesign(file, pending);
             }
         }
 
@@ -499,14 +499,14 @@ namespace SpaceJunkyard.Presentation.Yard
                 // Undo brings the ship back.
                 Role = ButtonRole.TakeLight,
                 Sign = Question.Onward
-            }, () => Load(file, latest), keeping: () =>
+            }, () => LoadDesign(file, latest), keeping: () =>
             {
-                (_next, _nextPath) = (() => Load(file, true), file?.Path);
+                (_next, _nextPath) = (() => LoadDesign(file, true), file?.Path);
                 Save();
             });
         }
 
-        private void Load(ShipFile file, bool latest)
+        private void LoadDesign(ShipFile file, bool latest)
         {
             if (file == null)
             {

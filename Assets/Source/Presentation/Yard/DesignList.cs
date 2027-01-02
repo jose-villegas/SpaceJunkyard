@@ -23,6 +23,9 @@ namespace SpaceJunkyard.Presentation.Yard
         private const string BuiltIn = "yard.builtIn";
         private const string Chosen = "chosen";
         private const string Leaving = "leaving";
+        private const string Dated = "design-date";
+        private const string NameLabel = "design-saved-name";
+        private const string Date = "yyyy-MM-dd";
         private const string Note = "design-saved-note";
         private const string DateAndTime = "yyyy-MM-dd HH:mm";
         private const int Milliseconds = 1000;
@@ -54,6 +57,8 @@ namespace SpaceJunkyard.Presentation.Yard
         // The button the keys are being returned to.
         private Button _returned;
         private bool _focusFirst;
+        // On the way to the design on the bench, which waits for the layout.
+        private bool _leading;
 
         internal bool IsOpen => _design.ClassListContains("choosing");
         // From one row to the next, as Mochi has it.
@@ -82,6 +87,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _choices.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => FollowScroll());
             _example.RegisterCallback<GeometryChangedEvent>(_ => FollowScroll());
             _choices.verticalScroller.valueChanged += _ => FollowScroll();
+            _choices.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => _choices.schedule.Execute(LeadToBench));
             connect(_example, () => Ask(null));
         }
 
@@ -128,7 +134,7 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             if (IsOpen)
             {
-                _focusFirst = false;
+                _focusFirst = _leading = false;
                 _design.RemoveFromClassList("choosing");
                 // Unless the keys are elsewhere, as on Launch.
                 if (_design.focusController.focusedElement is not VisualElement focused || _list.Contains(focused) || _head.Contains(focused))
@@ -164,6 +170,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private void SetAsked(string path, bool bin)
         {
+            _focusFirst = _leading = false;
             _asked = (path, Index(path), bin);
         }
 
@@ -181,21 +188,34 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 return;
             }
-            _focusFirst = false;
             SetAsked(_onBench, false);
-            var index = _asked.Index;
-            if (index < 0)
+            if (_asked.Index < 0)
             {
                 _example.Focus();
                 return;
             }
-            // Once the space for the rows before it is laid out.
-            _choices.schedule.Execute(() =>
+            _leading = true;
+            LeadToBench();
+        }
+
+        // Once the space for the rows before it is laid out. Whatever is pressed meanwhile ends it.
+        private void LeadToBench()
+        {
+            if (!_leading || !(Pitch > 0))
             {
-                _choices.scrollOffset = new Vector2(0, index * Pitch);
-                ShowWindow();
-                Focus();
-            });
+                return;
+            }
+            // The last ones cannot come to the top.
+            var all = (_files.Count + 1) * Pitch - _example.resolvedStyle.marginBottom;
+            var goal = Mathf.Clamp(all - _choices.contentViewport.layout.height, 0, _asked.Index * Pitch);
+            if (_choices.contentContainer.layout.height < all - 1)
+            {
+                return;
+            }
+            _leading = false;
+            _choices.scrollOffset = new Vector2(0, goal);
+            ShowWindow();
+            _choices.schedule.Execute(Focus);
         }
 
         private int Index(string path)
@@ -227,6 +247,10 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private VisualElement Find(string path)
         {
+            if (path == null)
+            {
+                return null;
+            }
             foreach (var row in _rows.Children())
             {
                 if ((string)row.userData == path)
@@ -348,7 +372,9 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             var words = new VisualElement { pickingMode = PickingMode.Ignore };
             words.AddToClassList("design-words");
-            words.Add(Line("design-saved-name", "design-name", file.Name ?? Written(file, "yyyy-MM-dd")));
+            var name = Line(NameLabel, "design-name", file.Name ?? Written(file, Date));
+            name.EnableInClassList(Dated, file.Name == null);
+            words.Add(name);
             if (file.Name == null)
             {
                 words.Add(Line("design-saved-time", "design-time", Written(file, "HH:mm")));
