@@ -810,12 +810,23 @@ namespace SpaceJunkyard.Tests.Screens
         // From the panel of the design, which may be shut and then stays so.
         private void Pick(string design)
         {
+            var shut = BeginPick();
+            FinishPick(design, shut);
+        }
+
+        private bool BeginPick()
+        {
             var shut = !IsOpen("design");
             if (shut)
             {
                 Press("design-toggle");
             }
             Press("open");
+            return shut;
+        }
+
+        private void FinishPick(string design, bool shut)
+        {
             Press(design);
             if (shut)
             {

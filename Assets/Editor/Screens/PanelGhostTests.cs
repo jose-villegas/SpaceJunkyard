@@ -21,6 +21,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests.Screens
 {
@@ -144,7 +145,7 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 // Undo leads back to wings in the same place.
                 LoadMochi();
-                OpenDesign(WithTank(Blocking, ClayJoin.Soft));
+                yield return OpenBlockingDesign();
                 yield return Settle();
                 Press("launch");
                 if (seconds > 0)
@@ -275,7 +276,7 @@ namespace SpaceJunkyard.Tests.Screens
             foreach (var change in new[] { "undo", "open", "move" })
             {
                 LoadMochi();
-                OpenDesign(WithTank(Blocking, ClayJoin.Soft));
+                yield return OpenBlockingDesign();
                 yield return Settle();
                 // The view may still draw back, and the finger has to land on the tank.
                 yield return Wait(1);
@@ -711,6 +712,16 @@ namespace SpaceJunkyard.Tests.Screens
                     Thread.Sleep(1);
                 }
             }
+        }
+
+        private IEnumerator OpenBlockingDesign()
+        {
+            var design = WithTank(Blocking, ClayJoin.Soft);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out var error), error);
+            var shut = BeginPick();
+            yield return Within(4, () => _root.Q<Button>("design-saved") is { enabledInHierarchy: true });
+            FinishPick("design-saved", shut);
+            _specs = _yard.Draft.Specs;
         }
 
         internal static ShipBlueprint WithTank(Vector3 place, ClayJoin join)
