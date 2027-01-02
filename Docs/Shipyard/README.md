@@ -129,12 +129,12 @@ A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for n
 - Copies are such an exception: a `Group` of 0 is a part that stands alone, as all did before. Numbers that make no sense count as a full ring.
 - Designs with the old pair of wings, `solar.wings`, no longer open, whatever their version.
 
-**Saving** keeps up to 24 personal designs in `Ships/Designs/<id>.json` across games. Each file holds one blueprint, including its display name. `Ships/draft.json` and its temporary file are ignored. Mochi is built in, takes no slot and has no bin.
+**Saving** keeps personal designs in `Ships/Designs/<id>.json` across games. Each file holds one blueprint, including its display name. The number of designs is unlimited. `Ships/draft.json` and its temporary file are ignored. Mochi is built in and has no bin.
 
 1. Names are trimmed, normalized to NFC and compared ordinally without case. Blank names, control characters, line breaks and names over 61 UTF-8 bytes are refused. Mochi is reserved. The yard uses a free numbered name for a conflict, starting with Mochi 2 for the example.
-2. Save snapshots the bench, even if unfinished or too expensive. It updates the opened ID or creates one for an unsaved ship. A single worker orders name and slot checks with writes. Rename keeps the saved parts. Replace and delete check the selected file again against its listed revision.
+2. Save snapshots the bench, even if unfinished or too expensive. It updates the opened ID or creates one for an unsaved ship. A single worker orders name checks with writes. A busy file can hide a name, so new names wait until it can be read. Rename keeps the saved parts. Replace and delete check the selected file again against its displayed revision.
 3. The worker flushes a sibling temporary file before renaming it into place. Deletion renames the file out of the list first. Temporary files left after interruption are discarded. The saving sign follows completion; an error can reach the next screen.
-4. Open lists committed files after Mochi. Newer, missing-part, damaged and busy files count toward the limit. A busy file has no bin. Deleting the current design leaves the bench unsaved.
+4. Open lists committed files after Mochi. The scan reads names from the first 512 bytes, looking farther only if needed. Larger lists are scanned on a worker. `DesignList` builds rows near the viewport and checks those files for newer versions, missing parts, damage or busy files. A busy file has no bin. Deleting the current design leaves the bench unsaved.
 
 Saved games keep their own copies: see [Saved games](../Salvage/Saves.md#what-is-stored).
 

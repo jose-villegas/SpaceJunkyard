@@ -73,8 +73,29 @@ namespace SpaceJunkyard.Tests.Ships
             Assert.AreEqual(DesignFault.Changed, _library.Delete(first).Fault);
         }
 
+        [Test]
+        public void HundredsOfDesignsAreListedAndAllTheirNamesAreReserved()
+        {
+            const int Count = 320;
+            Directory.CreateDirectory(Path.GetDirectoryName(_library.NewPath()));
+            var ship = ShipBlueprintTests.Mochi();
+            var names = Enumerable.Range(1, Count).Select(i => $"Tug {i}").ToArray();
+            foreach (var name in names)
+            {
+                ship.Name = name;
+                File.WriteAllText(_library.NewPath(), JsonUtility.ToJson(ship));
+            }
+            var rows = _library.List();
+            CollectionAssert.AreEquivalent(names, rows.Select(row => row.Name));
+            ship.Name = "tUG 319";
+            var taken = _library.SaveNew(_library.NewPath(), ship);
+            Assert.AreEqual(DesignFault.Used, taken.Fault);
+            Assert.AreEqual(rows.Single(row => row.Name == "Tug 319").Path, taken.File.Path);
+            Assert.AreEqual("Tug 321", _library.Propose("Tug"));
+        }
+
         [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]
-        public void BrokenAndBusyFilesUseSlotsAndOnlyTheConfirmedTargetChanges()
+        public void BrokenAndBusyFilesStayListedAndOnlyTheConfirmedTargetChanges()
         {
             var source = Create("Source");
             var broken = Create("Broken");
@@ -82,21 +103,17 @@ namespace SpaceJunkyard.Tests.Ships
             var newer = Create("Future");
             File.WriteAllText(newer.Path, "{\"Version\":99,\"Name\":\"Future\"}");
             var busy = Create("Busy");
-            for (var i = 4; i < 24; i++)
-            {
-                File.WriteAllText(_library.NewPath(), "{");
-            }
             using (new FileStream(busy.Path, FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 var rows = _library.List();
-                Assert.AreEqual(24, rows.Count);
-                Assert.AreEqual(ShipFault.Newer, rows.Single(row => row.Path == newer.Path).Fault);
-                Assert.AreEqual(ShipFault.Busy, rows.Single(row => row.Path == busy.Path).Fault);
+                Assert.AreEqual(4, rows.Count);
+                Assert.AreEqual(ShipFault.Newer, rows.Single(row => row.Path == newer.Path).Inspect().Fault);
+                Assert.IsTrue(rows.Single(row => row.Path == busy.Path).Busy);
                 var ship = _library.Load(source).Ship;
                 Assert.AreEqual(DesignFault.Busy, _library.Replace(busy, ship).Fault);
                 ship.Name = "Extra";
-                Assert.AreEqual(DesignFault.Full, _library.SaveNew(_library.NewPath(), ship).Fault);
-                var target = rows.Single(row => row.Path == broken.Path);
+                Assert.AreEqual(DesignFault.Busy, _library.SaveNew(_library.NewPath(), ship).Fault);
+                var target = rows.Single(row => row.Path == broken.Path).Inspect();
                 Assert.AreEqual(ShipFault.Damaged, target.Fault);
                 Assert.AreEqual("Broken", _library.Replace(target, ship).File.Name);
                 Assert.AreEqual(source.Snapshot, File.ReadAllText(source.Path));

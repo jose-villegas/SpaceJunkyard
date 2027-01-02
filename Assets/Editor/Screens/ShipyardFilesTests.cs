@@ -19,6 +19,29 @@ namespace SpaceJunkyard.Tests.Screens
     public partial class ShipyardTests
     {
         [UnityTest]
+        public IEnumerator OpenBuildsOnlyTheRowsNearTheViewport()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var sample = WriteDesign("Tug 000");
+            for (var i = 1; i < 80; i++)
+            {
+                File.WriteAllText(Path.Combine(_folder, $"{i}.json"), sample.Replace("Tug 000", $"Tug {i:000}"));
+            }
+            Press("open");
+            var rows = _root.Q("design-files");
+            var choices = _root.Q<ScrollView>("choices");
+            yield return Within(4, () => rows.childCount > 0 && choices.verticalScroller.highValue > 1000);
+            Assert.AreEqual("Tug 000", rows.Q<Label>("design-saved-name").text);
+            Assert.Less(rows.childCount, 40);
+            choices.scrollOffset = new Vector2(0, choices.verticalScroller.highValue);
+            yield return Within(2, () => rows.Query<Label>("design-saved-name").Last()?.text == "Tug 079");
+            Assert.Less(rows.childCount, 40);
+            SpaceJunkyardTests.Submit(rows.Query<Button>("design-saved").Last());
+            Assert.AreEqual("Tug 079", _yard.Draft.Blueprint.Name);
+        }
+
+        [UnityTest]
         public IEnumerator AShipThatDoesNotOpenIsGreySaysWhyAndStays()
         {
             yield return new EnterPlayMode();

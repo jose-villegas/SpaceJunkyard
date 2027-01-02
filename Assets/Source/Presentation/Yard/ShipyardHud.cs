@@ -497,11 +497,11 @@ namespace SpaceJunkyard.Presentation.Yard
             _question.Ask(button, () => words(_text), chosen, returnFocus: fromList ? _designs.Focus : () => (button.enabledInHierarchy ? button : Space).Focus());
         }
 
-        internal void ShowDesigns(string mochi, IReadOnlyList<ShipFile> files)
+        internal void ShowDesigns(string mochi, IReadOnlyList<DesignEntry> files, bool opening = false)
         {
             CloseChoices();
             HideNames();
-            _designs.Show(mochi, files, returnFocus: !_question.IsOpen);
+            _designs.Show(mochi, files, returnFocus: !opening && !_question.IsOpen);
         }
 
         // How big the name is, for the yard to find it a place, or nothing yet. A new text is laid out later in the same

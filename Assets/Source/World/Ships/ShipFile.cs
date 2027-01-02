@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using Unity.Collections;
 using UnityEngine;
 
@@ -24,7 +25,7 @@ namespace SpaceJunkyard.World.Ships
 
     internal enum DesignFault
     {
-        None, Blank, TooLong, Control, Used, Full, Busy, Damaged, Newer, UnknownPart, Changed, WriteFailed
+        None, Blank, TooLong, Control, Used, Busy, Damaged, Newer, UnknownPart, Changed, WriteFailed
     }
 
     internal readonly struct DesignResult
@@ -44,7 +45,6 @@ namespace SpaceJunkyard.World.Ships
     internal sealed class DesignLibrary
     {
         internal const string BuiltIn = "Mochi";
-        private const int Limit = 24;
         private const string Extension = ".json";
         private const string Pattern = "*" + Extension;
         private static readonly object Installing = new();
@@ -59,23 +59,35 @@ namespace SpaceJunkyard.World.Ships
 
         internal string NewPath() => Path.Combine(_folder, $"{Guid.NewGuid():N}{Extension}");
 
-        internal List<ShipFile> List()
+        // Keep the immediate response for a nearly empty yard. Larger scans finish on a worker.
+        internal Task<List<DesignEntry>> ListAsync()
         {
-            if (!Directory.Exists(_folder))
-            {
-                return new List<ShipFile>();
-            }
-            Clean();
-            return Directory.EnumerateFiles(_folder, Pattern).Where(Owns).Take(Limit)
-                .Select(path => ShipFile.Listed(path, _catalog))
-                .OrderBy(file => file.Name == null).ThenBy(file => file.Name, StringComparer.CurrentCulture)
+            return Directory.Exists(_folder) && Directory.EnumerateFiles(_folder, Pattern).Skip(2).Any()
+                ? Task.Run(List) : Task.FromResult(List());
+        }
+
+        internal List<DesignEntry> List()
+        {
+            return Entries().OrderBy(file => file.Name == null).ThenBy(file => file.Name, StringComparer.CurrentCulture)
                 .ThenBy(file => file.Path, StringComparer.Ordinal).ToList();
         }
 
-        internal string Propose(string name) => Propose(List(), name);
+        internal string Propose(string name) => Propose(Entries(), name);
 
-        private static string Propose(List<ShipFile> files, string name)
+        private List<DesignEntry> Entries()
         {
+            if (!Directory.Exists(_folder))
+            {
+                return new List<DesignEntry>();
+            }
+            Clean();
+            return Directory.EnumerateFiles(_folder, Pattern).Where(Owns)
+                .Select(path => new DesignEntry(path, _catalog)).ToList();
+        }
+
+        private static string Propose(List<DesignEntry> files, string name)
+        {
+            var used = new HashSet<string>(files.Select(file => file.Name), Names);
             var stem = Normalize(name, out var clean) == DesignFault.None ? clean : BuiltIn;
             for (var number = 2; ; number++)
             {
@@ -85,7 +97,7 @@ namespace SpaceJunkyard.World.Ships
                     stem = BuiltIn;
                     number = 1;
                 }
-                else if (!files.Exists(file => Names.Equals(file.Name, candidate)))
+                else if (!used.Contains(candidate))
                 {
                     return candidate;
                 }
@@ -232,11 +244,11 @@ namespace SpaceJunkyard.World.Ships
 
         private DesignResult Store(string path, ShipBlueprint ship, string input, ShipFile expected, bool propose = false)
         {
-            var files = List();
+            var files = Entries();
             var current = files.Find(file => file.Path == path);
             if (expected != null)
             {
-                var check = Confirm(expected, current);
+                var check = Confirm(expected, current?.Inspect());
                 if (check.Fault != DesignFault.None)
                 {
                     return check;
@@ -254,7 +266,7 @@ namespace SpaceJunkyard.World.Ships
             return Write(path, ship, name);
         }
 
-        private static DesignResult CheckName(List<ShipFile> files, ShipFile current, string input, bool propose, out string name)
+        private static DesignResult CheckName(List<DesignEntry> files, DesignEntry current, string input, bool propose, out string name)
         {
             var fault = Normalize(input, out name);
             if (fault != DesignFault.None)
@@ -267,16 +279,12 @@ namespace SpaceJunkyard.World.Ships
             {
                 if (!propose)
                 {
-                    return new DesignResult(DesignFault.Used, taken);
+                    return new DesignResult(DesignFault.Used, taken?.Inspect());
                 }
                 name = Propose(files, name);
             }
-            if (current == null && files.Count >= Limit)
-            {
-                return new DesignResult(DesignFault.Full);
-            }
             // Until a busy file can be read, only an existing name is known to be safe.
-            if (!Names.Equals(current?.Name, name) && files.Exists(file => !file.Deletable))
+            if (!Names.Equals(current?.Name, name) && files.Exists(file => file.Busy))
             {
                 return new DesignResult(DesignFault.Busy);
             }
@@ -305,7 +313,39 @@ namespace SpaceJunkyard.World.Ships
         }
     }
 
-    // The committed revision as it was listed.
+    // The writer puts Name just after Version. Only a file with an unusual layout needs a longer read.
+    internal sealed class DesignEntry
+    {
+        private const int HeaderBytes = 512;
+        private readonly ShipCatalog _catalog;
+
+        internal string Path { get; }
+        internal string Name { get; }
+        internal bool Busy { get; }
+
+        internal DesignEntry(string path, ShipCatalog catalog)
+        {
+            (Path, _catalog) = (path, catalog);
+            try
+            {
+                var header = ShipBlueprintFile.ReadStart(path, out var whole, HeaderBytes);
+                Name = ShipFile.WrittenName(header);
+                if (!whole && Name == null)
+                {
+                    Name = ShipFile.WrittenName(ShipBlueprintFile.ReadStart(path, out _));
+                }
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                Busy = true;
+            }
+        }
+
+        // Only visible rows and the target of an operation need parts, fault details and the exact revision.
+        internal ShipFile Inspect() => new(Path, _catalog);
+    }
+
+    // The committed revision as it was shown.
     internal sealed class ShipFile
     {
         // Longer than any name the game saves.
@@ -324,7 +364,7 @@ namespace SpaceJunkyard.World.Ships
         private long Length { get; }
         internal bool Deletable => Fault != ShipFault.Busy;
 
-        private ShipFile(string path, ShipCatalog catalog)
+        internal ShipFile(string path, ShipCatalog catalog)
         {
             Path = path;
             Fault = Inspect(path, catalog, out var name, out var snapshot, out var length);
@@ -345,9 +385,6 @@ namespace SpaceJunkyard.World.Ships
         {
             return File.Exists(path) ? new ShipFile(path, catalog) : null;
         }
-
-        // Enumeration already found this entry. Count it even if a permissions check would hide it from File.Exists.
-        internal static ShipFile Listed(string path, ShipCatalog catalog) => new(path, catalog);
 
         private static ShipFault Inspect(string path, ShipCatalog catalog, out string name, out string snapshot, out long length)
         {
@@ -390,7 +427,7 @@ namespace SpaceJunkyard.World.Ships
         }
 
         // Even a file cut short may still say whose it is.
-        private static string WrittenName(string text)
+        internal static string WrittenName(string text)
         {
             var match = NameText.Match(text);
             var name = match.Success ? OneLine(Parse("{\"Name\":\"" + match.Groups[1].Value + "\"}")?.Name) : null;

@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Presentation.App
 {
-    // All IDs share the names and slots. Queue the checks too, and let receipts finish independently.
+    // All IDs share the names. Queue the checks too, and let receipts finish independently.
     internal static class DesignWrites
     {
         private const string SaveFailed = "yard.saveFailed";

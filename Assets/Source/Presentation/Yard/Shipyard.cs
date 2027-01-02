@@ -105,6 +105,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private int _nudged = -1;
         private bool _personal;
         private int _saveNumber;
+        private int _listing;
         private bool _launched;
         private bool _leaving;
 
@@ -806,16 +807,32 @@ namespace SpaceJunkyard.Presentation.Yard
             DraftPath = Library.NewPath();
         }
 
-        private void ListDesigns()
+        private async void ListDesigns()
         {
             LetGo();
+            var request = ++_listing;
             try
             {
-                _hud.ShowDesigns(_example?.Name ?? DesignLibrary.BuiltIn, Library.List());
+                var name = _example?.Name ?? DesignLibrary.BuiltIn;
+                var listing = Library.ListAsync();
+                var opening = !_hud.ListingDesigns;
+                var pending = !listing.IsCompleted;
+                if (pending && opening)
+                {
+                    _hud.ShowDesigns(name, Array.Empty<DesignEntry>());
+                }
+                var files = await listing;
+                if (this != null && request == _listing && (!pending || _hud.ListingDesigns))
+                {
+                    _hud.ShowDesigns(name, files, opening);
+                }
             }
             catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
             {
-                _hud.Notify("yard.openFailed", MessageLevel.Error);
+                if (this != null && request == _listing)
+                {
+                    _hud.Notify("yard.openFailed", MessageLevel.Error);
+                }
             }
         }
 
