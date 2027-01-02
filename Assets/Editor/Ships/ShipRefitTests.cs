@@ -38,6 +38,52 @@ namespace SpaceJunkyard.Tests.Ships
         }
 
         [Test]
+        public void AShipNeedsAHabitatAndAnEmptyHoldButNoPriorSale()
+        {
+            _ship = Equip(ShipBlueprintTests.Mochi(), Berth());
+            CollectionTests.SolarTick(_world, 1);
+            Assert.AreEqual(0, Order().LastSale.Number);
+            Assert.AreEqual((_buyer, true), StationBerth.At(_manager, _ship, default));
+            Assert.IsTrue(RefitBay.TryOpen(_manager, _ship), "A new ship can be refitted");
+            RefitBay.Close(_manager);
+
+            var cargo = _manager.GetComponentData<ShipCargo>(_ship);
+            cargo.Count = 1;
+            _manager.SetComponentData(_ship, cargo);
+            Assert.AreEqual(OrderBlock.HoldNotEmpty, RefitBay.Block(_manager, _ship, _buyer));
+            Assert.IsFalse(RefitBay.TryOpen(_manager, _ship));
+
+            var berth = CollectionTests.DepotBerth(_manager, _body, 8);
+            _manager.SetComponentData(_ship, berth);
+            Assert.AreEqual((Entity.Null, true), StationBerth.At(_manager, _ship, default));
+            Assert.AreEqual(OrderBlock.NeedHabitat, RefitBay.Block(_manager, _ship, Entity.Null));
+            Assert.IsFalse(RefitBay.TryOpen(_manager, _ship));
+            _manager.SetComponentData(_ship, berth.Offset(0.1));
+            Assert.AreEqual((Entity.Null, false), StationBerth.At(_manager, _ship, default));
+        }
+
+        [Test]
+        public void ALoadedGroundedArrivalSellsEvenWhenAnotherShipIsAtTheBerth()
+        {
+            var berth = Berth();
+            Equip(ShipBlueprintTests.Mochi(), berth);
+            _ship = Equip(ShipBlueprintTests.Mochi(), berth);
+            // After a continued flight ends, the grounded ship has cargo but no active order.
+            _manager.AddComponent<Grounded>(_ship);
+            var order = Order();
+            order.LastSale = new CargoSale { Number = 1, Buyer = _buyer };
+            _manager.SetComponentData(_ship, order);
+            _manager.SetComponentData(_ship, new ShipCargo { Count = 5, Capacity = 24 });
+
+            CollectionTests.SolarTick(_world, 1);
+            CollectionTests.SolarTick(_world, 10);
+            Assert.AreEqual((2, _buyer, 65L), (Order().LastSale.Number, Order().LastSale.Buyer, Cash));
+            Assert.AreEqual(0, _manager.GetComponentData<ShipCargo>(_ship).Count);
+            Assert.AreEqual(0, _manager.GetComponentData<OrbitTransfer>(_ship).Remaining);
+            Assert.IsTrue(RefitBay.TryOpen(_manager, _ship));
+        }
+
+        [Test]
         public void SaleLeavesAReceiptAndTheShipInItsBerthUntilTheNextOrder()
         {
             Moor(ShipBlueprintTests.Mochi());

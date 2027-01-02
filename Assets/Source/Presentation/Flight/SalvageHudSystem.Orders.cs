@@ -88,12 +88,11 @@ namespace SpaceJunkyard.Presentation.Flight
                 OrderAction.Collect => _orders.Collect,
                 OrderAction.Sell => _orders.Sell,
                 OrderAction.Refuel => _orders.Refuel,
-                _ => AtYard && Cargo.Count == 0 ? _orders.Refit : OrderBlock.Busy
+                _ => _orders.Refit
             } == OrderBlock.None;
         }
 
-        // False without a ship, and for a refit anywhere but in the berth of a habitat after a sale. Without a place it tells
-        // whether the ship would go anywhere for it, as its command does.
+        // False without a ship. Without a place it tells whether the ship would go anywhere for it, as its command does.
         internal bool TryOrderBlock(OrderAction action, out OrderBlock block, Entity? place = null)
         {
             block = OrderBlock.None;
@@ -102,11 +101,9 @@ namespace SpaceJunkyard.Presentation.Flight
             {
                 return false;
             }
-            if (action == OrderAction.Refit && (Read<ShipCargo>().Count != 0 || !Read<Collector>().Berthed || !SystemAPI.HasComponent<ShipDesign>(Selected)))
-            {
-                return false;
-            }
-            block = Check(Selected, action, place);
+            block = action == OrderAction.Refit
+                ? RefitBay.Block(EntityManager, Selected, StationBerth.At(EntityManager, Selected, Read<OrbitTransfer>()).Habitat)
+                : Check(Selected, action, place);
             return true;
         }
 
@@ -114,7 +111,7 @@ namespace SpaceJunkyard.Presentation.Flight
         private OrderBlock Check(Entity entity, OrderAction action, Entity? place = null)
         {
             var ship = SystemAPI.GetComponent<Collector>(entity);
-            if (action != OrderAction.Refit && SystemAPI.HasComponent<Grounded>(entity))
+            if (SystemAPI.HasComponent<Grounded>(entity))
             {
                 return ship.Phase == CollectionPhase.Idle ? OrderBlock.Unfit : OrderBlock.Busy;
             }
@@ -192,7 +189,7 @@ namespace SpaceJunkyard.Presentation.Flight
 
         private (OrderBlock Collect, OrderBlock Sell, OrderBlock Refit, OrderBlock Refuel) ReadOrders(Entity entity)
         {
-            return (Check(entity, OrderAction.Collect), Check(entity, OrderAction.Sell), Check(entity, OrderAction.Refit),
+            return (Check(entity, OrderAction.Collect), Check(entity, OrderAction.Sell), RefitBay.Block(EntityManager, entity, Berth.Habitat),
                 Check(entity, OrderAction.Refuel));
         }
     }

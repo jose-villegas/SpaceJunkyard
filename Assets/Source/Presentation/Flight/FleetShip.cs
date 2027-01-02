@@ -15,6 +15,8 @@ namespace SpaceJunkyard.Presentation.Flight
         private const string Collecting = "hud.collecting";
         private const string Refueling = "hud.refueling";
         private const string Waiting = "hud.wait";
+        private const string Selling = "hud.selling";
+        private const string Preparing = "hud.preparing";
 
         internal readonly Entity Ship;
         internal readonly int Number;
@@ -57,18 +59,19 @@ namespace SpaceJunkyard.Presentation.Flight
             return (MessageLevel.Info, Work(phase, flying).Badge);
         }
 
-        internal static (string Word, BadgeSign Badge) Work(CollectionPhase phase, bool flying)
+        internal static (string Word, BadgeSign Badge) Work(CollectionPhase phase, bool flying,
+            (bool Selling, bool Preparing) detail = default)
         {
             return (phase, flying) switch
             {
-                (CollectionPhase.FlyingToBuyer, _) => (Buyer, BadgeSign.Selling),
+                (CollectionPhase.FlyingToBuyer, _) => (detail.Selling ? Selling : Buyer, BadgeSign.Selling),
                 (CollectionPhase.FlyingToDepot, _) => (Depot, BadgeSign.Flying),
                 (_, true) => (Matching, BadgeSign.Flying),
                 (CollectionPhase.Searching, _) => (Searching, BadgeSign.Idle),
                 (CollectionPhase.Collecting, _) => (Collecting, BadgeSign.Collecting),
                 (CollectionPhase.Refueling, _) => (Refueling, BadgeSign.Refueling),
                 (CollectionPhase.WaitingForDebris or CollectionPhase.PausedPickup or CollectionPhase.PausedRefill, _) =>
-                    (Waiting, BadgeSign.Idle),
+                    (detail.Preparing ? Preparing : Waiting, BadgeSign.Idle),
                 _ => (null, BadgeSign.Idle)
             };
         }

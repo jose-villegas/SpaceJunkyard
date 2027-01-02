@@ -520,7 +520,8 @@ namespace SpaceJunkyard.Tests
             var energy = panel.Q("energy");
             var label = energy.Q<Label>("energy-value");
             yield return AwaitChange(() => label.text == "0%" && !button.enabledSelf);
-            Assert.AreEqual("No energy", panel.Q<Label>("status").text);
+            Assert.AreEqual("In orbit", panel.Q<Label>("status").text);
+            Assert.IsTrue(panel.Q("ship-state").ClassListContains("warning"), "The idle ship keeps only its badge");
             Assert.AreEqual("Shadow", energy.tooltip);
             CheckShipLighting(manager, ship, earth, sun, true);
             var eclipse = energy.Q(className: "reading-shadow");

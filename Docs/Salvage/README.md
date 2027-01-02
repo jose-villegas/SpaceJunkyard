@@ -87,6 +87,10 @@ From a pocket to a habitat with a full hold takes 27 to 59 minutes of game time 
 - **The stages count up along a trip.** A long step can skip some, and whoever shows them compares the last one seen with the new one.
 - **The compass, burn labels, map and exhaust read this.** The compass allows for rounding at ignition; the effects use the exact burn window. `TripPrediction` also checks that the destination is still there and can draw a route preview without changing the live ship's stage.
 
+An idle ship at a habitat or fuel depot berth reads **Docked**. Elsewhere it reads **In orbit** unless its hold is full. A refit needs a habitat berth and an empty hold; no prior sale is required.
+
+**Selling** means a ship is at the buyer's berth with cargo to sell. **Preparing** means its wings are folding before work, not before a burn. A ship that cannot fly reads **Needs refit** at a habitat berth, ahead of **Docked**.
+
 ## Energy
 
 `ShipEnergy` holds the battery and how far the wings are open. `SolarEnergySystem` finds light and shadow within a step.
@@ -104,7 +108,7 @@ From a pocket to a habitat with a full hold takes 27 to 59 minutes of game time 
 - **A ship faces along its balanced push.** The clay frame aligns the design's calculated forward with the orbital heading and follows its reversal for braking. A design whose engines push sideways or toward its tail can lead with that side or tail. Berths and flight markers use the orbit; design pictures keep the yard view. Continue rebuilds the flight frame alongside the clay for each distinct design, without changing its saved burn time.
 - **Alignment precedes ignition.** The orbit sets the burn direction; the built-in turn takes at most 12 simulation seconds for a half turn relative to the path. Folding and turning happen together, so the longer preparation counts. An existing window is kept if both fit; otherwise the next viable window changes the ETA. The same transfer uses the same fuel and ignition energy. The ship flips during coast only if the burns have opposite signs: a descent has two retrograde burns. It returns to the tangent after cutoff. `OrbitTransfer` samples attitude from the burn windows in simulation time, including across long fast-forward steps.
 - **Each nozzle shows its own throttle.** A zero-throttle booster is dark. Above zero, its maximum flame length rises from 15% to 100% of 4.7 yard units. The same rule lights a backward-facing engine when it contributes to balance. Where an engine leans its push, the flame bends just behind the rim of the opening and is straight from there on; the clay stays still (`FlameBend`, and the same line in `EngineFlame.shader`). The Fire effect has a depth-writing core and an additive veil; `EngineFlameSystem` draws each layer once for the visible fleet and omits the veil for short screen projections. Ignition and cut use visual seconds at every flight speed, freeze in pause and use a still shape with reduced motion. The exhaust has no part entities, and the camera fits the solid ship.
-- **An empty battery** stops work and takes no orders. The ship opens its wings, charges enough to survive folding them in the dark, folds and goes on.
+- **An empty battery** stops work and takes no orders. An idle ship shows only a badge on its icon; trying an order explains the refusal. A ship at work still warns. It opens its wings, charges enough to survive folding them in the dark, folds and goes on.
 - **Shadow:** a ship is dark while a planet or moon covers the middle of the Sun. Beyond 1,400 units from the Sun there is no light.
 - **How the wings roll is only for the eye** (`SolarLeafSystem`).
 

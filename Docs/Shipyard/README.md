@@ -99,7 +99,7 @@ A launch from the yard always starts a new game. The blueprint, its clay and the
 
 | Rule | Reason |
 |---|---|
-| Only after a sale, while the ship waits in the buyer's berth, with power and without an open order (`RefitBay.Admits`) | A ship with an order to finish is never changed |
+| At any habitat berth with an empty hold, power, a design and no open order (`RefitBay.Admits`) | A new ship can refit before making a sale; a fuel depot cannot refit it |
 | The price of the old parts counts towards the new design, but never turns into cash (`YardBudget`) | Parts can be replaced, not sold |
 | Moving parts and changing joins is free | Only the list of parts has a price |
 | One paid design for each visit | `RefitBay.Paid` remembers it |
