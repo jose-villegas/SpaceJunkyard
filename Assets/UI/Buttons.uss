@@ -141,15 +141,8 @@ Button.cell, Button.cell.active, Button.cell.refused, Button.cell.locked:disable
 .cell-face.sign-go > .sign {
     -unity-background-image-tint-color: var(--go-sign);
 }
-/* A word in place of the sign. */
-.cell-face.sign-go > .cell-word {
-    color: var(--go-sign);
-}
 .cell-face.refused > .sign {
     -unity-background-image-tint-color: var(--locked-ink);
-}
-.cell-face.sign-take > .cell-word {
-    color: var(--take-sign);
 }
 .cell-face.sign-take > .sign {
     -unity-background-image-tint-color: var(--take-sign);

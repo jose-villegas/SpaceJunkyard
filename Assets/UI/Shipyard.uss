@@ -970,7 +970,10 @@ Button.glyph {
 }
 #design #name-save.sign-take .sign {
     background-image: url("Lucide/triangle-alert.png");
-    -unity-background-image-tint-color: var(--warning);
+}
+/* Why not, as in the line above it. */
+#design #name-actions .refused .sign {
+    background-image: url("Lucide/octagon-x.png");
 }
 /* Another sign and word on the same button fade in. */
 #name-actions .sign, #name-actions .cell-word {
