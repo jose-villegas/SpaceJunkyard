@@ -541,6 +541,8 @@ namespace SpaceJunkyard.Presentation.Yard
             _partLabel.Place(bead, mark, left, opacity, fold);
         }
 
+        internal void GrowTag(float amount) => _partLabel.Grow(amount);
+
         internal void HideTag()
         {
             if (_tagged != default)

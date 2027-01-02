@@ -562,11 +562,13 @@ namespace SpaceJunkyard.Presentation.Yard
                 _count = count;
                 return;
             }
+            var last = _selected;
             if (CopyPlan.Of(_draft.Blueprint, _selected, count) is not { } plan || !_draft.TryCopy(ref _selected, plan.Others, plan.Gone))
             {
                 _hud.Notify("yard.full", MessageLevel.Warning);
                 return;
             }
+            _growth.Renumber(last, _selected);
             GameSound.Act(GameSound.Book.Place);
             Refresh();
         }

@@ -1,6 +1,7 @@
 using System.Collections;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation.Clay;
+using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.Presentation.Models;
 using SpaceJunkyard.Presentation.Yard.Checks;
 using SpaceJunkyard.Tests.Ships;
@@ -348,8 +349,8 @@ namespace SpaceJunkyard.Tests.Screens
 
         private bool Named()
         {
-            // Before the first name nothing is set, which also reads as flex.
-            return _root.Q("tag").style.display == DisplayStyle.Flex;
+            // Or in a moment. How it gets there is for ShipyardTagTests.
+            return Hidden<LabelGrowth>("_growth").Coming;
         }
 
         // Finds only what is switched on.

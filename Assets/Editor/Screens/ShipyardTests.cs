@@ -153,7 +153,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.Greater(Vector3.Distance(spot, goal), 0.5f);
             yield return null;
             yield return null;
-            Assert.AreEqual(DisplayStyle.Flex, _root.Q("tag").resolvedStyle.display);
+            Assert.IsTrue(Named());
             Press("offset");
             yield return null;
             yield return null;
@@ -451,7 +451,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.Greater(Vector3.Distance(home, goal), 0.3f);
             yield return null;
             yield return null;
-            Assert.AreEqual(DisplayStyle.Flex, _root.Q("tag").resolvedStyle.display);
+            Assert.IsTrue(Named());
             Press("remove");
             Assert.AreEqual(1, Count());
             Assert.AreEqual("hull.command", Part(0).Id);

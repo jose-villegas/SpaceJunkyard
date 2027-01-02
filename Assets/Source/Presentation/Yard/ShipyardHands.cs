@@ -101,6 +101,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private Pose[] _poses = Array.Empty<Pose>();
         private HandStop _stop;
         private readonly PartLabelPlace _tag = new();
+        private LabelGrowth _growth;
         private readonly List<Rect> _neighbours = new();
         private (int Part, int Revision, Matrix4x4 Camera, Matrix4x4 Projection, Matrix4x4 Ship, Vector2 Size) _tagPointKey;
         private Vector2 _tagPoint;
@@ -893,47 +894,58 @@ namespace SpaceJunkyard.Presentation.Yard
         private void ShowTag(float seconds)
         {
             // The name would cover the mark on blocked clay, and where a part in hand goes.
-            if (_selected >= 0 && !_ghost.MarkVisible && !(_holding && _carried && _handle < 0))
-            {
-                var part = _draft.Blueprint.Parts[_selected];
-                var copiesKey = (_selected, _draft.Revision);
-                if (_tagCopiesKey != copiesKey)
-                {
-                    _tagCopies = _draft.Blueprint.Copies(_selected).Count;
-                    _tagCopiesKey = copiesKey;
-                }
-                if (_hud.ShowTag(part.Id, _tagCopies, out var size))
-                {
-                    var key = (_selected, _draft.Revision, _camera.worldToCameraMatrix, _camera.projectionMatrix,
-                        _ship.localToWorldMatrix, PanelSize());
-                    if (!_tagPointKey.Equals(key))
-                    {
-                        if (_tagPointKey.Part != _selected)
-                        {
-                            _tagSpot = -1;
-                        }
-                        _tagOutline = OutlineOf(part);
-                        _tagPoint = PartLabelPoint(part, _tagOutline);
-                        FindNeighbours();
-                        _tagPointKey = key;
-                    }
-                    var around = new PartLabelPlace.Surroundings
-                    {
-                        Part = _tagOutline, Others = _neighbours, Bench = _hud.Bench,
-                        Handles = _gizmo.LabelStrokes()
-                    };
-                    var mark = _tagPoint;
-                    var placed = _tag.Follow(_selected, mark, size, _hud.TagHead, around, seconds, out _);
-                    if (_tag.Changed || !_hud.TagPlaced)
-                    {
-                        _hud.PlaceTag(_tag.Bead, mark, _tag.Left, placed ? _tag.Opacity : 0, _tag.Fold);
-                    }
-                }
-            }
-            else
+            var named = _selected >= 0 && !_ghost.MarkVisible && !(_holding && _carried && _handle < 0) ? _selected : LabelGrowth.Nothing;
+            _growth.Follow(named, seconds);
+            if (_growth.Shown == LabelGrowth.Nothing)
             {
                 _hud.HideTag();
                 _tag.Leave();
+                return;
+            }
+            // On its way out it stays where it was, as its part may be gone.
+            if (_growth.Shown == named)
+            {
+                PointTag(seconds);
+            }
+            _hud.GrowTag(_growth.Amount);
+        }
+
+        private void PointTag(float seconds)
+        {
+            var part = _draft.Blueprint.Parts[_selected];
+            var copiesKey = (_selected, _draft.Revision);
+            if (_tagCopiesKey != copiesKey)
+            {
+                _tagCopies = _draft.Blueprint.Copies(_selected).Count;
+                _tagCopiesKey = copiesKey;
+            }
+            if (!_hud.ShowTag(part.Id, _tagCopies, out var size))
+            {
+                return;
+            }
+            var key = (_selected, _draft.Revision, _camera.worldToCameraMatrix, _camera.projectionMatrix,
+                _ship.localToWorldMatrix, PanelSize());
+            if (!_tagPointKey.Equals(key))
+            {
+                if (_tagPointKey.Part != _selected)
+                {
+                    _tagSpot = -1;
+                }
+                _tagOutline = OutlineOf(part);
+                _tagPoint = PartLabelPoint(part, _tagOutline);
+                FindNeighbours();
+                _tagPointKey = key;
+            }
+            var around = new PartLabelPlace.Surroundings
+            {
+                Part = _tagOutline, Others = _neighbours, Bench = _hud.Bench,
+                Handles = _gizmo.LabelStrokes()
+            };
+            var mark = _tagPoint;
+            var placed = _tag.Follow(_selected, mark, size, _hud.TagHead, around, seconds, out _);
+            if (_tag.Changed || !_hud.TagPlaced)
+            {
+                _hud.PlaceTag(_tag.Bead, mark, _tag.Left, placed ? _tag.Opacity : 0, _tag.Fold);
             }
         }
     }
