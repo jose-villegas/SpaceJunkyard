@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -16,14 +17,26 @@ namespace SpaceJunkyard.Tests.Clay
         [Test]
         public void OppositeEdgesMeetLikeNeighboursInside()
         {
+            var (pixels, wide, high) = Read();
+            AssertMeets("Left and right", wide, high, (x, y) => pixels[y * wide + x]);
+            AssertMeets("Top and bottom", high, wide, (y, x) => pixels[y * wide + x]);
+        }
+
+        // The shaders take the middle as level clay of the plain colour. Another average leans or tints every ship.
+        [Test]
+        public void OnAverageTheClayIsLevelAndKeepsItsColour([Values(0, 1, 2)] int channel)
+        {
+            var (pixels, _, _) = Read();
+            Assert.AreEqual(byte.MaxValue / 2f, pixels.Average(pixel => pixel[channel]), 1);
+        }
+
+        private static (Color32[] Pixels, int Wide, int High) Read()
+        {
             var picture = new Texture2D(2, 2);
             try
             {
                 Assert.IsTrue(picture.LoadImage(File.ReadAllBytes(Impressions)));
-                var pixels = picture.GetPixels32();
-                var (wide, high) = (picture.width, picture.height);
-                AssertMeets("Left and right", wide, high, (x, y) => pixels[y * wide + x]);
-                AssertMeets("Top and bottom", high, wide, (y, x) => pixels[y * wide + x]);
+                return (picture.GetPixels32(), picture.width, picture.height);
             }
             finally
             {
