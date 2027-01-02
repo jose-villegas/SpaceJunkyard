@@ -240,7 +240,7 @@ namespace SpaceJunkyard.Tests.Screens
                 SpaceJunkyardTests.Submit(_root.Q<Button>("settings"));
                 yield return LayoutSettles();
                 var launcher = Object.FindAnyObjectByType<Launcher>();
-                var row = new LumpRow(Field<ChoiceRow>(launcher, "_size"), _root.Q("sizes"), false,
+                var row = new LumpRow(Field<ChoiceRow>(Field<SettingsScreen>(launcher, "_settingsScreen"), "_size"), _root.Q("sizes"), false,
                     UiSize.Choices.Select(percent => $"size-{percent}").ToArray());
                 Assert.IsFalse(row.Choice.Running, "Settings that open show the size without motion");
                 row.CheckRest(0, "opened");
