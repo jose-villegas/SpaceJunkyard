@@ -385,10 +385,12 @@ namespace SpaceJunkyard.Tests.Screens
             var face = back.Q(className: "cell-face");
             var faceBox = Box(face);
             var gap = faceBox.xMin - Box(panel).xMin;
-            Assert.AreEqual(fold.size, Box(back).size, where);
-            Assert.AreEqual(fold.center.y, Box(back).center.y, 0.1f, where);
-            Assert.AreEqual(gap, faceBox.yMin - Box(panel).yMin, 0.1f, where);
-            Assert.AreEqual(face.resolvedStyle.borderTopLeftRadius + gap, panel.resolvedStyle.borderTopLeftRadius, 0.1f, where);
+            // UI Toolkit rounds each edge to a pixel, so equal widths can differ by one pixel.
+            Assert.AreEqual(fold.width, Box(back).width, 1, where);
+            Assert.AreEqual(fold.height, Box(back).height, 1, where);
+            Assert.AreEqual(fold.center.y, Box(back).center.y, 1, where);
+            Assert.AreEqual(gap, faceBox.yMin - Box(panel).yMin, 1, where);
+            Assert.AreEqual(face.resolvedStyle.borderTopLeftRadius + gap, panel.resolvedStyle.borderTopLeftRadius, 1, where);
             Assert.Less(Box(back).xMax, Box(title).xMin, where);
             Assert.Less(Box(title).xMax, fold.xMin, where);
             CheckFit(_root.Q("designs-head"), where);

@@ -975,7 +975,7 @@ Button.glyph {
 }
 /* The back face has the button radius plus a two-point gap to the panel's corner. */
 .compact #design.choosing {
-    border-top-left-radius: 24px;
+    border-top-left-radius: var(--round-panel-inset);
 }
 .compact #designs-cancel {
     display: none;

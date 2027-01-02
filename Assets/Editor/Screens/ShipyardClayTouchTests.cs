@@ -151,7 +151,7 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            WriteBrokenShip("damaged");
+            WriteDesign("Pebble");
             var motor = new ClayTouchTests.Motor();
             GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
             Press("open");
@@ -197,7 +197,17 @@ namespace SpaceJunkyard.Tests.Screens
             yield return null;
             yield return null;
             Assert.AreEqual(1, motor.Pulses.Count, "It is felt");
-            Assert.IsTrue(Shown(_root.Q("ask")), "The bin asks");
+            Assert.IsTrue(Shown(_root.Q("ask")), "The bin asks without opening the design");
+            Assert.IsTrue(_root.Q("design").ClassListContains("choosing"));
+
+            Press("ask-cancel");
+            yield return Within(2, () => _root.panel.focusController.focusedElement == _root.Q("design-saved-delete"));
+            var open = _root.Q("design-saved");
+            Touch(0, open.worldBound.center, TouchPhase.Began);
+            yield return Pass(0.15f);
+            Touch(0, open.worldBound.center, TouchPhase.Ended);
+            yield return Within(2, () => !_root.Q("design").ClassListContains("choosing"));
+            Assert.IsFalse(Shown(_root.Q("ask")), "The row opens without asking to delete");
         }
 
         // The press runs on this time, also while the game is stopped.

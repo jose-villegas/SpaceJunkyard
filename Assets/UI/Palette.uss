@@ -134,6 +134,8 @@
 
     /* Corners. */
     --round-panel: 22px;
+    /* A round button with a two-point inset at the corner. */
+    --round-panel-inset: 24px;
     --round-close: 10px;
     --round-handle: 2px;
     --round-button: 22px;

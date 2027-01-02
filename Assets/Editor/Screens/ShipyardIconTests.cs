@@ -341,12 +341,13 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.IsTrue(Inside(screen, bottom), $"Launch at {bottom} leaves {screen}");
                 Assert.LessOrEqual(_root.Q("design").worldBound.yMax, bottom.yMin + 0.5f, $"design {_root.Q("design").worldBound} over Launch {bottom}");
                 CheckFingers(list, "SE at 130 %");
-                Tap("design-saved-delete");
+                Press("design-saved-delete");
+                yield return null;
                 Assert.IsTrue(Shown(_root.Q("ask")), "The bin asks without opening the design");
                 Assert.IsTrue(_root.Q("design").ClassListContains("choosing"));
                 Press("ask-cancel");
                 yield return Within(2, () => _root.panel.focusController.focusedElement == _root.Q("design-saved-delete"));
-                Tap("design-saved");
+                Press("design-saved");
                 yield return null;
                 Assert.IsFalse(Shown(_root.Q("ask")), "The row opens without asking to delete");
                 Assert.IsFalse(_root.Q("design").ClassListContains("choosing"));
