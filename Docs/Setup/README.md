@@ -58,10 +58,12 @@ All that can be turned down for speed or memory is one line each in [Quality](..
 | Render scale | 80% | 100% |
 | Glow starts from | A quarter of the picture | Half of it |
 | Shadows in the yard and launcher | None | 2,048 pixels |
-| Smooth edges in the yard | No | Yes |
+| Smooth edges in flight, yard and launcher | FXAA (Off on Low) | SMAA |
 | Level | Medium | High |
 
-The levels are Low, Medium, High and, on desktops, Ultra. All of them draw the same so far, and players cannot choose one yet: levels and single lines are changed in the cheat menu.
+The levels are Low, Medium, High and, on desktops, Ultra. Levels and single lines are changed in the cheat menu. Smooth edges can be set to Off, FXAA or SMAA and changes immediately. Part and ship pictures do not use this setting.
+
+On phones, URP applies FXAA after glow and tone mapping at the scaled render size, then uses linear filtering to fit the screen. Screen-space UI is drawn at output size after this.
 
 ## Try a state quickly
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using NUnit.Framework;
+using SpaceJunkyard.Presentation.App;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -51,7 +52,7 @@ namespace SpaceJunkyard.Tests.Screens
         }
 
         [UnityTest]
-        public IEnumerator OnlyDesktopsSmoothTheEdgesInTheYard([Values("PC", "Mobile")] string platform)
+        public IEnumerator TheYardSmoothsEdgesLive([Values("PC", "Mobile")] string platform)
         {
             yield return new EnterPlayMode();
             var previous = QualitySettings.GetQualityLevel();
@@ -61,12 +62,19 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
                     new LoadSceneParameters(LoadSceneMode.Single));
                 yield return EnterYard();
-                Assert.AreEqual(platform == "PC" ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None,
-                    _camera.GetComponent<UniversalAdditionalCameraData>().antialiasing);
+                var camera = _camera.GetComponent<UniversalAdditionalCameraData>();
+                Assert.AreEqual(platform == "PC" ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
+                    AntialiasingMode.FastApproximateAntialiasing, camera.antialiasing);
+                Quality.SmoothEdges.Choose(EdgeSmoothing.Off);
+                Assert.AreEqual(AntialiasingMode.None, camera.antialiasing);
+                Quality.SmoothEdges.Choose(EdgeSmoothing.FXAA);
+                Assert.AreEqual(AntialiasingMode.FastApproximateAntialiasing, camera.antialiasing);
             }
             finally
             {
                 QualitySettings.SetQualityLevel(previous);
+                Quality.Use(null);
+                PictureQuality.Release();
             }
         }
     }

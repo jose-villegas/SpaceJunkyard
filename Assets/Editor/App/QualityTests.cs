@@ -6,8 +6,10 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation.App;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace SpaceJunkyard.Tests.App
@@ -42,10 +44,24 @@ namespace SpaceJunkyard.Tests.App
             Assert.AreEqual(asset.renderScale, Quality.Scale.Value, 1e-4f);
             Assert.AreEqual(PictureQuality.ShadowsOf(asset), Quality.YardShadows.Value);
             Assert.AreEqual(PictureQuality.GlowOf(asset.volumeProfile), Quality.Glow.Value);
-            Assert.AreEqual(platform == "PC", Quality.YardEdges.Value);
+            Assert.AreEqual(platform == "PC" ? EdgeSmoothing.SMAA : EdgeSmoothing.FXAA, Quality.SmoothEdges.Value);
             Assert.AreSame(asset, Pipeline, "Nothing is touched");
             Assert.IsTrue(asset.volumeProfile.TryGet(out Bloom bloom));
             Assert.AreEqual(bloom.maxIterations.value, PictureQuality.GlowSteps(Quality.Glow.Value));
+        }
+
+        [Test]
+        public void MobileSmoothsEdgesAtMediumAndHigh()
+        {
+            Stand("Mobile");
+            CollectionAssert.AreEqual(new[] { "Off", "FXAA", "SMAA" }, Quality.SmoothEdges.Steps);
+            Assert.AreEqual(Changes.Live, Quality.SmoothEdges.When);
+            Quality.Use(PictureLevel.Low);
+            Assert.AreEqual(EdgeSmoothing.Off, Quality.SmoothEdges.Value);
+            Quality.Use(PictureLevel.Medium);
+            Assert.AreEqual(EdgeSmoothing.FXAA, Quality.SmoothEdges.Value);
+            Quality.Use(PictureLevel.High);
+            Assert.AreEqual(EdgeSmoothing.FXAA, Quality.SmoothEdges.Value);
         }
 
         [TestCase("PC")]
@@ -265,7 +281,7 @@ namespace SpaceJunkyard.Tests.App
         [TestCase(@"isMobilePlatform", "ClayWorkshop.cs", "PopUp.cs", "Quality.cs", "SafeArea.cs", "UiSize.cs")]
         [TestCase(@"SystemInfo", "EngineFlameSystem.cs", "ShipPicture.cs", "YardBake.cs", "YardDock.cs", "YardGpuCard.cs", "YardImporterEditor.cs")]
         [TestCase(@"(renderScale|shadowDistance|mainLightShadowmapResolution|volumeProfile)", "PictureQuality.cs")]
-        [TestCase(@"antialiasing", "ClayWorkshop.cs", "PartThumbnailBake.cs", "ShipPicture.cs", "Shipyard.cs")]
+        [TestCase(@"antialiasing", "PartThumbnailBake.cs", "PictureQuality.cs", "ShipPicture.cs")]
         public void NothingElseDecidesAboutQuality(string word, params string[] files)
         {
             CollectionAssert.AreEquivalent(files, Naming("Assets/Source", word));
@@ -337,6 +353,26 @@ namespace SpaceJunkyard.Tests.App
             // First what was chosen, or the next test would begin with it.
             Quality.Use(null);
             PictureQuality.Release();
+        }
+
+        [UnityTest]
+        public IEnumerator FlightAndLauncherTakeTheCurrentSettingAndFollowChanges(
+            [Values("Assets/Scenes/SampleScene.unity", "Assets/Scenes/Launcher.unity")] string path)
+        {
+            yield return new EnterPlayMode();
+            Quality.SmoothEdges.Choose(EdgeSmoothing.Off);
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
+            var camera = Camera.main.GetComponent<UniversalAdditionalCameraData>();
+            Assert.IsTrue(camera.renderPostProcessing);
+            Assert.AreEqual(AntialiasingMode.None, camera.antialiasing);
+
+            var picture = new GameObject("Picture camera", typeof(Camera), typeof(UniversalAdditionalCameraData));
+            picture.SetActive(false);
+            Quality.SmoothEdges.Choose(EdgeSmoothing.FXAA);
+            Assert.AreEqual(AntialiasingMode.FastApproximateAntialiasing, camera.antialiasing);
+            Quality.SmoothEdges.Choose(EdgeSmoothing.SMAA);
+            Assert.AreEqual(AntialiasingMode.SubpixelMorphologicalAntiAliasing, camera.antialiasing);
+            Assert.AreEqual(AntialiasingMode.None, picture.GetComponent<UniversalAdditionalCameraData>().antialiasing);
         }
 
         [UnityTest]
