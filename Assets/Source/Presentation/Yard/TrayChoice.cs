@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Shared.Press;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Controls;
 using UnityEngine;
@@ -11,10 +12,13 @@ namespace SpaceJunkyard.Presentation.Yard
     // A button on top of the list of parts opens choices inside the list, above the cards. What they are is up to its owner.
     internal sealed class TrayChoice
     {
+        private const string Space = "space";
+        // As far as a sign rolls, in points: its own height.
+        private const float Roll = 24;
+
         private readonly VisualElement _panel;
         private readonly VisualElement _tray;
         private readonly CardShelf _shelf;
-        private readonly VisualElement _actions;
         private readonly Button _handle;
         private readonly ScrollView _options;
         private readonly EdgeFades _fades;
@@ -34,6 +38,8 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly Action _beforeOpen;
         private readonly Action<EventBase> _pressed;
         private readonly Action _closed;
+        // The sign goes up, down, or not at all.
+        private int _rolls;
         // The choices have the keys. Whatever takes them away closes them.
         private bool _focused;
         // The button gets the keys back.
@@ -52,7 +58,6 @@ namespace SpaceJunkyard.Presentation.Yard
             _panel = root.Q("parts");
             _tray = root.Q("tray");
             _shelf = shelf;
-            _actions = root.Q("actions");
             _handle = root.Q<Button>(handle);
             _options = root.Q<ScrollView>(options);
             _beforeOpen = beforeOpen;
@@ -63,10 +68,14 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 _icon.style.opacity = share;
                 _past.style.opacity = 1 - share;
+                var way = _sign.Running && !UiMotion.Reduced ? _rolls * Roll : 0;
+                _icon.style.translate = new Translate(0, way * (1 - share));
+                _past.style.translate = new Translate(0, -way * share);
             });
-            _handle.Add(_icon);
+            var face = _handle.Q(className: Presses.FaceClass);
+            face.Add(_icon);
             _past.style.opacity = 0;
-            _handle.Add(_past);
+            face.Add(_past);
             connect(_handle, Toggle);
             _options.contentContainer.AddToClassList("filter-grid");
             _fades = EdgeFades.Watch(_options);
@@ -111,8 +120,9 @@ namespace SpaceJunkyard.Presentation.Yard
             return button;
         }
 
-        // Marks what is chosen, if anything. The button that opens the choices carries its sign, and is mint unless all is as usual.
-        internal void Choose(Button choice, bool usual, string sign)
+        // Marks what is chosen, if anything. The button that opens the choices carries its sign, and is mint unless all is as usual. A
+        // number rolls up to a larger one and down to a smaller one.
+        internal void Choose(Button choice, bool usual, string sign, int rolls = 0)
         {
             Current = choice;
             foreach (var button in _buttons)
@@ -125,6 +135,7 @@ namespace SpaceJunkyard.Presentation.Yard
             if (last != null && last != sign)
             {
                 _past.Show(last);
+                _rolls = rolls;
                 _sign.Restart(UiMotion.Short);
             }
         }
@@ -208,8 +219,9 @@ namespace SpaceJunkyard.Presentation.Yard
                 return;
             }
             Close(true);
-            // A press that dismisses the options over a card, the ship or what can be done with a part ends here.
-            if (target.name == "space" || target == _panel || target == _tray || _tray.Contains(target) || _actions.Contains(target))
+            // A press that dismisses the options over a card, the ship or the button that removes a part ends here.
+            if (target.name == Space || target == _panel || target == _tray || _tray.Contains(target) ||
+                target.GetFirstOfType<Button>()?.name == ShipyardHud.RemoveButton)
             {
                 End(evt);
             }
@@ -230,7 +242,7 @@ namespace SpaceJunkyard.Presentation.Yard
             var grid = FilterGrid.Fit(_tray.layout.width, _tray.layout.height, _buttons.Count);
             var width = grid.Width + 2 * FilterGrid.Rim;
             // Each grows from its point closest to the button that opens them, which lies above.
-            var from = _handle.parent.layout.x + _handle.layout.center.x - (_tray.layout.width - grid.Width) / 2;
+            var from = _handle.parent.layout.x + _handle.layout.center.x - _tray.layout.x - (_tray.layout.width - grid.Width) / 2;
             _options.style.width = width;
             // Rounded to pixels the last row can end a little lower, which is no reason to scroll or to fade.
             _options.style.height = grid.Height + 1;
@@ -245,6 +257,7 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 var column = i % FilterGrid.Columns;
                 _slots[i].style.width = grid.Button;
+                _buttons[i].style.height = grid.Row;
                 _slots[i].style.marginRight = column == FilterGrid.Columns - 1 ? 0 : FilterGrid.Gap;
                 _slots[i].style.marginTop = i < FilterGrid.Columns ? 0 : FilterGrid.Gap;
                 _origins[i] = Mathf.Clamp(from - column * (grid.Button + FilterGrid.Gap), 0, grid.Button);
@@ -363,7 +376,7 @@ namespace SpaceJunkyard.Presentation.Yard
             var place = _open && !_covers ? _room : 0;
             _shelf.style.translate = travels ? new Translate(0, share * _room - place) : StyleKeyword.Null;
             // Drawn higher than it lies, it would end too early. So it reaches further down, and the tray cuts it off.
-            _shelf.style.marginBottom = travels && place > 0 ? FilterGrid.End - place : StyleKeyword.Null;
+            _shelf.style.marginBottom = travels && place > 0 ? -place : StyleKeyword.Null;
             // Where they make way altogether.
             _shelf.style.opacity = rests || !_covers ? StyleKeyword.Null : 1 - share;
             _tray.EnableInClassList("covered", _covers && _open && rests);
@@ -378,16 +391,17 @@ namespace SpaceJunkyard.Presentation.Yard
         internal const int Widest = 60;
         // Pressed clay goes this far aside, and the window of the choices must not cut it.
         internal const int Rim = 3;
-        private const int RowHeight = 48;
+        internal const int Highest = 48;
+        internal const int Lowest = (int)UiSize.SmallestButton;
         // What the choices leave free at either side at least.
         private const int Side = 6;
-        // Between the choices and the cards, and between the cards and the end of the panel.
+        // Between the choices and the cards.
         private const int Below = 6;
-        internal const int End = 13;
         // Less than this of the cards is no use to anyone.
         private const int LeastCards = 40;
 
         internal readonly int Button;
+        internal readonly int Row;
         internal readonly int Height;
         internal readonly bool Covers;
         internal readonly bool Scrolls;
@@ -395,23 +409,25 @@ namespace SpaceJunkyard.Presentation.Yard
         // What the cards make room for.
         internal int Room => Height + Below;
 
-        private FilterGrid(int button, int height, bool covers, bool scrolls)
+        private FilterGrid(int button, int row, int height, bool covers, bool scrolls)
         {
             Button = button;
+            Row = row;
             Height = height;
             Covers = covers;
             Scrolls = scrolls;
         }
 
-        // More rows than there is room for scroll.
+        // On a low panel the rows get lower first. More than there is room for then scroll.
         internal static FilterGrid Fit(float width, float height, int count)
         {
             var button = Mathf.Min(Widest, (Mathf.FloorToInt(width) - 2 * Side - (Columns - 1) * Gap) / Columns);
             var rows = (count + Columns - 1) / Columns;
-            var most = Mathf.Max(RowHeight, Mathf.FloorToInt(height) - End);
-            var all = rows * (RowHeight + Gap) - Gap;
+            var most = Mathf.Max(Highest, Mathf.FloorToInt(height));
+            var row = Mathf.Clamp((most + Gap) / rows - Gap, Lowest, Highest);
+            var all = rows * (row + Gap) - Gap;
             var high = Mathf.Min(all, most);
-            return new FilterGrid(button, high, most - high - Below < LeastCards, all > most);
+            return new FilterGrid(button, row, high, most - high - Below < LeastCards, all > most);
         }
 
         // Where the keys go from here. Sideways they go through all of them, up and down they stop at the ends.

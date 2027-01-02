@@ -25,12 +25,13 @@ namespace SpaceJunkyard.Presentation.Flight
         private readonly float _focal;
         private readonly float _usualDepth;
         private readonly ReadOnlySpan<LabelBox> _panels;
-        private readonly ReadOnlySpan<LabelBox> _protected;
+        // First the ship, then the rings of its burns.
+        private readonly ReadOnlySpan<LabelBox> _ship;
         private readonly ReadOnlySpan<(Vector3 Center, float Radius)> _balls;
         internal readonly LabelBox Sky;
 
         internal LabelView(LabelBox sky, Vector2 center, float focal, float usualDepth,
-            ReadOnlySpan<LabelBox> panels, ReadOnlySpan<LabelBox> protect,
+            ReadOnlySpan<LabelBox> panels, ReadOnlySpan<LabelBox> ship,
             ReadOnlySpan<(Vector3 Center, float Radius)> balls)
         {
             Sky = sky;
@@ -38,7 +39,7 @@ namespace SpaceJunkyard.Presentation.Flight
             _focal = focal;
             _usualDepth = usualDepth;
             _panels = panels;
-            _protected = protect;
+            _ship = ship;
             _balls = balls;
         }
 
@@ -49,12 +50,15 @@ namespace SpaceJunkyard.Presentation.Flight
 
         internal bool Clear(LabelBox box, float gap)
         {
-            return Sky.Fits(box) && ClearOf(box, _panels, gap) && ClearOf(box, _protected, gap);
+            return Sky.Fits(box) && ClearOf(box, _panels, gap);
         }
 
-        internal bool CanPointTo(LabelSeat seat) => ClearLine(_panels, seat.Bead, seat.Mark);
+        internal bool OverShip(LabelBox box, float gap) => !ClearOf(box, _ship, gap);
 
-        internal bool ClearTip(Vector2 start, Vector2 end) => ClearLine(_protected, start, end) && ClearLine(_panels, start, end);
+        // That a flame has left for the ship.
+        internal bool OverRing(LabelBox box, float gap) => _ship.Length > 1 && !ClearOf(box, _ship[1..], gap);
+
+        internal bool CanPointTo(LabelSeat seat) => ClearLine(_panels, seat.Bead, seat.Mark);
 
         internal static bool ClearLine(ReadOnlySpan<LabelBox> panels, Vector2 start, Vector2 end)
         {
@@ -134,7 +138,7 @@ namespace SpaceJunkyard.Presentation.Flight
             var where = default(Vector2);
             var aim = point.Z > 0 && Sky.Fits(new LabelBox(mark, default)) ? mark : Sky.Center + direction * edge;
             FindEdge(_panels, direction, aim, ref nearest, ref where);
-            FindEdge(_protected, direction, aim, ref nearest, ref where);
+            FindEdge(_ship, direction, aim, ref nearest, ref where);
             if (float.IsPositiveInfinity(nearest))
             {
                 return null;
@@ -194,7 +198,8 @@ namespace SpaceJunkyard.Presentation.Flight
 
         private bool FitsPointer(Vector2 point)
         {
-            return Clear(new LabelBox(point, new Vector2(2 * LabelPointer.Radius)), 6);
+            var box = new LabelBox(point, new Vector2(2 * LabelPointer.Radius));
+            return Clear(box, LabelCircle.Gap) && !OverShip(box, LabelCircle.Gap);
         }
     }
 }

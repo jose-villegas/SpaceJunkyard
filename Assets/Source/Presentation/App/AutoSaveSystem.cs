@@ -13,6 +13,7 @@ namespace SpaceJunkyard.Presentation.App
     {
         // A file that somebody else has for a moment fails once.
         private const int Outage = 2;
+        private const string ReadPending = "The automatic save read has not finished.";
 
         private GameSnapshot _snapshot;
         private SaveRhythm _rhythm;
@@ -64,6 +65,10 @@ namespace SpaceJunkyard.Presentation.App
             {
                 return;
             }
+            if (!CanWrite(now))
+            {
+                return;
+            }
             if (GameStore.Auto.IsFree)
             {
                 Save();
@@ -74,12 +79,13 @@ namespace SpaceJunkyard.Presentation.App
             }
         }
 
-        // The app may end without another word. Everything is on the disk when this returns, unless money and goods are still
-        // apart: then the state before stays.
+        // The app may end without another word. Flush real writes, but leave the previous state if the slot is not ready
+        // or if money and goods are still apart.
         internal void SaveNow()
         {
+            var now = Clock();
             if (SystemAPI.HasSingleton<Ledger>() && SystemAPI.HasSingleton<ShipSelection>() && CanSave && !_preparing &&
-                _rhythm.HasNews(_snapshot.Mark(), Elapsed))
+                _rhythm.HasNews(_snapshot.Mark(), Elapsed) && CanWrite(now, flush: true))
             {
                 // There may be room again since the last try. The store on this device has its answer when this returns.
                 if (!GameStore.Auto.IsFree)
@@ -92,6 +98,16 @@ namespace SpaceJunkyard.Presentation.App
                 }
             }
             GameStore.Flush();
+        }
+
+        private bool CanWrite(double now, bool flush = false)
+        {
+            if (GameStore.ReadingAuto)
+            {
+                Report(ReadPending, _flight);
+                return false;
+            }
+            return GameStore.CanReplaceOldGame(now, flush);
         }
 
         private async void Prepare()
@@ -135,7 +151,8 @@ namespace SpaceJunkyard.Presentation.App
             var flight = _flight;
             try
             {
-                Report(await GameStore.Auto.SaveAsync(save), flight);
+                Report(await LoadingWork.Save(false, () => LoadingSteps.Write(LoadingStep.RunningGame,
+                    () => GameStore.Auto.SaveAsync(save), LoadingSteps.RefusedWrite), problem => problem == null), flight);
             }
             catch (Exception problem)
             {

@@ -1,10 +1,17 @@
+using System;
 using System.Collections;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
+using SpaceJunkyard.Presentation.App;
+using SpaceJunkyard.Presentation.Flight;
+using SpaceJunkyard.Presentation.UI;
 using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.Tests.Ships;
 using SpaceJunkyard.World.Ships;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -15,6 +22,192 @@ namespace SpaceJunkyard.Tests.Screens
     // The one saved design, when its file is not as the last save left it.
     public partial class ShipyardTests
     {
+        [UnityTest]
+        public IEnumerator TheSavingSignLetsPartsAndFilterTakeTaps()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            yield return Open("parts");
+            var size = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var overlay = UnityEngine.Object.FindAnyObjectByType<LoadingSign>().GetComponent<UIDocument>();
+            var previous = overlay.panelSettings.targetTexture;
+            var receipt = new TaskCompletionSource<bool>();
+            _leavePhone = () =>
+            {
+                receipt.TrySetResult(true);
+                overlay.panelSettings.targetTexture = previous;
+                LeavePhone(size);
+            };
+            _ = LoadingWork.Save(true, () => receipt.Task, answer => answer);
+
+            UiSize.Choose(100);
+            yield return UseScreen(1600, 900, 240);
+            overlay.panelSettings.targetTexture = _screen;
+            var sign = overlay.rootVisualElement;
+            var glow = sign.Q("sign-glow");
+            yield return Within(4, () => Shown(glow) && glow.resolvedStyle.opacity > 0.99f);
+            foreach (var name in new[] { "parts-toggle", "parts-filter" })
+            {
+                var point = _root.Q<Button>(name).worldBound.center;
+                Assert.IsTrue(glow.worldBound.Contains(point), $"{name} lies under the glow.");
+                Assert.IsNull(sign.panel.Pick(point), $"{name} can be picked through the sign.");
+            }
+
+            TapButton("parts-toggle", 0);
+            yield return Within(4, () => !IsOpen("parts"));
+            TapButton("parts-toggle", 0);
+            yield return Open("parts");
+            TapButton("parts-filter", 0);
+            yield return Within(4, () => Shown(_root.Q("filter-options")));
+            Assert.IsTrue(LoadingWork.Saving.Pending > 0 && Shown(glow));
+        }
+
+        [UnityTest]
+        public IEnumerator TheFlightReportsAFailedDesignOperationAfterTheYardCloses([Values] bool deleting)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            WriteDesign("Kept design");
+            var path = _yard.DraftPath;
+            if (deleting)
+            {
+                File.WriteAllText(path, "damaged");
+            }
+            var before = File.ReadAllBytes(path);
+            var worker = new TaskCompletionSource<string>();
+            DesignWrites.Worker = _ => worker.Task;
+            try
+            {
+                if (deleting)
+                {
+                    var catalog = ShipBlueprintTests.Catalog();
+                    _ = DesignWrites.Delete(ShipFile.Find(path, catalog), catalog);
+                }
+                else
+                {
+                    Press("save");
+                }
+                Assert.IsTrue(DesignWrites.Find(path, out _, out _));
+                var scene = SceneManager.LoadSceneAsync(SceneNames.SampleScene);
+                yield return Within(4, () => scene.isDone);
+                Assert.IsTrue(_yard == null);
+                var flight = UnityEngine.Object.FindAnyObjectByType<SalvageHud>().GetComponent<UIDocument>().rootVisualElement;
+                var action = deleting ? "delete" : "save";
+                LogAssert.Expect(LogType.Warning, new Regex($"Could not {action} the draft"));
+                worker.SetResult("Test storage refusal");
+                yield return Within(4, () => flight.Q("screen-toast")?.Q<Label>(className: "words")?.text == $"Could not {action} the design");
+                CollectionAssert.AreEqual(before, File.ReadAllBytes(path));
+            }
+            finally
+            {
+                worker.TrySetResult("Test finished");
+                DesignWrites.Worker = work => Task.FromResult(work());
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DesignWritesAndAStaleDeleteReachTheDiskInTapOrder()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var path = _yard.DraftPath;
+            var catalog = ShipBlueprintTests.Catalog();
+            WriteBrokenShip("damaged");
+            var stale = ShipFile.Find(path, catalog);
+            var gates = new[] { NewGate(), NewGate(), NewGate(), NewGate() };
+            var written = 0;
+            DesignWrites.Worker = async work =>
+            {
+                var index = Interlocked.Increment(ref written) - 1;
+                return await gates[index].Task.ConfigureAwait(false) ? work() : "Test storage refusal";
+            };
+            try
+            {
+                var design = ShipBlueprintTests.Mochi();
+                design.Name = "One";
+                var first = DesignWrites.Save(path, design);
+                design.Name = "Two";
+                var second = DesignWrites.Save(path, design);
+                var delete = DesignWrites.Delete(stale, catalog);
+                design.Name = "Three";
+                var last = DesignWrites.Save(path, design);
+                Assert.IsTrue(DesignWrites.Find(path, out var optimistic, out _));
+                Assert.AreEqual("Three", optimistic.Name);
+
+                gates[0].SetResult(true);
+                yield return Within(4, () => first.IsCompleted);
+                Assert.IsNull(first.Result);
+                Assert.AreEqual("One", ShipFile.Find(path, catalog).Name);
+                Assert.IsFalse(second.IsCompleted);
+
+                gates[1].SetResult(true);
+                yield return Within(4, () => second.IsCompleted);
+                Assert.IsNull(second.Result);
+                Assert.AreEqual("Two", ShipFile.Find(path, catalog).Name);
+                Assert.IsFalse(delete.IsCompleted);
+
+                gates[2].SetResult(true);
+                yield return Within(4, () => delete.IsCompleted);
+                Assert.IsNull(delete.Result);
+                Assert.AreEqual("Two", ShipFile.Find(path, catalog).Name, "A delete may not remove the design that took its place.");
+                Assert.IsFalse(last.IsCompleted);
+
+                LogAssert.Expect(LogType.Warning, new Regex("Could not save the draft"));
+                gates[3].SetResult(false);
+                yield return Within(4, () => last.IsCompleted);
+                Assert.IsNotNull(last.Result);
+                Assert.IsFalse(DesignWrites.Find(path, out _, out _));
+                Assert.AreEqual("Two", ShipFile.Find(path, catalog).Name);
+            }
+            finally
+            {
+                foreach (var gate in gates)
+                {
+                    gate.TrySetResult(false);
+                }
+                DesignWrites.Worker = work => Task.FromResult(work());
+            }
+
+            static TaskCompletionSource<bool> NewGate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        [UnityTest]
+        public IEnumerator ANewPlaySessionDoesNotInheritAnUnansweredDesignReceipt()
+        {
+            var enabled = EditorSettings.enterPlayModeOptionsEnabled;
+            var options = EditorSettings.enterPlayModeOptions;
+            var folder = Path.GetFullPath(Path.Combine("Library", $"DesignSession-{Guid.NewGuid():N}"));
+            var path = Path.Combine(folder, "draft.json");
+            try
+            {
+                EditorSettings.enterPlayModeOptionsEnabled = true;
+                EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+                yield return new EnterPlayMode(expectDomainReload: false);
+                LoadingSteps.Choose(LoadingStep.Design, LoadingEffect.Never);
+                var previous = DesignWrites.Save(path, ShipBlueprintTests.Mochi());
+                yield return Within(4, () => !DesignWrites.Writing(path) && File.Exists(path));
+                Assert.IsTrue(DesignWrites.Find(path, out _, out _));
+                Assert.IsFalse(previous.IsCompleted);
+                yield return new ExitPlayMode();
+
+                File.WriteAllText(path, "damaged between sessions");
+                yield return new EnterPlayMode(expectDomainReload: false);
+                Assert.IsFalse(DesignWrites.Find(path, out _, out _));
+                Assert.AreEqual(ShipFault.Damaged, ShipFile.Find(path, ShipBlueprintTests.Catalog()).Fault);
+                LoadingSteps.Choose(LoadingStep.Design, LoadingEffect.None);
+                yield return new ExitPlayMode();
+            }
+            finally
+            {
+                EditorSettings.enterPlayModeOptionsEnabled = enabled;
+                EditorSettings.enterPlayModeOptions = options;
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+
         [UnityTest]
         public IEnumerator AnInterruptedSaveIsFoundInTheList()
         {
@@ -45,12 +238,12 @@ namespace SpaceJunkyard.Tests.Screens
                 LogAssert.Expect(LogType.Warning, new Regex("Could not finish the last save"));
                 LogAssert.Expect(LogType.Warning, new Regex("Could not finish the last save"));
                 Press("save");
-                Assert.AreEqual("Could not save the design", Status());
+                Assert.AreEqual("Could not save the design", Toast());
                 Press("designs-cancel");
             }
             CollectionAssert.AreEqual(old, File.ReadAllBytes(draft));
             Press("save");
-            Assert.AreEqual("Could not save the design", Status(), "The player has not seen it yet");
+            Assert.AreEqual("Could not save the design", Toast(), "The player has not seen it yet");
             CollectionAssert.AreEqual(old, File.ReadAllBytes(_yard.DraftPath));
             Assert.AreEqual("Comet", _root.Q<Label>("design-saved-name").text);
         }
@@ -66,24 +259,24 @@ namespace SpaceJunkyard.Tests.Screens
             FailToOpen();
             Tap("tank.standard");
             Press("save");
-            Assert.AreEqual("Could not save the design", Status());
+            Assert.AreEqual("Could not save the design", Toast());
             CollectionAssert.AreEqual(old, File.ReadAllBytes(_yard.DraftPath));
             Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), "The list shows what is in the way");
             Press("designs-cancel");
             Press("save");
-            Assert.AreEqual("Design saved", Status(), "The player has seen it");
+            yield return DesignStored();
 
             // Opened in the end.
             FailToOpen();
             OpenSaved();
             Press("save");
-            Assert.AreEqual("Design saved", Status());
+            yield return DesignStored();
 
             // It turns out to be broken, so nothing is lost.
             FailToOpen();
             File.WriteAllText(_yard.DraftPath, "damaged");
             Press("save");
-            Assert.AreEqual("Design saved", Status());
+            yield return DesignStored();
             CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder));
         }
 
@@ -110,6 +303,14 @@ namespace SpaceJunkyard.Tests.Screens
             return JsonUtility.ToJson(ship);
         }
 
+        private IEnumerator DesignStored()
+        {
+            Assert.IsTrue(LoadingWork.Saving.Visible, "A player save always has a sign.");
+            yield return Within(4, () => !DesignWrites.Find(_yard.DraftPath, out _, out _));
+            Assert.IsTrue(ShipBlueprintFile.TryLoad(_yard.DraftPath, ShipBlueprintTests.Catalog(), out var saved, out var error), error);
+            Assert.AreEqual(JsonUtility.ToJson(_yard.Draft.Blueprint), JsonUtility.ToJson(saved));
+        }
+
         // Another program holds the file while the player opens it, and lets go right after.
         private void FailToOpen()
         {
@@ -119,7 +320,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("open");
                 Press("design-saved");
             }
-            Assert.AreEqual("Could not open the design", Status());
+            Assert.AreEqual("Could not open the design", Toast());
         }
     }
 }

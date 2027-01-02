@@ -1,32 +1,11 @@
 /* The filter of the parts and their count: two buttons on top of the list, and what to choose from inside it. */
 /* In the middle of the face, the sign of today over the one before it. */
-#parts-filter, #parts-count {
-    align-items: center;
-    justify-content: center;
-}
-#parts-filter .filter-icon, #parts-count .filter-icon {
+.cell-face > .filter-icon {
     position: absolute;
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     transition-property: -unity-background-image-tint-color;
     transition-duration: 0.15s;
-}
-/* A hollow for as long as the choices are open. Once one is set it is pushed in and mint, open or not. */
-#parts-filter.open, #parts-count.open {
-    --kind: "groove";
-    --face: var(--groove);
-}
-#parts-filter.open .filter-icon, #parts-count.open .filter-icon {
-    -unity-background-image-tint-color: var(--sign);
-    --kind: "none";
-}
-#parts-filter.active, #parts-count.active, #parts-filter.open.active, #parts-count.open.active {
-    --kind: "pushed";
-    --face: var(--chosen);
-}
-#parts-filter.active .filter-icon, #parts-count.active .filter-icon, #parts-filter.open.active .filter-icon,
-#parts-count.open.active .filter-icon {
-    -unity-background-image-tint-color: var(--chosen-ink);
 }
 #filter-options, #count-options {
     display: none;
@@ -49,14 +28,14 @@
     flex-shrink: 0;
 }
 .filter-choice {
-    height: 48px;
     /* Below the letters a line is empty, which would push the pair up. */
     padding: 3.5px 0 0;
     border-radius: var(--round-filter-choice);
     align-items: center;
     justify-content: center;
 }
-.with-keys .filter-choice:focus, .with-keys #parts-filter:focus, .with-keys #parts-count:focus {
+/* The ring goes around the clay, which the buttons above the list have on their face. */
+.with-keys .filter-choice:focus, .with-keys #parts-filter:focus > .cell-face, .with-keys #parts-count:focus > .cell-face {
     --focus-ring: var(--focus);
 }
 .filter-choice Label {
@@ -99,9 +78,6 @@
 }
 .filter-icon.copies-6 {
     background-image: url("Icons/copies-6.png");
-}
-.filter-icon.chain {
-    background-image: url("Icons/chain.png");
 }
 .filter-icon.chain-open {
     background-image: url("Icons/chain-open.png");

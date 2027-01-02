@@ -9,7 +9,7 @@ namespace SpaceJunkyard.Presentation.Flight
 {
     internal enum TripPhase
     {
-        None, Waiting, Burn, Coast, SecondBurn, Arrived, Lost
+        None, OnTheWay, Arrived, Lost
     }
 
     internal enum TripGoal
@@ -52,19 +52,7 @@ namespace SpaceJunkyard.Presentation.Flight
             // A station can still be there but its berth may no longer be the one we set out for.
             var atMeeting = Destination;
             atMeeting.UpdateAngle(default, Mass, Flight.UntilArrival);
-            if (!StationBerth.InFormation(Flight.Arrival, atMeeting))
-            {
-                return TripPhase.Lost;
-            }
-            if (Flight.Coasting)
-            {
-                return TripPhase.Waiting;
-            }
-            if (Flight.Circularizing)
-            {
-                return TripPhase.SecondBurn;
-            }
-            return Flight.Burning ? TripPhase.Burn : TripPhase.Coast;
+            return StationBerth.InFormation(Flight.Arrival, atMeeting) ? TripPhase.OnTheWay : TripPhase.Lost;
         }
 
         internal readonly TripPoint ShipAfter(double seconds, out double heading)
@@ -149,13 +137,12 @@ namespace SpaceJunkyard.Presentation.Flight
             _turn = new float2((float)sin, (float)cos);
         }
 
-        internal void Trace(in TripSnapshot trip, bool ship)
+        internal void Trace(in TripSnapshot trip, bool ship, double wait = 0)
         {
             Clear();
             var flight = trip.Flight;
             var until = flight.UntilArrival;
             _samples[_length++] = new TripPoint(trip.TargetBody, flight.Arrival, 0);
-            var wait = ship && flight.Coasting ? flight.UntilBurn : 0;
             _period = (ship ? trip.Orbit : trip.Destination).Period(trip.Mass);
             _loopStart = ship ? until - wait : 0;
             if (ship)
@@ -218,6 +205,8 @@ namespace SpaceJunkyard.Presentation.Flight
         // How far a kept path may be off, in seconds and in radians. Nobody sees either.
         private const double Late = 0.02;
         private const double Aside = 1e-4;
+        // Of the time until they meet: where both chevrons are.
+        private const double Ahead = 0.23;
         private TripSnapshot _last;
         private OrbitTransfer _traced;
 
@@ -238,46 +227,58 @@ namespace SpaceJunkyard.Presentation.Flight
         internal float TargetReach => _last.Reach;
         internal double TargetRadius => Active ? _last.Destination.Radius : 0;
         // Once braking starts the live apoapsis takes over from the full transfer ellipse.
-        internal double PlannedReach => Phase == TripPhase.SecondBurn ? TargetRadius : math.max(TargetRadius, ShipPath.Reach);
+        internal double PlannedReach => Burn == FlightStage.Arrival ? TargetRadius : math.max(TargetRadius, ShipPath.Reach);
+        internal FlightStage Burn { get; private set; }
         // A replacement may already be in either burn this frame.
         internal bool Changed { get; private set; }
         internal int Revision { get; private set; }
         internal TripPoint Ship { get; private set; }
         internal TripPoint Target { get; private set; }
         internal TripPoint Meeting { get; private set; }
+        // The place of the first burn.
+        internal float3 Departure { get; private set; }
+        // The ring goes at the middle of the burn, on the map as in space.
+        internal bool BeforeDeparture { get; private set; }
+        // It turns once around the planet and meets where it left.
+        internal bool OneOrbit => _last.Flight.Phasing;
         internal TripPoint ShipMark { get; private set; }
         internal TripPoint TargetMark { get; private set; }
         internal double ShipHeading { get; private set; }
         internal double TargetHeading { get; private set; }
-        internal bool Bars { get; private set; }
         internal double UntilBurn { get; private set; }
         internal double UntilMeeting { get; private set; }
         internal double ToCutoff { get; private set; }
+        // Until the engines start for the second time, as every clock counts to an ignition.
         internal int MeetingSeconds { get; private set; }
         internal int BurnSeconds { get; private set; }
         internal bool FastClock { get; private set; }
 
-        internal void Update(in TripSnapshot trip, int speed = 1)
+        internal void Update(in TripSnapshot trip, int speed = 1, ShipFlight? live = null)
         {
             var phase = trip.Phase();
+            var flight = trip.Flight;
+            var way = phase == TripPhase.OnTheWay ? live ?? ShipFlight.Of(flight, default) : default;
+            var untilBurn = way.BeforeDeparture ? flight.UntilBurn : 0;
             Changed = Replaced(trip, phase);
             FastClock = speed * UiMotion.Middle >= 1;
             if (!Changed && Phase == phase && trip.Flight.Remaining == _last.Flight.Remaining &&
                 trip.Orbit.CurrentAngle == _last.Orbit.CurrentAngle && trip.Orbit.Radius == _last.Orbit.Radius &&
-                trip.Destination.CurrentAngle == _last.Destination.CurrentAngle)
+                trip.Destination.CurrentAngle == _last.Destination.CurrentAngle &&
+                Burn == way.Burn && (UntilBurn > 0) == (untilBurn > 0))
             {
                 return;
             }
             Revision++;
             Phase = phase;
             _last = trip;
-            var flight = trip.Flight;
+            Burn = way.Burn;
             UntilMeeting = Active ? math.max(0, flight.UntilArrival) : 0;
-            UntilBurn = phase == TripPhase.Waiting ? flight.UntilBurn : 0;
-            ToCutoff = phase == TripPhase.SecondBurn && UntilMeeting == 0 ? flight.Remaining : 0;
-            MeetingSeconds = (int)math.ceil(UntilMeeting);
+            UntilBurn = untilBurn;
+            var windows = flight.BurnWindows();
+            BeforeDeparture = UntilMeeting > 0 && (windows.x + windows.y) / 2 > MeetingRing.LeaveLead;
+            ToCutoff = way.Burning ? way.Seconds : 0;
+            MeetingSeconds = UntilMeeting > 0 ? (int)math.ceil(math.max(0, windows.z)) : 0;
             BurnSeconds = (int)math.ceil(UntilBurn > 0 ? UntilBurn : ToCutoff);
-            Bars = UntilBurn > 0 && !flight.Phasing;
             Ship = new TripPoint(trip.Body, trip.Orbit, UntilMeeting);
             Target = Active ? new TripPoint(trip.TargetBody, trip.Destination, UntilMeeting) : default;
             if (UntilMeeting <= 0)
@@ -285,20 +286,22 @@ namespace SpaceJunkyard.Presentation.Flight
                 ShipPath.Clear();
                 TargetPath.Clear();
                 Meeting = ShipMark = TargetMark = default;
+                Departure = default;
                 ShipHeading = TargetHeading = 0;
                 return;
             }
             if (Changed || ShipPath.Count == 0 || trip.Previewed && !StillFits(flight))
             {
                 _traced = flight;
-                ShipPath.Trace(trip, true);
+                ShipPath.Trace(trip, true, UntilBurn);
                 TargetPath.Trace(trip, false);
             }
             ShipPath.Trim(Ship);
             TargetPath.Trim(Target);
             Meeting = ShipPath[0];
-            // Both ignition bars or both chevrons refer to the same future instant.
-            var ahead = UntilBurn > 0 ? UntilBurn : UntilMeeting * 0.23;
+            Departure = flight.Departure.CalculateCurrentEllipticalPosition(default);
+            // Both chevrons refer to the same future instant.
+            var ahead = UntilMeeting * Ahead;
             ShipMark = trip.ShipAfter(ahead, out var shipHeading);
             TargetMark = trip.TargetAfter(ahead, out var targetHeading);
             ShipHeading = shipHeading;

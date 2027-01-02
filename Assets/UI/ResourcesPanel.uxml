@@ -2,6 +2,7 @@
     <Style src="Palette.uss" />
     <Style src="Buttons.uss" />
     <Style src="Salvage.uss" />
+    <Style src="Fold.uss" />
     <Style src="Question.uss" />
     <SpaceJunkyard.Presentation.UI.Controls.SafeArea>
         <ui:VisualElement name="resources-panel" class="panel fold left" picking-mode="Ignore">

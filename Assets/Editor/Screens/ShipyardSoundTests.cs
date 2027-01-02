@@ -69,7 +69,7 @@ namespace SpaceJunkyard.Tests.Screens
 
             Tap("drive.booster");
             yield return Hear("a tray card", "Place");
-            foreach (var button in new[] { "offset", "turn", "place", "undo", "reset", "ask-cancel", "open", "design-mochi", "save" })
+            foreach (var button in new[] { "offset", "turn", "place", "undo", "open", "design-mochi", "reset", "ask-cancel", "save" })
             {
                 Press(button);
                 yield return Hear($"{button} by keyboard", "Tap");
@@ -82,7 +82,7 @@ namespace SpaceJunkyard.Tests.Screens
             Tap("remove");
             Click("remove");
             SpaceJunkyardTests.Submit(_root.Q<Button>("remove"));
-            yield return Hear("a disabled button");
+            yield return Hear("a finger and the mouse on a grey button", "Refuse", "Refuse");
             Touch(0, _root.Q("offset").worldBound.center, TouchPhase.Began);
             Touch(0, At(Vector3.zero), TouchPhase.Moved);
             Touch(0, At(Vector3.zero), TouchPhase.Ended);
@@ -130,6 +130,8 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Hear("carrying it");
             Touch(0, At(spot), TouchPhase.Ended);
             yield return Hear("letting it go", "Place");
+            Tap(At(spot));
+            yield return Hear("the first tap on the one just placed", "Pick");
             Tap(At(spot));
             yield return Hear("a tap on the chosen one");
             Touch(0, At(spot), TouchPhase.Began);

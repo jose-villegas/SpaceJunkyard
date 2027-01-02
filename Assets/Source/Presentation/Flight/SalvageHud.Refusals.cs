@@ -22,7 +22,7 @@ namespace SpaceJunkyard.Presentation.Flight
             var area = commands.Q<SafeArea>();
             var money = resources.Q("resources-panel");
             _toast = new ScreenToast(area, money, commands.Q("simulation-panel"),
-                _orbitPanel, _selection, commands.Q("message-panel"), commands.Q("messages"), commands.Q("fleet-panel"), commands.Q("refusal"))
+                _orbitPanel, _selection, _frame.Head.Panel, commands.Q("message-panel"), commands.Q("messages"), commands.Q("fleet-panel"), commands.Q("refusal"))
             {
                 SideRoom = () => ReceiptRoom(area, money),
                 YieldReceipt = () => TightPhone(area) && _messages.YieldReceipt(),
@@ -60,7 +60,8 @@ namespace SpaceJunkyard.Presentation.Flight
             var cash = money.worldBound;
             // Leave a physical sliver at the edges when the layout rounds to pixels.
             var top = cash.yMax + 0.25f;
-            var bottom = receipt.Shown ? receipt.worldBound.yMin : _selection.worldBound.yMin;
+            var bottom = receipt.Shown ? receipt.worldBound.yMin
+                : ReasonLink.Visible(_frame.Head.Panel) ? _frame.Head.Panel.worldBound.yMin : _selection.worldBound.yMin;
             var right = ReasonLink.Visible(_orbitPanel) ? _orbitPanel.worldBound.xMin : area.worldBound.center.x;
             var space = Rect.MinMaxRect(area.worldBound.xMin + 8, top, right - 1, bottom - 0.25f);
             return (space, _flight.ShipBounds(area), receipt.Shown);
@@ -73,8 +74,7 @@ namespace SpaceJunkyard.Presentation.Flight
 
         private bool SaysBusy()
         {
-            return StateLine() is "hud.search" or "hud.wait" or "hud.collecting" or "hud.buyer" or
-                "hud.matching" or "hud.depot" or "hud.refueling";
+            return StateLine() is { } word && word == FleetShip.Work(_doing.Phase, _doing.Flying).Word;
         }
 
         private void BeatStatus(FlightRefusal reason)

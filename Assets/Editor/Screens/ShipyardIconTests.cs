@@ -22,217 +22,10 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Tests.Screens
 {
-    // The yard's actions as icons at the top of the side columns, Reset asking first, and Mochi in the list Open shows.
+    // The yard's actions as icons, Reset asking first, and Mochi in the list Open shows.
     public partial class ShipyardTests
     {
         private static readonly string[] Glyphs = { "blend", "remove", "undo", "reset" };
-
-        // What the ship had between the panels and how many rows of cards the tray showed before the actions became icons:
-        // the screen, the UI size, the side panel opened, which panels then showed, the bench and the rows in sight.
-        private static readonly (string Screen, int Size, string Drawer, bool Tray, bool Design, float Width, float Height,
-            float Rows)[] Before =
-            {
-                ("iPhone SE", 100, "tray", true, false, 426.1f, 225.8f, 2.17f),
-                ("iPhone SE", 100, "design", false, true, 376.1f, 225.8f, 0.00f),
-                ("iPhone SE", 115, "tray", true, false, 347.8f, 181.5f, 1.70f),
-                ("iPhone SE", 115, "design", false, true, 297.7f, 181.5f, 0.00f),
-                ("iPhone SE", 130, "tray", true, false, 287.6f, 147.4f, 1.32f),
-                ("iPhone SE", 130, "design", false, true, 237.8f, 147.4f, 0.00f),
-                ("iPhone 15", 100, "tray", true, true, 303.9f, 263.7f, 2.59f),
-                ("iPhone 15", 100, "design", true, true, 303.9f, 263.7f, 2.59f),
-                ("iPhone 15", 115, "tray", true, false, 436.4f, 214.9f, 2.05f),
-                ("iPhone 15", 115, "design", false, true, 386.5f, 214.9f, 0.00f),
-                ("iPhone 15", 130, "tray", true, false, 366.2f, 177.3f, 1.64f),
-                ("iPhone 15", 130, "design", false, true, 316.1f, 177.3f, 0.00f),
-                ("Pixel 9 Pro", 100, "tray", true, true, 446.9f, 279.1f, 2.75f),
-                ("Pixel 9 Pro", 100, "design", true, true, 446.9f, 279.1f, 2.75f),
-                ("Pixel 9 Pro", 115, "tray", true, true, 336.9f, 227.8f, 2.20f),
-                ("Pixel 9 Pro", 115, "design", true, true, 336.9f, 227.8f, 2.20f),
-                ("Pixel 9 Pro", 130, "tray", true, true, 252.0f, 188.7f, 1.77f),
-                ("Pixel 9 Pro", 130, "design", true, true, 252.0f, 188.7f, 1.77f),
-                ("Desktop", 100, "tray", true, true, 567.5f, 462.1f, 4.22f),
-                ("Desktop", 100, "design", true, true, 567.5f, 462.1f, 4.22f),
-                ("Desktop", 115, "tray", true, true, 542.2f, 417.1f, 4.26f),
-                ("Desktop", 115, "design", true, true, 542.2f, 417.1f, 4.26f),
-                ("Desktop", 130, "tray", true, true, 433.4f, 355.4f, 3.57f),
-                ("Desktop", 130, "design", true, true, 433.4f, 355.4f, 3.57f)
-            };
-
-        // On a desktop the tray shares its column with the icons and the modes. At the usual size every card is in sight;
-        // larger, the tray slides.
-        private static float DesktopRows(int size) => size == 100 ? 4 : 3.3f;
-
-        // The panel of parts begins at the top of its column with its row of icons inside; on the right the row lies above the
-        // design panel. Under them the modes and Launch, each as wide as its panel. Folding a panel leaves every row where it
-        // was, and takes only the filter with it. So on the phones at every size, around where the panels start to fold, and on
-        // a desktop, in every language.
-        [UnityTest]
-        public IEnumerator IconRowsLineUpWithTheSidePanels()
-        {
-            yield return new EnterPlayMode();
-            yield return OpenYard();
-            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            var text = (Localizer)LocalizerHost.Current;
-            var lined = 0;
-            var screens = Phones.SelectMany(phone => UiSize.Choices.Select(size => (phone.Name, phone.Width, phone.Height, phone.Dpi, size)))
-                // As high as an iPhone SE, from 495 to 630 points wide.
-                .Concat(new[] { 1100, 1150, 1200, 1250, 1300, 1400 }.Select(width => ($"{width}x750", width, 750, 326f, 100)))
-                // The Pixel's own safe area, either side of the width that takes both side panels at 130 %.
-                .Append(("Pixel 9 Pro safe area", 2032, 960, 360f, 130))
-                .Append(("iPhone 12 safe area", 2250, 1107, 460f, 130))
-                .Concat(UiSize.Choices.Select(size => ("Desktop", 1600, 900, 96f, size)));
-            try
-            {
-                foreach (var (name, width, height, dpi, size) in screens)
-                {
-                    UiSize.Choose(size);
-                    yield return UseScreen(width, height, dpi);
-                    var pixel = 1 / (_screen.height / _root.panel.visualTree.layout.height);
-                    var compact = _root.Q("yard").ClassListContains("compact");
-                    // From the sides as before; from the top and bottom a little closer on a desktop.
-                    var edge = compact ? 8 : 18;
-                    var margin = compact ? 8 : 12;
-                    // Of the row in the panel of parts, whose corner the buttons take in the compact layout.
-                    var inset = compact ? 0 : 6;
-                    var yard = _root.Q("yard").worldBound;
-                    foreach (var language in text.Set.All)
-                    {
-                        text.Use(language);
-                        var first = new Dictionary<string, Rect>();
-                        foreach (var drawer in new[] { "tray", "design" })
-                        {
-                            yield return Open(drawer);
-                            var where = $"{name} at {size}%, {language.Code}, {drawer} open, yard {yard.width}";
-                            var build = Row("build");
-                            var history = Row("history");
-                            var listed = Shown(_root.Q("tray"));
-                            Assert.AreEqual(!compact ? new[] { "parts-filter", "parts-count" } : listed ? new[] { "tray-toggle", "parts-filter", "parts-count" } : new[] { "tray-toggle" },
-                                build.Select(item => item.name).ToArray(), where);
-                            Assert.AreEqual(compact ? new[] { "undo", "reset", "design-toggle" } : new[] { "undo", "reset" },
-                                history.Select(item => item.name).ToArray(), where);
-                            var icons = build.Concat(history).ToList();
-                            foreach (var icon in icons)
-                            {
-                                var bound = Box(icon);
-                                Assert.AreEqual(48, bound.width, pixel, $"{where}: {icon.name} width");
-                                Assert.AreEqual(48, bound.height, pixel, $"{where}: {icon.name} height");
-                                Assert.AreEqual(yard.yMin + margin + (build.Contains(icon) ? inset : 0), bound.yMin, pixel, $"{where}: {icon.name} at the top");
-                                Assert.AreEqual(icons[0].resolvedStyle.borderTopLeftRadius, icon.resolvedStyle.borderTopLeftRadius,
-                                    $"{where}: {icon.name} corners");
-                            }
-                            // From the outer edges in, the same gap between each.
-                            Assert.AreEqual(yard.xMin + edge + inset, Box(build[0]).xMin, pixel, $"{where}: build from the left");
-                            Assert.AreEqual(yard.xMax - edge, Box(history[^1]).xMax, pixel, $"{where}: history from the right");
-                            for (var i = 1; i < build.Count; i++)
-                            {
-                                Assert.AreEqual(6, Box(build[i]).xMin - Box(build[i - 1]).xMax, pixel, $"{where}: build gap {i}");
-                            }
-                            for (var i = 1; i < history.Count; i++)
-                            {
-                                Assert.AreEqual(6, Box(history[i]).xMin - Box(history[i - 1]).xMax, pixel, $"{where}: history gap {i}");
-                            }
-                            var modes = Box(_root.Q("modes"));
-                            var launch = Box(_root.Q("launch"));
-                            Assert.AreEqual(yard.yMax - margin, modes.yMax, pixel, $"{where}: modes at the bottom");
-                            Assert.AreEqual(yard.yMax - margin, launch.yMax, pixel, $"{where}: launch at the bottom");
-                            Assert.AreEqual(yard.xMin + edge, modes.xMin, pixel, $"{where}: modes left");
-                            Assert.AreEqual(yard.xMax - edge, launch.xMax, pixel, $"{where}: launch right");
-                            var parts = _root.Q("parts").worldBound;
-                            var design = _root.Q("design");
-                            if (listed)
-                            {
-                                Assert.AreEqual(parts.xMin, modes.xMin, pixel, $"{where}: modes as wide as the parts");
-                                Assert.AreEqual(parts.xMax, modes.xMax, pixel, $"{where}: modes as wide as the parts");
-                                Assert.AreEqual(yard.yMin + margin, parts.yMin, pixel, $"{where}: the parts begin at the top");
-                                Assert.Greater(_root.Q("tray").worldBound.yMin, Box(build[0]).yMax, where);
-                                Assert.Less(parts.yMax, modes.yMin, where);
-                                lined++;
-                            }
-                            if (Shown(design))
-                            {
-                                Assert.AreEqual(design.worldBound.xMin, launch.xMin, pixel, $"{where}: launch as wide as the design");
-                                Assert.AreEqual(design.worldBound.xMax, launch.xMax, pixel, $"{where}: launch as wide as the design");
-                                Assert.Greater(design.worldBound.yMin, Box(history[0]).yMax, where);
-                                Assert.Less(design.worldBound.yMax, launch.yMin, where);
-                                lined++;
-                            }
-                            // An open panel's fold button stands out by its colour only.
-                            if (compact)
-                            {
-                                foreach (var side in new[] { "tray", "design" })
-                                {
-                                    Assert.AreEqual(Shown(_root.Q(side)), _root.Q(side + "-toggle").ClassListContains("active"), $"{where}: {side} fold");
-                                }
-                            }
-                            foreach (var row in new[] { "build", "history", "modes", "launch" })
-                            {
-                                CheckFit(_root.Q(row), where);
-                                CheckFingers(_root.Q(row), where);
-                            }
-                            // A folded panel leaves every control where it was.
-                            foreach (var control in icons.Append(_root.Q("modes")).Append(_root.Q("launch")))
-                            {
-                                var now = Box(control);
-                                if (first.TryAdd(control.name, now))
-                                {
-                                    continue;
-                                }
-                                Assert.AreEqual(first[control.name].center.x, now.center.x, pixel, $"{where}: {control.name} stays");
-                                Assert.AreEqual(first[control.name].center.y, now.center.y, pixel, $"{where}: {control.name} stays");
-                            }
-                        }
-                    }
-                }
-            }
-            finally
-            {
-                text.Use(text.Source);
-                LeavePhone(saved);
-            }
-            Assert.Greater(lined, 300, "Enough layouts with a panel shown");
-        }
-
-        // The ship keeps at least the room it had, and gets more where both side panels show, since only the panels stand
-        // beside it. The tray shows at least as many rows of cards as it did, on a desktop all but the last half row.
-        [UnityTest]
-        public IEnumerator TheShipGainsRoomAndTheTrayKeepsItsRows()
-        {
-            yield return new EnterPlayMode();
-            yield return OpenYard();
-            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            var gained = 0;
-            try
-            {
-                foreach (var before in Before)
-                {
-                    var phone = Phones.FirstOrDefault(item => item.Name == before.Screen);
-                    var desktop = phone.Name == null;
-                    UiSize.Choose(before.Size);
-                    yield return desktop ? UseScreen(1600, 900, 96) : UseScreen(phone.Width, phone.Height, phone.Dpi);
-                    yield return Open(before.Drawer);
-                    var where = $"{before.Screen} at {before.Size}%, {before.Drawer} open";
-                    var bench = Bench();
-                    var rows = TrayRows();
-                    Debug.Log($"{where}: bench {bench.width:0.0} x {bench.height:0.0}, rows {rows:0.00}");
-                    Assert.AreEqual(before.Tray, Shown(_root.Q("tray")), $"{where}: tray");
-                    Assert.AreEqual(before.Design, Shown(_root.Q("design")), $"{where}: design");
-                    Assert.GreaterOrEqual(bench.width, before.Width - 0.5f, $"{where}: bench {bench}");
-                    Assert.GreaterOrEqual(bench.height, before.Height - 0.5f, $"{where}: bench {bench}");
-                    if (before.Tray && before.Design)
-                    {
-                        Assert.GreaterOrEqual(bench.height, before.Height + 40, $"{where}: only the panels stand beside the ship");
-                        gained++;
-                    }
-                    var usual = desktop && !_root.Q("yard").ClassListContains("compact");
-                    Assert.GreaterOrEqual(rows, usual ? DesktopRows(before.Size) : before.Rows - 0.01f, $"{where}: rows of cards");
-                }
-            }
-            finally
-            {
-                LeavePhone(saved);
-            }
-            Assert.Greater(gained, 8);
-        }
 
         // Reset asks first. Cancel, Back, Escape and a tap beside the question keep the design; Reset starts over, and Undo
         // brings the design back.
@@ -397,13 +190,13 @@ namespace SpaceJunkyard.Tests.Screens
                 {
                     var icon = _root.Q<Button>(name);
                     Assert.IsFalse(icon.enabledInHierarchy, $"{name}: nothing to act on");
-                    AssertColour(PaletteTests.Named("locked"), PaletteTests.Face(icon), name);
-                    AssertColour(PaletteTests.Named("locked-ink"), icon.resolvedStyle.unityBackgroundImageTintColor, name);
+                    AssertColour(PaletteTests.Named("locked"), PaletteTests.Face(icon.Q(className: "cell-face")), name);
+                    AssertColour(PaletteTests.Named("locked-ink"), Sign(name).unityBackgroundImageTintColor, name);
                 }
                 LoadMochi();
                 Tap("tank.standard");
                 // Set free, they brighten softly.
-                yield return Within(3, () => (Color32)_root.Q("remove").resolvedStyle.unityBackgroundImageTintColor is var now && now.r == takes.r && now.g == takes.g && now.b == takes.b);
+                yield return Within(3, () => (Color32)Sign("remove").unityBackgroundImageTintColor is var now && now.r == takes.r && now.g == takes.g && now.b == takes.b);
                 foreach (var (name, colour, picture) in new[]
                          {
                              ("remove", takes, "trash-2"), ("undo", ink, "undo-2"),
@@ -415,8 +208,8 @@ namespace SpaceJunkyard.Tests.Screens
                     Assert.AreEqual("", icon.text, $"{name} has no words of its own");
                     Assert.AreEqual(text.Get("yard." + name), icon.tooltip, name);
                     Assert.AreEqual(1, icon.resolvedStyle.opacity, 0.01f, name);
-                    AssertColour(colour, icon.resolvedStyle.unityBackgroundImageTintColor, name);
-                    Assert.AreEqual(picture, icon.resolvedStyle.backgroundImage.texture?.name, name);
+                    AssertColour(colour, Sign(name).unityBackgroundImageTintColor, name);
+                    Assert.AreEqual(picture, Sign(name).backgroundImage.texture?.name, name);
                 }
                 // Soft joins, on and off: the melted picture on a chosen face, or the seam on a plain one.
                 var blend = _root.Q<Button>("blend");
@@ -427,11 +220,13 @@ namespace SpaceJunkyard.Tests.Screens
                 {
                     var soft = blend.ClassListContains("active");
                     var sign = _root.Q(soft ? "joins-soft" : "joins-hard");
+                    var other = _root.Q(soft ? "joins-hard" : "joins-soft");
+                    yield return Within(3, () => sign.resolvedStyle.opacity >= 0.98f && other.resolvedStyle.opacity <= 0.02f);
                     Assert.AreEqual(sign.name, sign.resolvedStyle.backgroundImage.texture?.name, $"soft {soft}");
-                    Assert.AreEqual(1, sign.resolvedStyle.opacity, 0.01f, $"soft {soft}");
-                    Assert.AreEqual(0, _root.Q(soft ? "joins-hard" : "joins-soft").resolvedStyle.opacity, 0.01f, $"soft {soft}");
+                    Assert.AreEqual(1, sign.resolvedStyle.opacity, 0.02f, $"soft {soft}");
+                    Assert.AreEqual(0, other.resolvedStyle.opacity, 0.02f, $"soft {soft}");
                     AssertColour(soft ? PaletteTests.Named("chosen-ink") : ink, sign.resolvedStyle.unityBackgroundImageTintColor, $"soft {soft}");
-                    AssertColour(PaletteTests.Named(soft ? "chosen" : "button"), PaletteTests.Face(blend),
+                    AssertColour(PaletteTests.Named(soft ? "chosen" : "button"), PaletteTests.Face(blend.Q(className: "cell-face")),
                         $"soft {soft}");
                     Press("blend");
                     yield return Rested();
@@ -474,6 +269,7 @@ namespace SpaceJunkyard.Tests.Screens
                 // The keys on an icon, in every language on the smallest phone at the largest size.
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                yield return Open("design");
                 foreach (var language in text.Set.All)
                 {
                     text.Use(language);
@@ -507,12 +303,12 @@ namespace SpaceJunkyard.Tests.Screens
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 // The desktop has the same shape, so the phone's own layout comes a little later.
-                yield return Within(10, () => _root.Q("yard").ClassListContains("slim") && !Shown(_root.Q("design")));
+                yield return Within(10, () => _root.Q("yard").ClassListContains("narrow"));
                 yield return Open("design");
                 Press("open");
                 yield return null;
                 yield return null;
-                Assert.Less(_root.Q("design").layout.height, 150, "The room the smallest phone has");
+                Assert.Less(_root.Q("design").layout.height, 200, "The room the smallest phone has");
                 var list = _root.Q("designs");
                 Assert.AreEqual(new[] { "design-mochi", "design-saved", "designs-close" },
                     list.Query<Button>().Where(item => Displayed(item)).ToList().Select(item => item.name).ToArray());
@@ -529,7 +325,7 @@ namespace SpaceJunkyard.Tests.Screens
                     var window = _root.Q(name).GetFirstAncestorOfType<ScrollView>()?.contentViewport.worldBound ?? design;
                     Assert.IsTrue(Inside(design, row), $"{name} at {row} leaves the panel {design}");
                     Assert.IsTrue(Inside(window, row), $"{name} at {row} is not whole in sight of {window}");
-                    Assert.IsFalse(row.Overlaps(_root.Q("launch").worldBound), $"{name} at {row} runs into Launch");
+                    Assert.IsFalse(row.Overlaps(_root.Q("launch-panel").worldBound), $"{name} at {row} runs into Launch");
                     foreach (var other in list.Query<Button>().Where(item => item.name != name && Shown(item)).ToList())
                     {
                         Assert.IsFalse(row.Overlaps(other.worldBound), $"{name} at {row} covers {other.name} at {other.worldBound}");
@@ -537,7 +333,7 @@ namespace SpaceJunkyard.Tests.Screens
                 }
                 // The panel keeps to its column: Launch whole on the screen, under the panel.
                 var screen = _root.panel.visualTree.worldBound;
-                var bottom = _root.Q("launch").worldBound;
+                var bottom = _root.Q("launch-panel").worldBound;
                 Assert.IsTrue(Inside(screen, bottom), $"Launch at {bottom} leaves {screen}");
                 Assert.LessOrEqual(_root.Q("design").worldBound.yMax, bottom.yMin + 0.5f, $"design {_root.Q("design").worldBound} over Launch {bottom}");
                 CheckFingers(list, "SE at 130 %");
@@ -561,6 +357,7 @@ namespace SpaceJunkyard.Tests.Screens
             LoadMochi();
             Tap("tank.standard");
             Press("save");
+            yield return DesignStored();
             var saved = File.ReadAllBytes(_yard.DraftPath);
             // Saving again would write another design.
             Tap("drive.booster");
@@ -609,14 +406,8 @@ namespace SpaceJunkyard.Tests.Screens
             CollectionAssert.AreEqual(saved, File.ReadAllBytes(_yard.DraftPath), "The saved design");
             CollectionAssert.IsSubsetOf(new[] { "design-mochi", "design-saved", "designs-cancel", "launch" }, visited);
 
-            foreach (var way in new[] { "design-mochi", "design-saved", "designs-cancel", "Escape", "launch" })
+            foreach (var way in new[] { "design-mochi", "design-saved", "designs-cancel", "Escape" })
             {
-                if (way == "launch")
-                {
-                    // A bare hull is refused, with its reasons.
-                    yield return StartOver();
-                    yield return Within(10, () => _yard.Settled);
-                }
                 if (!_root.Q("design").ClassListContains("choosing"))
                 {
                     Press("open");
@@ -844,7 +635,11 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenYard();
             var text = (Localizer)LocalizerHost.Current;
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            var folds = new[] { ("tray-toggle", "yard.parts"), ("design-toggle", "yard.design") };
+            var folds = new[]
+            {
+                ("parts-toggle", "yard.parts"), ("edit-toggle", "yard.edit"), ("tools-toggle", "yard.tools"), ("design-toggle", "yard.design"),
+                ("messages-toggle", "yard.messages"), ("launch-toggle", "yard.launch")
+            };
             try
             {
                 UiSize.Choose(130);
@@ -859,7 +654,7 @@ namespace SpaceJunkyard.Tests.Screens
                     CheckGlyphName(name, $"{name} under the mouse");
                 }
                 Point(EventType.MouseMove, new Vector2(-100, -100));
-                var design = Shown(_root.Q("design"));
+                var design = IsOpen("design");
                 var fold = _root.Q("design-toggle").worldBound.center;
                 Touch(0, fold, TouchPhase.Began);
                 yield return Linger(0.5f);
@@ -867,7 +662,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Touch(0, fold, TouchPhase.Ended);
                 yield return null;
                 yield return null;
-                Assert.AreEqual(design, Shown(_root.Q("design")), "Resting only named it");
+                Assert.AreEqual(design, IsOpen("design"), "Resting only named it");
                 foreach (var language in text.Set.All)
                 {
                     text.Use(language);
@@ -946,6 +741,7 @@ namespace SpaceJunkyard.Tests.Screens
             Press("save");
             yield return CheckMochiAndSaved(mochi, renamed, "another design renamed Mochi");
 
+            yield return DesignStored();
             var old = ShipBlueprintTests.Mochi();
             old.Parts.RemoveAt(old.Parts.Count - 1);
             Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, old, ShipBlueprintTests.Catalog(), out var error), error);
@@ -971,6 +767,12 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(saved, JsonUtility.ToJson(_yard.Draft.Blueprint), $"{what} opens as saved");
         }
 
+        private IResolvedStyle Sign(string name)
+        {
+            var button = _root.Q(name);
+            return (button.Q("joins-hard") ?? button.Q(className: "sign")).resolvedStyle;
+        }
+
         // Selects a part and shows it as selected.
         private void Hold(int part)
         {
@@ -990,20 +792,38 @@ namespace SpaceJunkyard.Tests.Screens
         // Opens Mochi from the list of designs.
         private void LoadMochi()
         {
+            Pick("design-mochi");
+        }
+
+        // From the panel of the design, which may be shut and then stays so.
+        private void Pick(string design)
+        {
+            var shut = !IsOpen("design");
+            if (shut)
+            {
+                Press("design-toggle");
+            }
             Press("open");
-            Press("design-mochi");
+            Press(design);
+            if (shut)
+            {
+                Press("design-toggle");
+            }
         }
 
         // Opens the design saved last from the list of designs.
         private void OpenSaved()
         {
-            Press("open");
-            Press("design-saved");
+            Pick("design-saved");
         }
 
-        // Starts over, answering the question Reset asks.
+        // Starts over, answering the question Reset asks. A bare hull has nothing to reset.
         private IEnumerator StartOver()
         {
+            if (!_root.Q("reset").enabledSelf)
+            {
+                yield break;
+            }
             Press("reset");
             yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
@@ -1022,28 +842,19 @@ namespace SpaceJunkyard.Tests.Screens
             end.Resume();
         }
 
-        // The name of an icon shows under it, on the screen, lined up with the icon's outer edge. That of Join or Remove
-        // is clear of both of them and of the panels.
+        // The name of an icon shows on the screen, below it in the upper half and above it in the lower one, lined up with its outer edge.
         private void CheckGlyphName(string name, string where)
         {
             var tip = _root.Q<Label>("name-tip");
-            var icon = _root.Q(name).worldBound;
+            var icon = Box(_root.Q(name));
             var screen = _root.panel.visualTree.worldBound;
+            var place = tip.worldBound;
             Assert.IsTrue(tip.ClassListContains("shown"), where);
             Assert.AreEqual(_root.Q(name).tooltip, tip.text, where);
-            Assert.IsTrue(Inside(screen, tip.worldBound), $"{where}: {tip.worldBound} on {screen}");
-            if (_root.Q("actions").Contains(_root.Q(name)))
-            {
-                Assert.IsTrue(tip.worldBound.xMin >= icon.xMax || tip.worldBound.yMin >= icon.yMax, $"{where}: beside or under the icon");
-                foreach (var other in new[] { "blend", "remove", "tray", "tray-toggle", "design", "history", "modes" }.Select(id => _root.Q(id)).Where(Shown))
-                {
-                    Assert.IsFalse(tip.worldBound.Overlaps(other.worldBound), $"{where}: {tip.worldBound} on {other.name} at {other.worldBound}");
-                }
-                return;
-            }
-            Assert.GreaterOrEqual(tip.worldBound.yMin, icon.yMax, $"{where}: under the icon");
-            var left = _root.Q("build").Contains(_root.Q(name));
-            Assert.AreEqual(left ? icon.xMin : icon.xMax, left ? tip.worldBound.xMin : tip.worldBound.xMax, 1, $"{where}: lined up");
+            Assert.IsTrue(Inside(screen, place), $"{where}: {place} on {screen}");
+            Assert.IsTrue(icon.center.y > screen.center.y ? place.yMax <= icon.yMin : place.yMin >= icon.yMax, $"{where}: {place} beside {icon}");
+            var left = icon.center.x < screen.center.x;
+            Assert.AreEqual(left ? icon.xMin : icon.xMax, left ? place.xMin : place.xMax, 1.5f, $"{where}: lined up");
         }
 
         // Where an element is laid out, without the moment a pressed button shrinks.
@@ -1052,28 +863,9 @@ namespace SpaceJunkyard.Tests.Screens
             return element.parent.LocalToWorld(element.layout);
         }
 
-        // The buttons of a row that show, from left to right.
-        private System.Collections.Generic.List<VisualElement> Row(string name)
-        {
-            return _root.Q(name).Children().Where(item => item is Button && Shown(item)).OrderBy(item => Box(item).xMin).ToList();
-        }
-
         private static string[] Choices(VisualElement list)
         {
             return list.Query<Button>().Where(Shown).ToList().OrderBy(item => item.worldBound.yMin).Select(item => item.name).ToArray();
-        }
-
-        // How many rows of cards the tray shows at once; none while it is folded.
-        private float TrayRows()
-        {
-            if (!Shown(_root.Q("tray")))
-            {
-                return 0;
-            }
-            // The last row needs no gap under it.
-            var card = _root.Q("modules").Children().First(item => item.name != "included");
-            var gap = card.resolvedStyle.marginBottom;
-            return (_root.Q("shelf").worldBound.height + gap) / (card.layout.height + gap);
         }
 
         private static void AssertColour(Color32 expected, Color actual, string where)

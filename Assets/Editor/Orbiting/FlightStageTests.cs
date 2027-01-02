@@ -27,8 +27,8 @@ namespace SpaceJunkyard.Tests.Orbiting
                 Step(ref flight, ref orbit, ref energy, step);
                 var now = ShipFlight.Of(flight, energy);
                 Assert.GreaterOrEqual(now.Stage, before, "Never back");
-                Assert.AreEqual(flight.Burning, now.Stage is Departure or Arrival);
-                Assert.AreEqual(flight.Coasting, now.Stage is Wait or PrepareDeparture);
+                Assert.AreEqual(!flight.Burning ? Orbit : flight.Circularizing ? Arrival : Departure, now.Burn);
+                Assert.AreEqual(flight.Coasting, now.BeforeDeparture);
                 Assert.IsFalse(now.Stage is Wait or Coast && energy.OpenSeconds < wings, "Folding is preparing");
                 // Only a stage that was the same before the step: a burn within it turns the ship too.
                 Assert.IsFalse(now.Stage is Wait or Coast && before == now.Stage && flight.Trim != trim, "So is turning");
@@ -47,6 +47,8 @@ namespace SpaceJunkyard.Tests.Orbiting
         {
             var (flight, orbit, energy) = Leave((from, to, ahead), Fold);
             var windows = flight.BurnWindows();
+            var planned = flight.Store();
+            var begins = ShipFlight.Of(flight, energy).UntilPreparing;
             var saw = new Dictionary<FlightStage, (double First, double Last)>();
             for (var time = 0.0; flight.Remaining > 0; time += Fine)
             {
@@ -56,12 +58,32 @@ namespace SpaceJunkyard.Tests.Orbiting
                     now.Seconds, 1e-6);
                 Assert.AreEqual(now.Stage <= Departure ? math.sign(to == from ? ahead - math.PI_DBL : to - from) : math.sign(to == from ? math.PI_DBL - ahead : to - from),
                     math.sign(now.Push), $"{now.Stage}");
+                var impulse = (double)(now.Stage <= Departure ? planned.FirstImpulse : planned.SecondImpulse);
+                Assert.AreEqual(impulse, now.Push, $"{now.Stage}");
+                Assert.AreEqual((now.Stage <= Departure ? windows.x + windows.y : windows.z + windows.w) / 2 - time, now.UntilMiddle, 1e-6);
+                Assert.AreEqual(now.Stage is Wait or Coast, now.UntilPreparing > 0);
                 Step(ref flight, ref orbit, ref energy, Fine);
             }
             Assert.AreEqual(math.max(0, windows.x - leaving), saw[PrepareDeparture].First, 2 * Fine);
             Assert.AreEqual(windows.x, saw[Departure].First, 2 * Fine);
+            Assert.AreEqual(math.max(0, windows.x - leaving), begins, 2 * Fine, "Known from the start");
             Assert.AreEqual(windows.z - arriving, saw[PrepareArrival].First, 2 * Fine);
             Assert.AreEqual(windows.z, saw[Arrival].First, 2 * Fine);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CompassRoundsToIgnitionWithoutStartingEffectsEarly(bool arriving)
+        {
+            const double JustBefore = 0.0000005;
+            var (flight, orbit, energy) = Leave(Trips[0], Fold);
+            var windows = flight.BurnWindows();
+            Step(ref flight, ref orbit, ref energy, (arriving ? windows.z : windows.x) - JustBefore);
+            var now = ShipFlight.Of(flight, energy);
+            Assert.AreEqual((arriving ? Arrival : Departure, Orbit, 0.0), (now.Stage, now.Burn, now.Countdown));
+            Assert.AreEqual(flight.Coasting, now.BeforeDeparture);
+            Step(ref flight, ref orbit, ref energy, 2 * JustBefore);
+            Assert.AreEqual(arriving ? Arrival : Departure, ShipFlight.Of(flight, energy).Burn);
         }
 
         [Test]

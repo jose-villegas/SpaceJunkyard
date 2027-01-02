@@ -39,6 +39,8 @@ namespace SpaceJunkyard.Presentation.UI.Messages
         // The seconds until all of its words have been in sight, the last ones for a moment.
         internal float Unseen => _window != null && Hidden > Slack ? Mathf.Max(0, Rested - _ran) : 0;
         internal bool SeenWhole => Unseen <= 0;
+        // From its top to its first line, where it has room for more than one.
+        internal float Lead => _words.layout.y;
 
         internal MessageRow(bool oneLine = false, bool receipt = false)
         {

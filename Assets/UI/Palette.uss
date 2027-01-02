@@ -41,6 +41,8 @@
     /* The tick of what is done. */
     --done: rgb(126, 214, 98);
     --done-clear: rgba(126, 214, 98, 0);
+    --work-ink: rgb(255, 244, 214);
+    --work-glow: rgb(28, 36, 68);
 
     /* Buttons. Light is the face under the mouse, a little darker, ink what stands on it. */
     --button: rgb(67, 80, 154);
@@ -86,6 +88,8 @@
     --bead-ink: rgb(31, 38, 88);
     --bead-tip: rgb(236, 220, 192);
     --bead-shadow: rgba(0, 0, 8, 0.6);
+    /* The push of a burn, at its ring. */
+    --flame: rgb(255, 146, 58);
     /* What a value counts, after the real thing: gold coins, a spark, oil against the light, cardboard, a kettlebell. A bar
        has the colour of its sign, but for fuel, which is darker over a larger face. */
     --money: rgb(255, 193, 77);
@@ -139,14 +143,18 @@
     --round-row: 15px;
     /* That of the panel, less the 7 between them. */
     --round-avatar: 15px;
+    /* On the tab of a row, 4 inside its corner of 22. */
+    --round-tab: 18px;
     /* A command with its word, and with only its sign. */
     --round-command: 25px;
     --round-command-line: 21px;
+    /* The face of a button that fills a row, 3 inside the corner of its panel. */
+    --round-face: 19px;
     /* The speed that is on, or comes next, in the corner of its panel. */
     --round-speed: 20px;
     --round-field: 20px;
     /* What is wrong with a design. */
-    --round-notes: 16px;
+    --round-notes: 18px;
     --round-tag: 14px;
     --round-hollow: 10px;
     --round-plate: 8px;

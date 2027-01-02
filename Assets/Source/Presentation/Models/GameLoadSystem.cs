@@ -23,6 +23,7 @@ namespace SpaceJunkyard.Presentation.Models
 
         // The stored state that did not make it into the flight. Until the next one is on its way.
         internal string Refused { get; private set; }
+        internal bool Awaiting => _coming != null;
 
         protected override void OnCreate()
         {
@@ -99,7 +100,7 @@ namespace SpaceJunkyard.Presentation.Models
                 if (EntityManager.HasComponent<EngineExhaust>(ship))
                 {
                     var exhaust = EntityManager.GetComponentData<EngineExhaust>(ship);
-                    exhaust.Relight(EntityManager.GetComponentData<OrbitTransfer>(ship));
+                    exhaust.Relight(ShipFlight.Of(EntityManager.GetComponentData<OrbitTransfer>(ship), default));
                     EntityManager.SetComponentData(ship, exhaust);
                 }
             }

@@ -32,7 +32,7 @@ For the Node commands set `NODE_PATH` to the absolute `Temp/AssetTools/node_modu
 |---|---|---|
 | Yard `Dock.png`, `Dock around.png`, `Dock lamp.png`, `Dock overhead.png`, the light from above in `Dock.mat` | `Assets/Yards/yard.bay.yard`, the `.part` files it names, `Impressions.png` and the editor baker | Select the yard in Unity, run **20-second GPU trial**, then **Bake**. It uses the graphics card; see [The bake](../Shipyard/Yard.md#the-bake). `YardBakeTests` checks that they are fresh without baking. |
 | `DeepField*.png`, `Star dust.asset` | `Assets/Art/Source~` paintings, star positions and mesh template | `python "Assets/Art/Source~/skies.py"` |
-| `Impressions.png` | Procedural clay height field and ridges in the script | `python "Assets/Art/Source~/impressions.py"` |
+| `Impressions.png` | Procedural clay in the script: pressed hollows, fingerprints, holes and grain | `python "Assets/Art/Source~/impressions.py"` |
 | `Assets/Art/AppIcon/*.png` | Pencil Rocket outline, layers and clay shading in the script | `python "Assets/Art/Source~/app_icon.py"` |
 | Other `Art/Clay` meshes; prefabs | Checked-in masters; exact export recipes for the older meshes were not recovered | Replace a mesh while preserving its references; edit prefab masters in Unity. |
 | CJK fonts; locale tables | Checksum-pinned Noto Sans CJK Sans2.004 and the authored locale `.txt` files | Edit the tables, then run `python "Assets/Localization/Source~/cjk.py"`. The script downloads and verifies the four source faces. |

@@ -95,13 +95,17 @@ namespace SpaceJunkyard.Tests.Screens
                     }
                     var line = panels["ship-toggle"].worldBound;
                     Assert.AreEqual(48, line.height, 1, $"{where}: one line");
-                    Assert.AreEqual(ShipFrame.Heads(area.size).Line, Shown(_root.Q("status")), $"{where}: the line names its ship where it has room");
+                    var side = PanelFrame.LeftSide(area.size);
+                    Assert.AreEqual(side, line.width, 1, $"{where}: as wide as the open panel");
+                    var head = _root.Q("ship-head").worldBound;
+                    Assert.IsTrue(Shown(_root.Q("status")) && head.yMax <= line.yMin + 1, $"{where}: the line has its ship on top");
+                    Assert.AreEqual(line.xMax, head.xMax, 0.01f, $"{where}: the tab ends with the line");
                     Assert.IsFalse(Shown(_root.Q("fuel-value")), $"{where}: the line has no readings");
                     var pixel = _root.panel.visualTree.layout.height / _screen.height;
                     for (var i = 0; i < orders.Length; i++)
                     {
                         Assert.IsTrue(Shown(orders[i]) && Inside(line, orders[i].worldBound), $"{where}: {orders[i].name} in the line");
-                        Assert.AreEqual(44, orders[i].layout.width, 1, $"{where}: {orders[i].name} for a finger");
+                        Assert.AreEqual((side - 48) / 4, orders[i].layout.width, 1, $"{where}: {orders[i].name} for a finger");
                         // Each is rounded to whole pixels by itself.
                         Assert.LessOrEqual(i == 0 ? 0 : orders[i - 1].worldBound.xMax - orders[i].worldBound.xMin, pixel + 0.01f, $"{where}: side by side, {orders[i].name}");
                     }
@@ -165,7 +169,7 @@ namespace SpaceJunkyard.Tests.Screens
                     foreach (var (name, picture) in orders)
                     {
                         var button = _root.Q(name);
-                        var (face, sign, word) = (button.Q(className: "command-face"), button.Q(className: "sign"), button.Q<Label>());
+                        var (face, sign, word) = (button.Q(className: "cell-face"), button.Q(className: "sign"), button.Q<Label>());
                         var where = $"{screen.Item1} at {screen.Item6}%, {language.Code}: '{word.text}'";
                         Assert.IsTrue(Shown(sign) && Shown(word), $"{where} is hidden");
                         // Lower only where the whole panel has to be.
@@ -299,7 +303,8 @@ namespace SpaceJunkyard.Tests.Screens
 
         private void CheckBadges(PanelSize size, string where)
         {
-            var badges = Object.FindObjectsByType<UIDocument>().Where(document => document.rootVisualElement != null)
+            var badges = Object.FindObjectsByType<UIDocument>()
+                .Where(document => document.gameObject.scene == Camera.main.gameObject.scene && document.rootVisualElement != null)
                 .SelectMany(document => document.rootVisualElement.Query<PanelBadge>().ToList()).ToList();
             Assert.IsNotEmpty(badges);
             foreach (var badge in badges)
@@ -324,7 +329,7 @@ namespace SpaceJunkyard.Tests.Screens
                 foreach (var other in icon.panel.visualTree.Query<Button>().Where(button => Shown(button) && button != icon).ToList())
                 {
                     // Some have a face smaller than what a finger may hit.
-                    var seen = other.Q(className: "head-face") ?? other.Q(className: "command-face") ?? other;
+                    var seen = other.Q(className: "head-face") ?? other.Q(className: "cell-face") ?? other;
                     if (Shown(seen))
                     {
                         Assert.Greater(Between(badge, seen), 0, $"{at}: the badge at {badge.worldBound} is on {other.name} at {seen.worldBound}");
@@ -428,7 +433,9 @@ namespace SpaceJunkyard.Tests.Screens
         {
             var money = resources.Q("resources-panel").worldBound;
             Assert.GreaterOrEqual(messages.worldBound.yMin, money.yMax, $"{where}: the messages cover the money");
-            Assert.LessOrEqual(messages.worldBound.yMax, ship.worldBound.yMin, $"{where}: the messages cover the ship's panel");
+            // In a line the head of the ship is a tab on top of its panel.
+            var top = SizeOf(ship) == PanelSize.Line ? ship.Q("ship-head") : ship;
+            Assert.AreEqual(top.worldBound.yMin - 6, messages.worldBound.yMax, 0.6f, $"{where}: the messages stand on the ship's panel");
         }
 
         // From a warning up the level decides the sign, below that what the ship is doing. The closed map tells the arrival.
@@ -497,9 +504,9 @@ namespace SpaceJunkyard.Tests.Screens
             var bridge = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<SalvageHudSystem>();
             bridge.RequestPause(true);
             yield return Within(5, () => bridge.Paused);
-            var seconds = (int)System.Math.Ceiling(World.GetComponentData<OrbitTransfer>(ship).UntilArrival);
+            var seconds = (int)System.Math.Ceiling(World.GetComponentData<OrbitTransfer>(ship).BurnWindows().z);
             var hidden = $"{seconds / 60}:{seconds % 60:00}";
-            Assert.AreEqual(hidden, Figures(arrival), "The closed icon counts down to the meeting");
+            Assert.AreEqual(hidden, Figures(arrival), "The closed icon counts down to the second ignition");
             yield return Fold(null, "orbit-toggle", PanelSize.Open);
             Assert.AreEqual(hidden, Figures(_flight.Q("map-clock")));
             bridge.RequestPause(false);
@@ -619,7 +626,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return Within(5, () => bridge.Paused);
                 var ship = bridge.Selected;
                 var flight = World.GetComponentData<OrbitTransfer>(ship);
-                yield return ReadAndToggleMap((int)System.Math.Ceiling(flight.UntilArrival), bridge.Exposure.Ends);
+                yield return ReadAndToggleMap((int)System.Math.Ceiling(flight.BurnWindows().z), bridge.Exposure.Ends);
 
                 // Pause after the meeting, while the second burn is still running.
                 AdvanceToMeeting(bridge, flight, (flight.UntilArrival - flight.Remaining) / 2);
@@ -775,6 +782,7 @@ namespace SpaceJunkyard.Tests.Screens
             var buttons = Object.FindObjectsByType<UIDocument>().Where(document => document.rootVisualElement != null)
                 .SelectMany(document => document.rootVisualElement.Query<Button>().ToList()).ToList();
             yield return Within(2, () => buttons.All(button => button.style.scale.keyword == StyleKeyword.Null));
+            yield return Within(2, () => Object.FindObjectsByType<UIDocument>().All(document => document.rootVisualElement?.Q(className: PanelSlide.Moving) == null));
             // What else moves had the time of the press to end. Without that it is waited for by itself.
             yield return Within(2, () => Changing.All(change => change.Of.panel == null));
         }

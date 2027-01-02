@@ -28,6 +28,9 @@ namespace SpaceJunkyard.Presentation.Yard
         // How far the camera is from the middle of the ship.
         private const float Away = 20;
         private const float FramingSpeed = 4;
+        private const string DesignsFolder = "Ships";
+        private const string DraftFile = "draft.json";
+        private const string DefaultExample = "Mochi";
         private const string ResetAsk = "yard.resetAsk";
         private const string ResetReason = "yard.resetNote";
         private const string ResetAnswer = "yard.reset";
@@ -125,7 +128,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private void Awake()
         {
-            DraftPath = Path.Combine(Folder ?? Path.Combine(Application.persistentDataPath, "Ships"), "draft.json");
+            DraftPath = Path.Combine(Folder ?? Path.Combine(GameStore.DataFolder, DesignsFolder), DraftFile);
             GameStore.Catalog = _catalog;
             _camera = GetComponent<Camera>();
             _size = _view = _camera.orthographicSize;
@@ -162,7 +165,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _hud.Tapped += Tap;
             _hud.DraggedOut += TakeFromTray;
             _hud.Counted += Count;
-            _hud.Linked += Link;
+            _hud.Unlinked += Unlink;
             _hud.Renamed += Rename;
             _hud.On("remove", RemoveSelected);
             _hud.On("blend", ToggleJoin);
@@ -199,12 +202,14 @@ namespace SpaceJunkyard.Presentation.Yard
             ListenForHands();
             Refresh();
             _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
+            _touch.Locked += (control, _) => _hud.ExplainLocked(control);
             GameSound.StartAmbience();
             EnterCheats();
         }
 
         private void Update()
         {
+            _hud.DeliverStorageNotice();
             PlaceTaps();
             FinishCheck();
             FollowTwo(Time.unscaledDeltaTime);
@@ -245,6 +250,30 @@ namespace SpaceJunkyard.Presentation.Yard
                 // It may have changed the project's settings, whatever else goes wrong.
                 _dock?.Dispose();
             }
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused)
+            {
+                FinishWrites();
+            }
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused)
+            {
+                FinishWrites();
+            }
+        }
+
+        private void OnApplicationQuit() => FinishWrites();
+
+        private static void FinishWrites()
+        {
+            GameStore.CanReplaceOldGame(Time.realtimeSinceStartupAsDouble, flush: true);
+            GameStore.Flush();
         }
 
         private void CleanUp()
@@ -417,7 +446,12 @@ namespace SpaceJunkyard.Presentation.Yard
                 CancelChangedTapAction();
                 StartCheck();
             }
-            _hud.Show(_draft, _inspection, _selected, _holding, Placing);
+            ShowDraft();
+        }
+
+        private void ShowDraft()
+        {
+            _hud.Show(_draft, _inspection, _selected, Counted, _holding, Placing);
         }
 
         // Never lets more than one run. One about an older design gives up early, and the next starts once it has ended.
@@ -515,31 +549,34 @@ namespace SpaceJunkyard.Presentation.Yard
             Refresh();
         }
 
+        // Of the part that was tapped on the ship, from where it stands. Without one, of the parts still to come.
         private void Count(int count)
         {
             LetGo();
-            _count = count;
-        }
-
-        // The chosen part gets as many copies as the list gives, from where it stands. On one they stay, each a part of its own.
-        private void Link()
-        {
-            LetGo();
-            if (_selected < 0)
+            if (!Counted)
             {
+                _count = count;
                 return;
             }
-            if (_count == 1)
+            if (CopyPlan.Of(_draft.Blueprint, _selected, count) is not { } plan || !_draft.TryCopy(ref _selected, plan.Others, plan.Gone))
             {
-                _draft.Separate(_selected);
-            }
-            else if (!HandSeat.TryCopies(_draft.Blueprint, _selected, _count, out var places) || !_draft.TryCopy(ref _selected, places))
-            {
-                _hud.NotifyFull();
+                _hud.Notify("yard.full", MessageLevel.Warning);
                 return;
             }
             GameSound.Act(GameSound.Book.Place);
             Refresh();
+        }
+
+        // The copies stay, each a part of its own.
+        private void Unlink()
+        {
+            LetGo();
+            if (Counted)
+            {
+                _draft.Separate(_selected);
+                GameSound.Act(GameSound.Book.Place);
+                Refresh();
+            }
         }
 
         private void Undo()
@@ -557,8 +594,14 @@ namespace SpaceJunkyard.Presentation.Yard
             Refresh();
         }
 
+        // Parts that still look for a place come first, so that one Undo brings them back too.
         private void AskReset()
         {
+            LetGo();
+            if (WaitsForTaps(AskReset) || !_draft.CanReset)
+            {
+                return;
+            }
             Ask(opener: "reset", text => new QuestionText
             {
                 Level = MessageLevel.Info,
@@ -609,7 +652,6 @@ namespace SpaceJunkyard.Presentation.Yard
                 return;
             }
             _hud.CommitName();
-            _hud.ShowVerdict();
             LetGo();
             if (WaitsForTaps(Launch))
             {
@@ -709,7 +751,7 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
-        private void SaveDesign()
+        private async void SaveDesign()
         {
             if (!MayReplace())
             {
@@ -718,12 +760,23 @@ namespace SpaceJunkyard.Presentation.Yard
                 ListDesigns();
                 return;
             }
-            if (ShipBlueprintFile.TrySave(DraftPath, _draft.Blueprint, _catalog, out var error))
+            if (!_draft.Blueprint.TryDerive(_catalog, out _, out var error))
             {
-                _unseen = false;
-                _hud.Notify("yard.saved", MessageLevel.Info);
+                SaveFailed(error);
                 return;
             }
+            var write = DesignWrites.Save(DraftPath, _draft.Blueprint);
+            _unseen = false;
+            RefreshDesigns();
+            await write;
+            if (this != null)
+            {
+                RefreshDesigns();
+            }
+        }
+
+        private void SaveFailed(string error)
+        {
             Debug.LogWarning($"Could not save the draft: {error}", this);
             _hud.Notify("yard.saveFailed", MessageLevel.Error);
         }
@@ -732,6 +785,10 @@ namespace SpaceJunkyard.Presentation.Yard
         // until the player has seen it.
         private bool MayReplace()
         {
+            if (DesignWrites.Find(DraftPath, out _, out _))
+            {
+                return true;
+            }
             if (!FinishSave())
             {
                 return false;
@@ -744,16 +801,22 @@ namespace SpaceJunkyard.Presentation.Yard
         private void ListDesigns()
         {
             LetGo();
-            var finished = FinishSave();
-            var file = ShipFile.Find(DraftPath, _catalog);
-            _unseen = !finished || file?.Fault == ShipFault.Busy;
-            _hud.ShowDesigns(_example?.Name ?? "Mochi", file);
+            if (!DesignWrites.Find(DraftPath, out var file, out _))
+            {
+                var finished = FinishSave();
+                file = ShipFile.Find(DraftPath, _catalog);
+                _unseen = !finished || file?.Fault == ShipFault.Busy;
+            }
+            _hud.ShowDesigns(_example?.Name ?? DefaultExample, file);
         }
 
         private void Open(ShipFile file)
         {
             LetGo();
-            if (ShipBlueprintFile.TryLoad(file.Path, _catalog, out var blueprint, out var error))
+            var opened = DesignWrites.Find(file.Path, out _, out var snapshot) && snapshot != null
+                ? ShipBlueprintFile.TryParse(snapshot, _catalog, out var blueprint, out var error)
+                : ShipBlueprintFile.TryLoad(file.Path, _catalog, out blueprint, out error);
+            if (opened)
             {
                 _unseen = false;
                 Replace(blueprint);
@@ -788,23 +851,30 @@ namespace SpaceJunkyard.Presentation.Yard
             _hud.Ask(opener, words, chosen, fromList);
         }
 
-        private void Delete(ShipFile file)
+        private async void Delete(ShipFile file)
         {
-            if (file.TryDelete(_catalog, out var error))
+            var deleting = DesignWrites.Delete(file, _catalog);
+            ListDesigns();
+            await deleting;
+            if (this == null)
             {
-                // With the player's file gone, a ship from a save that never counted may be found and take its row.
-                ListDesigns();
                 return;
             }
-            Debug.LogWarning($"Could not delete {file.Path}: {error}", this);
-            _hud.Notify("yard.deleteFailed", MessageLevel.Error);
-            _hud.RevealVerdict();
+            RefreshDesigns();
+        }
+
+        private void RefreshDesigns()
+        {
+            if (_hud.ListingDesigns)
+            {
+                ListDesigns();
+            }
         }
 
         // The player finds the last ship even if the game stopped while saving it.
         private bool FinishSave()
         {
-            if (ShipBlueprintFile.TryRecover(DraftPath, out var error))
+            if (DesignWrites.Writing(DraftPath) || ShipBlueprintFile.TryRecover(DraftPath, out var error))
             {
                 return true;
             }

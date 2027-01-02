@@ -36,19 +36,17 @@ namespace SpaceJunkyard.Tests.Flight
             _panel.Dispose();
         }
 
-        // The smallest phone at 130 %, a usual one at 130 and at 100 %, a tablet, and a large screen.
-        [TestCase(451, 254, false, false)]
-        [TestCase(650, 301, true, true)]
-        [TestCase(845, 391, true, true)]
-        [TestCase(1013, 635, true, true)]
-        [TestCase(1600, 900, true, true)]
-        [TestCase(650, 273, false, true)]
-        [TestCase(650, 274, true, true)]
-        [TestCase(648, 301, true, false)]
-        [TestCase(649, 301, true, true)]
-        public void ThePictureComesWhereItHasRoom(float width, float height, bool full, bool line)
+        // The smallest phone at 130 %, small ones, a usual one, a tablet, and a large screen.
+        [TestCase(451, 254, 206)]
+        [TestCase(529, 330, 206)]
+        [TestCase(530, 330, 224)]
+        [TestCase(599, 330, 224)]
+        [TestCase(650, 301, 224)]
+        [TestCase(845, 391, 236)]
+        [TestCase(1013, 635, 276)]
+        public void TheLeftSideHasOneWidth(float width, float height, float side)
         {
-            Assert.AreEqual((full, line), ShipFrame.Heads(new Vector2(width, height)));
+            Assert.AreEqual(side, PanelFrame.LeftSide(new Vector2(width, height)));
         }
 
         // The iPhone 13 mini at 130 % is the lowest screen there is.
@@ -68,6 +66,8 @@ namespace SpaceJunkyard.Tests.Flight
         [TestCase(586, 330, 210, 56)]
         [TestCase(845, 391, 210, 117)]
         [TestCase(1600, 900, 210, 606)]
+        // The lowest screen still has room for one on the tab of a row.
+        [TestCase(483, 241, ShipFrame.LineHeight, 83)]
         public void TheMessagesHaveWhatThePanelLeaves(float width, float height, float panel, float room)
         {
             Assert.AreEqual(room, ShipRoom.Room(new Vector2(width, height), panel));
@@ -123,7 +123,7 @@ namespace SpaceJunkyard.Tests.Flight
             var chosen = new List<OrderAction>();
             _frame.Commands.Chosen += chosen.Add;
             var orders = new[] { OrderAction.Refuel, OrderAction.Refit, OrderAction.Collect, OrderAction.Sell };
-            var buttons = _host.Query<Button>(className: "ship-command").ToList();
+            var buttons = _host.Query<Button>(className: "cell").ToList();
             Assert.AreEqual(orders, buttons.Select(_frame.Commands.OrderOf), "As they are read");
             Assert.AreEqual(OrderAction.None, _frame.Commands.OrderOf(_rocket));
             buttons.ForEach(Press);

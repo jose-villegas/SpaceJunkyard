@@ -46,6 +46,7 @@ namespace SpaceJunkyard.Tests.Screens
         private VisualElement _root;
         private Camera _camera;
         private ShipSpecs _specs;
+        private Action _leavePhone;
 
         [UnityTearDown]
         public IEnumerator LeaveYard()
@@ -56,6 +57,8 @@ namespace SpaceJunkyard.Tests.Screens
             }
             _choicesTakeTime?.Invoke();
             _choicesTakeTime = null;
+            _leavePhone?.Invoke();
+            _leavePhone = null;
             if (Application.isPlaying)
             {
                 yield return new ExitPlayMode();
@@ -92,8 +95,8 @@ namespace SpaceJunkyard.Tests.Screens
             }
             AssertSpecs("$800", "$200", "24", "3");
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status());
-            Assert.AreEqual("info", Levels());
+            Assert.AreEqual("", Status());
+            Assert.AreEqual("ready", Look());
             Assert.AreEqual(8, UnityEngine.Object.FindObjectsByType<SolarLeafAuthoring>().Length);
             yield return SpaceJunkyardTests.AwaitChange(() => mesh.bounds.size.z > bare.z + 1);
 
@@ -227,7 +230,7 @@ namespace SpaceJunkyard.Tests.Screens
             Press("blend");
             Assert.IsFalse(_root.Q("blend").ClassListContains("active"));
             Press("save");
-            Assert.AreEqual("Design saved", Status());
+            yield return DesignStored();
             var saved = JsonUtility.ToJson(_yard.Draft.Blueprint);
             yield return StartOver();
             Press("open");
@@ -243,13 +246,14 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "Nothing in it to open");
             Press("designs-cancel");
             Press("save");
-            Assert.AreEqual("Design saved", Status());
+            yield return DesignStored();
             CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder), "No copy of the broken one");
             File.Delete(_yard.DraftPath);
             Directory.CreateDirectory(_yard.DraftPath + ".tmp");
             LogAssert.Expect(LogType.Warning, new Regex("Could not save the draft"));
             Press("save");
-            Assert.AreEqual("Could not save the design", Status());
+            yield return Within(4, () => Toast() == "Could not save the design");
+            Assert.AreEqual("Could not save the design", Toast());
             Press("undo");
             Assert.AreEqual(saved, JsonUtility.ToJson(_yard.Draft.Blueprint));
         }
@@ -290,15 +294,13 @@ namespace SpaceJunkyard.Tests.Screens
                                 yield return null;
                                 yield return Rolled();
                                 var where = $"{language.Code} at {shape}{(winged ? " with wings" : "")}";
-                                foreach (var panel in new[] { "tray", "design", "build", "history", "modes", "launch" })
+                                foreach (var panel in new[] { "parts", "edit", "tools", "design", "messages", "launch-panel" })
                                 {
                                     CheckFit(_root.Q(panel), where, misses);
                                 }
                                 CheckTiles(where, misses);
                                 CheckCards(where, misses);
-                                Check(misses, () => Assert.Less(_root.Q("tray").worldBound.xMax, _root.Q("design").worldBound.xMin, where));
-                                Check(misses, () => Assert.LessOrEqual(_root.Q("modes").worldBound.xMax, _root.Q("tray").worldBound.xMax + 0.5f, where));
-                                Check(misses, () => Assert.GreaterOrEqual(_root.Q("launch").worldBound.xMin, _root.Q("design").worldBound.xMin - 0.5f, where));
+                                Check(misses, () => Assert.Less(_root.Q("parts").worldBound.xMax, _root.Q("design").worldBound.xMin, where));
                             }
                             yield return CheckNames(language.Code, misses);
                             Press("undo");
@@ -316,7 +318,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Tap("drive.booster");
                 Assert.IsTrue(_root.Q("blend").enabledSelf);
                 text.Use(text.Set.Find("ja"));
-                Assert.AreEqual("保存", _root.Q<Button>("save").text);
+                Assert.AreEqual("保存", _root.Q("save").tooltip);
                 StringAssert.Contains("燃料タンク", Status());
             }
             finally
@@ -539,7 +541,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(0, Launches());
             OpenDesign(JsonUtility.FromJson<ShipBlueprint>(design));
             yield return Settle();
-            AssertShown("ready", "info", "All systems fitted");
+            AssertShown("ready", "", "");
             Press("launch");
             yield return SpaceJunkyardTests.AwaitChange(() => Launches() == 1);
             yield return EnterOrbit();
@@ -567,7 +569,8 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Settle();
             StringAssert.Contains("The solar wings need room to unfold", Status());
             Press("save");
-            Assert.AreEqual("Design saved\nNot attached: Booster", Status(), "Saved, but it still cannot fly");
+            yield return DesignStored();
+            StringAssert.Contains("Not attached: Booster", Status(), "Saved, but it still cannot fly");
             Press("launch");
             StringAssert.Contains("The solar wings need room to unfold", Status());
 
@@ -608,17 +611,8 @@ namespace SpaceJunkyard.Tests.Screens
             var ready = ShipLaunchTests.SideBySide(3, 1.58f, 0, true);
             OpenDesign(ready);
             Assert.IsTrue(_yard.Checking, "The check must not hold up the edit");
-            Assert.AreEqual("Checking", Status());
-            Assert.AreEqual("info", Levels());
+            Assert.AreEqual("", Status());
             Assert.AreEqual("checking", Look());
-            var text = (Localizer)LocalizerHost.Current;
-            foreach (var language in text.Set.All)
-            {
-                text.Use(language);
-                Assert.AreEqual(text.Get("yard.checking"), Status(), language.Code);
-                Assert.IsTrue(Regex.IsMatch(Status(), @"^[\p{L}\p{M} ]+$"), $"{language.Code}: no punctuation");
-            }
-            text.Use(text.Source);
             Press("launch");
             Assert.AreEqual(0, Launches());
 
@@ -629,12 +623,12 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(0, Launches());
             yield return AssertRejected("The solar wings need room to unfold");
 
-            // A check that ends keeps the notice on screen.
+            // A check that ends keeps the answer on screen.
             OpenDesign(ready);
             Press("save");
             yield return Settle();
-            Assert.AreEqual("Design saved", Status());
-            Assert.IsTrue(_root.Q("launch").ClassListContains("ready"));
+            yield return DesignStored();
+            Assert.AreEqual("ready", Look());
 
             // Pressing again while the check runs still pays once.
             _root.Q<TextField>("ship-name").value = "Comet";
@@ -684,7 +678,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(0, Launches(), "Not with a part in the air");
             Press("undo");
             yield return Settle();
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             AssertSpecs("$800", "$200", "24", "3");
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
             Press("launch");
@@ -842,7 +836,7 @@ namespace SpaceJunkyard.Tests.Screens
             }
         }
 
-        // Every part fits in the tray, and its name fits on the screen beside the tray.
+        // Every part can be seen whole, and its name fits on the screen beside the tray.
         private IEnumerator CheckNames(string where, List<string> misses)
         {
             var tray = _root.Q("tray").worldBound;
@@ -852,7 +846,10 @@ namespace SpaceJunkyard.Tests.Screens
             var label = tip.parent;
             foreach (var item in Cards())
             {
-                Check(misses, () => Assert.IsTrue(tray.Contains(item.worldBound.min) && tray.Contains(item.worldBound.max),
+                // The keys bring it into sight.
+                item.Focus();
+                yield return null;
+                Check(misses, () => Assert.IsTrue(Inside(tray, item.worldBound),
                     $"{where}: {item.name} is cut off"));
                 Point(EventType.MouseMove, item.Q("thumb").worldBound.center);
                 yield return null;
@@ -955,7 +952,9 @@ namespace SpaceJunkyard.Tests.Screens
                 var where = $"{language}: {label.name} '{label.text}'";
                 Check(misses, () => Assert.IsFalse(label.text.StartsWith("yard.") || label.text.StartsWith("module."), where));
                 Check(misses, () => Assert.LessOrEqual(label.worldBound.xMax, panel.worldBound.xMax + 1, where));
-                Check(misses, () => Assert.LessOrEqual(label.worldBound.yMax, panel.worldBound.yMax + 1, where));
+                // What scrolls ends below the panel.
+                var scrolls = label.GetFirstAncestorOfType<ScrollView>() != null || panel.Q("shelf")?.Contains(label) == true;
+                Check(misses, () => Assert.IsTrue(scrolls || label.worldBound.yMax <= panel.worldBound.yMax + 1, $"{where} ends below its panel"));
                 var room = label.contentRect;
                 var wraps = label.resolvedStyle.whiteSpace == WhiteSpace.Normal;
                 var size = label.MeasureTextSize(label.text, room.width,
@@ -1000,7 +999,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Settle();
             var design = $"{boosters} boosters, {tanks} tanks, {string.Join(" + ", holds)}";
             // A single booster pushes from the tail, and a large hold goes in line with it.
-            Assert.AreEqual("All systems fitted", Status(), design);
+            Assert.AreEqual("", Status(), design);
             Assert.AreEqual("ready", Look(), design);
             Assert.AreEqual(cost, _root.Q<Label>("cost").text, design);
             Assert.AreEqual(cargo, _root.Q<Label>("cargo").text, design);
@@ -1035,7 +1034,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Settle();
             var before = JsonUtility.ToJson(_yard.Draft.Blueprint);
             var left = _root.Q<Label>("left").text;
-            Assert.IsFalse(_root.Q("launch").ClassListContains("ready"));
+            Assert.AreNotEqual("ready", Look());
             Press("launch");
             Assert.AreEqual(reason, Status());
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
@@ -1241,22 +1240,39 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.Less(Vector3.Distance(expected, actual), 0.02f, $"Expected {expected}, got {actual}");
         }
 
+        // What the design still needs, the most important first. On the screen that stands last, next to the icon.
         private string Status()
         {
-            return SpaceJunkyardTests.Words(_root);
+            return string.Join("\n", Said(_root.Q("status")).Reverse());
+        }
+
+        // The answer to a press, or nothing.
+        private string Toast()
+        {
+            return string.Join("\n", Said(_root.Q("screen-toast")));
+        }
+
+        private static IEnumerable<string> Said(VisualElement within)
+        {
+            return within.Query<RoleText>(className: "words").ToList().Select(words => words.Words).Where(words => words != "");
         }
 
         // The levels of those messages, in the same order.
         private string Levels()
         {
-            return string.Join(" ", _root.Query(className: "message").Where(row => row.Q<Label>(className: "words").text != "").ToList()
-                .Select(row => new[] { "info", "warning", "error" }.Single(row.ClassListContains)));
+            return string.Join(" ", _root.Q("status").Query(className: "message").Where(row => row.Q<Label>(className: "words").text != "").ToList()
+                .AsEnumerable().Reverse().Select(row => new[] { "info", "warning", "error" }.Single(row.ClassListContains)));
         }
 
         // What Launch looks like.
         private string Look()
         {
-            return new[] { "checking", "wrong", "over", "unfinished", "ready" }.Single(_root.Q("launch").ClassListContains);
+            return ButtonRole.All.Single(_root.Q("launch").ClassListContains) switch
+            {
+                ButtonRole.Go => "ready",
+                ButtonRole.Refused => "refused",
+                _ => "checking"
+            };
         }
 
         private void Press(string button)

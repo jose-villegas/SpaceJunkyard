@@ -331,15 +331,8 @@ namespace SpaceJunkyard.Presentation.UI.Controls
             {
                 for (var column = 0; column < Across.Count - 1; column++)
                 {
-                    // Clockwise as the panel draws them.
                     var upper = row * Across.Count + column;
-                    var lower = upper + Across.Count;
-                    mesh.SetNextIndex((ushort)upper);
-                    mesh.SetNextIndex((ushort)(upper + 1));
-                    mesh.SetNextIndex((ushort)(lower + 1));
-                    mesh.SetNextIndex((ushort)(lower + 1));
-                    mesh.SetNextIndex((ushort)lower);
-                    mesh.SetNextIndex((ushort)upper);
+                    FacePictures.Cell(mesh, upper, upper + Across.Count);
                 }
             }
         }

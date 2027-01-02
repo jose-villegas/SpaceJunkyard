@@ -38,12 +38,12 @@ namespace SpaceJunkyard.Presentation.Flight
             return _buttons[action];
         }
 
-        // The order of a button, or none if it is another one.
+        // The order of a button, or none if it is another one. On their way out they say nothing any more.
         internal OrderAction OrderOf(VisualElement control)
         {
             foreach (var (action, button) in _buttons)
             {
-                if (button == control)
+                if (button == control && Panel.enabledSelf)
                 {
                     return action;
                 }
@@ -82,10 +82,10 @@ namespace SpaceJunkyard.Presentation.Flight
         {
             var button = new Button(() => Chosen?.Invoke(action));
             button.name = action.ToString().ToLowerInvariant();
-            button.AddToClassList("ship-command");
+            button.AddToClassList("cell");
             // Each only opens something.
             button.AddToClassList(ButtonRole.Plain);
-            var face = Part("command-face");
+            var face = Part("cell-face");
             face.AddToClassList(Presses.FaceClass);
             face.AddToClassList(ButtonRole.Plain);
             var sign = Part("sign");

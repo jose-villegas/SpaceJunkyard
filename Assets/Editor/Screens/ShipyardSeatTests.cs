@@ -4,14 +4,17 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using Shared.Localization;
 using Shared.Haptics;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Clay;
 using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.Presentation.Yard.Checks;
+using SpaceJunkyard.Tests.Clay;
 using SpaceJunkyard.Tests.Ships;
 using SpaceJunkyard.Tests.UI.Skin;
 using SpaceJunkyard.Tests.Yard.Checks;
+using SpaceJunkyard.World.Ships;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -149,7 +152,7 @@ namespace SpaceJunkyard.Tests.Screens
             Press("offset");
             _root.Q("space").Focus();
             AssertStray();
-            Assert.AreEqual("All systems fitted", Status());
+            Assert.AreEqual("", Status());
             // Too deep already, it may come out of the hull above it, but not go farther in.
             var motor = new ClayTouchTests.Motor();
             GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
@@ -407,54 +410,157 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(before, JsonUtility.ToJson(_yard.Draft.Blueprint));
         }
 
-        // Tapped with two chosen there are two. The chain sets them free, then gives the chosen one three of its own.
+        // Right after placing, the count is for the next part. The part on the ship has it from the first tap on it, and keeps it until
+        // the second.
         [UnityTest]
-        public IEnumerator TheCountGivesCopiesAndTheChainChangesThem()
+        public IEnumerator TheCountIsForTheNextPartUntilOneIsTapped()
         {
             yield return new EnterPlayMode();
             yield return OpenTray();
             OpenDesign(Bare());
             yield return RoomMade();
-            var chain = _root.Q<Button>("copies-chain");
-            var price = _root.Q("tank.standard").Q<Label>("price");
+            var (chain, sign) = (_root.Q("copies-chain"), _root.Q("parts-count").Q<FilterIcon>());
             yield return Choose("copies-2");
-            Assert.IsFalse(Shown(_root.Q("count-options")), "With no part chosen there is nothing more to do here");
-            Assert.IsTrue(_root.Q("parts-count").ClassListContains("active"));
+            Press("tank.standard");
+            _yard.FinishTaps();
+            yield return RoomMade();
+            Assert.IsTrue(_root.Q("remove").enabledSelf, "It is chosen");
+            Assert.IsFalse(chain.enabledSelf, "But the count is not about it");
+            var tag = _root.Q("tag").parent;
+            Assert.IsFalse(tag.ClassListContains("counted"));
+            Press("parts-count");
+            yield return Rested();
+            Tap(chain.worldBound.center);
+            yield return null;
+            Assert.AreEqual(LocalizerHost.Current.Get("yard.tapFirst"), Toast(), "It is chosen and has a copy");
+            Press("parts-count");
+            yield return Rested();
+            yield return Choose("copies-1");
+            Assert.AreEqual((3, "copies-1"), (Count(), sign.Sign), "It keeps its copy");
+            Assert.AreNotEqual(0, Part(1).Group);
+
+            Tap(Spot(Part(1).Position));
+            Assert.AreEqual((true, true, "copies-2"), (_root.Q("remove").enabledSelf, chain.enabledSelf, sign.Sign), "The tap means it");
+            Assert.IsTrue(tag.ClassListContains("counted"), "The name on the ship says so too");
+            Assert.Greater(sign.style.translate.value.y.value, 0, "The number rolls up");
+            yield return Rested();
+            Assert.AreEqual(0, sign.style.translate.value.y.value);
+            yield return Choose("copies-4");
+            Assert.AreEqual((5, "copies-4"), (Count(), sign.Sign), "Changed at once");
+            yield return Choose("copies-1");
+            Press("parts-count");
+            yield return Rested();
+            Tap(chain.worldBound.center);
+            yield return null;
+            Assert.AreEqual((2, LocalizerHost.Current.Get("yard.noCopies")), (Count(), Toast()), "Alone it has nothing to set free");
+            Press("parts-count");
+            yield return Rested();
+            Tap(Spot(Part(1).Position));
+            Assert.AreEqual((false, "copies-1"), (_root.Q("remove").enabledSelf, sign.Sign), "The next tap lets it go");
+
+            Press("tank.standard");
+            _yard.FinishTaps();
+            Assert.AreEqual((3, 0, "copies-1"), (Count(), Part(2).Group, sign.Sign), "The next part comes single");
+        }
+
+        // A finger reaches the handles from the middle of the part. Its first tap means the part all the same, unless it is right on one.
+        [UnityTest]
+        public IEnumerator AFingerBetweenTheHandlesMeansThePartJustPlaced([Values("offset", "turn")] string tool)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            OpenDesign(Bare());
+            Press(tool);
+            yield return RoomMade();
+            yield return Choose("copies-2");
+            Press("tank.standard");
+            _yard.FinishTaps();
+            yield return RoomMade();
+            yield return Choose("copies-1");
+            var (tag, sign, gizmo) = (_root.Q("tag").parent, _root.Q("parts-count").Q<FilterIcon>(), Hidden<YardGizmo>("_gizmo"));
+            var spots = Enumerable.Range(0, 61 * 61).Select(i => At(Part(1).Position) + new Vector2(i % 61 - 30, i / 61 - 30) * 3).ToArray();
+            Tap(spots.First(spot => gizmo.Find(spot, 3) >= 0));
+            Assert.AreEqual((false, "copies-1"), (tag.ClassListContains("counted"), sign.Sign), "Right on a handle");
+            Tap(spots.First(spot => gizmo.Find(spot, 35) >= 0 && gizmo.Find(spot, 10) < 0 && Hit(spot) == 1));
+            Assert.AreEqual((true, "copies-2"), (tag.ClassListContains("counted"), sign.Sign), "Beside them");
+            Assert.IsTrue(_root.Q("copies-chain").enabledSelf);
+            yield return Choose("copies-4");
+            Assert.AreEqual(5, Count());
+        }
+
+        // A tank with room for a mirror image, on a ship with one place left or none.
+        [UnityTest]
+        public IEnumerator ACopyNeedsAPlaceInTheList([Values(ShipBlueprint.MaxParts - 1, ShipBlueprint.MaxParts)] int parts)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            var design = Bare();
+            design.Parts.Add(ShipLaunchTests.Part("tank.standard", new Vector3(0, -0.14f, 1.62f)));
+            OpenDesign(BigShipTests.Brimful(design, parts));
+            Hold(1);
+            var before = (JsonUtility.ToJson(_yard.Draft.Blueprint), _yard.Draft.Revision, _yard.Draft.CanUndo);
+            Hands("Count", 2);
+            Assert.AreEqual(ShipBlueprint.MaxParts, Count());
+            if (parts == ShipBlueprint.MaxParts)
+            {
+                Assert.AreEqual(LocalizerHost.Current.Get("yard.full"), Toast());
+                Assert.AreEqual(before, (JsonUtility.ToJson(_yard.Draft.Blueprint), _yard.Draft.Revision, _yard.Draft.CanUndo), "Nothing happens");
+            }
+            else
+            {
+                Assert.AreEqual(2, _yard.Draft.Blueprint.Copies(Hidden<int>("_selected")).Count);
+            }
+        }
+
+        // Without a part the count is for those still to come, and with one it changes that at once. The chain only sets copies free.
+        [UnityTest]
+        public IEnumerator TheCountChangesTheChosenPart()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTray();
+            OpenDesign(Bare());
+            yield return RoomMade();
+            var (chain, count, price) = (_root.Q<Button>("copies-chain"), _root.Q("parts-count"), _root.Q("tank.standard").Q<Label>("price"));
+            yield return Choose("copies-2");
+            Assert.IsFalse(chain.enabledSelf, "Nothing is chosen");
+            Assert.IsTrue(count.ClassListContains("active"));
             Assert.AreEqual("\u00d72 $300", price.text);
             Press("tank.standard");
             _yard.FinishTaps();
             Assert.AreEqual(3, Count());
             Assert.AreNotEqual(0, Part(1).Group);
-            Assert.IsFalse(chain.enabledSelf, "It has as many already");
+            yield return RoomMade();
+            Tap(Spot(Part(1).Position));
             var places = new[] { Part(1).Position, Part(2).Position };
-            // Chosen again, two goes back to one.
-            yield return Choose("copies-2");
-            Assert.IsTrue(Shown(_root.Q("count-options")), "The chain is next");
-            Assert.AreEqual("$150", price.text);
-            Press("copies-chain");
+            yield return Choose("copies-chain");
             CollectionAssert.AreEqual(new[] { 0, 0 }, new[] { Part(1).Group, Part(2).Group });
             CollectionAssert.AreEqual(places, new[] { Part(1).Position, Part(2).Position });
-            yield return Rested();
+            Assert.AreEqual((false, "copies-1"), (chain.enabledSelf, count.Q<FilterIcon>().Sign), "It stands alone");
             Press("undo");
             Assert.AreEqual(Part(1).Group, Part(2).Group);
             Assert.AreNotEqual(0, Part(1).Group);
-            // Now one stands where the mirror image of the other would go.
+            Assert.IsTrue(count.ClassListContains("active"), "Still two for those to come");
+            yield return Choose("copies-2");
+            Assert.AreEqual("$150", price.text, "Chosen again, two goes back to one");
+
+            // One stands where the mirror image of the other would go.
             var apart = Around(2, 1.62f);
             apart.Parts.ForEach(part => part.Group = 0);
             OpenDesign(apart);
             yield return RoomMade();
-            places = new[] { Part(1).Position, Part(2).Position };
-            Choose(places[0]);
-            yield return Choose("copies-2");
+            var place = Part(1).Position;
+            Choose(place);
             var (edit, undo) = (_yard.Draft.Revision, _yard.Draft.CanUndo);
-            Press("copies-chain");
+            yield return Choose("copies-2");
             Assert.AreEqual((3, edit, undo), (Count(), _yard.Draft.Revision, _yard.Draft.CanUndo), "Nothing happens");
-            yield return Rested();
+            Assert.AreEqual(LocalizerHost.Current.Get("yard.full"), Toast());
+            Assert.AreEqual("copies-1", count.Q<FilterIcon>().Sign);
             yield return Choose("copies-3");
-            Press("copies-chain");
             Assert.AreEqual(5, Count());
             Assert.AreEqual(3, _yard.Draft.Blueprint.Parts.Count(part => part.Group != 0));
-            Assert.AreEqual(places[0], Part(1).Position, "The chosen one stays");
+            Assert.AreEqual(place, Part(1).Position, "The chosen one stays");
+            Assert.IsTrue(count.ClassListContains("active") && chain.enabledSelf);
+            Assert.AreEqual("$150", price.text, "Those to come have a count of their own");
             Press("undo");
             Assert.AreEqual(3, Count());
         }
@@ -481,7 +587,7 @@ namespace SpaceJunkyard.Tests.Screens
         }
 
         // Tanks around the hull as copies of each other, so far from its middle.
-        private static World.Ships.ShipBlueprint Around(int count, float far)
+        private static ShipBlueprint Around(int count, float far)
         {
             var design = Bare();
             for (var i = 0; i < count; i++)

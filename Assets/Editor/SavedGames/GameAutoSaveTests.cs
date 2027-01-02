@@ -448,7 +448,7 @@ namespace SpaceJunkyard.Tests.SavedGames
                 var flight = fleet.Manager.GetComponentData<OrbitTransfer>(ship);
                 ignition = flight.BurnDeltaV != 0 ? flight.BurnDeltaV : ignition;
                 var exhaust = new EngineExhaust { Duration = 2, Remaining = 1 };
-                exhaust.Relight(flight);
+                exhaust.Relight(ShipFlight.Of(flight, default));
                 Assert.AreEqual(flight.Burning ? 2 : 0, exhaust.Remaining);
                 // A trip on one ring is at its first burn as soon as it is planned, and ignites in the next step.
                 if (flight.Burning && flight.Committed)
@@ -815,10 +815,12 @@ namespace SpaceJunkyard.Tests.SavedGames
 
         internal sealed class StubbornBackend : ISaveBackend
         {
-            private readonly MemoryBackend _memory = new();
+            private readonly ISaveBackend _store;
             private volatile bool _writing;
+            private volatile bool _reading;
 
             internal bool Full { get; set; }
+            internal int StopAfter { get; set; } = int.MaxValue;
             internal int Refused { get; private set; }
             // As a file that another program holds.
             internal bool Locked { get; set; }
@@ -827,17 +829,33 @@ namespace SpaceJunkyard.Tests.SavedGames
             internal bool Breaks { get; set; }
             // As a real disk, which a worker writes to. Counts for what is opened from then on.
             internal bool Slow { get; set; }
+            internal bool HoldOwnReads { get; set; }
             // A slow disk keeps what it writes for as long as this is closed.
             internal System.Threading.ManualResetEventSlim Gate { get; } = new(true);
+            // And what it reads.
+            internal System.Threading.ManualResetEventSlim ReadGate { get; } = new(true);
             internal bool Writing => _writing;
+            internal bool Reading => _reading;
+            internal bool ReadTimedOut { get; private set; }
             internal int Written { get; private set; }
-            public BackendTraits Traits => Slow ? BackendTraits.Inline | BackendTraits.AnyThread : _memory.Traits;
+            public BackendTraits Traits => Slow || HoldOwnReads ? BackendTraits.Inline | BackendTraits.AnyThread : _store.Traits;
+
+            internal StubbornBackend(ISaveBackend store = null)
+            {
+                _store = store ?? new MemoryBackend();
+            }
 
             public Task<BackendAnswer> ReadAsync(string name, bool older)
             {
+                if (Slow || HoldOwnReads && name.StartsWith(OwnSaves.Prefix, StringComparison.Ordinal))
+                {
+                    _reading = true;
+                    ReadTimedOut |= !ReadGate.Wait(10000);
+                    _reading = false;
+                }
                 return Locked || (older && OlderLocked)
                     ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked."))
-                    : _memory.ReadAsync(name, older);
+                    : _store.ReadAsync(name, older);
             }
 
             public Task<BackendAnswer> WriteAsync(string name, byte[] bytes, string expected)
@@ -858,19 +876,20 @@ namespace SpaceJunkyard.Tests.SavedGames
                 {
                     return Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked."));
                 }
-                Refused += Full ? 1 : 0;
-                Written += Full ? 0 : 1;
-                return Full ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Full.")) : _memory.WriteAsync(name, bytes, expected);
+                var full = Full || Written >= StopAfter;
+                Refused += full ? 1 : 0;
+                Written += full ? 0 : 1;
+                return full ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Full.")) : _store.WriteAsync(name, bytes, expected);
             }
 
             public Task<BackendAnswer> DeleteAsync(string name, string expected)
             {
-                return Locked ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked.")) : _memory.DeleteAsync(name, expected);
+                return Locked ? Task.FromResult(new BackendAnswer(SaveStatus.Failed, detail: "Locked.")) : _store.DeleteAsync(name, expected);
             }
 
             public Task<SaveList> ListAsync(string prefix)
             {
-                return _memory.ListAsync(prefix);
+                return _store.ListAsync(prefix);
             }
         }
     }

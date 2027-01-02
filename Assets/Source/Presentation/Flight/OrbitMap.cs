@@ -14,6 +14,8 @@ namespace SpaceJunkyard.Presentation.Flight
     // Keep the opposite apsis in view while the camera stays close to the engines.
     internal sealed class OrbitMap : System.IDisposable
     {
+        // From the middle of the plot to its edge, in points.
+        private const float RoomForChevrons = 50;
         private readonly VisualElement _panel;
         private readonly VisualElement _tracks;
         private readonly VisualElement _arrivalRow;
@@ -248,7 +250,8 @@ namespace SpaceJunkyard.Presentation.Flight
             _reader.ArrivalChanged();
         }
 
-        internal void Show(Orbiter ship, OrbitTransfer flight, TripPrediction trip, OrbitExposure exposure, bool sunlit)
+        internal void Show(Orbiter ship, OrbitTransfer flight, TripPrediction trip, OrbitExposure exposure, bool sunlit,
+            ShipFlight? live = null)
         {
             if (ship.Radius <= 0)
             {
@@ -278,7 +281,7 @@ namespace SpaceJunkyard.Presentation.Flight
             _phase = trip.Phase;
             _light = exposure.TripRevision;
             _radius = reach;
-            _burning = flight.Burning;
+            _burning = (live ?? ShipFlight.Of(flight, default)).Burning;
             if (changed)
             {
                 UpdateRadii(shape, exposure.Ends);
@@ -326,7 +329,7 @@ namespace SpaceJunkyard.Presentation.Flight
 
         private void UpdateArrival(TripPrediction trip)
         {
-            var seconds = trip.Approaching ? trip.MeetingSeconds : trip.Phase == TripPhase.Arrived ? 0 : -1;
+            var seconds = trip.MeetingSeconds > 0 ? trip.MeetingSeconds : trip.Phase == TripPhase.Arrived ? 0 : -1;
             Meeting.Publish(trip, _clock, _seconds <= 0 && seconds > 0);
             if (seconds == _seconds && !trip.Changed)
             {
@@ -549,7 +552,15 @@ namespace SpaceJunkyard.Presentation.Flight
             DrawRoute(pen, true);
             var meeting = Project(_trip.Meeting.Local);
             Ring(pen, _colors, meeting, _beat.Scale(LabelSign.Timer));
-            if (_extent > 50 && (_trip.Bars || _phase != TripPhase.Waiting))
+            if (_trip.BeforeDeparture)
+            {
+                // The same ring as in space, with the flame in it, as here no label stands beside it.
+                var departure = Project(_trip.Departure);
+                var scale = _beat.Scale(LabelSign.Flame);
+                Ring(pen, _colors, departure, scale);
+                Dot(pen, departure, 2 * scale, _colors.Flame);
+            }
+            else if (_extent > RoomForChevrons)
             {
                 DrawDirections(pen, meeting);
             }
@@ -562,8 +573,8 @@ namespace SpaceJunkyard.Presentation.Flight
             if (Vector2.Distance(here, there) > 10 && Clear(here, meeting) && Clear(there, meeting))
             {
                 var size = 3.5f * _beat.Scale(LabelSign.Flame);
-                Direction(pen, _colors, here, Forward(_trip.ShipHeading), _trip.Bars, size);
-                Direction(pen, _colors, there, Forward(_trip.TargetHeading), _trip.Bars, size);
+                Direction(pen, _colors, here, Forward(_trip.ShipHeading), size);
+                Direction(pen, _colors, there, Forward(_trip.TargetHeading), size);
             }
         }
 

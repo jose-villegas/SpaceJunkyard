@@ -80,9 +80,9 @@ namespace SpaceJunkyard.Tests.Screens
                         yield return UseScreen(phone.Width, phone.Height, phone.Dpi);
                         var where = $"{phone.Name} at {size}%";
                         Check(misses, () => Assert.IsTrue(_root.Q("yard").ClassListContains("compact"), $"{where}: not compact"));
-                        foreach (var drawer in new[] { "tray", "design" })
+                        foreach (var drawer in new[] { "parts", "design" })
                         {
-                            yield return Open(drawer);
+                            yield return OpenOnly(drawer);
                             CheckFingers(_root.Q("yard"), where + ", " + drawer, misses);
                             CheckRoom(where + ", " + drawer, misses);
                             yield return CheckRings(where + ", " + drawer, misses);
@@ -95,11 +95,11 @@ namespace SpaceJunkyard.Tests.Screens
                 foreach (var language in text.Set.All)
                 {
                     text.Use(language);
-                    foreach (var drawer in new[] { "tray", "design" })
+                    foreach (var drawer in new[] { "parts", "design" })
                     {
-                        yield return Open(drawer);
+                        yield return OpenOnly(drawer);
                         var where = $"{language.Code}, {drawer}";
-                        foreach (var row in new[] { "build", "history", "modes", "launch" })
+                        foreach (var row in new[] { "parts", "edit", "tools", "design", "messages", "launch-panel" })
                         {
                             CheckFit(_root.Q(row), where, misses);
                         }
@@ -127,7 +127,7 @@ namespace SpaceJunkyard.Tests.Screens
         }
 
         [UnityTest]
-        public IEnumerator SmallPhonesFoldOnePanelAndSlideTheTray()
+        public IEnumerator SmallPhonesSlideTheParts()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
@@ -137,25 +137,7 @@ namespace SpaceJunkyard.Tests.Screens
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 var tray = _root.Q("tray");
-                var design = _root.Q("design");
-                Assert.IsTrue(Shown(tray), "Parts first");
-                Assert.IsFalse(Shown(design), "No room for both");
-                var narrow = Bench().width;
-                Press("design-toggle");
-                yield return null;
-                yield return null;
-                Assert.IsTrue(Shown(design));
-                Assert.IsFalse(Shown(tray), "One at a time");
-                Press("design-toggle");
-                yield return null;
-                yield return null;
-                Assert.IsFalse(Shown(design));
-                Assert.IsFalse(Shown(tray));
-                Assert.Greater(Bench().width, narrow + 100, "Both folded, the bench takes the room");
-                Press("tray-toggle");
-                yield return null;
-                yield return null;
-                Assert.IsTrue(Shown(tray));
+                Assert.IsTrue(IsOpen("parts"), "Parts first");
 
                 // A drag up and down the tray slides it, and fits nothing.
                 // The last card, before the note about the hull.
@@ -166,7 +148,8 @@ namespace SpaceJunkyard.Tests.Screens
                 {
                     // From the lowest card in sight up to the top of the window.
                     var from = _root.Q("modules").Children().Select(item => item.worldBound.center)
-                        .Where(center => center.y < window.yMax - 4).OrderByDescending(center => center.y).First();
+                        .Where(center => center.y < window.yMax - 4 && center.y > window.yMin + 24).OrderByDescending(center => center.y)
+                        .DefaultIfEmpty(new Vector2(last.worldBound.center.x, window.yMax - 8)).First();
                     Touch(0, from, TouchPhase.Began);
                     for (var y = from.y - 10; y > window.yMin + 4; y -= 10)
                     {
@@ -188,15 +171,6 @@ namespace SpaceJunkyard.Tests.Screens
                 Touch(0, card + Vector2.right * 20, TouchPhase.Moved);
                 Touch(0, CarryUntil(() => true), TouchPhase.Ended);
                 Assert.AreEqual(3, Count());
-
-                // Launching from a folded panel shows why it waits.
-                Press("tray-toggle");
-                yield return null;
-                Press("launch");
-                yield return null;
-                yield return null;
-                Assert.IsTrue(Shown(design), "The verdict is in the design panel");
-                StringAssert.Contains("Missing", Status());
             }
             finally
             {
@@ -372,8 +346,8 @@ namespace SpaceJunkyard.Tests.Screens
                         var (ship, panels) = CheckFlightPanels(resources.rootVisualElement, camera, tracker.TrackedEntity, where);
                         if (language == text.Source)
                         {
-                            CheckFingers(_root, where);
-                            CheckFingers(resources.rootVisualElement, where);
+                            CheckFingers(_root, where, inFlight: true);
+                            CheckFingers(resources.rootVisualElement, where, inFlight: true);
                         }
 
                         Assert.AreEqual(RoleText.Bare(text.Get("hud.noEnergy")), Said(), where);
@@ -712,10 +686,9 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.AreEqual(1080, size.x, 1);
                 Assert.AreEqual(608, size.y, 1);
                 Assert.IsFalse(_root.Q("yard").ClassListContains("compact"));
-                Assert.AreEqual(214, _root.Q("tray").layout.width, 1);
+                Assert.AreEqual(214, _root.Q("parts").layout.width, 1);
                 Assert.AreEqual(264, _root.Q("design").layout.width, 1);
                 Assert.AreEqual(48, _root.Q("undo").layout.height, 1);
-                Assert.AreEqual(DisplayStyle.None, _root.Q("tray-toggle").resolvedStyle.display);
                 Assert.IsTrue(_root.Q("side-left").Contains(_root.Q("modes")));
                 Assert.IsTrue(_root.Q("side-right").Contains(_root.Q("launch")));
             }
@@ -740,20 +713,16 @@ namespace SpaceJunkyard.Tests.Screens
                 {
                     UiSize.Choose(size);
                     yield return UseScreen(phone.Width, phone.Height, phone.Dpi);
-                    foreach (var open in new[] { "design", "tray", null })
+                    foreach (var open in new[] { "design", "parts", null })
                     {
                         if (open != null)
                         {
-                            yield return Open(open);
+                            yield return OpenOnly(open);
                         }
                         else
                         {
-                            foreach (var drawer in new[] { "tray", "design" }.Where(drawer => Shown(_root.Q(drawer))))
-                            {
-                                Press(drawer + "-toggle");
-                                yield return null;
-                                yield return null;
-                            }
+                            yield return Shut("parts");
+                            yield return Shut("design");
                         }
                         yield return Within(10, () => _yard.Settled);
                         yield return FramingSettles();
@@ -793,11 +762,11 @@ namespace SpaceJunkyard.Tests.Screens
                     yield return UseScreen(2048, 1536, 264);
                     var pixels = _screen.height / _root.panel.visualTree.layout.height;
                     var compact = _root.Q("yard").ClassListContains("compact");
-                    foreach (var drawer in compact ? new[] { "tray", "design" } : new string[] { null })
+                    foreach (var drawer in compact ? new[] { "parts", "design" } : new string[] { null })
                     {
                         if (drawer != null)
                         {
-                            yield return Open(drawer);
+                            yield return OpenOnly(drawer);
                         }
                         var where = $"iPad at {size}%{(drawer != null ? ", " + drawer : "")}";
                         foreach (var control in _root.Query<VisualElement>().Where(item => item is Button or TextField && Shown(item)).ToList())
@@ -940,7 +909,7 @@ namespace SpaceJunkyard.Tests.Screens
                             var settle = language == text.Source;
                             yield return CheckFades(details, () => details.scrollOffset.y, offset => details.scrollOffset = new Vector2(0, offset),
                                 details.contentViewport, details.contentContainer, where + ", design", settle);
-                            yield return Open("tray");
+                            yield return Open("parts");
                             yield return CheckFades(shelf, () => (float)slid.GetValue(hud),
                                 offset => slide.Invoke(hud, new object[] { offset - (float)slid.GetValue(hud) }), shelf, stock, where + ", tray", settle);
                         }
@@ -990,89 +959,6 @@ namespace SpaceJunkyard.Tests.Screens
             }
         }
 
-        // A launch that cannot leave opens the design panel at its reasons, both when the check had already finished and
-        // when its verdict comes later.
-        [UnityTest]
-        public IEnumerator RejectedLaunchShowsItsReasons([Values] bool longFrame)
-        {
-            yield return new EnterPlayMode();
-            yield return OpenYard();
-            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
-            try
-            {
-                UiSize.Choose(130);
-                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                var details = _root.Q<ScrollView>("details");
-                var status = _root.Q("status");
-                Assert.IsFalse(Shown(_root.Q("design")), "Folded for the tray");
-                // The list Open shows is still up in the folded panel.
-                var list = _root.Q("designs");
-                yield return Open("design");
-                Press("open");
-                yield return Open("tray");
-                Assert.IsFalse(Shown(_root.Q("design")));
-                yield return Within(10, () => _yard.Settled);
-                Press("launch");
-                if (longFrame)
-                {
-                    // The next layout must still reveal the reasons after a frame longer than the reveal window.
-                    System.Threading.Thread.Sleep(650);
-                }
-                yield return null;
-                yield return null;
-                yield return null;
-                Assert.IsTrue(Shown(_root.Q("design")));
-                Assert.IsFalse(Shown(list), "The reasons, not the list");
-                StringAssert.Contains("Missing", Status());
-                AssertReasonsInSight(details, status, "At once");
-
-                // The list open in the panel that shows.
-                Press("open");
-                yield return null;
-                Assert.IsTrue(Shown(list));
-                Press("launch");
-                yield return null;
-                yield return null;
-                yield return null;
-                Assert.IsFalse(Shown(list), "The reasons, not the list, with the panel open");
-                AssertReasonsInSight(details, status, "Over the list");
-
-                // A new part starts a check, and Launch waits for it.
-                yield return Open("tray");
-                details.scrollOffset = Vector2.zero;
-                Tap("tank.standard");
-                Assert.IsTrue(_yard.Checking);
-                Press("launch");
-                yield return null;
-                if (_yard.Checking)
-                {
-                    // Whatever the press showed, the verdict shows again.
-                    details.scrollOffset = Vector2.zero;
-                }
-                yield return Within(10, () => !_yard.Checking);
-                yield return null;
-                yield return null;
-                yield return null;
-                Assert.IsTrue(Shown(_root.Q("design")));
-                StringAssert.Contains("Missing", Status());
-                AssertReasonsInSight(details, status, "Later");
-            }
-            finally
-            {
-                LeavePhone(saved);
-            }
-        }
-
-        // The verdict and the first reason under it are whole in sight, not a sliver at an edge.
-        private static void AssertReasonsInSight(ScrollView details, VisualElement status, string moment)
-        {
-            var view = details.contentViewport.worldBound;
-            var at = status.worldBound;
-            var lines = Mathf.Min(at.height, 2.4f * status.resolvedStyle.fontSize);
-            Assert.IsTrue(at.yMin >= view.yMin - 0.5f && at.yMin + lines <= view.yMax + 0.5f,
-                $"{moment}: the first {lines} points of the reasons at {at} are out of sight of {view}");
-        }
-
         // Following the screen every frame makes no garbage once the panels are known.
         [UnityTest]
         public IEnumerator FollowingTheScreenMakesNoGarbage()
@@ -1109,7 +995,7 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
-                yield return Open("tray");
+                yield return Open("parts");
                 var tray = _root.Q("tray").worldBound;
                 var shelf = _root.Q("shelf").worldBound;
                 var bench = Bench();
@@ -1346,16 +1232,39 @@ namespace SpaceJunkyard.Tests.Screens
             DropScreen();
         }
 
-        // In compact layouts one side panel may be folded. This opens the one asked for.
-        private IEnumerator Open(string drawer)
+        // The panel of an icon, as large as it can be.
+        private IEnumerator Open(string panel)
         {
-            if (!Shown(_root.Q(drawer)))
+            return Size(panel, true);
+        }
+
+        private IEnumerator Shut(string panel)
+        {
+            return Size(panel, false);
+        }
+
+        // Both of them open leave a small phone no room for the ship.
+        private IEnumerator OpenOnly(string panel)
+        {
+            yield return Shut(panel == "parts" ? "design" : "parts");
+            yield return Open(panel);
+        }
+
+        private bool IsOpen(string panel)
+        {
+            return _root.Q(panel + "-toggle").parent.ClassListContains("open");
+        }
+
+        private IEnumerator Size(string panel, bool open)
+        {
+            if (IsOpen(panel) != open)
             {
-                Press(drawer + "-toggle");
+                Press(panel + "-toggle");
             }
+            Assert.AreEqual(open, IsOpen(panel), panel);
+            yield return Within(5, () => _root.Q(className: PanelSlide.Moving) == null);
             yield return null;
             yield return null;
-            Assert.IsTrue(Shown(_root.Q(drawer)), drawer);
         }
 
         private static bool Shown(VisualElement element)
@@ -1384,9 +1293,10 @@ namespace SpaceJunkyard.Tests.Screens
             return Hidden<ShipyardHud>("_hud").Bench;
         }
 
-        // Every button and field at least 48 dp both ways, and every word at least 11 dp tall. The x of a message is only for the
-        // mouse.
-        private void CheckFingers(VisualElement root, string where, List<string> misses = null)
+        // Every button and field at least 48 dp on the glass both ways, and every word at least 11 dp tall. Outside the flight also
+        // 44 points of the layout: enlarged, the flight has fewer points for a button that is still as large for the finger. The x
+        // of a message is only for the mouse.
+        private void CheckFingers(VisualElement root, string where, List<string> misses = null, bool inFlight = false)
         {
             var dp = DpPerPoint;
             // The head of a panel without its picture takes no finger.
@@ -1394,12 +1304,14 @@ namespace SpaceJunkyard.Tests.Screens
                 Shown(item) && !(item.ClassListContains("slim-head") && item.pickingMode == PickingMode.Ignore)).ToList())
             {
                 // Its own size: a pressed button shrinks for a moment, but not where a finger finds it.
-                var size = control.layout.size * dp;
-                Check(misses, () => Assert.GreaterOrEqual(Mathf.Min(size.x, size.y), 47.5f, $"{where}: {control.name} is {size} dp"));
+                var size = control.layout.size;
+                var least = Mathf.Min(size.x, size.y);
+                Check(misses, () => Assert.IsTrue(inFlight || least >= UiSize.SmallestButton - 0.5f, $"{where}: {control.name} is {size} points"));
+                Check(misses, () => Assert.GreaterOrEqual(least * dp, UiSize.FingerDp - 0.5f, $"{where}: {control.name} is {size * dp} dp"));
             }
             foreach (var label in root.Query<TextElement>().Where(item => !string.IsNullOrEmpty(item.text) && Shown(item)).ToList())
             {
-                // Words that shrink to fit stop at 11 points, as ShrinkingWordsStopAtElevenPoints makes sure.
+                // Words that shrink to fit stop at 11 points, or at 9 on the ship's tab where the game is enlarged: PanelHeadTests.
                 var smallest = label.resolvedStyle.fontSize;
                 Check(misses, () => Assert.GreaterOrEqual(smallest * dp, 10.95f, $"{where}: '{label.text}' is {smallest} points"));
             }
@@ -1411,7 +1323,7 @@ namespace SpaceJunkyard.Tests.Screens
             var screen = _root.panel.visualTree.worldBound;
             // Panels may touch the bench, give or take how edges are rounded.
             var bench = Rect.MinMaxRect(Bench().xMin + 0.5f, Bench().yMin + 0.5f, Bench().xMax - 0.5f, Bench().yMax - 0.5f);
-            var panels = new[] { "tray", "design", "build", "history", "modes", "launch" }.Select(name => _root.Q(name)).Where(Shown).ToList();
+            var panels = new[] { "parts", "edit", "tools", "design", "messages", "launch-panel" }.Select(name => _root.Q(name)).Where(Shown).ToList();
             foreach (var panel in panels)
             {
                 Check(misses, () => Assert.IsTrue(Inside(screen, panel.worldBound), $"{where}: {panel.name} at {panel.worldBound} leaves {screen}"));

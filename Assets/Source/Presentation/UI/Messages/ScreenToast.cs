@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Shared.Localization;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Controls;
 using UnityEngine;
@@ -30,6 +31,8 @@ namespace SpaceJunkyard.Presentation.UI.Messages
         private Answer? _waiting;
 
         internal Func<(Rect Space, Rect? Ship, bool TwoLines)?> SideRoom { get; set; }
+        // Where it goes if nothing else is free: over something, in the screen's own points. It is small there and has no sign.
+        internal Func<Rect?> LastSeat { get; set; }
         internal Func<bool> YieldReceipt { get; set; }
         internal Func<bool> ReceiptLeaving { get; set; }
 
@@ -67,6 +70,15 @@ namespace SpaceJunkyard.Presentation.UI.Messages
                 panel.UnregisterCallback<GeometryChangedEvent>(Measure);
             }
             _seat.RemoveFromHierarchy();
+        }
+
+        internal void DeliverDesignFailure()
+        {
+            if (DesignWrites.NextFailure is { } key && LocalizerHost.Current is { } text &&
+                Say(MessageLevel.Error, text.Get(key)))
+            {
+                DesignWrites.AcceptFailure();
+            }
         }
 
         internal bool Say(MessageLevel level, string words, Func<bool> stillTrue = null, object owner = null)
@@ -261,7 +273,17 @@ namespace SpaceJunkyard.Presentation.UI.Messages
                 Place(seat, MinimumHeight);
                 return true;
             }
-            return side is { TwoLines: false } room && PlaceBeside(bare, horizontal, room.Space, twoLines: false);
+            return side is { TwoLines: false } room && PlaceBeside(bare, horizontal, room.Space, twoLines: false) || PlaceLast();
+        }
+
+        private bool PlaceLast()
+        {
+            if (LastSeat?.Invoke() is not { } last)
+            {
+                return false;
+            }
+            Place(_area.WorldToLocal(last), last.height, atLast: true);
+            return true;
         }
 
         private bool KeepsSeat()
@@ -286,10 +308,11 @@ namespace SpaceJunkyard.Presentation.UI.Messages
             return true;
         }
 
-        private void Place(Rect seat, float minimumHeight, bool atReceipt = false)
+        private void Place(Rect seat, float minimumHeight, bool atReceipt = false, bool atLast = false)
         {
             _placed = seat;
             _message.EnableInClassList("in-receipt-space", atReceipt);
+            _message.EnableInClassList("in-last-seat", atLast);
             _message.style.minHeight = minimumHeight;
             _seat.style.left = seat.x;
             _seat.style.top = seat.y;

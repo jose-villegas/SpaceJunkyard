@@ -2,6 +2,7 @@ using System.Collections;
 using System.IO;
 using System.Reflection;
 using NUnit.Framework;
+using Shared.Localization;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.Presentation.Yard.Checks;
@@ -24,6 +25,7 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
+            LoadMochi();
             Press("reset");
             var ask = _root.Q("ask");
             yield return null;
@@ -58,6 +60,43 @@ namespace SpaceJunkyard.Tests.Screens
             Press("undo");
             Press("undo");
             Assert.AreEqual(start, Count(), "Each is an undo step of its own");
+        }
+
+        // Whether the count was about it comes back with the part that was chosen before.
+        [UnityTest]
+        public IEnumerator ATapThatComesToNothingLeavesTheCountWhereItWas([Values] bool undone, [Values] bool tapped)
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTapYard();
+            TapOnly("tank.standard");
+            _yard.FinishTaps();
+            var tank = Count() - 1;
+            Assert.AreEqual(tank, Hidden<int>("_selected"));
+            if (tapped)
+            {
+                Hands("ChooseAt", tank, At(Part(tank).Position), false);
+            }
+            Hands("LetGo");
+            typeof(Shipyard).GetField("_count", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(_yard, undone ? 1 : 6);
+            TapOnly("hold.large");
+            if (undone)
+            {
+                Tap(At(Part(2).Position));
+                Assert.AreEqual(2, Hidden<int>("_selected"), "Another one is tapped meanwhile");
+                Press("undo");
+            }
+            else
+            {
+                _yard.FinishTaps();
+                Assert.AreEqual(LocalizerHost.Current.Get("yard.full"), Toast());
+            }
+            Assert.AreEqual((tank + 1, tank), (Count(), Hidden<int>("_selected")));
+            Assert.AreEqual(tapped, _root.Q("tag").parent.ClassListContains("counted"));
+            if (!tapped)
+            {
+                Hands("Count", 2);
+                Assert.AreEqual((tank + 1, 2), (Count(), Hidden<int>("_count")), "For the next part");
+            }
         }
 
         [UnityTest]
@@ -115,7 +154,7 @@ namespace SpaceJunkyard.Tests.Screens
             TapOnly("hold.standard");
             Press("save");
             yield return Within(5, () => !_yard.Placing);
-            Assert.AreEqual("Design saved", Status());
+            yield return DesignStored();
             Hands("ResetDraft");
             OpenSaved();
             Assert.AreEqual(start + 2, Count());
@@ -145,7 +184,7 @@ namespace SpaceJunkyard.Tests.Screens
             TapOnly("hold.large");
             Press("launch");
             yield return Within(5, () => !_yard.Placing);
-            Assert.AreEqual("No room for more parts", Status());
+            Assert.AreEqual("No room for more parts", Toast());
             yield return Settle();
             yield return null;
             Assert.IsFalse(Hidden<bool>("_launching") || Hidden<bool>("_departing") || Hidden<bool>("_launched"));
@@ -192,11 +231,13 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsNotNull(Hidden<System.Action>("_afterTaps"));
 
             Press("reset");
+            Assert.IsFalse(Shown(_root.Q("ask")), "The part first");
+            yield return Within(5, () => Shown(_root.Q("ask")));
             Assert.AreEqual("Reset the design?", _root.Q<Label>("ask-question").text);
             Assert.IsNull(Hidden<System.Action>("_afterTaps"));
             yield return Settle();
             Assert.IsTrue(Shown(_root.Q("ask")), "The question was left open");
-            Assert.AreEqual(start + 1, Count(), "The part may still be placed");
+            Assert.AreEqual(start + 1, Count(), "The part was placed");
             Assert.AreEqual(0, Launches());
             Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath));
         }

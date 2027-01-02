@@ -9,8 +9,9 @@ namespace SpaceJunkyard.Presentation.UI.Controls
     // games. What lies on the pages is up to the owner, who looks again at every change.
     internal sealed class PanelFrame : IDisposable
     {
-        // How wide a panel is, in points as in the sheets: on a small phone, on others and on a large screen.
-        internal const float SlimWidth = 206;
+        // How wide a panel is, in points as in the sheets: on the smallest screens, on small ones at the left, on others and on large ones.
+        internal const float NarrowWidth = 206;
+        internal const float SlimWidth = 224;
         internal const float UsualWidth = 236;
         internal const float RoomyWidth = 276;
         // An icon, and the row of icons at the top and at the bottom.
@@ -92,7 +93,14 @@ namespace SpaceJunkyard.Presentation.UI.Controls
         internal static (float Edge, float Side) Room(Vector2 area)
         {
             var roomy = area.x >= SafeArea.RoomyWidth && area.y >= SafeArea.RoomyHeight;
-            return (roomy ? RoomyEdge : UsualEdge, roomy ? RoomyWidth : area.x < SafeArea.NarrowWidth ? SlimWidth : UsualWidth);
+            return (roomy ? RoomyEdge : UsualEdge, roomy ? RoomyWidth : area.x < SafeArea.NarrowWidth ? NarrowWidth : UsualWidth);
+        }
+
+        // How wide all that is open at the left side is, which keeps clear of the followed ship.
+        internal static float LeftSide(Vector2 area)
+        {
+            var side = Room(area).Side;
+            return side == UsualWidth && (area.x < SafeArea.SlimWidth || area.y < SafeArea.SlimHeight) ? SlimWidth : side;
         }
 
         private void Mark()

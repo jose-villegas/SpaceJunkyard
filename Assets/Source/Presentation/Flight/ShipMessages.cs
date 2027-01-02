@@ -14,6 +14,7 @@ namespace SpaceJunkyard.Presentation.Flight
     {
         // Each try measures the words, so not in every frame.
         private const double TrySeconds = 0.25;
+        private const string CannotSave = "hud.cannotSave";
 
         private readonly SalvageHudSystem _bridge;
         private readonly AutoSaveSystem _saving;
@@ -27,13 +28,14 @@ namespace SpaceJunkyard.Presentation.Flight
         // The key of what the state line said last, or null while it was out of sight.
         private string _said;
         private bool _stale;
-        // Its battery is empty and stops it. FleetShip.Empty has the rule, for the badge and the state line as well.
+        // Its battery is empty and stops it, as shown on the icon and the state line too.
         private bool _stopped;
         // The last sale of a ship in view, and until when it is news.
         private (Entity Ship, int Number, double Until) _receipt;
         private bool _covered;
         // It cannot save, and nobody has read so yet.
         private bool _unheard;
+        private string _savingWarning;
         private double _nextTry;
 
         internal MessageList List { get; }
@@ -64,11 +66,13 @@ namespace SpaceJunkyard.Presentation.Flight
             _paid = list.Add(receipt: true);
             _empty.Elsewhere = () => _stateLine() == "hud.noEnergy";
             _saving.FailingChanged += TellSaving;
+            GameStore.OldGameChanged += TellSaving;
         }
 
         public void Dispose()
         {
             _saving.FailingChanged -= TellSaving;
+            GameStore.OldGameChanged -= TellSaving;
             List.Dispose();
         }
 
@@ -113,6 +117,10 @@ namespace SpaceJunkyard.Presentation.Flight
                 _stopped = stopped;
                 Show();
             }
+            if (!_covered)
+            {
+                Toast.DeliverDesignFailure();
+            }
             SayAloud();
         }
 
@@ -129,7 +137,7 @@ namespace SpaceJunkyard.Presentation.Flight
             if (!_covered && now >= _nextTry)
             {
                 _nextTry = now + TrySeconds;
-                Toast.Tell(MessageLevel.Error, _text.Get("hud.cannotSave"), Hear);
+                Toast.Tell(MessageLevel.Error, _text.Get(_savingWarning), Hear);
             }
         }
 
@@ -218,16 +226,18 @@ namespace SpaceJunkyard.Presentation.Flight
 
         private void TellSaving()
         {
-            if (!_saving.Failing)
+            var warning = GameStore.OldGameFailed ? GameStore.OldGameFailedKey : _saving.Failing ? CannotSave : null;
+            if (warning == null)
             {
                 _unsaved.End();
                 _unheard = false;
             }
-            else if (!_covered)
+            else if (!_covered && _text != null)
             {
-                _unheard |= !_unsaved.Counts;
-                _unsaved.Tell(1, MessageLevel.Error, _text.Get("hud.cannotSave"));
+                _unheard |= !_unsaved.Counts || warning != _savingWarning;
+                _unsaved.Tell(GameStore.OldGameFailed ? 2 : 1, MessageLevel.Error, _text.Get(warning));
             }
+            _savingWarning = warning;
         }
     }
 }

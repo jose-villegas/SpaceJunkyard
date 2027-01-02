@@ -13,6 +13,9 @@ namespace SpaceJunkyard.Presentation.Flight
     // Choose once on landing. A fast orbit can carry a different sign under the finger before it lifts.
     internal struct LabelHit
     {
+        // Of a flame and of the clock, which counts to the second ignition.
+        private const string Ignition = "label.burn";
+        private const string Cutoff = "yard.burn";
         internal const float Travel = 8;
         private const double Hold = 0.45;
 
@@ -103,7 +106,7 @@ namespace SpaceJunkyard.Presentation.Flight
 
         internal readonly (string Heading, string Words) Explain(ILocalizer text, MapEnds ends, bool cutoff)
         {
-            var flame = cutoff ? "yard.burn" : "label.burn";
+            var flame = cutoff ? Cutoff : Ignition;
             var key = First switch
             {
                 LabelSign.Pe or LabelSign.Ap when ends.Round => "label.round",
@@ -113,14 +116,13 @@ namespace SpaceJunkyard.Presentation.Flight
                 LabelSign.Coins => "label.buyer",
                 LabelSign.Magnet => "label.debris",
                 LabelSign.Flame => flame,
-                _ => Map ? "label.meetTarget" : "label.meet"
+                _ => Ignition
             };
             var apsis = First is LabelSign.Pe or LabelSign.Ap;
             var words = text.Get(key);
             if (Second != LabelSign.None)
             {
-                var next = Second == LabelSign.Flame ? flame : apsis ? "label.meet" : "label.meetTarget";
-                words += "\n" + text.Get(next);
+                words += "\n" + text.Get(Second == LabelSign.Flame ? flame : Ignition);
             }
             return (apsis ? text.Get(key + "Heading") : "", words);
         }
