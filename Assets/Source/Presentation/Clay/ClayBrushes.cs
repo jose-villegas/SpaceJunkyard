@@ -9,6 +9,8 @@ namespace SpaceJunkyard.Presentation.Clay
     internal static class ClayBrushes
     {
         private const int Rows = 3;
+        // A flat face this large, in square units, shows the hollows of the clay as a net, so there they are calmer.
+        private const float LeastFlatArea = 1.2f;
         internal static readonly int Property = Shader.PropertyToID("_ClayBrushes");
 
         internal static Texture2D Create()
@@ -31,18 +33,26 @@ namespace SpaceJunkyard.Presentation.Clay
             };
         }
 
+        // For each axis of a part, 1 if the faces across it are large and flat, without their rounded edges, else 0.
+        internal static float3 LargeFaces(in PartRow part)
+        {
+            var sides = 2 * part.Block.xyz;
+            return part.Plain ? math.select(0, new float3(1), sides.yzx * sides.zxy >= LeastFlatArea) : 0;
+        }
+
         // The first row holds the centre and whether the piece wears booster paint, the second its rotation and the third the
-        // number of its paint.
+        // number of its paint and its large flat faces.
         internal static void Write(Texture2D brushes, in ClayField field)
         {
             var texels = new NativeArray<float4>(Rows * ClayField.MaxPieces, Allocator.Temp);
             for (var i = 0; i < field.Pieces.Length; i++)
             {
                 var piece = field.Pieces[i];
-                var paint = PartTable.Row(piece.Part).Paint;
+                ref readonly var part = ref PartTable.Row(piece.Part);
+                var paint = part.Paint;
                 texels[i] = new float4(piece.Center, paint == 0 ? 1 : -1);
                 texels[ClayField.MaxPieces + i] = piece.Rotation.value;
-                texels[2 * ClayField.MaxPieces + i] = new float4(paint, 0, 0, 0);
+                texels[2 * ClayField.MaxPieces + i] = new float4(paint, LargeFaces(part));
             }
             brushes.SetPixelData(texels, 0);
             brushes.Apply(false, false);
