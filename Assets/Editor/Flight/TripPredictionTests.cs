@@ -26,7 +26,7 @@ namespace SpaceJunkyard.Tests.Flight
             view.Update(trip);
             Assert.AreEqual(before, trip.Flight.Remaining);
             Assert.AreEqual(angle, trip.Orbit.CurrentAngle);
-            Assert.AreEqual(TripPhase.Waiting, view.Phase);
+            Assert.AreEqual(TripPhase.OnTheWay, view.Phase);
             Assert.AreEqual(from == to, view.OneOrbit);
             Assert.AreEqual(trip.Flight.UntilBurn, view.UntilBurn);
             CheckAt(trip, view, view.UntilMeeting * 0.23);
@@ -57,29 +57,29 @@ namespace SpaceJunkyard.Tests.Flight
             var cached = view.ShipPath[80];
             Step(ref trip, trip.Flight.UntilBurn + 0.1);
             view.Update(trip);
-            Assert.AreEqual(TripPhase.Burn, view.Phase);
+            Assert.AreEqual((TripPhase.OnTheWay, FlightStage.Departure), (view.Phase, view.Burn));
             Assert.IsFalse(view.Changed);
             Assert.AreEqual(0, view.UntilBurn);
             Assert.AreEqual(7.9, view.ToCutoff, 1e-8);
             Assert.IsTrue(view.BeforeDeparture, "The engines are on, but the ship is not in the ring yet");
             Step(ref trip, 4);
             view.Update(trip);
-            Assert.AreEqual((TripPhase.Burn, false), (view.Phase, view.BeforeDeparture));
+            Assert.AreEqual((FlightStage.Departure, false), (view.Burn, view.BeforeDeparture));
             Step(ref trip, 4);
             view.Update(trip);
-            Assert.AreEqual(TripPhase.Coast, view.Phase);
+            Assert.AreEqual((FlightStage.Orbit, 0.0), (view.Burn, view.ToCutoff), "Coasting");
             Assert.AreEqual(cached.Local, view.ShipPath[80].Local);
             CheckAt(trip, view, view.UntilMeeting * 0.23);
             Step(ref trip, trip.Flight.UntilBurn + 1);
             view.Update(trip);
-            Assert.AreEqual(TripPhase.SecondBurn, view.Phase);
+            Assert.AreEqual(FlightStage.Arrival, view.Burn);
             Assert.AreEqual(meeting.Local, view.Meeting.Local);
             Assert.AreEqual(3, view.UntilMeeting, 1e-8);
             Assert.AreEqual(7, view.ToCutoff, 1e-8);
             Assert.AreEqual(0, view.MeetingSeconds);
             Step(ref trip, trip.Flight.UntilArrival);
             view.Update(trip);
-            Assert.AreEqual(TripPhase.SecondBurn, view.Phase);
+            Assert.AreEqual(FlightStage.Arrival, view.Burn);
             Assert.AreEqual(0, view.UntilMeeting);
             Assert.AreEqual(4, view.ToCutoff, 1e-8);
             Assert.AreEqual(0, view.ShipPath.Count);
@@ -192,7 +192,7 @@ namespace SpaceJunkyard.Tests.Flight
             Step(ref trip, trip.Flight.UntilBurn + 2);
             var view = new TripPrediction();
             view.Update(trip);
-            Assert.AreEqual(TripPhase.Burn, view.Phase);
+            Assert.AreEqual(FlightStage.Departure, view.Burn);
             var lost = trip;
             lost.Destination = default;
             CheckLost(view, lost);
@@ -256,7 +256,8 @@ namespace SpaceJunkyard.Tests.Flight
             view.Update(trip);
             Assert.IsTrue(view.Changed);
             Assert.Greater(math.distance(meeting.Local, view.Meeting.Local), 1);
-            Assert.AreEqual(TripPhase.Waiting, view.Phase);
+            Assert.AreEqual(TripPhase.OnTheWay, view.Phase);
+            Assert.Greater(view.UntilBurn, 0);
         }
 
         [Test]
@@ -298,7 +299,7 @@ namespace SpaceJunkyard.Tests.Flight
             Step(ref trip, trip.Flight.UntilArrival - 2);
             var view = new TripPrediction();
             view.Update(trip);
-            Assert.AreEqual(TripPhase.SecondBurn, view.Phase);
+            Assert.AreEqual(FlightStage.Arrival, view.Burn);
             CheckPath(view.ShipPath, trip, true);
             view.Update(first);
             Assert.IsTrue(view.Changed);

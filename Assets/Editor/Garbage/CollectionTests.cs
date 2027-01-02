@@ -75,7 +75,7 @@ namespace SpaceJunkyard.Tests.Garbage
             OrderBlock Block(OrbitTransfer flight)
             {
                 return CollectRequest.Check(OrderAction.Sell, false, false, cargo, new ShipFuel(1), false,
-                    FleetShip.Empty(false, flight));
+                    flight.StoppedByBattery(false));
             }
         }
 
