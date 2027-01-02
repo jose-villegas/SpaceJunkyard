@@ -939,12 +939,17 @@ Button.glyph {
 #name-actions .cell-word {
     flex-grow: 1;
     flex-basis: 0;
-    margin-left: 6px;
+    align-self: stretch;
+    margin: 0 0 0 6px;
     white-space: normal;
-    font-size: 15px;
-    -unity-text-auto-size: best-fit 11px 15px;
+    font-size: 14px;
+    -unity-text-auto-size: best-fit 11px 14px;
 }
 /* Field and buttons show without sliding. */
+.compact.narrow #name-view {
+    top: 52px;
+    bottom: 1px;
+}
 .compact.narrow #name-actions {
     margin-top: 0;
 }
