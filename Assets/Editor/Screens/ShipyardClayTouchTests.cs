@@ -143,6 +143,16 @@ namespace SpaceJunkyard.Tests.Screens
             Touch(0, start + 60 * Vector2.down, TouchPhase.Ended);
             yield return Pass(0.1f);
             Assert.IsEmpty(motor.Pulses, "A quick slide is not felt");
+
+            Press("designs-cancel");
+            Press("open");
+            yield return LayoutSettles();
+            var open = _root.Q("design-saved").worldBound.center;
+            Touch(0, open, TouchPhase.Began);
+            yield return Pass(0.15f);
+            Touch(0, open, TouchPhase.Ended);
+            yield return Within(2, () => !_root.Q("design").ClassListContains("choosing"));
+            Assert.IsFalse(Shown(_root.Q("ask")), "The row opens without asking to delete");
         }
 
         // Unity's list keeps its speed then, and would take the tap itself.
@@ -151,7 +161,7 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            WriteBrokenShip("damaged");
+            WriteDesign("Pebble");
             var motor = new ClayTouchTests.Motor();
             GameHaptics.Use(new Haptics(motor, () => Time.realtimeSinceStartupAsDouble));
             Press("open");
@@ -197,7 +207,8 @@ namespace SpaceJunkyard.Tests.Screens
             yield return null;
             yield return null;
             Assert.AreEqual(1, motor.Pulses.Count, "It is felt");
-            Assert.IsTrue(Shown(_root.Q("ask")), "The bin asks");
+            Assert.IsTrue(Shown(_root.Q("ask")), "The bin asks without opening the design");
+            Assert.IsTrue(_root.Q("design").ClassListContains("choosing"));
         }
 
         // The press runs on this time, also while the game is stopped.

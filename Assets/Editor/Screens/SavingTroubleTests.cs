@@ -197,7 +197,7 @@ namespace SpaceJunkyard.Tests.Screens
                 UiSize.Choose(130);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return CloseShip();
-                yield return SetCharge(ship, 0);
+                yield return SetCharge(ship, 0, working: true);
                 yield return Within(5, () => Said() == Flat);
                 SpaceJunkyardTests.Submit(MessageIcon);
                 yield return SetCharge(ship, 0.9);
@@ -407,10 +407,10 @@ namespace SpaceJunkyard.Tests.Screens
             UiSize.Choose(130);
             yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
             yield return CloseShip();
-            yield return SetCharge(ship, 0);
+            yield return SetCharge(ship, 0, working: true);
             yield return Within(5, () => Said().Contains(Flat));
             SpaceJunkyardTests.Submit(MessageIcon);
-            yield return SetCharge(ship, 0.9);
+            yield return SetCharge(ship, 0.9, working: false);
             // With its orders, and nothing about its state.
             yield return Fold(null, "ship-toggle", PanelSize.Line);
             Assert.AreEqual(("", PanelSize.Icon), (Said(), SizeOf(_flight.Q("message-panel"))), "Folded");
@@ -462,7 +462,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Lines()[0].Kept = true;
                 yield return Arrive();
                 // The ship's panel is closed, so it does not say this itself.
-                yield return SetCharge(entity, 0);
+                yield return SetCharge(entity, 0, working: true);
                 yield return Within(5, () => Lines().Count == 3);
                 yield return Arrive();
                 Assert.AreEqual($"{Sold} | {Flat} | {CannotSave}", Said());

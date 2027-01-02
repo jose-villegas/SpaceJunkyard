@@ -8,6 +8,7 @@ using NUnit.Framework;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Flight;
 using SpaceJunkyard.Presentation.UI;
+using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.Tests.Ships;
 using SpaceJunkyard.World.Ships;
@@ -169,6 +170,47 @@ namespace SpaceJunkyard.Tests.Screens
             }
 
             static TaskCompletionSource<bool> NewGate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        [UnityTest]
+        public IEnumerator DeletingAPendingSaveLeavesTheBenchAndLetsItBeSavedAgain()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            LoadMochi();
+            var bench = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            var path = _yard.DraftPath;
+            var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            DesignWrites.Worker = async work =>
+            {
+                await release.Task.ConfigureAwait(false);
+                return work();
+            };
+            try
+            {
+                Press("save");
+                Press("open");
+                Press("design-saved-delete");
+                Assert.AreEqual("Delete Mochi?", _root.Q<Label>("ask-question").text);
+                Assert.AreEqual("You cannot undo this.", _root.Q<Label>("ask-note").text);
+                yield return Seconds(Question.SettleSeconds);
+                Press("ask-yes");
+                Assert.IsNull(_root.Q("design-saved"), "The confirmed delete hides the pending row");
+                Assert.IsFalse(File.Exists(path), "The save has not reached disk yet");
+                release.SetResult(true);
+                yield return Within(4, () => !DesignWrites.Find(path, out _, out _));
+                Assert.IsFalse(File.Exists(path), "The later delete wins on disk");
+                Assert.IsNull(_root.Q("design-saved"), "The row stays gone after recovery");
+                Assert.AreEqual(bench, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            }
+            finally
+            {
+                release.TrySetResult(true);
+                DesignWrites.Worker = work => Task.FromResult(work());
+            }
+            Press("designs-cancel");
+            Press("save");
+            yield return DesignStored();
         }
 
         [UnityTest]

@@ -181,7 +181,14 @@
                         </ui:VisualElement>
                         <!-- Open: the designs to choose from, in place of the figures while it is open. Mochi first, built in. -->
                         <ui:VisualElement name="designs">
-                            <ui:Label name="designs-title" />
+                            <ui:VisualElement name="designs-head" class="row" picking-mode="Ignore">
+                                <ui:Button name="designs-close" class="plain glyph cell">
+                                    <ui:VisualElement class="cell-face press-face plain" picking-mode="Ignore">
+                                        <ui:VisualElement class="sign" picking-mode="Ignore" />
+                                    </ui:VisualElement>
+                                </ui:Button>
+                                <ui:Label name="designs-title" picking-mode="Ignore" />
+                            </ui:VisualElement>
                             <ui:ScrollView name="choices" mode="Vertical" horizontal-scroller-visibility="Hidden">
                                 <ui:Button name="design-mochi" class="plain design-row">
                                     <ui:Label name="design-mochi-name" class="design-name" picking-mode="Ignore" />
@@ -190,9 +197,8 @@
                                 <!-- The player's own, a row each. -->
                                 <ui:VisualElement name="design-files" />
                             </ui:ScrollView>
-                            <!-- One way out, always in sight: Cancel under the list, or in the compact layout a tab on its side. -->
+                            <!-- The compact layout uses the arrow in the header instead. -->
                             <ui:Button name="designs-cancel" class="plain" />
-                            <ui:Button name="designs-close" class="plain glyph" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:Button name="design-toggle" class="choice fold-icon drum">

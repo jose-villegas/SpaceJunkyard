@@ -12,6 +12,10 @@ namespace SpaceJunkyard.Presentation.Flight
 {
     internal sealed partial class SalvageHud
     {
+        private const string NeedHabitat = "hud.needHabitat";
+        private const string EmptyForRefit = "hud.emptyForRefit";
+        private const string RefitDesign = "hud.refitDesign";
+
         private ScreenToast _toast;
         private ReasonLink<FlightRefusal> _why;
         private Pulse _statusBeat;
@@ -74,7 +78,7 @@ namespace SpaceJunkyard.Presentation.Flight
 
         private bool SaysBusy()
         {
-            return StateLine() is { } word && word == FleetShip.Work(_doing.Phase, _doing.Flying).Word;
+            return StateLine() is { } word && word == FleetShip.Work(_doing.Phase, _doing.Flying, _bridge.Work).Word;
         }
 
         private void BeatStatus(FlightRefusal reason)
@@ -150,14 +154,7 @@ namespace SpaceJunkyard.Presentation.Flight
 
         private FlightRefusal? OrderReason(OrderAction action)
         {
-            if (!_bridge.TryOrderBlock(action, out var block))
-            {
-                // Under way it is busy like for a sale, and only then in the wrong place.
-                return action == OrderAction.Refit && _bridge.TryOrderBlock(OrderAction.Sell, out block)
-                    ? block is OrderBlock.Busy or OrderBlock.NoEnergy ? Reason(block) : FlightRefusal.SellFirst
-                    : null;
-            }
-            return Reason(block);
+            return _bridge.TryOrderBlock(action, out var block) ? Reason(block) : null;
         }
 
         private static FlightRefusal? Reason(OrderBlock block)
@@ -170,6 +167,9 @@ namespace SpaceJunkyard.Presentation.Flight
                 OrderBlock.TankFull => FlightRefusal.TankFull,
                 OrderBlock.NoEnergy => FlightRefusal.NoEnergy,
                 OrderBlock.Unfit => FlightRefusal.Unfit,
+                OrderBlock.NeedHabitat => FlightRefusal.NeedHabitat,
+                OrderBlock.HoldNotEmpty => FlightRefusal.HoldNotEmpty,
+                OrderBlock.NoDesign => FlightRefusal.NoDesign,
                 _ => FlightRefusal.Busy
             };
         }
@@ -213,7 +213,9 @@ namespace SpaceJunkyard.Presentation.Flight
                 FlightRefusal.Empty => (MessageLevel.Info, "hud.orderEmpty"),
                 FlightRefusal.HoldFull => (MessageLevel.Info, "hud.orderFull"),
                 FlightRefusal.TankFull => (MessageLevel.Info, "hud.tankFull"),
-                FlightRefusal.SellFirst => (MessageLevel.Info, "hud.sellFirst"),
+                FlightRefusal.NeedHabitat => (MessageLevel.Info, NeedHabitat),
+                FlightRefusal.HoldNotEmpty => (MessageLevel.Info, EmptyForRefit),
+                FlightRefusal.NoDesign => (MessageLevel.Info, RefitDesign),
                 FlightRefusal.Fuel => (MessageLevel.Error, "hud.fuel"),
                 FlightRefusal.NoDepot => (MessageLevel.Error, "hud.noDepot"),
                 FlightRefusal.Closed => (MessageLevel.Error, "hud.closed"),
@@ -231,7 +233,9 @@ namespace SpaceJunkyard.Presentation.Flight
             Empty,
             HoldFull,
             TankFull,
-            SellFirst,
+            NeedHabitat,
+            HoldNotEmpty,
+            NoDesign,
             Fuel,
             NoDepot,
             Closed,

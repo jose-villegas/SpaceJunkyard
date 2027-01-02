@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Shared.Localization;
@@ -8,6 +9,7 @@ using SpaceJunkyard.Presentation.Flight;
 using SpaceJunkyard.Presentation.UI.Messages;
 using SpaceJunkyard.Tests.UI.Skin;
 using SpaceJunkyard.World.Garbage;
+using SpaceJunkyard.World.Ships;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -173,10 +175,11 @@ namespace SpaceJunkyard.Tests.Screens
                             var badge = FleetShip.State(phase, RunningLow.Energy(phase, flying, percent, low, false), thirsty, flying, empty);
                             var state = SalvageHud.Activity(true, empty, low, flying, false, phase);
                             // A battery or a tank that only runs low has its badge, and the line goes on telling what the ship does.
-                            var expected = badge.Doing == BadgeSign.Empty || badge.Doing == BadgeSign.Energy && (empty || low) ? SalvageHud.OutOfEnergy : null;
+                            var expected = phase != CollectionPhase.Idle &&
+                                (badge.Doing == BadgeSign.Empty || badge.Doing == BadgeSign.Energy && (empty || low)) ? SalvageHud.OutOfEnergy : null;
                             var where = $"{phase} at {percent}%, stranded {low}, flying {flying}, coasting {coasting}: {state} beside {badge}";
                             Assert.AreEqual(expected, SalvageHud.Trouble(state), where);
-                            Assert.IsFalse((empty || low) && expected == null, where);
+                            Assert.IsFalse(phase != CollectionPhase.Idle && (empty || low) && expected == null, where);
                         }
                     }
                 }
@@ -193,9 +196,12 @@ namespace SpaceJunkyard.Tests.Screens
             HoldBattery(ship);
             var state = _flight.Q<Label>("status");
             var badge = _flight.Q("ship-state");
+            yield return Within(5, () => state.text is "In orbit" or "Docked");
+            var parked = state.text;
             foreach (var (phase, charge, words, colour, trouble) in new[]
                 {
-                    (CollectionPhase.Idle, 0.9, "In orbit", "sign", false), (CollectionPhase.Idle, 0, "No energy", "energy", true),
+                    (CollectionPhase.Idle, 0.9, parked, "sign", false), (CollectionPhase.Idle, 0, parked, "sign", false),
+                    (CollectionPhase.Collecting, 0, "No energy", "energy", true),
                     (CollectionPhase.Collecting, 0.9, "Collecting", "sign", false)
                 })
             {
@@ -209,6 +215,59 @@ namespace SpaceJunkyard.Tests.Screens
                 {
                     AssertColour(PaletteTests.Named(colour), badge.Q(className: "badge-sign").resolvedStyle.unityBackgroundImageTintColor, $"{words}: its badge");
                 }
+            }
+        }
+
+        [Test]
+        public void WorkWordsOnlyAppearForTheWorkTheyName()
+        {
+            Assert.AreEqual("hud.buyer", SalvageHud.Activity(true, false, false, true, false, CollectionPhase.FlyingToBuyer));
+            Assert.AreEqual("hud.selling", SalvageHud.Activity(true, false, false, false, false, CollectionPhase.FlyingToBuyer,
+                docked: true, detail: (true, false)));
+            Assert.AreEqual("hud.wait", SalvageHud.Activity(true, false, false, false, false, CollectionPhase.WaitingForDebris));
+            Assert.AreEqual("hud.preparing", SalvageHud.Activity(true, false, false, false, false, CollectionPhase.PausedPickup,
+                detail: (false, true)));
+            Assert.AreEqual("hud.matching", SalvageHud.Activity(true, false, false, true, false, CollectionPhase.WaitingForBurn));
+            Assert.AreEqual("hud.docked", SalvageHud.Activity(true, false, false, false, false, CollectionPhase.Idle, docked: true));
+            Assert.AreEqual("hud.needsRefit", SalvageHud.Activity(true, false, false, false, false, CollectionPhase.Idle,
+                docked: true, needsRefit: true));
+        }
+
+        [UnityTest]
+        public IEnumerator AShipThatCannotFlyShowsNeedsRefitInItsBerth()
+        {
+            yield return new EnterPlayMode();
+            yield return LaunchMochi();
+            _root = _flight;
+            var ship = Ship(World);
+            yield return Sell(ship, 20);
+            var status = _flight.Q<Label>("status");
+            yield return Within(5, () => status.text == "Docked");
+            HoldBattery(ship);
+            yield return SetCharge(ship, 0.9);
+            World.AddComponent<Grounded>(ship);
+            yield return Within(5, () => status.text == "Needs refit");
+            Assert.IsTrue(_flight.Q("refit").enabledSelf);
+
+            var resources = GameObject.Find("Resources").GetComponent<UIDocument>().rootVisualElement;
+            var settings = GameObject.Find("Commands").GetComponent<UIDocument>().panelSettings;
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            var active = RenderTexture.active;
+            Texture2D picture = null;
+            try
+            {
+                yield return UseFlightScreen(("Pixel 9 Pro", 2142, 960, 371, 66, 100), resources);
+                yield return null;
+                RenderTexture.active = _screen;
+                picture = new Texture2D(_screen.width, _screen.height, TextureFormat.RGB24, false);
+                picture.ReadPixels(new Rect(0, 0, _screen.width, _screen.height), 0, 0);
+                File.WriteAllBytes(Path.Combine("Library", "ship-state-needs-refit.png"), picture.EncodeToPNG());
+            }
+            finally
+            {
+                RenderTexture.active = active;
+                Object.DestroyImmediate(picture);
+                LeaveFlightScreen(settings, saved);
             }
         }
 
