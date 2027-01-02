@@ -115,7 +115,7 @@ namespace SpaceJunkyard.Tests.Screens
             OpenDesign(design);
             AssertSpecs("$2150", "$850", "64", "7");
             Assert.AreEqual("-", _root.Q<Label>("burn").text, "Not before its engines are balanced");
-            Press("save");
+            SaveShip();
             yield return StartOver();
             OpenSaved();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));

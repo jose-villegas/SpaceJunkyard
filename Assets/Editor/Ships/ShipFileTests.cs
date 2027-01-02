@@ -81,6 +81,8 @@ namespace SpaceJunkyard.Tests.Ships
             Assert.AreEqual("Mochi 2", _library.SaveNew(path, ship, propose: true).File.Name);
             ship.Parts.RemoveAt(1);
             Assert.AreEqual("Mochi 2", _library.Save(path, ship, propose: true).File.Name);
+            ship.Name = "Another";
+            Assert.AreEqual("Mochi 2", _library.Save(path, ship, propose: true).File.Name, "Only Rename changes it");
         }
 
         [Test]
@@ -102,6 +104,8 @@ namespace SpaceJunkyard.Tests.Ships
             Assert.AreEqual(DesignFault.Used, taken.Fault);
             Assert.AreEqual(rows.Single(row => row.Name == "Tug 319").Path, taken.File.Path);
             Assert.AreEqual("Tug 321", _library.Propose("Tug"));
+            Assert.AreEqual("Tug 321", _library.Propose("Tug 7"), "One number is enough");
+            Assert.AreEqual(new string('\u00e9', 29) + " 2", _library.Propose(new string('\u00e9', 30)), "It still fits the flight");
         }
 
         [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]

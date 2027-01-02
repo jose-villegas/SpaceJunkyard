@@ -334,7 +334,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return new EnterPlayMode();
             yield return OpenYard();
             Tap("tank.standard");
-            Press("save");
+            SaveShip();
             yield return DesignStored();
             var saved = File.ReadAllText(_yard.DraftPath);
             var start = _root.Q<Label>("left").text;
@@ -364,7 +364,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual("Replace the saved design?", _root.Q<Label>("ask-question").text);
             Press("ask-cancel");
             Assert.AreEqual(saved, File.ReadAllText(_yard.DraftPath), "Cancel leaves the saved design alone");
-            Press("save");
+            SaveShip();
             yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
             yield return DesignStored();
@@ -373,20 +373,20 @@ namespace SpaceJunkyard.Tests.Screens
 
             // Each ship knows for itself where it came from.
             yield return StartOver();
-            Press("save");
+            SaveShip();
             yield return DesignStored();
             var own = File.ReadAllText(_yard.DraftPath);
             Assert.AreEqual(1, JsonUtility.FromJson<ShipBlueprint>(own).Parts.Count, "A fresh start is no cheat");
             Press("undo");
             Assert.AreEqual(16, Count());
-            Press("save");
+            SaveShip();
             Assert.AreEqual(own, File.ReadAllText(_yard.DraftPath), "Undo brought the cheated ship back");
             Press("ask-cancel");
             yield return Within(2, () => !Shown(_root.Q("ask")));
             yield return LayoutSettles();
             Tap("tank.standard");
             Assert.AreEqual(17, Count(), "A part can be added after Cancel");
-            Press("save");
+            SaveShip();
             Assert.AreEqual(own, File.ReadAllText(_yard.DraftPath), "An edit takes the question away, so it is asked again");
             Press("ask-cancel");
             yield return Within(2, () => !Shown(_root.Q("ask")));
@@ -398,14 +398,14 @@ namespace SpaceJunkyard.Tests.Screens
             File.WriteAllText(_yard.DraftPath, "broken");
             Press("design-saved");
             Assert.AreEqual(17, Count(), "The ship on the bench stays");
-            Press("save");
+            SaveShip();
             Assert.AreEqual("broken", File.ReadAllText(_yard.DraftPath));
             var folder = _yard.DraftPath;
             _yard.DraftPath = Path.Combine(folder, "draft.json");
             yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
             _yard.DraftPath = folder;
-            Press("save");
+            SaveShip();
             Assert.AreEqual("broken", File.ReadAllText(_yard.DraftPath), "The save before failed, so nothing was agreed");
             Press("ask-cancel");
             yield return Within(2, () => !Shown(_root.Q("ask")));
@@ -431,7 +431,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Settle();
             var empty = _root.panel.visualTree.layout.size * new Vector2(0.5f, 0.8f);
             Touch(0, empty, TouchPhase.Began);
-            _root.Q<TextField>("ship-name").value = "Comet";
+            NameShip("Comet");
             Touch(1, empty + Vector2.right * 60, TouchPhase.Began);
             yield return GameCheatsTests.ThreeFingers(true);
             Assert.AreEqual("Comet", _yard.Draft.Blueprint.Name);

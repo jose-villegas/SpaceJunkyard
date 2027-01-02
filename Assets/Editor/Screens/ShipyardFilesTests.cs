@@ -69,12 +69,12 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), $"{fault}: the list stays");
                 Assert.IsTrue(_root.Q("design-saved-delete").enabledInHierarchy, $"{fault} can go");
                 Assert.AreEqual(bench, JsonUtility.ToJson(_yard.Draft.Blueprint));
-                Press("designs-cancel");
+                Press("designs-close");
                 CollectionAssert.AreEqual(broken, File.ReadAllBytes(_yard.DraftPath), "Looking changes nothing");
 
             }
             var old = _yard.DraftPath;
-            Press("save");
+            SaveShip();
             yield return DesignStored();
             CollectionAssert.AreEquivalent(new[] { old, _yard.DraftPath }, Directory.GetFiles(_folder));
             Press("open");
@@ -94,7 +94,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return null;
             yield return null;
             CheckWords();
-            Press("designs-cancel");
+            Press("designs-close");
             using (new FileStream(_yard.DraftPath, FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 Press("open");
@@ -198,7 +198,7 @@ namespace SpaceJunkyard.Tests.Screens
 
             // Reset asks its own question again.
             WriteBrokenShip("damaged");
-            Press("designs-cancel");
+            Press("designs-close");
             LoadMochi();
             Press("reset");
             Assert.AreEqual("Reset the design?", _root.Q<Label>("ask-question").text);
@@ -251,15 +251,10 @@ namespace SpaceJunkyard.Tests.Screens
                         LengthenList();
                         yield return null;
                         yield return null;
-                        var compact = _root.Q("yard").ClassListContains("compact");
-                        var way = _root.Q<Button>(compact ? "designs-close" : "designs-cancel");
+                        var way = _root.Q<Button>("designs-close");
                         Assert.IsTrue(Shown(way), where);
-                        Assert.IsFalse(Shown(_root.Q(compact ? "designs-cancel" : "designs-close")), $"{where}: one is enough");
-                        if (compact)
-                        {
-                            Assert.AreEqual("chevron-left", way.Q(className: "sign").resolvedStyle.backgroundImage.texture?.name, where);
-                            Assert.AreEqual("Cancel", way.tooltip, where);
-                        }
+                        Assert.AreEqual("chevron-left", way.Q(className: "sign").resolvedStyle.backgroundImage.texture?.name, where);
+                        Assert.AreEqual("Back", way.tooltip, where);
                         var list = _root.Q<ScrollView>("choices");
                         var place = Box(way);
                         var most = list.contentContainer.layout.height - list.contentViewport.layout.height;
@@ -309,14 +304,14 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 Press("open");
                 AssertInUse();
-                Press("designs-cancel");
+                Press("designs-close");
                 LogAssert.Expect(LogType.Warning, new Regex("Could not save"));
-                Press("save");
+                SaveShip();
                 yield return Within(4, () => Toast() == "Could not save the design");
             }
             CollectionAssert.AreEqual(old, File.ReadAllBytes(_yard.DraftPath));
 
-            Press("save");
+            SaveShip();
             yield return DesignStored();
             CollectionAssert.AreNotEqual(old, File.ReadAllBytes(_yard.DraftPath));
             SpaceJunkyardTests.Submit(_root.Q("screen-toast").Q<Button>(className: "out"));
@@ -382,7 +377,7 @@ namespace SpaceJunkyard.Tests.Screens
                             CheckFit(_root.Q("ask-box"), where);
                             CheckFingers(_root.Q("ask-box"), where);
                             Press("ask-cancel");
-                            Press("designs-cancel");
+                            Press("designs-close");
                         }
                     }
                     text.Use(text.Source);

@@ -620,7 +620,7 @@ namespace SpaceJunkyard.Tests.Screens
             OpenDesign(design);
             yield return Settle();
             Assert.AreEqual("", Status());
-            Press("save");
+            SaveShip();
             yield return StartOver();
             OpenSaved();
             Assert.AreEqual(JsonUtility.ToJson(design), JsonUtility.ToJson(_yard.Draft.Blueprint));

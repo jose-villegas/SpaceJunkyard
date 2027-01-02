@@ -232,10 +232,10 @@ namespace SpaceJunkyard.Tests.SavedGames
                 yield return SpaceJunkyardTests.AwaitChange(() => SceneManager.GetActiveScene().name == SceneNames.Shipyard);
                 var yard = GameObject.Find("Shipyard").GetComponent<UIDocument>().rootVisualElement;
                 yield return SpaceJunkyardTests.AwaitChange(() => Says(yard, warning));
-                yard.Q<TextField>("ship-name").value = "Edited";
                 LoadingSteps.Choose(LoadingStep.Design, LoadingEffect.Fails);
                 LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Could not save the draft"));
                 SpaceJunkyardTests.Submit(yard.Q<Button>("save"));
+                SpaceJunkyardTests.Submit(yard.Q<Button>("name-save"));
                 yield return SpaceJunkyardTests.AwaitChange(() =>
                     Says(yard.Q("screen-toast"), "Could not save the design"));
                 Assert.IsTrue(Says(yard.Q("messages"), warning));

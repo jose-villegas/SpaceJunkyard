@@ -25,7 +25,7 @@ namespace SpaceJunkyard.Tests.Screens
         // With the widths of the two sides and the space between two rows.
         private static readonly (string Name, int Width, int Height, float Dpi, int Size, float Left, float Right, float Gap)[] PanelScreens =
         {
-            ("Smallest", 1280, 720, 320, 130, 184, 184, 4), ("Pixel", 2074, 960, 360, 100, 206, 216, 6), ("Tablet", 2360, 1640, 264, 100, 214, 264, 6)
+            ("Smallest", 1280, 720, 320, 130, 184, 184, 4), ("Pixel", 2074, 960, 360, 100, 206, 206, 6), ("Tablet", 2360, 1640, 264, 100, 214, 264, 6)
         };
 
         [UnityTest]
@@ -378,7 +378,7 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            _root.Q<TextField>("ship-name").value = "Dumpling";
+            NameShip("Dumpling");
             yield return null;
             Assert.IsFalse(_root.Q("reset").enabledSelf, "A new ship keeps its name");
             Tap("tank.standard");
