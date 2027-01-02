@@ -17,7 +17,7 @@ namespace SpaceJunkyard.World.Ships
         Busy
     }
 
-    // The ship of the player on the disk, as it was when listed.
+    // The player's design as it was listed, from disk or from a save still being written.
     internal sealed class ShipFile
     {
         // Longer than any name the game saves.
@@ -31,8 +31,8 @@ namespace SpaceJunkyard.World.Ships
         // On one line. Null if it cannot be read.
         internal string Name { get; }
         internal DateTime Saved { get; }
-        // A good ship is not taken away here, nor one that may be good.
-        internal bool Deletable => Fault is not (ShipFault.Busy or ShipFault.None);
+        internal string Snapshot { get; }
+        internal bool Deletable => Fault != ShipFault.Busy;
 
         private ShipFile(string path, ShipCatalog catalog)
         {
@@ -42,9 +42,9 @@ namespace SpaceJunkyard.World.Ships
             Saved = WrittenAt(path);
         }
 
-        internal ShipFile(string path, string name, DateTime saved)
+        internal ShipFile(string path, string name, DateTime saved, string snapshot)
         {
-            (Path, Name, Saved) = (path, OneLine(name), saved);
+            (Path, Name, Saved, Snapshot) = (path, OneLine(name), saved, snapshot);
         }
 
         // Null if nothing is saved. Read anew each time, as another program may hold it only for a moment.
@@ -59,10 +59,14 @@ namespace SpaceJunkyard.World.Ships
             error = null;
             try
             {
-                if (Deletable && Inspect(Path, catalog, out var name) == Fault && name == Name &&
-                    File.GetLastWriteTime(Path) == Saved)
+                // A save that stopped before the swap may only have written the recovery file.
+                if (Snapshot != null && !ShipBlueprintFile.TryRecover(Path, out error))
                 {
-                    File.Delete(Path);
+                    return false;
+                }
+                if (Deletable && Matches(catalog))
+                {
+                    ShipBlueprintFile.Delete(Path);
                 }
                 return true;
             }
@@ -71,6 +75,16 @@ namespace SpaceJunkyard.World.Ships
                 error = failure.Message;
                 return false;
             }
+        }
+
+        private bool Matches(ShipCatalog catalog)
+        {
+            // A pending row knows the bytes sent to the writer, rather than the time the disk gives them.
+            if (Snapshot != null)
+            {
+                return File.Exists(Path) && ShipBlueprintFile.ReadStart(Path, out var whole) == Snapshot && whole;
+            }
+            return Inspect(Path, catalog, out var name) == Fault && name == Name && File.GetLastWriteTime(Path) == Saved;
         }
 
         private static ShipFault Inspect(string path, ShipCatalog catalog, out string name)

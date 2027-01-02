@@ -502,7 +502,7 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             CloseChoices();
             HideNames();
-            _designs.Show(mochi, file);
+            _designs.Show(mochi, file, returnFocus: !_question.IsOpen);
         }
 
         // How big the name is, for the yard to find it a place, or nothing yet. A new text is laid out later in the same

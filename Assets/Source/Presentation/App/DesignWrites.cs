@@ -27,20 +27,20 @@ namespace SpaceJunkyard.Presentation.App
         {
             var found = _session.Pending.TryGetValue(path, out var change);
             file = change?.File;
-            snapshot = change?.Snapshot;
+            snapshot = file?.Snapshot;
             return found;
         }
 
         internal static Task<string> Save(string path, ShipBlueprint blueprint)
         {
-            var change = new Change(new ShipFile(path, blueprint.Name, DateTime.Now), JsonUtility.ToJson(blueprint, true));
-            return Apply(path, change, LoadingStep.Design, () =>
-                ShipBlueprintFile.TryWrite(path, change.Snapshot, out var error) ? null : error);
+            var file = new ShipFile(path, blueprint.Name, DateTime.Now, JsonUtility.ToJson(blueprint, true));
+            return Apply(path, new Change(file), LoadingStep.Design, () =>
+                ShipBlueprintFile.TryWrite(path, file.Snapshot, out var error) ? null : error);
         }
 
         internal static Task<string> Delete(ShipFile file, ShipCatalog catalog)
         {
-            return Apply(file.Path, new Change(null, null), LoadingStep.Delete, () =>
+            return Apply(file.Path, new Change(null), LoadingStep.Delete, () =>
                 file.TryDelete(catalog, out var error) ? null : error);
         }
 
@@ -161,14 +161,10 @@ namespace SpaceJunkyard.Presentation.App
         private sealed class Change
         {
             internal ShipFile File { get; }
-            internal string Snapshot { get; }
             internal Change Before { get; set; }
             internal bool Done { get; set; }
 
-            internal Change(ShipFile file, string snapshot)
-            {
-                (File, Snapshot) = (file, snapshot);
-            }
+            internal Change(ShipFile file) => File = file;
         }
     }
 }

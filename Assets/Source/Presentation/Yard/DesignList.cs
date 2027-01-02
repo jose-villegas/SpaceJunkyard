@@ -11,8 +11,8 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation.Yard
 {
-    // The designs Open lists over the figures: Mochi first, built in, then the player's own. If that one does not open, it is
-    // grey, says why, and can only be deleted.
+    // Open lists built-in Mochi first, then the player's own design with its bin. A broken design is grey and says why;
+    // a file in use keeps its open button and has no bin.
     internal sealed class DesignList
     {
         private static readonly Dictionary<ShipFault, string> Reasons = new()
@@ -26,7 +26,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly ScrollView _choices;
         private readonly VisualElement _rows;
         private readonly Label _mochi;
-        // In place of Cancel where the panel is small: beside the list, so it takes no room from the rows.
+        // In place of Cancel where the panel is small: in the title row.
         private readonly Button _close;
         // Gives the keys to the yard once the list is gone.
         private readonly VisualElement _yard;
@@ -37,6 +37,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private ShipFile _file;
         // The bin the keys are being returned to.
         private Button _returned;
+        private bool _focusFirst;
 
         internal bool IsOpen => _design.ClassListContains("choosing");
 
@@ -55,6 +56,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _yard = yard;
             _connect = connect;
             EdgeFades.Watch(_choices);
+            _choices.RegisterCallback<GeometryChangedEvent>(_ => FocusFirst());
             root.Q<Button>("designs-cancel").clicked += () => GameSound.Press(Close);
             _close = root.Q<Button>("designs-close");
             connect(_close, Close);
@@ -72,26 +74,32 @@ namespace SpaceJunkyard.Presentation.Yard
         }
 
         // Shown again while it is open, after the file is gone, it stays where it is.
-        internal void Show(string mochi, ShipFile file)
+        internal void Show(string mochi, ShipFile file, bool returnFocus)
         {
             _mochi.text = mochi;
             _file = file;
             Fill();
             if (IsOpen)
             {
-                // Once the new rows have a place to scroll to.
-                _choices.schedule.Execute(Focus);
+                if (returnFocus)
+                {
+                    // Once the new rows have a place to scroll to.
+                    _choices.schedule.Execute(Focus);
+                }
                 return;
             }
             _design.AddToClassList("choosing");
-            _choices.Q("design-mochi").Focus();
             _choices.scrollOffset = Vector2.zero;
+            // Until the new visibility is resolved, Unity won't focus anything in the list.
+            _focusFirst = true;
+            FocusFirst();
         }
 
         internal void Close()
         {
             if (IsOpen)
             {
+                _focusFirst = false;
                 _design.RemoveFromClassList("choosing");
                 // Unless the keys are elsewhere, as on Launch.
                 if (_design.focusController.focusedElement is not VisualElement focused || _list.Contains(focused))
@@ -116,6 +124,16 @@ namespace SpaceJunkyard.Presentation.Yard
             var back = _returned == button;
             _returned = null;
             return back;
+        }
+
+        private void FocusFirst()
+        {
+            if (!_focusFirst || _list.resolvedStyle.visibility != Visibility.Visible)
+            {
+                return;
+            }
+            _focusFirst = false;
+            _choices.Q("design-mochi").Focus();
         }
 
         private void Fill()
