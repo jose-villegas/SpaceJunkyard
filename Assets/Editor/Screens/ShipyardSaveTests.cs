@@ -125,33 +125,35 @@ namespace SpaceJunkyard.Tests.Screens
             };
             try
             {
+                // Fewer parts with each save, which keeps the name.
                 var design = ShipBlueprintTests.Mochi();
-                design.Name = "One";
+                var most = design.Parts.Count;
+                design.Parts.RemoveAt(most - 1);
                 var first = DesignWrites.Save(library, path, design, false);
-                design.Name = "Two";
+                design.Parts.RemoveAt(most - 2);
                 var second = DesignWrites.Save(library, path, design, false);
                 var delete = DesignWrites.Delete(library, stale);
-                design.Name = "Three";
+                design.Parts.RemoveAt(most - 3);
                 var last = DesignWrites.Save(library, path, design, false);
-                Assert.AreEqual("Before", library.List()[0].Name);
+                Assert.AreEqual(("Before", most), Stored(path));
 
                 gates[0].SetResult(true);
                 yield return Within(4, () => first.IsCompleted);
                 Assert.AreEqual(DesignFault.None, first.Result.Fault);
-                Assert.AreEqual("One", ShipFile.Find(path, catalog).Name);
+                Assert.AreEqual(("Before", most - 1), Stored(path));
                 Assert.IsFalse(second.IsCompleted);
 
                 gates[1].SetResult(true);
                 yield return Within(4, () => second.IsCompleted);
                 Assert.AreEqual(DesignFault.None, second.Result.Fault);
-                Assert.AreEqual("Two", ShipFile.Find(path, catalog).Name);
+                Assert.AreEqual(("Before", most - 2), Stored(path));
                 Assert.IsFalse(delete.IsCompleted);
 
                 LogAssert.Expect(LogType.Warning, new Regex("Could not delete the draft"));
                 gates[2].SetResult(true);
                 yield return Within(4, () => delete.IsCompleted);
                 Assert.AreEqual(DesignFault.Changed, delete.Result.Fault);
-                Assert.AreEqual("Two", ShipFile.Find(path, catalog).Name, "A delete may not remove the design that took its place.");
+                Assert.AreEqual(("Before", most - 2), Stored(path), "A delete may not remove the design that took its place.");
                 Assert.IsFalse(last.IsCompleted);
 
                 LogAssert.Expect(LogType.Warning, new Regex("Could not save the draft"));
@@ -159,7 +161,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return Within(4, () => last.IsCompleted);
                 Assert.AreEqual(DesignFault.WriteFailed, last.Result.Fault);
                 Assert.IsFalse(DesignWrites.Pending);
-                Assert.AreEqual("Two", ShipFile.Find(path, catalog).Name);
+                Assert.AreEqual(("Before", most - 2), Stored(path));
             }
             finally
             {

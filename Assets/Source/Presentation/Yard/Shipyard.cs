@@ -447,6 +447,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private void ShowDraft()
         {
+            FollowName();
             _hud.Show(_draft, _inspection, _selected, Counted, _holding, Placing);
         }
 

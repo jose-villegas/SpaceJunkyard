@@ -133,6 +133,7 @@ namespace SpaceJunkyard.World.Ships
             return Store(path, ship, ship.Name, null, propose);
         }
 
+        // The name in the file stays, whatever the bench calls the ship. Only Rename changes it, perhaps just before this.
         internal DesignResult Save(string path, ShipBlueprint ship, bool propose = false, ShipFile confirmed = null)
         {
             var current = Current(path);
@@ -140,7 +141,7 @@ namespace SpaceJunkyard.World.Ships
             {
                 return Failure(current);
             }
-            return Store(path, ship, ship.Name, confirmed ?? current, propose);
+            return Store(path, ship, current.Name, confirmed ?? current, propose);
         }
 
         internal DesignResult Rename(ShipFile file, string name)

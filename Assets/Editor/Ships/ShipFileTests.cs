@@ -81,6 +81,8 @@ namespace SpaceJunkyard.Tests.Ships
             Assert.AreEqual("Mochi 2", _library.SaveNew(path, ship, propose: true).File.Name);
             ship.Parts.RemoveAt(1);
             Assert.AreEqual("Mochi 2", _library.Save(path, ship, propose: true).File.Name);
+            ship.Name = "Another";
+            Assert.AreEqual("Mochi 2", _library.Save(path, ship, propose: true).File.Name, "Only Rename changes it");
         }
 
         [Test]

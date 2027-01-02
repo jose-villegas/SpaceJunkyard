@@ -35,6 +35,9 @@ namespace SpaceJunkyard.Presentation.Yard
         private int _listing;
         // A name is being looked up or written. Another tap has to wait for the answer.
         private bool _naming;
+        // The design that the name view was opened for, and which opening it was.
+        private DesignHome _named;
+        private int _nameView;
 
         // Of the design on the bench, or where it would go.
         internal string DraftPath
@@ -93,21 +96,23 @@ namespace SpaceJunkyard.Presentation.Yard
             // The player may have gone on while many designs were read.
             if (this != null && !Closed && _draft.Home == home && home.Path == null && !_hud.Naming && !_hud.ListingDesigns)
             {
-                _hud.EditName(NameView.First, name);
-                await KnowNames();
+                await ShowNames(NameView.First, name);
             }
         }
 
         private async void EditName()
         {
             LetGo();
-            _hud.EditName(_draft.Home.Path != null ? NameView.Saved : NameView.Draft, _draft.Blueprint.Name);
-            await KnowNames();
+            await ShowNames(_draft.Home.Path != null ? NameView.Saved : NameView.Draft, _draft.Blueprint.Name);
         }
 
-        // So that the buttons can show what the typed name allows. The tap reads the files again.
-        private async Task KnowNames()
+        // The buttons show what the typed name allows, at first without the other designs. The tap reads the files again.
+        private async Task ShowNames(string mode, string name)
         {
+            _named = _draft.Home;
+            _nameView++;
+            _hud.EditName(mode, name);
+            _hud.KnowNames(typed => UseOf(null, typed));
             var files = await Files();
             if (this != null && files != null && _hud.Naming)
             {
@@ -115,24 +120,57 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
+        private bool Shows(int view) => _nameView == view && _hud.Naming;
+
+        // The name view goes with its design, and has other answers once that gets a file or loses it.
+        private void FollowName()
+        {
+            if (!_hud.Naming)
+            {
+                return;
+            }
+            if (_draft.Home != _named)
+            {
+                _hud.CloseName();
+            }
+            else
+            {
+                _hud.FollowName(_draft.Home.Path != null);
+            }
+        }
+
+        // Before the files are read, null stands for them.
         private NameUse UseOf(List<DesignEntry> files, string typed)
         {
             if (DesignLibrary.Normalize(typed, out var name) != DesignFault.None)
             {
-                return NameUse.Free;
+                return NameUse.Wrong;
             }
-            return DesignLibrary.IsBuiltIn(name) ? NameUse.BuiltIn
-                : DesignLibrary.Find(files, name) is { } target && target.Path != _draft.Home.Path ? NameUse.Design : NameUse.Free;
+            if (DesignLibrary.IsBuiltIn(name))
+            {
+                return name == _draft.Blueprint.Name ? NameUse.Kept : NameUse.BuiltIn;
+            }
+            return files != null && DesignLibrary.Find(files, name) is { } target && target.Path != _draft.Home.Path
+                ? NameUse.Design : NameUse.Free;
         }
 
-        private async void TakeName(NameAct act, string typed)
+        private void TakeName(NameAct act, string typed)
         {
-            if (_naming || Closed)
+            if (_hud.Naming)
+            {
+                TakeName(act, typed, _nameView, _draft.Home);
+            }
+        }
+
+        // What was tapped is about that design, even if it has to wait.
+        private async void TakeName(NameAct act, string typed, int view, DesignHome home)
+        {
+            if (_naming || Closed || _draft.Home != home)
             {
                 return;
             }
             LetGo();
-            if (act == NameAct.Save && WaitsForTaps(() => TakeName(act, typed)))
+            if (act == NameAct.Save && WaitsForTaps(() => TakeName(act, typed, view, home)))
             {
                 return;
             }
@@ -146,7 +184,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 NameDraft(name);
                 return;
             }
-            await Guard(() => act == NameAct.Rename ? Rename(name) : SaveAs(name));
+            await Guard(() => act == NameAct.Rename ? Rename(name, view, home) : SaveAs(name, view, home));
         }
 
         private async Task Guard(Func<Task> work)
@@ -179,9 +217,8 @@ namespace SpaceJunkyard.Presentation.Yard
         }
 
         // Only the name in the file. What changed on the bench still needs Save.
-        private async Task Rename(string name)
+        private async Task Rename(string name, int view, DesignHome home)
         {
-            var home = _draft.Home;
             var files = await Files();
             if (this == null || files == null)
             {
@@ -190,7 +227,10 @@ namespace SpaceJunkyard.Presentation.Yard
             var target = DesignLibrary.Find(files, name);
             if (DesignLibrary.IsBuiltIn(name) || target != null && target.Path != home.Path)
             {
-                _hud.RefuseName(target == null ? NameBuiltIn : NameUsed);
+                if (Shows(view))
+                {
+                    _hud.RefuseName(target == null ? NameBuiltIn : NameUsed);
+                }
                 return;
             }
             if (files.Find(file => file.Path == home.Path) is not { } entry)
@@ -207,24 +247,39 @@ namespace SpaceJunkyard.Presentation.Yard
                 }
                 Keep(home, home.Path, name);
             }
-            _hud.CloseName();
+            CloseName(view);
         }
 
-        private async Task SaveAs(string name)
+        // Not one that was opened anew meanwhile.
+        private void CloseName(int view)
+        {
+            if (Shows(view))
+            {
+                _hud.CloseName();
+            }
+        }
+
+        private async Task SaveAs(string name, int view, DesignHome home)
         {
             var files = await Files();
-            if (this == null || files == null)
+            if (this == null || files == null || _draft.Home != home)
             {
                 return;
             }
             var target = DesignLibrary.Find(files, name);
-            if (DesignLibrary.IsBuiltIn(name))
+            var builtIn = DesignLibrary.IsBuiltIn(name);
+            if (target == null && !builtIn)
+            {
+                await Write(name, null, view);
+            }
+            else if (!Shows(view))
+            {
+                // The player went back, so there is nobody left to ask.
+                return;
+            }
+            else if (builtIn)
             {
                 _hud.RefuseName(NameBuiltIn);
-            }
-            else if (target == null)
-            {
-                await Write(name, null);
             }
             else if (target.Path == _draft.Home.Path)
             {
@@ -232,11 +287,11 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             else
             {
-                AskReplace(target);
+                AskReplace(target, view);
             }
         }
 
-        private void AskReplace(DesignEntry target)
+        private void AskReplace(DesignEntry target, int view)
         {
             var file = target.Inspect();
             Ask(NameView.SaveButton, text => new QuestionText
@@ -248,11 +303,11 @@ namespace SpaceJunkyard.Presentation.Yard
                 Name = target.Name,
                 Role = ButtonRole.Take,
                 Sign = Question.Disk
-            }, () => _ = Guard(() => Write(target.Name, file)));
+            }, () => _ = Guard(() => Write(target.Name, file, view)));
         }
 
         // The whole bench, into a new file or over another design. The file it came from stays as it was last saved.
-        private async Task Write(string name, ShipFile target)
+        private async Task Write(string name, ShipFile target, int view)
         {
             var (library, old, ship) = (Library, _draft.Home, Copy(_draft.Blueprint));
             ship.Name = name;
@@ -264,6 +319,7 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 return;
             }
+            CloseName(view);
             _newPath = library.NewPath();
             var home = old.Path == null ? old : new DesignHome(name);
             if (_draft.Home == old)
@@ -271,7 +327,6 @@ namespace SpaceJunkyard.Presentation.Yard
                 _draft.Settle(home);
             }
             Keep(home, path, result.Ship.Name);
-            _hud.CloseName();
         }
 
         private void Keep(DesignHome home, string path, string name)
@@ -290,6 +345,7 @@ namespace SpaceJunkyard.Presentation.Yard
             if (_homes.Remove(path, out var home))
             {
                 home.Forget();
+                FollowName();
             }
         }
 
