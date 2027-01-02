@@ -43,8 +43,8 @@ namespace SpaceJunkyard.World.Garbage
                 }
                 ref var cargo = ref SystemAPI.GetComponentRW<ShipCargo>(ship).ValueRW;
                 var reach = StationBerth.Reach(state.EntityManager, ship);
-                TakeOrder(ref state, ship, ref order, ref request.ValueRW, cargo, fuel.ValueRO, flight.ValueRO.Committed,
-                    reach, clock.ElapsedTime);
+                TakeOrder(ref state, ship, ref order, ref request.ValueRW, cargo, fuel.ValueRO, flight.ValueRO,
+                    clock.ElapsedTime);
                 // Short of energy for both burns, a ship keeps its order and leaves once it has charged.
                 if (order.Phase == CollectionPhase.Searching && energy.ValueRO.CanDepart)
                 {
@@ -60,19 +60,30 @@ namespace SpaceJunkyard.World.Garbage
         }
 
         private void TakeOrder(ref SystemState state, Entity ship, ref Collector order, ref CollectRequest request,
-            in ShipCargo cargo, in ShipFuel fuel, bool committed, float reach, double now)
+            in ShipCargo cargo, in ShipFuel fuel, in OrbitTransfer flight, double now)
         {
             var grounded = SystemAPI.HasComponent<Grounded>(ship);
             if (grounded)
             {
-                // It takes no orders. It still goes to a habitat, the only place that can refit it.
-                request = StationBerth.Waiting(state.EntityManager, ship, reach)
-                    ? default
-                    : new CollectRequest { Pending = true, Action = OrderAction.Sell };
+                var habitat = order.Phase == CollectionPhase.Idle
+                    ? StationBerth.At(state.EntityManager, ship, flight).Habitat
+                    : Entity.Null;
+                if (habitat != Entity.Null)
+                {
+                    // Already at the buyer: no trip or free-berth search is needed.
+                    request = default;
+                    if (cargo.Count > 0)
+                    {
+                        order.Begin(OrderAction.Sell, habitat);
+                        order.Phase = CollectionPhase.FlyingToBuyer;
+                    }
+                    return;
+                }
+                request = new CollectRequest { Pending = true, Action = OrderAction.Sell };
             }
             // Only a loaded game has an idle ship in flight: the place it was bound for is gone since an update. Once
             // ignited, both burns are committed, so an order waits until it arrives.
-            if (order.Phase == CollectionPhase.Idle && committed)
+            if (order.Phase == CollectionPhase.Idle && flight.Committed)
             {
                 return;
             }

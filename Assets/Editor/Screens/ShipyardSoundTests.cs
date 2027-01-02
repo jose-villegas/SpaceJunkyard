@@ -716,8 +716,14 @@ namespace SpaceJunkyard.Tests.Screens
                 !World.GetComponentData<OrbitTransfer>(ship).Burning);
         }
 
-        private static IEnumerator SetCharge(Entity ship, double level)
+        private static IEnumerator SetCharge(Entity ship, double level, bool? working = null)
         {
+            if (working is { } hasWork)
+            {
+                var order = World.GetComponentData<Collector>(ship);
+                order.Phase = hasWork ? CollectionPhase.WaitingForBurn : CollectionPhase.Idle;
+                World.SetComponentData(ship, order);
+            }
             var energy = World.GetComponentData<ShipEnergy>(ship);
             energy.Remaining = energy.Capacity * level;
             World.SetComponentData(ship, energy);

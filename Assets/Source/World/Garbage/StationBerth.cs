@@ -23,14 +23,39 @@ namespace SpaceJunkyard.World.Garbage
 
         // A refit can change the ship's size. It waits on in the berth for its new size, which the paused flight never
         // shows it moving to. Only for a ship that waits in its berth now.
-        internal static void Moor(EntityManager manager, Entity ship)
+        internal static void Moor(EntityManager manager, Entity ship, Entity? habitat = null)
         {
-            var buyer = manager.GetComponentData<Collector>(ship).LastSale.Buyer;
+            var buyer = habitat ?? manager.GetComponentData<Collector>(ship).LastSale.Buyer;
             if (TryBuyer(manager, buyer, Reach(manager, ship), out var berth, out _) &&
                 !InFormation(manager.GetComponentData<Orbiter>(ship), berth))
             {
                 manager.SetComponentData(ship, berth);
             }
+        }
+
+        internal static (Entity Habitat, bool Docked) At(EntityManager manager, Entity ship, in OrbitTransfer flight)
+        {
+            if (flight.Remaining > 0 || !InOrbit(manager, ship))
+            {
+                return default;
+            }
+            var body = manager.GetComponentData<OrbiterPoint>(ship).Body;
+            if (!manager.HasBuffer<OrbitalAreaBufferEntry>(body))
+            {
+                return default;
+            }
+            var orbit = manager.GetComponentData<Orbiter>(ship);
+            var reach = Reach(manager, ship);
+            var depot = false;
+            foreach (var area in manager.GetBuffer<OrbitalAreaBufferEntry>(body, true))
+            {
+                if (TryBuyer(manager, area.Entity, reach, out var berth, out _) && InFormation(orbit, berth))
+                {
+                    return (area.Entity, true);
+                }
+                depot |= TryDepot(manager, area.Entity, reach, out berth, out _) && InFormation(orbit, berth);
+            }
+            return (Entity.Null, depot);
         }
 
         // Ships without a design are the size of the ships of old.

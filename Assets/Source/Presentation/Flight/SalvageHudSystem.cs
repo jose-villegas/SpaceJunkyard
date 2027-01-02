@@ -44,7 +44,6 @@ namespace SpaceJunkyard.Presentation.Flight
         // Every ship that was short of energy when last looked at.
         private readonly HashSet<Entity> _short = new();
         private ShipName _name;
-        private bool _designed;
         private bool _yardOpen;
         private float _viewScale = 1;
         private Entity _purchase;
@@ -83,8 +82,9 @@ namespace SpaceJunkyard.Presentation.Flight
         internal ShipCargo Cargo { get; private set; }
         // At its pocket it takes other orders all the same.
         internal bool Busy => Phase != CollectionPhase.Idle || _orders.Collect == OrderBlock.Busy;
-        // Waiting in a habitat's berth with a design it can change.
-        internal bool AtYard => Berthed && _designed;
+        internal (Entity Habitat, bool Docked) Berth { get; private set; }
+        internal (bool Selling, bool Preparing) Work { get; private set; }
+        internal bool NeedsRefit { get; private set; }
         internal bool Berthed { get; private set; }
         internal CargoSale Sale { get; private set; }
         // A refit is done with the sale that came before it.
@@ -166,6 +166,7 @@ namespace SpaceJunkyard.Presentation.Flight
                     Trip.Update(default);
                     Phase = default;
                     Flight = default;
+                    Berth = default;
                     ShipRadius = 0;
                     Reach = 0;
                     SelectionChanged?.Invoke();
@@ -242,15 +243,16 @@ namespace SpaceJunkyard.Presentation.Flight
             Flight = ShipFlight.Of(flight, battery);
             UpdateMeters(entity, range > 0, ship.Phase, battery, flight);
             var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
+            Berth = StationBerth.At(EntityManager, entity, flight);
+            var business = ReadBusiness(entity, ship, battery, cargo, flight);
             var orders = ReadOrders(entity);
             Destination = ship.Target;
             SystemAPI.TryGetComponent<ShipName>(entity, out var name);
             if (entity != Selected || ship.Phase != Phase || cargo.Count != Cargo.Count ||
-                cargo.Capacity != Cargo.Capacity || _orders != orders || ReadBusiness(entity, ship) || name.Value != _name.Value)
+                cargo.Capacity != Cargo.Capacity || _orders != orders || business || name.Value != _name.Value)
             {
                 _name = name;
                 SelectedName = name.Value.ToString();
-                ReadBusiness(entity, ship);
                 Selected = entity;
                 Cargo = cargo;
                 Phase = ship.Phase;
@@ -337,17 +339,18 @@ namespace SpaceJunkyard.Presentation.Flight
             Ignition = flight.BurnDeltaV;
         }
 
-        // Sales and refits. Returns true if either is news.
-        private bool ReadBusiness(Entity entity, in Collector ship)
+        // Sales, refits and work at a stop. Returns true when the sale or refit changes.
+        private bool ReadBusiness(Entity entity, in Collector ship, in ShipEnergy battery = default,
+            in ShipCargo cargo = default, in OrbitTransfer flight = default)
         {
+            NeedsRefit = Berth.Habitat != Entity.Null && SystemAPI.HasComponent<Grounded>(entity);
+            Work = (ship.Target != Entity.Null && ship.Target == Berth.Habitat && cargo.Count > 0,
+                flight.Remaining <= 0 && ship.Target != Entity.Null && battery.OpenSeconds > 0 && battery.Powered && !battery.Recovering);
             SystemAPI.TryGetComponent<LastRefit>(entity, out var refit);
-            var designed = SystemAPI.HasComponent<ShipDesign>(entity);
-            var changed = ship.LastSale.Number != Sale.Number || ship.Berthed != Berthed || designed != _designed ||
-                refit.Sale != _refit.Sale;
+            var changed = ship.LastSale.Number != Sale.Number || ship.Berthed != Berthed || refit.Sale != _refit.Sale;
             Sale = ship.LastSale;
             Berthed = ship.Berthed;
             _refit = refit;
-            _designed = designed;
             return changed;
         }
 

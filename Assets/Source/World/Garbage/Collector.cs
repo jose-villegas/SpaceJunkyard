@@ -138,7 +138,10 @@ namespace SpaceJunkyard.World.Garbage
         HoldFull,
         TankFull,
         // It cannot fly until it is rebuilt.
-        Unfit
+        Unfit,
+        NeedHabitat,
+        HoldNotEmpty,
+        NoDesign
     }
 
     public struct CollectRequest : IComponentData

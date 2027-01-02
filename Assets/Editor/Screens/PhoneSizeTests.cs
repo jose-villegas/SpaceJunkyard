@@ -319,7 +319,7 @@ namespace SpaceJunkyard.Tests.Screens
             var settings = commands.panelSettings;
             _flight = _root;
             HoldBattery(tracker.TrackedEntity);
-            yield return SetCharge(tracker.TrackedEntity, 0);
+            yield return SetCharge(tracker.TrackedEntity, 0, working: true);
             yield return Within(5, () => Shown(MessageIcon) && MessageCount == "1");
             SpaceJunkyardTests.Submit(MessageIcon);
             yield return Within(5, () => Lines().Count == 1);
@@ -403,7 +403,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return SetCells(ship, 5);
 
                 // A flat battery, as after a long eclipse.
-                yield return SetCharge(ship, 0);
+                yield return SetCharge(ship, 0, working: true);
                 yield return CheckSlimFlight("hud.noEnergy", resources, camera, tracker, () => checks++);
 
                 // An order given with too little for both burns.

@@ -39,13 +39,34 @@ namespace SpaceJunkyard.World.Ships
             }
         }
 
-        // Only a paid-off ship that still waits in the buyer's berth, never one with an order to finish.
         internal static bool Admits(EntityManager manager, Entity ship)
         {
-            return manager.Exists(ship) && manager.IsEnabled(ship) && manager.HasComponent<ShipDesign>(ship) &&
-                StationBerth.Waiting(manager, ship) &&
-                manager.GetComponentData<ShipEnergy>(ship).Powered &&
-                !manager.GetComponentData<CollectRequest>(ship).Pending;
+            return manager.HasComponent<Collector>(ship) && manager.IsEnabled(ship) &&
+                Block(manager, ship, StationBerth.At(manager, ship, manager.GetComponentData<OrbitTransfer>(ship)).Habitat) == OrderBlock.None;
+        }
+
+        internal static OrderBlock Block(EntityManager manager, Entity ship, Entity habitat)
+        {
+            var flight = manager.GetComponentData<OrbitTransfer>(ship);
+            var powered = manager.GetComponentData<ShipEnergy>(ship).Powered;
+            if (flight.StoppedByBattery(powered))
+            {
+                return OrderBlock.NoEnergy;
+            }
+            if (!powered || flight.Remaining > 0 || manager.GetComponentData<Collector>(ship).Phase != CollectionPhase.Idle ||
+                manager.GetComponentData<CollectRequest>(ship).Pending)
+            {
+                return OrderBlock.Busy;
+            }
+            if (habitat == Entity.Null)
+            {
+                return OrderBlock.NeedHabitat;
+            }
+            if (manager.GetComponentData<ShipCargo>(ship).Count != 0)
+            {
+                return OrderBlock.HoldNotEmpty;
+            }
+            return manager.HasComponent<ShipDesign>(ship) ? OrderBlock.None : OrderBlock.NoDesign;
         }
     }
 
@@ -82,11 +103,12 @@ namespace SpaceJunkyard.World.Ships
 
         internal readonly void Fit(EntityManager manager, Entity request)
         {
+            var habitat = StationBerth.At(manager, Ship, manager.GetComponentData<OrbitTransfer>(Ship)).Habitat;
             manager.AddComponentData(Ship, new LastRefit { Sale = manager.GetComponentData<Collector>(Ship).LastSale.Number });
             manager.SetComponentData(Ship, Name);
             Specs.Refit(manager, Ship);
             ShipDesign.Copy(manager, request, Ship);
-            StationBerth.Moor(manager, Ship);
+            StationBerth.Moor(manager, Ship, habitat);
         }
     }
 
