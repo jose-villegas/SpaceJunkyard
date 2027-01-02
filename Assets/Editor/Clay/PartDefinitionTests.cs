@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation.Clay;
 using SpaceJunkyard.Presentation.Editor;
+using SpaceJunkyard.Tests.Ships;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.Build;
@@ -300,6 +301,50 @@ namespace SpaceJunkyard.Tests.Clay
         public void NoPartWearsThePaintOfAnother()
         {
             Assert.That(PartSheet.Ids().Select(ClayBrushes.Paint), Is.Unique);
+        }
+
+        // The hollows are calmer there. Small faces and round parts keep all of them.
+        [TestCase("hull.command", 0, 1, 0)]
+        [TestCase("hold.large", 1, 1, 1)]
+        [TestCase("hold.standard", 0, 0, 0)]
+        [TestCase("collector.scoop", 0, 0, 0)]
+        [TestCase("frame.beam", 0, 0, 0)]
+        [TestCase("drive.booster", 0, 0, 0)]
+        [TestCase("tank.standard", 0, 0, 0)]
+        [TestCase("solar.wing", 0, 0, 0)]
+        public void OnlyLargeFlatFacesAreCalm(string id, float x, float y, float z)
+        {
+            Assert.IsTrue(PartLibrary.TryFind(id, out var place));
+            Assert.AreEqual(new float3(x, y, z), ClayBrushes.LargeFaces(PartTable.Row(place)));
+        }
+
+        // The hull is no piece, so the shader has its faces typed in.
+        [Test]
+        public void TheShaderKnowsTheLargeFacesOfTheHull()
+        {
+            var faces = ClayBrushes.LargeFaces(PartTable.Row(PartTable.Hull));
+            StringAssert.Contains($"HullFaces = float3({faces.x}, {faces.y}, {faces.z});", File.ReadAllText("Assets/Art/Clay/PressedClay.shader"));
+        }
+
+        [Test]
+        public void EachPieceTellsTheShaderItsLargeFaces()
+        {
+            var field = ShipClay.Build(ShipBlueprintTests.Mochi("hold.large"));
+            var brushes = ClayBrushes.Create();
+            try
+            {
+                ClayBrushes.Write(brushes, field);
+                var texels = brushes.GetPixelData<float4>(0);
+                for (var i = 0; i < field.Pieces.Length; i++)
+                {
+                    ref readonly var part = ref PartTable.Row(field.Pieces[i].Part);
+                    Assert.AreEqual(new float4(part.Paint, ClayBrushes.LargeFaces(part)), texels[2 * ClayField.MaxPieces + i], $"Piece {i}");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(brushes);
+            }
         }
 
         // Six melts on one spot swell far more than a quarter of one of them.
