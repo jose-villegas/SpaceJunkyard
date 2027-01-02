@@ -89,6 +89,8 @@ From a pocket to a habitat with a full hold takes 27 to 59 minutes of game time 
 
 ## Energy
 
+An idle ship at a habitat or fuel depot berth reads **Docked**. Elsewhere it reads **In orbit** unless its hold is full. A refit needs a habitat berth and an empty hold; no prior sale is required.
+
 `ShipEnergy` holds the battery and how far the wings are open. `SolarEnergySystem` finds light and shadow within a step.
 
 | | Mochi |

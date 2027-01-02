@@ -22,6 +22,7 @@ namespace SpaceJunkyard.Presentation.Flight
         internal const string OutOfEnergy = "kind-energy";
         private const string HoldFull = "hud.full";
         private const string Idle = "hud.idle";
+        private const string Docked = "hud.docked";
         [SerializeField] private UIDocument _resources;
         [SerializeField, Tooltip("Switched off while the yard covers the flight.")] private GameObject[] _view;
         [SerializeField] private Camera _camera;
@@ -417,7 +418,8 @@ namespace SpaceJunkyard.Presentation.Flight
             var phase = _bridge.Phase;
             var empty = flight.StoppedByBattery(_bridge.Powered);
             _doing = (phase, flight.Remaining > 0, empty);
-            var message = Activity(orbit.Radius != 0, empty, _bridge.LowBattery, flight.Remaining > 0, _bridge.Cargo.Full, phase);
+            var message = Activity(orbit.Radius != 0, empty, _bridge.LowBattery, flight.Remaining > 0, _bridge.Cargo.Full, phase,
+                _bridge.Berth.Docked);
             if (message != _message || _place != _bridge.Destination)
             {
                 (_message, _place) = (message, _bridge.Destination);
@@ -468,7 +470,8 @@ namespace SpaceJunkyard.Presentation.Flight
             };
         }
 
-        internal static string Activity(bool ship, bool empty, bool lowBattery, bool flying, bool full, CollectionPhase phase)
+        internal static string Activity(bool ship, bool empty, bool lowBattery, bool flying, bool full, CollectionPhase phase,
+            bool docked = false)
         {
             if (!ship)
             {
@@ -482,7 +485,7 @@ namespace SpaceJunkyard.Presentation.Flight
             {
                 return "hud.lowBattery";
             }
-            return FleetShip.Work(phase, flying).Word ?? (full ? HoldFull : Idle);
+            return FleetShip.Work(phase, flying).Word ?? (docked ? Docked : full ? HoldFull : Idle);
         }
     }
 }

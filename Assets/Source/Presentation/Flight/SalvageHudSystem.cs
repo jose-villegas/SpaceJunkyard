@@ -44,7 +44,6 @@ namespace SpaceJunkyard.Presentation.Flight
         // Every ship that was short of energy when last looked at.
         private readonly HashSet<Entity> _short = new();
         private ShipName _name;
-        private bool _designed;
         private bool _yardOpen;
         private float _viewScale = 1;
         private Entity _purchase;
@@ -83,8 +82,7 @@ namespace SpaceJunkyard.Presentation.Flight
         internal ShipCargo Cargo { get; private set; }
         // At its pocket it takes other orders all the same.
         internal bool Busy => Phase != CollectionPhase.Idle || _orders.Collect == OrderBlock.Busy;
-        // Waiting in a habitat's berth with a design it can change.
-        internal bool AtYard => Berthed && _designed;
+        internal (Entity Habitat, bool Docked) Berth { get; private set; }
         internal bool Berthed { get; private set; }
         internal CargoSale Sale { get; private set; }
         // A refit is done with the sale that came before it.
@@ -166,6 +164,7 @@ namespace SpaceJunkyard.Presentation.Flight
                     Trip.Update(default);
                     Phase = default;
                     Flight = default;
+                    Berth = default;
                     ShipRadius = 0;
                     Reach = 0;
                     SelectionChanged?.Invoke();
@@ -242,6 +241,7 @@ namespace SpaceJunkyard.Presentation.Flight
             Flight = ShipFlight.Of(flight, battery);
             UpdateMeters(entity, range > 0, ship.Phase, battery, flight);
             var cargo = SystemAPI.GetComponent<ShipCargo>(entity);
+            Berth = StationBerth.At(EntityManager, entity, flight);
             var orders = ReadOrders(entity);
             Destination = ship.Target;
             SystemAPI.TryGetComponent<ShipName>(entity, out var name);
@@ -341,13 +341,10 @@ namespace SpaceJunkyard.Presentation.Flight
         private bool ReadBusiness(Entity entity, in Collector ship)
         {
             SystemAPI.TryGetComponent<LastRefit>(entity, out var refit);
-            var designed = SystemAPI.HasComponent<ShipDesign>(entity);
-            var changed = ship.LastSale.Number != Sale.Number || ship.Berthed != Berthed || designed != _designed ||
-                refit.Sale != _refit.Sale;
+            var changed = ship.LastSale.Number != Sale.Number || ship.Berthed != Berthed || refit.Sale != _refit.Sale;
             Sale = ship.LastSale;
             Berthed = ship.Berthed;
             _refit = refit;
-            _designed = designed;
             return changed;
         }
 
