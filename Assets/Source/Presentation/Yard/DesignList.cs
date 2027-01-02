@@ -11,8 +11,8 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation.Yard
 {
-    // The designs Open lists over the figures: Mochi first, built in, then the player's own. If that one does not open, it is
-    // grey, says why, and can only be deleted.
+    // Open lists built-in Mochi first, then the player's own design with its bin. A broken design is grey and says why;
+    // a file in use keeps its open button and has no bin.
     internal sealed class DesignList
     {
         private static readonly Dictionary<ShipFault, string> Reasons = new()
@@ -72,15 +72,18 @@ namespace SpaceJunkyard.Presentation.Yard
         }
 
         // Shown again while it is open, after the file is gone, it stays where it is.
-        internal void Show(string mochi, ShipFile file)
+        internal void Show(string mochi, ShipFile file, bool returnFocus)
         {
             _mochi.text = mochi;
             _file = file;
             Fill();
             if (IsOpen)
             {
-                // Once the new rows have a place to scroll to.
-                _choices.schedule.Execute(Focus);
+                if (returnFocus)
+                {
+                    // Once the new rows have a place to scroll to.
+                    _choices.schedule.Execute(Focus);
+                }
                 return;
             }
             _design.AddToClassList("choosing");

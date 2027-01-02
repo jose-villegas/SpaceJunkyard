@@ -146,7 +146,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("open");
                 yield return null;
                 yield return null;
-                Assert.AreEqual(new[] { "design-mochi", "design-saved", "designs-cancel" }, Choices(list), "Mochi first");
+                Assert.AreEqual(new[] { "design-mochi", "design-saved", "design-saved-delete", "designs-cancel" }, Choices(list), "Mochi first");
                 Assert.AreEqual("Mochi", _root.Q<Label>("design-mochi-name").text);
                 Assert.AreEqual("Kumo", _root.Q<Label>("design-saved-name").text);
                 Assert.Less(_root.Q("design-mochi").worldBound.yMax, _root.Q("design-saved").worldBound.yMin);
@@ -310,7 +310,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return null;
                 Assert.Less(_root.Q("design").layout.height, 200, "The room the smallest phone has");
                 var list = _root.Q("designs");
-                Assert.AreEqual(new[] { "design-mochi", "design-saved", "designs-close" },
+                Assert.AreEqual(new[] { "design-mochi", "design-saved", "design-saved-delete", "designs-close" },
                     list.Query<Button>().Where(item => Displayed(item)).ToList().Select(item => item.name).ToArray());
                 foreach (var name in new[] { "design-mochi", "design-saved", "designs-close", "design-saved", "design-mochi" })
                 {
@@ -404,7 +404,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), "The list stayed open");
             Assert.IsEmpty(reached, "Keys reached what the list covers");
             CollectionAssert.AreEqual(saved, File.ReadAllBytes(_yard.DraftPath), "The saved design");
-            CollectionAssert.IsSubsetOf(new[] { "design-mochi", "design-saved", "designs-cancel", "launch" }, visited);
+            CollectionAssert.IsSubsetOf(new[] { "design-mochi", "design-saved", "design-saved-delete", "designs-cancel", "launch" }, visited);
 
             foreach (var way in new[] { "design-mochi", "design-saved", "designs-cancel", "Escape" })
             {

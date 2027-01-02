@@ -777,6 +777,7 @@ Button.glyph {
     flex-grow: 1;
     flex-shrink: 1;
     flex-basis: 0;
+    min-width: 0;
     -unity-text-align: middle-left;
 }
 .design-time {
@@ -982,6 +983,7 @@ Button.glyph {
 .compact .design-row {
     height: 48px;
     margin-bottom: 6px;
+    padding-left: 10px;
 }
 .compact .design-name {
     font-size: 17px;
