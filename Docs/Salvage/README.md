@@ -87,9 +87,11 @@ From a pocket to a habitat with a full hold takes 27 to 59 minutes of game time 
 - **The stages count up along a trip.** A long step can skip some, and whoever shows them compares the last one seen with the new one.
 - **The compass, burn labels, map and exhaust read this.** The compass allows for rounding at ignition; the effects use the exact burn window. `TripPrediction` also checks that the destination is still there and can draw a route preview without changing the live ship's stage.
 
-## Energy
-
 An idle ship at a habitat or fuel depot berth reads **Docked**. Elsewhere it reads **In orbit** unless its hold is full. A refit needs a habitat berth and an empty hold; no prior sale is required.
+
+**Selling** means a ship is at the buyer's berth with cargo to sell. **Preparing** means its wings are folding before work, not before a burn. A ship that cannot fly reads **Needs refit** at a habitat berth, ahead of **Docked**.
+
+## Energy
 
 `ShipEnergy` holds the battery and how far the wings are open. `SolarEnergySystem` finds light and shadow within a step.
 

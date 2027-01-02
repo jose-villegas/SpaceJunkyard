@@ -78,7 +78,7 @@ namespace SpaceJunkyard.Presentation.Flight
 
         private bool SaysBusy()
         {
-            return StateLine() is { } word && word == FleetShip.Work(_doing.Phase, _doing.Flying).Word;
+            return StateLine() is { } word && word == FleetShip.Work(_doing.Phase, _doing.Flying, _bridge.Work).Word;
         }
 
         private void BeatStatus(FlightRefusal reason)
