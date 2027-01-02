@@ -9,6 +9,7 @@ using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.UI.Messages;
 using SpaceJunkyard.Presentation.Yard.Checks;
 using SpaceJunkyard.World.Ships;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -17,6 +18,8 @@ namespace SpaceJunkyard.Presentation.Yard
     internal sealed partial class ShipyardHud : IDisposable
     {
         private const long NameShown = 1600;
+        internal const string NameButton = "name-edit";
+        private const string OpenTitle = "yard.open";
         private const string UndoButton = "undo";
         private const string ResetButton = "reset";
         internal const string RemoveButton = "remove";
@@ -45,7 +48,7 @@ namespace SpaceJunkyard.Presentation.Yard
         // Icons with no words of their own, named on hover, focus and a long press.
         private static readonly Dictionary<string, string> Glyphs = new()
         {
-            [JoinButton] = "yard.blend", [RemoveButton] = "yard.remove", [UndoButton] = "yard.undo", [ResetButton] = "yard.reset", ["open"] = "yard.open",
+            [JoinButton] = "yard.blend", [RemoveButton] = "yard.remove", [UndoButton] = "yard.undo", [ResetButton] = "yard.reset", ["open"] = OpenTitle,
             ["save"] = "yard.save", ["sculpt"] = "yard.sculpt"
         };
         // The icons of the panels.
@@ -61,7 +64,7 @@ namespace SpaceJunkyard.Presentation.Yard
             ["energy-row"] = "hud.energy", ["charge-row"] = "hud.sunlight", ["burn-row"] = "yard.burn", ["weight-row"] = "yard.weight",
             ["collect-row"] = "hud.collect"
         };
-        private static readonly string[] MoreIcons = { "parts-filter", "parts-count", "designs-close", "design-saved-delete" };
+        private static readonly string[] MoreIcons = { "parts-filter", "parts-count", "designs-close", "design-saved-delete", NameButton };
         // A tap names each of these once ever, and the one for the balance once in each state. Whoever owns the switch for tips
         // has to know them too, so that they begin anew with all others.
         internal static readonly TipEntry[] IconNames = Tools.Concat(Glyphs.Keys).Concat(Toggles.Keys).Concat(MoreIcons).Concat(BalancePictures)
@@ -81,6 +84,8 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly IconDrum _joins;
         private readonly Question _question;
         private readonly TextField _name;
+        private readonly Button _nameNow;
+        private readonly NameView _naming;
         private readonly ScrollView _details;
         private readonly VisualElement _designActions;
         private readonly DesignList _designs;
@@ -150,6 +155,7 @@ namespace SpaceJunkyard.Presentation.Yard
         internal bool TagPlaced => _partLabel.Placed;
         internal bool Compact => _compact;
         internal bool ListingDesigns => _designs.IsOpen;
+        internal bool Naming => _naming.IsOpen;
         // Changes whenever the screen or a panel changes size or place, so the free space needs measuring again.
         internal int Layout { get; private set; }
         internal string DefaultName => _text.Get("yard.name");
@@ -164,7 +170,13 @@ namespace SpaceJunkyard.Presentation.Yard
         internal event Action BalanceAsked;
         internal event Action BalanceModeChanged;
         internal event Action<string, int, Vector2> DraggedOut;
+        // Of a refit, whose name has no file.
         internal event Action<string> Renamed;
+        internal event Action<NameAct, string> Named
+        {
+            add => _naming.Submitted += value;
+            remove => _naming.Submitted -= value;
+        }
         internal event Action<ShipFile> Opened
         {
             add => _designs.Opened += value;
@@ -207,6 +219,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _trayFades = new EdgeFades(_shelf, _shelf, _stock, () => _slid);
             Space.RegisterCallback<GeometryChangedEvent>(_ => Layout++);
             _name = root.Q<TextField>("ship-name");
+            _nameNow = root.Q<Button>(NameButton);
             _details = root.Q<ScrollView>("details");
             _designActions = root.Q("design-actions");
             EdgeFades.Watch(_details);
@@ -251,6 +264,12 @@ namespace SpaceJunkyard.Presentation.Yard
             });
             // The name of an icon that went with it.
             _designs.Closed += HideNames;
+            _naming = new NameView(root, Connect);
+            _naming.Closed += HideNames;
+            var back = root.Q<Button>("designs-close");
+            NameOnRequest(back);
+            Connect(back, () => GoBack(true));
+            NameOnRequest(_nameNow);
             // Back on a phone, and Escape, arrive as either event; whichever comes first closes, and the other finds it closed.
             // They come from the panel's root once a tap on nothing in particular has taken the focus away.
             _keys = root.panel.visualTree;
@@ -262,7 +281,6 @@ namespace SpaceJunkyard.Presentation.Yard
             _left = new NumberDrum(root.Q<Label>("left"));
             _cargo = new NumberDrum(root.Q<Label>("cargo"));
             _flights = new NumberDrum(root.Q<Label>("flights"));
-            _name.RegisterValueChangedCallback(ReadName);
             _thumbnails = PartThumbnails.Load();
             _catalog = catalog;
             foreach (var module in catalog.Modules)
@@ -336,6 +354,11 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             _aboard = _specs = aboard;
             _root.Q("yard").AddToClassList("refit");
+            // There it stands above the figures and is written at once.
+            _details.parent.Insert(0, _name);
+            _name.isDelayed = true;
+            _name.maxLength = FixedString64Bytes.UTF8MaxLengthInBytes;
+            _name.RegisterValueChangedCallback(ReadName);
             Translate(_text);
         }
 
@@ -377,7 +400,7 @@ namespace SpaceJunkyard.Presentation.Yard
         // The field reports a name only once it loses focus.
         internal void CommitName()
         {
-            if (_name.text != _name.value)
+            if (_aboard != null && _name.text != _name.value)
             {
                 Renamed?.Invoke(_name.text);
             }
@@ -410,7 +433,7 @@ namespace SpaceJunkyard.Presentation.Yard
             var places = selected < 0 ? 0 : draft.Blueprint.Places(selected, out gap);
             _alone = places == 1;
             _copies.Show(counted ? places : 0, counted && gap);
-            _name.SetValueWithoutNotify(draft.Blueprint.Name);
+            ShowName(draft.Blueprint.Name);
             Allow(UndoButton, draft.CanUndo || waits);
             Allow(ResetButton, draft.CanReset || waits);
             ShowChosen(draft, selected);
@@ -435,6 +458,15 @@ namespace SpaceJunkyard.Presentation.Yard
                 _keepEnd.ExecuteLater(KeepTime);
             }
             ShowDetails();
+        }
+
+        private void ShowName(string name)
+        {
+            _nameNow.Q<Label>().text = _nameNow.tooltip = name;
+            if (_aboard != null)
+            {
+                _name.SetValueWithoutNotify(name);
+            }
         }
 
         // Updates the verdict on the design.
@@ -495,7 +527,51 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             CloseChoices();
             HideNames();
+            _naming.Close();
+            SayTitle(OpenTitle);
             _designs.Show(mochi, files, returnFocus: !opening && !_question.IsOpen);
+        }
+
+        internal void EditName(string mode, string name)
+        {
+            CloseChoices();
+            HideNames();
+            _designs.Close();
+            _design.Icon.Open();
+            _naming.Show(mode, name);
+            SayTitle(_naming.Title);
+        }
+
+        internal void FollowName(bool saved)
+        {
+            if (_naming.Follow(saved))
+            {
+                SayTitle(_naming.Title);
+            }
+        }
+
+        internal void ProposeName(string name) => _naming.Propose(name);
+
+        internal void KnowNames(Func<string, NameUse> uses) => _naming.Know(uses);
+
+        internal void RefuseName(string key)
+        {
+            _naming.Refuse(key);
+            GameSound.Act(GameSound.Book?.Refuse);
+        }
+
+        internal void CloseName()
+        {
+            if (_naming.IsOpen)
+            {
+                _naming.Close();
+                Space.Focus();
+            }
+        }
+
+        private void SayTitle(string key)
+        {
+            _root.Q<Label>("designs-title").text = _text.Get(key);
         }
 
         // How big the name is, for the yard to find it a place, or nothing yet. A new text is laid out later in the same
@@ -915,11 +991,20 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
-        private bool GoBack()
+        private bool GoBack(bool button = false)
         {
             if (_kinds.IsOpen || _counts.IsOpen)
             {
                 GameSound.Press(() => (_kinds.IsOpen ? _kinds : _counts).Close(true));
+                return true;
+            }
+            if (_naming.IsOpen)
+            {
+                // Back puts the keyboard away first.
+                if (button || !_naming.LeftField && !_naming.Blur())
+                {
+                    GameSound.Press(CloseName);
+                }
                 return true;
             }
             if (_designs.IsOpen)
@@ -1085,6 +1170,10 @@ namespace SpaceJunkyard.Presentation.Yard
             // What it says is over in the other language.
             _toast.Hide();
             _designs.Translate(text);
+            _naming.Translate(text);
+            SayTitle(_naming.IsOpen ? _naming.Title : OpenTitle);
+            _root.Q<Label>("design-built-in").text = text.Get("yard.builtIn");
+            _root.Q("designs-close").tooltip = text.Get("menu.back");
             GameLanguage.ApplyFont(_root, text.Language);
             foreach (var name in new[] { LaunchButton, CancelButton })
             {
@@ -1100,9 +1189,6 @@ namespace SpaceJunkyard.Presentation.Yard
                 _root.Q(name).tooltip = text.Get(key);
             }
             _question.Refresh();
-            _root.Q<Label>("designs-title").text = text.Get("yard.open");
-            _root.Q<Label>("design-built-in").text = text.Get("yard.builtIn");
-            _root.Q<Button>("designs-cancel").text = text.Get("menu.cancel");
             HideNames();
             _root.Q<Label>("included").text = text.Get("yard.included");
             Caption("cost-row", text.Get(_aboard == null ? "yard.cost" : "yard.refitCost"));

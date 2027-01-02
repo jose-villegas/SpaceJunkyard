@@ -94,7 +94,8 @@
             <ui:VisualElement name="design-place" class="place" picking-mode="Ignore">
                 <ui:VisualElement name="design" class="panel fold">
                     <ui:VisualElement class="frame-body" picking-mode="Ignore">
-                        <ui:TextField name="ship-name" is-delayed="true" max-length="61" />
+                        <!-- The name opens its own view. A refit has the field itself here. -->
+                        <ui:Button name="name-edit" class="plain"><ui:Label class="name-now" enable-rich-text="false" picking-mode="Ignore" /><ui:VisualElement class="sign" picking-mode="Ignore" /></ui:Button>
                         <ui:ScrollView name="details" mode="Vertical" horizontal-scroller-visibility="Hidden">
                             <!-- Money, then what the ship hauls, how far it goes and its power: a number first, its words under it. -->
                             <ui:VisualElement class="row pair money">
@@ -180,14 +181,6 @@
                         </ui:VisualElement>
                         <!-- Open: the designs to choose from, in place of the figures while it is open. Mochi first, built in. -->
                         <ui:VisualElement name="designs">
-                            <ui:VisualElement name="designs-head" class="row" picking-mode="Ignore">
-                                <ui:Button name="designs-close" class="plain glyph cell">
-                                    <ui:VisualElement class="cell-face press-face plain" picking-mode="Ignore">
-                                        <ui:VisualElement class="sign" picking-mode="Ignore" />
-                                    </ui:VisualElement>
-                                </ui:Button>
-                                <ui:Label name="designs-title" picking-mode="Ignore" />
-                            </ui:VisualElement>
                             <ui:ScrollView name="choices" mode="Vertical" horizontal-scroller-visibility="Hidden">
                                 <ui:Button name="design-mochi" class="plain design-row">
                                     <ui:Label name="design-mochi-name" class="design-name" picking-mode="Ignore" />
@@ -196,8 +189,28 @@
                                 <!-- The player's own, a row each. -->
                                 <ui:VisualElement name="design-files" />
                             </ui:ScrollView>
-                            <!-- The compact layout uses the arrow in the header instead. -->
-                            <ui:Button name="designs-cancel" class="plain" />
+                        </ui:VisualElement>
+                        <!-- The name, in the same place. -->
+                        <ui:ScrollView name="name-view" mode="Vertical" horizontal-scroller-visibility="Hidden">
+                            <ui:TextField name="ship-name" />
+                            <ui:VisualElement name="name-problem" class="row" picking-mode="Ignore">
+                                <ui:VisualElement class="sign" picking-mode="Ignore" />
+                                <ui:Label name="name-reason" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="name-actions" class="cells" picking-mode="Ignore">
+                                <ui:Button name="name-rename" class="sign-go cell"><ui:VisualElement class="cell-face press-face sign-go" picking-mode="Ignore"><ui:VisualElement class="sign" picking-mode="Ignore" /><ui:Label class="cell-word" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
+                                <ui:Button name="name-save" class="sign-go cell"><ui:VisualElement class="cell-face press-face sign-go" picking-mode="Ignore"><ui:VisualElement class="sign" picking-mode="Ignore" /><ui:Label class="cell-word" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
+                                <ui:Button name="name-keep" class="sign-go cell"><ui:VisualElement class="cell-face press-face sign-go" picking-mode="Ignore"><ui:VisualElement class="sign" picking-mode="Ignore" /><ui:Label class="cell-word" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
+                            </ui:VisualElement>
+                        </ui:ScrollView>
+                        <!-- Over both. -->
+                        <ui:VisualElement name="designs-head" class="row" picking-mode="Ignore">
+                            <ui:Button name="designs-close" class="plain glyph cell">
+                                <ui:VisualElement class="cell-face press-face plain" picking-mode="Ignore">
+                                    <ui:VisualElement class="sign" picking-mode="Ignore" />
+                                </ui:VisualElement>
+                            </ui:Button>
+                            <ui:Label name="designs-title" picking-mode="Ignore" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:Button name="design-toggle" class="choice fold-icon drum">

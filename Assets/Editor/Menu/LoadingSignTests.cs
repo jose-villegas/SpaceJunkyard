@@ -254,7 +254,9 @@ namespace SpaceJunkyard.Tests.Menu
                 var draft = yard.GetComponent<Shipyard>();
                 draft.DraftPath = Path.Combine(designFolder, Path.GetFileName(draft.DraftPath));
                 LoadingSteps.Choose(LoadingStep.Design, LoadingEffect.Never);
-                SpaceJunkyardTests.Submit(yard.GetComponent<UIDocument>().rootVisualElement.Q<Button>("save"));
+                var controls = yard.GetComponent<UIDocument>().rootVisualElement;
+                SpaceJunkyardTests.Submit(controls.Q<Button>("save"));
+                SpaceJunkyardTests.Submit(controls.Q<Button>("name-save"));
                 yield return Until(() => LoadingWork.Saving.Pending > 0 && saving.style.display.value == DisplayStyle.Flex);
                 now = 4.8;
                 yield return Until(() => loading.style.display.value == DisplayStyle.None);

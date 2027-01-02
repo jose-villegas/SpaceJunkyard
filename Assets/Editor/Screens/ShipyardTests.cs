@@ -119,7 +119,7 @@ namespace SpaceJunkyard.Tests.Screens
             AssertSpecs("$950", "$50", "40", "2");
             LoadMochi();
             AssertSpecs("$800", "$200", "24", "3");
-            Assert.AreEqual("Mochi", _root.Q<TextField>("ship-name").value);
+            Assert.AreEqual("Mochi", ShownName());
             Assert.AreEqual(JsonUtility.ToJson(ShipBlueprintTests.Mochi()), JsonUtility.ToJson(_yard.Draft.Blueprint));
         }
 
@@ -216,20 +216,21 @@ namespace SpaceJunkyard.Tests.Screens
             // Nothing saved yet: Open lists only Mochi.
             Press("open");
             Assert.IsNull(_root.Q("design-saved"));
-            Press("designs-cancel");
+            Press("designs-close");
             LoadMochi();
             Tap("hold.large");
             AssertSpecs("$1050", "-$50", "64", "2");
             Assert.AreEqual("$50 over budget", Status());
             Assert.IsTrue(_root.Q("left-row").ClassListContains("over"));
-            var name = _root.Q<TextField>("ship-name");
-            name.value = "  Heavy Mochi ";
-            Assert.AreEqual("Heavy Mochi", name.value);
-            name.value = "   ";
-            Assert.AreEqual("Heavy Mochi", name.value);
+            NameShip("  Heavy Mochi ");
+            Assert.AreEqual("Heavy Mochi", ShownName());
+            NameShip("   ");
+            Assert.AreEqual("Enter a name", _root.Q<Label>("name-reason").text);
+            Press("designs-close");
+            Assert.AreEqual("Heavy Mochi", ShownName());
             Press("blend");
             Assert.IsFalse(_root.Q("blend").ClassListContains("active"));
-            Press("save");
+            SaveShip();
             yield return DesignStored();
             var saved = JsonUtility.ToJson(_yard.Draft.Blueprint);
             yield return StartOver();
@@ -238,15 +239,15 @@ namespace SpaceJunkyard.Tests.Screens
             Press("design-saved");
             Assert.AreEqual(saved, JsonUtility.ToJson(_yard.Draft.Blueprint));
             AssertSpecs("$1050", "-$50", "64", "2");
-            Assert.AreEqual("Heavy Mochi", name.value);
+            Assert.AreEqual("Heavy Mochi", ShownName());
 
             yield return StartOver();
-            Press("save");
+            SaveShip();
             yield return DesignStored();
             CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder));
             Directory.CreateDirectory(_yard.DraftPath + ".tmp");
             LogAssert.Expect(LogType.Warning, new Regex("Could not save the draft"));
-            Press("save");
+            SaveShip();
             yield return Within(4, () => Toast() == "Could not save the design");
             Assert.AreEqual("Could not save the design", Toast());
             Press("undo");
@@ -401,7 +402,7 @@ namespace SpaceJunkyard.Tests.Screens
             }
 
             HoldAndMove(home, aim);
-            _root.Q<TextField>("ship-name").value = "Comet";
+            NameShip("Comet");
             FinishFirstFinger(goal);
             Press("undo");
             Assert.AreEqual("My ship", _yard.Draft.Blueprint.Name);
@@ -409,12 +410,15 @@ namespace SpaceJunkyard.Tests.Screens
             Press("undo");
             AssertNear(home, Part(2).Position);
 
-            // Text still being typed is committed before the drag that interrupts it.
-            _root.Q("ship-name").Q<TextElement>(className: "unity-text-element--inner-input-field-component").text = "Nova";
+            // A drag while a name is typed names nothing, and the text waits for its button.
+            Press("name-edit");
+            Typed.value = "Nova";
             Drag(At(home), At(aim));
-            Assert.AreEqual("Nova", _yard.Draft.Blueprint.Name);
+            Assert.AreEqual("My ship", _yard.Draft.Blueprint.Name);
             Press("undo");
             AssertNear(home, Part(2).Position);
+            Assert.AreEqual("Nova", Typed.text);
+            Press("name-keep");
             Assert.AreEqual("Nova", _yard.Draft.Blueprint.Name);
 
             var size = _camera.orthographicSize;
@@ -487,7 +491,7 @@ namespace SpaceJunkyard.Tests.Screens
             Touch(0, At(home), TouchPhase.Ended);
             Assert.IsTrue(_root.Q("remove").enabledSelf);
             Assert.IsFalse(Waiting(), "Selection");
-            _root.Q<TextField>("ship-name").value = "Comet";
+            NameShip("Comet");
             Assert.AreEqual("Comet", _yard.Draft.Blueprint.Name);
             Press("undo");
             Assert.AreEqual("My ship", _yard.Draft.Blueprint.Name);
@@ -563,7 +567,7 @@ namespace SpaceJunkyard.Tests.Screens
             OpenDesign(blocked);
             yield return Settle();
             StringAssert.Contains("The solar wings need room to unfold", Status());
-            Press("save");
+            SaveShip();
             yield return DesignStored();
             StringAssert.Contains("Not attached: Booster", Status(), "Saved, but it still cannot fly");
             Press("launch");
@@ -574,6 +578,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
             Assert.IsTrue(_root.enabledInHierarchy);
             Press("undo");
+            loose.Name = "Mochi 2"; // It is still the design that was saved.
             Assert.AreEqual(JsonUtility.ToJson(loose), JsonUtility.ToJson(_yard.Draft.Blueprint));
         }
 
@@ -620,13 +625,13 @@ namespace SpaceJunkyard.Tests.Screens
 
             // A check that ends keeps the answer on screen.
             OpenDesign(ready);
-            Press("save");
+            SaveShip();
             yield return Settle();
             yield return DesignStored();
             Assert.AreEqual("ready", Look());
 
             // Pressing again while the check runs still pays once.
-            _root.Q<TextField>("ship-name").value = "Comet";
+            NameShip("Comet");
             Press("launch");
             Press("launch");
             yield return Settle();

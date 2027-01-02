@@ -111,15 +111,13 @@ namespace SpaceJunkyard.Tests.Screens
                     yield return null;
                     yield return null;
                     var where = phone.Name;
-                    // A phone has Back in the title row in place of Cancel.
-                    var leave = where == "Desktop" ? "designs-cancel" : "designs-close";
+                    const string leave = "designs-close";
                     Assert.IsTrue(Shown(list), where);
                     Assert.IsTrue(Inside(_root.Q("design").worldBound, list.worldBound), $"{where}: inside the design panel");
-                    var choices = where == "Desktop" ? new[] { "design-mochi", leave } : new[] { leave, "design-mochi" };
-                    Assert.AreEqual(choices, Choices(list), $"{where}: nothing saved yet");
+                    Assert.AreEqual(new[] { "design-mochi" }, Choices(list), $"{where}: nothing saved yet");
                     Assert.AreEqual("Mochi", _root.Q<Label>("design-mochi-name").text, where);
                     Assert.AreEqual(text.Get("yard.builtIn"), _root.Q<Label>("design-built-in").text, where);
-                    Assert.AreEqual(text.Get("menu.cancel"), _root.Q<Button>("designs-cancel").text, where);
+                    Assert.AreEqual(text.Get("menu.back"), _root.Q(leave).tooltip, where);
                     Assert.AreSame(_root.Q("design-mochi"), _root.panel.focusController.focusedElement, where);
                     CheckFit(list, where);
                     CheckFingers(list, where);
@@ -134,20 +132,20 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return null;
                 Assert.IsFalse(Shown(list), "Choosing closes the list");
                 Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint));
-                Assert.AreEqual("Mochi", _root.Q<TextField>("ship-name").value);
+                Assert.AreEqual("Mochi", ShownName());
 
                 // The player's own design, saved under its own name.
-                _root.Q<TextField>("ship-name").value = "Kumo";
+                NameShip("Kumo");
                 Tap("tank.standard");
                 yield return null;
                 var kumo = JsonUtility.ToJson(_yard.Draft.Blueprint);
                 Assert.AreNotEqual(mochi, kumo);
-                Press("save");
+                SaveShip();
                 yield return DesignStored();
                 Press("open");
                 yield return null;
                 yield return null;
-                Assert.AreEqual(new[] { "design-mochi", "design-saved", "design-saved-delete", "designs-cancel" }, Choices(list), "Mochi first");
+                Assert.AreEqual(new[] { "design-mochi", "design-saved", "design-saved-delete" }, Choices(list), "Mochi first");
                 Assert.AreEqual("Mochi", _root.Q<Label>("design-mochi-name").text);
                 Assert.AreEqual("Kumo", _root.Q<Label>("design-saved-name").text);
                 Assert.Less(_root.Q("design-mochi").worldBound.yMax, _root.Q("design-saved").worldBound.yMin);
@@ -159,12 +157,12 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("design-mochi");
                 yield return null;
                 Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), "Saving never wrote over Mochi");
-                Assert.AreEqual("Mochi", _root.Q<TextField>("ship-name").value);
+                Assert.AreEqual("Mochi", ShownName());
                 Press("open");
                 Press("design-saved");
                 yield return null;
                 Assert.AreEqual(kumo, JsonUtility.ToJson(_yard.Draft.Blueprint), "The saved design opens");
-                Assert.AreEqual("Kumo", _root.Q<TextField>("ship-name").value);
+                Assert.AreEqual("Kumo", ShownName());
             }
             finally
             {
@@ -298,10 +296,10 @@ namespace SpaceJunkyard.Tests.Screens
             try
             {
                 LoadMochi();
-                _root.Q<TextField>("ship-name").value = "Mochi with a name too long for the row";
+                NameShip("Mochi with a name too long for the row");
                 Tap("tank.standard");
                 var kept = JsonUtility.ToJson(_yard.Draft.Blueprint);
-                Press("save");
+                SaveShip();
                 UiSize.Choose(130);
                 yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 // The desktop has the same shape, so the phone's own layout comes a little later.
@@ -312,7 +310,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return null;
                 Assert.Less(_root.Q("design").layout.height, 200, "The room the smallest phone has");
                 var list = _root.Q("designs");
-                Assert.AreEqual(new[] { "designs-close", "design-mochi", "design-saved", "design-saved-delete" },
+                Assert.AreEqual(new[] { "design-mochi", "design-saved", "design-saved-delete" },
                     list.Query<Button>().Where(item => Displayed(item)).ToList().Select(item => item.name).ToArray());
                 var nameBox = Box(_root.Q("design-saved-name"));
                 Assert.AreEqual(Box(_root.Q("design-mochi-name")).xMin, nameBox.xMin, 0.1f, "Names align");
@@ -369,7 +367,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenYard();
             LoadMochi();
             Tap("tank.standard");
-            Press("save");
+            SaveShip();
             yield return DesignStored();
             var saved = File.ReadAllBytes(_yard.DraftPath);
             // Saving again would write another design.
@@ -377,7 +375,7 @@ namespace SpaceJunkyard.Tests.Screens
             Press("open");
             yield return null;
             yield return null;
-            var covered = new[] { _root.Q("ship-name"), _root.Q("details"), _root.Q("design-actions") };
+            var covered = new[] { _root.Q("name-edit"), _root.Q("details"), _root.Q("design-actions") };
             var visited = new HashSet<string>();
             var reached = new HashSet<string>();
             foreach (var way in new[]
@@ -409,7 +407,7 @@ namespace SpaceJunkyard.Tests.Screens
                         reached.Add(now.name);
                         if (now.name == "save")
                         {
-                            Press("save");
+                            SaveShip();
                         }
                     }
                 }
@@ -417,9 +415,9 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), "The list stayed open");
             Assert.IsEmpty(reached, "Keys reached what the list covers");
             CollectionAssert.AreEqual(saved, File.ReadAllBytes(_yard.DraftPath), "The saved design");
-            CollectionAssert.IsSubsetOf(new[] { "design-mochi", "design-saved", "design-saved-delete", "designs-cancel", "launch" }, visited);
+            CollectionAssert.IsSubsetOf(new[] { "design-mochi", "design-saved", "design-saved-delete", "designs-close", "launch" }, visited);
 
-            foreach (var way in new[] { "design-mochi", "design-saved", "designs-cancel", "Escape" })
+            foreach (var way in new[] { "design-mochi", "design-saved", "designs-close", "Escape" })
             {
                 if (!_root.Q("design").ClassListContains("choosing"))
                 {
@@ -438,7 +436,7 @@ namespace SpaceJunkyard.Tests.Screens
                 }
                 yield return null;
                 yield return null;
-                foreach (var name in new[] { "ship-name", "open", "save" })
+                foreach (var name in new[] { "name-edit", "open", "save" })
                 {
                     Assert.IsTrue(Shown(_root.Q(name)) && _root.Q(name).enabledInHierarchy, $"{way}: {name} is back");
                 }
@@ -463,8 +461,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return null;
                 yield return null;
                 var above = _root.Q("design-mochi").worldBound;
-                var below = _root.Q("designs-cancel").worldBound;
-                Tap(new Vector2(above.center.x, (above.yMax + below.yMin) / 2));
+                Tap(new Vector2(above.center.x, above.yMax + 20));
                 yield return null;
                 Assert.IsTrue(_root.Q("design").ClassListContains("choosing"));
                 Assert.IsNull(_root.panel.focusController.focusedElement, "The tap took the focus away");
@@ -736,23 +733,23 @@ namespace SpaceJunkyard.Tests.Screens
             yield return new EnterPlayMode();
             yield return OpenYard();
             var mochi = JsonUtility.ToJson(ShipBlueprintTests.Mochi());
-            var name = _root.Q<TextField>("ship-name");
 
             LoadMochi();
             Tap("tank.standard");
-            Press("save");
+            SaveShip();
             yield return DesignStored();
             yield return CheckMochiAndSaved(mochi, "Mochi 2", "an edited Mochi");
 
             yield return StartOver();
             Tap("drive.booster");
-            name.value = "Comet";
+            yield return RenameTo("Comet");
             Assert.AreEqual("Comet", _yard.Draft.Blueprint.Name);
-            Press("save");
+            SaveShip();
             yield return DesignStored();
-            name.value = "Mochi";
-            Press("save");
-            yield return DesignStored();
+            yield return RenameTo("Mochi");
+            Assert.IsTrue(Shown(_root.Q("name-problem")));
+            Assert.AreEqual("Mochi is built in", _root.Q<Label>("name-reason").text);
+            Press("designs-close");
             yield return CheckMochiAndSaved(mochi, "Comet", "another design renamed Mochi");
             var old = ShipBlueprintTests.Mochi();
             old.Parts.RemoveAt(old.Parts.Count - 1);

@@ -38,7 +38,7 @@ namespace SpaceJunkyard.Tests.Screens
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return EnterYard();
             LoadMochi();
-            _root.Q<TextField>("ship-name").value = "Comet";
+            NameShip("Comet");
             Press("launch");
             yield return EnterFlight();
             var ship = Ship(World);
