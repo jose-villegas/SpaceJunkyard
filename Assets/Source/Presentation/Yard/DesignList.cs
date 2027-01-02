@@ -23,6 +23,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private readonly VisualElement _design;
         private readonly VisualElement _list;
+        private readonly VisualElement _head;
         private readonly ScrollView _choices;
         private readonly VisualElement _rows;
         private readonly Button _example;
@@ -49,6 +50,7 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             _design = root.Q("design");
             _list = root.Q("designs");
+            _head = root.Q("designs-head");
             _choices = root.Q<ScrollView>("choices");
             _rows = root.Q("design-files");
             _example = root.Q<Button>("design-mochi");
@@ -104,7 +106,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 _focusFirst = false;
                 _design.RemoveFromClassList("choosing");
                 // Unless the keys are elsewhere, as on Launch.
-                if (_design.focusController.focusedElement is not VisualElement focused || _list.Contains(focused))
+                if (_design.focusController.focusedElement is not VisualElement focused || _list.Contains(focused) || _head.Contains(focused))
                 {
                     _yard.Focus();
                 }

@@ -410,12 +410,15 @@ namespace SpaceJunkyard.Tests.Screens
             Press("undo");
             AssertNear(home, Part(2).Position);
 
-            // Text still being typed is committed before the drag that interrupts it.
-            _root.Q("ship-name").Q<TextElement>(className: "unity-text-element--inner-input-field-component").text = "Nova";
+            // A drag while a name is typed names nothing, and the text waits for its button.
+            Press("name-edit");
+            Typed.value = "Nova";
             Drag(At(home), At(aim));
-            Assert.AreEqual("Nova", _yard.Draft.Blueprint.Name);
+            Assert.AreEqual("My ship", _yard.Draft.Blueprint.Name);
             Press("undo");
             AssertNear(home, Part(2).Position);
+            Assert.AreEqual("Nova", Typed.text);
+            Press("name-keep");
             Assert.AreEqual("Nova", _yard.Draft.Blueprint.Name);
 
             var size = _camera.orthographicSize;
@@ -575,6 +578,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(SceneNames.Shipyard, SceneManager.GetActiveScene().name);
             Assert.IsTrue(_root.enabledInHierarchy);
             Press("undo");
+            loose.Name = "Mochi 2"; // It is still the design that was saved.
             Assert.AreEqual(JsonUtility.ToJson(loose), JsonUtility.ToJson(_yard.Draft.Blueprint));
         }
 

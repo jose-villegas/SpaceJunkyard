@@ -149,6 +149,7 @@ namespace SpaceJunkyard.Presentation.Yard
         internal bool TagPlaced => _partLabel.Placed;
         internal bool Compact => _compact;
         internal bool ListingDesigns => _designs.IsOpen;
+        internal bool Naming => _naming.IsOpen;
         // Changes whenever the screen or a panel changes size or place, so the free space needs measuring again.
         internal int Layout { get; private set; }
         internal string DefaultName => _text.Get("yard.name");

@@ -61,7 +61,11 @@ namespace SpaceJunkyard.Presentation.Yard
             _reason = root.Q<Label>("name-reason");
             foreach (var (name, act) in new[] { (KeepButton, NameAct.Keep), (RenameButton, NameAct.Rename), (SaveButton, NameAct.Save) })
             {
-                connect(root.Q<Button>(name), () => Submitted?.Invoke(act, _field.text));
+                connect(root.Q<Button>(name), () =>
+                {
+                    Refuse(null);
+                    Submitted?.Invoke(act, _field.text);
+                });
             }
             EdgeFades.Watch(root.Q<ScrollView>("name-view"));
             _field.RegisterCallback<GeometryChangedEvent>(_ => TakeKeys());

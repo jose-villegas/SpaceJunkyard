@@ -490,6 +490,7 @@ Button.glyph {
     color: var(--text);
     font-size: 17px;
     --unity-cursor-color: var(--cursor);
+    --unity-selection-color: var(--selection);
 }
 #ship-name:focus .unity-base-text-field__input {
     border-color: var(--field-focus);
@@ -789,7 +790,9 @@ Button.glyph {
     overflow: hidden;
 }
 #designs-title {
+    flex-grow: 1;
     flex-shrink: 1;
+    flex-basis: 0;
     min-width: 0;
     margin-left: 8px;
     height: 48px;
@@ -910,7 +913,9 @@ Button.glyph {
     -unity-background-image-tint-color: var(--error-text);
 }
 #name-reason {
+    flex-grow: 1;
     flex-shrink: 1;
+    flex-basis: 0;
     font-size: 13px;
     white-space: normal;
 }
@@ -924,7 +929,6 @@ Button.glyph {
     white-space: normal;
     font-size: 14px;
     -unity-text-auto-size: best-fit 11px 14px;
-    color: var(--go-sign);
 }
 #name-rename, .names-saved #name-keep, .names-first #name-keep, .names-draft #name-save {
     display: none;

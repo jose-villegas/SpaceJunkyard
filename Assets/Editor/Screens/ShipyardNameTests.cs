@@ -160,7 +160,12 @@ namespace SpaceJunkyard.Tests.Screens
             }
             Key(KeyCode.Escape);
             yield return null;
-            Key(KeyCode.Escape);
+            // The keys come from the root now.
+            using (var back = KeyDownEvent.GetPooled('\0', KeyCode.Escape, EventModifiers.None))
+            {
+                back.target = _root.panel.visualTree;
+                _root.panel.visualTree.SendEvent(back);
+            }
             yield return null;
             Assert.IsFalse(Naming);
             Assert.AreEqual("My ship", ShownName(), "Nothing was named");
@@ -237,7 +242,7 @@ namespace SpaceJunkyard.Tests.Screens
             Press("name-edit");
             Typed.value = name;
             Press("name-rename");
-            yield return Within(4, () => !DesignWrites.Pending);
+            yield return Within(4, () => !DesignWrites.Pending && (!Naming || Shown(_root.Q("name-problem"))));
         }
 
         // The first time a design also gets its name.

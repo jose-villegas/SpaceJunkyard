@@ -85,12 +85,13 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private async Task NameFirst()
         {
-            var name = _draft.Blueprint.Name;
-            if (!_draft.Home.Named && await Files() is { } files && DesignLibrary.IsTaken(files, name))
+            var (home, name) = (_draft.Home, _draft.Blueprint.Name);
+            if (!home.Named && await Files() is { } files && DesignLibrary.IsTaken(files, name))
             {
                 name = DesignLibrary.Propose(files, name);
             }
-            if (this != null && !Closed)
+            // The player may have gone on while many designs were read.
+            if (this != null && !Closed && _draft.Home == home && home.Path == null && !_hud.Naming && !_hud.ListingDesigns)
             {
                 _hud.EditName(NameView.First, name);
             }
