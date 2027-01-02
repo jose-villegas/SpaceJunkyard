@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation.Clay;
+using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.Presentation.Yard.Checks;
 using SpaceJunkyard.Tests.Yard.Checks;
@@ -33,7 +34,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Settle();
             // From here on only the test moves the yard's clock.
             _yard.enabled = false;
-            var play = new GhostPlay(_yard, _root.Q("tag"));
+            var play = new GhostPlay(_yard);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             foreach (var wings in new[] { false, true })
             {
@@ -61,7 +62,7 @@ namespace SpaceJunkyard.Tests.Screens
             OpenDesign(WithTank(new Vector3(-3.36f, -0.65f, -3.2f), ClayJoin.Soft));
             yield return Settle();
             _yard.enabled = false;
-            var play = new GhostPlay(_yard, _root.Q("tag"));
+            var play = new GhostPlay(_yard);
             play.WithAWorkerHeldUp(() =>
             {
                 play.MoveTo(Blocking);
@@ -76,7 +77,7 @@ namespace SpaceJunkyard.Tests.Screens
                     Assert.IsTrue(frame >= 9 || !ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
                     play.Advance(frame % 5 == 0);
                     Assert.IsFalse(Shows("Blocked clay"), $"Frame {frame}");
-                    Assert.IsFalse(Named(), $"No label on a part in hand, frame {frame}");
+                    Assert.IsTrue(Named(), $"Frame {frame}");
                 }
             });
         }
@@ -99,7 +100,6 @@ namespace SpaceJunkyard.Tests.Screens
 
             private readonly Shipyard _yard;
             private readonly PanelGhost _ghost;
-            private readonly VisualElement _tag;
             // Stands in for a look that is not done.
             private JobHandle _blocker;
             private readonly SortedDictionary<string, (int Times, string First)> _faults = new();
@@ -142,9 +142,9 @@ namespace SpaceJunkyard.Tests.Screens
             private int Revision => _yard.Draft.Revision;
             private bool InHand => Get<bool>(_yard, "_holding") && Get<bool>(_yard, "_moved") && Get<int>(_yard, "_selected") >= 0;
 
-            internal GhostPlay(Shipyard yard, VisualElement tag)
+            internal GhostPlay(Shipyard yard)
             {
-                (_yard, _tag) = (yard, tag);
+                _yard = yard;
                 _ghost = Get<PanelGhost>(yard, "_ghost");
             }
 
@@ -526,10 +526,9 @@ namespace SpaceJunkyard.Tests.Screens
                     Gripped += _gapless ? 0 : 1;
                     _gapless = true;
                 }
-                var carried = Get<bool>(_yard, "_holding") && Get<bool>(_yard, "_carried");
-                if (Get<int>(_yard, "_selected") >= 0 && _tag.style.display == DisplayStyle.Flex == (after > 0 || carried))
+                if (Get<int>(_yard, "_selected") >= 0 && !Get<LabelGrowth>(_yard, "_growth").Coming)
                 {
-                    Fault("label does not go with the stripes and the hand");
+                    Fault("label goes away in the hand or beside the stripes");
                 }
             }
 

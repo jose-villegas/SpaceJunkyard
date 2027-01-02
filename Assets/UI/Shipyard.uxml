@@ -88,7 +88,6 @@
                     </ui:Button>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Label name="tool-tip" picking-mode="Ignore" />
         </ui:VisualElement>
         <ui:VisualElement name="side-right" class="side" picking-mode="Ignore">
             <!-- The whole design: its name, its figures, and at the foot what becomes of all of it. -->

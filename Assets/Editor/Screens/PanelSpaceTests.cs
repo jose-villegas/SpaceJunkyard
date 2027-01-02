@@ -1,7 +1,9 @@
 using System.Collections;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation.Clay;
+using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.Presentation.Models;
+using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.Presentation.Yard.Checks;
 using SpaceJunkyard.Tests.Ships;
 using SpaceJunkyard.Tests.Yard.Checks;
@@ -293,20 +295,20 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.IsFalse(Shows("Space") || Shows("Blocked clay"), "Nothing to see in free space");
                 yield return null;
             }
-            Assert.IsFalse(Named(), "No name on a part in hand");
+            Assert.IsTrue(Named(), "Also in hand");
             var spot = CarryUntil(() => ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Blocked clay"));
-            Assert.IsFalse(Named(), "The name does not cover the mark");
+            yield return NameLeavesTheMark();
             Touch(0, spot, TouchPhase.Ended);
             yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Space") && !Shows("Blocked clay"));
-            Assert.IsTrue(Named(), "The name is back");
+            Assert.IsTrue(Named(), "The name stays");
 
             yield return Settle();
             Press("launch");
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Space") && Shows("Blocked clay"));
             yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Space"));
             Assert.IsTrue(Shows("Blocked clay"), "The mark stays until something changes");
-            Assert.IsFalse(Named(), "The name stays away as long as the mark");
+            yield return NameLeavesTheMark();
             Press("undo");
             yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Blocked clay"));
         }
@@ -339,17 +341,26 @@ namespace SpaceJunkyard.Tests.Screens
             // Its mast towards the booster on that side.
             Touch(0, At(grip + new Vector3(0.5f, 0, 0)), TouchPhase.Moved);
             yield return SpaceJunkyardTests.AwaitChange(() => Shows("Blocked clay"));
-            Assert.IsFalse(Named(), "The name does not cover the mark");
+            yield return NameLeavesTheMark();
             Assert.IsTrue(ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked, "The launch check agrees");
             Touch(0, At(grip + new Vector3(0.5f, 0, 0)), TouchPhase.Ended);
             yield return SpaceJunkyardTests.AwaitChange(() => !Shows("Space") && !Shows("Blocked clay"));
-            Assert.IsTrue(Named(), "The name is back");
+            Assert.IsTrue(Named(), "The name stays");
+        }
+
+        // It stays, beside the middle of the mark.
+        private IEnumerator NameLeavesTheMark()
+        {
+            Assert.IsTrue(Named());
+            yield return TagAtRest();
+            var mark = Drawn(ShipRoot.TransformPoint(Hidden<PanelGhost>("_ghost").MarkPlace));
+            Assert.IsFalse(_root.Q("tag").parent.worldBound.Contains(mark), $"{_root.Q("tag").parent.worldBound} covers {mark}");
         }
 
         private bool Named()
         {
-            // Before the first name nothing is set, which also reads as flex.
-            return _root.Q("tag").style.display == DisplayStyle.Flex;
+            // Or in a moment. How it gets there is for ShipyardTagTests.
+            return Hidden<LabelGrowth>("_growth").Coming;
         }
 
         // Finds only what is switched on.

@@ -1,5 +1,6 @@
 using System;
 using Shared.Press;
+using SpaceJunkyard.Presentation.Labels;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.UI.Skin;
 using UnityEngine;
@@ -10,6 +11,10 @@ namespace SpaceJunkyard.Presentation.Yard
     // The part supplies its own glyph and name; the same ink as flight makes its pointer.
     internal sealed class PartNameLabel : IDisposable
     {
+        private const float FarEnd = 100;
+        private const float Middle = 50;
+        // In points. Less than this is no change of its shape.
+        private const float Rigid = 0.05f;
         private readonly VisualElement _root;
         private readonly VisualElement _layer;
         private readonly Label _bead = new() { pickingMode = PickingMode.Ignore };
@@ -18,7 +23,13 @@ namespace SpaceJunkyard.Presentation.Yard
         private string _icon;
         private Vector2 _start;
         private Vector2 _mark;
+        // Where the bead is on its way out of the mark.
+        private Vector2 _centre;
+        // How far it has gone along since it was drawn.
+        private Vector2 _shift;
         private float _opacity;
+        private float _fold;
+        private float _grown;
         private bool _left;
         private int _shownFrame;
 
@@ -29,13 +40,15 @@ namespace SpaceJunkyard.Presentation.Yard
         // Showing makes it transparent until it is placed, even if its place stays the same.
         internal bool Placed { get; private set; }
         internal bool Measured => Time.frameCount != _shownFrame && Size.x > 0 && Size.y > 0;
+        // With less motion it only fades.
+        private float Seen => UiMotion.Reduced ? _opacity * _grown : _opacity;
 
         internal PartNameLabel(VisualElement root, Label text)
         {
             _root = root;
             var index = text.parent == root ? root.IndexOf(text) : root.childCount;
             text.RemoveFromHierarchy();
-            _layer = new VisualElement { pickingMode = PickingMode.Ignore };
+            _layer = new VisualElement { pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicTransform };
             _layer.StretchToParentSize();
             root.Insert(index, _layer);
             _layer.Add(Body = new VisualElement { pickingMode = PickingMode.Ignore });
@@ -93,8 +106,26 @@ namespace SpaceJunkyard.Presentation.Yard
             Body.style.opacity = 0;
         }
 
+        // How much of it has come out of its mark. At rest this costs nothing.
+        internal void Grow(float amount)
+        {
+            if (_grown != amount)
+            {
+                _grown = amount;
+                Arrange();
+            }
+        }
+
         internal void Place(Vector2 bead, Vector2 mark, bool left, float opacity, float fold)
         {
+            var (start, point) = (InRoot(bead), InRoot(mark));
+            if (Placed && (_left, _opacity, _fold) == (left, opacity, fold) && Vector2.Distance(start - point, _start - _mark) < Rigid)
+            {
+                // It only goes along with its part, so it is moved as it is and not drawn anew.
+                Shift(point - _mark);
+                return;
+            }
+            Shift(Vector2.zero);
             if (_left != left)
             {
                 _left = left;
@@ -108,28 +139,44 @@ namespace SpaceJunkyard.Presentation.Yard
                 }
             }
             Placed = true;
-            var start = _layer.WorldToLocal(bead);
-            Body.style.opacity = opacity;
-            Text.style.opacity = fold;
-            var end = _layer.WorldToLocal(mark);
-            if (_start != start || _mark != end || _opacity != opacity)
+            (_start, _mark, _opacity, _fold) = (start, point, opacity, fold);
+            Arrange();
+        }
+
+        private Vector2 InRoot(Vector2 point) => _layer.parent.WorldToLocal(point) - _layer.layout.position;
+
+        private void Shift(Vector2 by)
+        {
+            if (_shift != by)
             {
-                (_start, _mark, _opacity) = (start, end, opacity);
-                MoveBead();
-                _layer.MarkDirtyRepaint();
+                _shift = by;
+                _layer.style.translate = new Translate(by.x, by.y);
             }
         }
 
         private void BeadMeasured(GeometryChangedEvent evt)
         {
-            MoveBead();
+            Arrange();
         }
 
-        private void MoveBead()
+        private void Arrange()
         {
+            var grown = UiMotion.Reduced ? 1 : _grown;
+            var (line, bead, words) = (LabelGrowth.Line(grown), LabelGrowth.Bead(grown), LabelGrowth.Words(grown));
+            var way = _start - _mark;
+            // The line starts at the rim of its dot, or the dot would have a notch.
+            _centre = line < 1 ? _mark + way.normalized * Mathf.Max(way.magnitude * line, 2 * LabelPointerInk.DotRadius) : _start;
             // Keep layout at the origin: moving its edges would round the bead's width differently from frame to frame.
-            var offset = _start - _bead.layout.center;
+            var middle = _bead.layout.center;
+            var offset = _centre - middle;
             Body.style.translate = new Translate(offset.x, offset.y);
+            Body.style.transformOrigin = new TransformOrigin(middle.x, middle.y);
+            Body.style.scale = new Scale(Vector2.one * bead);
+            Body.style.opacity = bead > 0 ? Seen : 0;
+            Text.style.transformOrigin = new TransformOrigin(Length.Percent(_left ? FarEnd : 0), Length.Percent(Middle));
+            Text.style.scale = new Scale(new Vector2(words, 1));
+            Text.style.opacity = _fold * words;
+            _layer.MarkDirtyRepaint();
         }
 
         private void Paint(CustomStyleResolvedEvent evt)
@@ -141,12 +188,13 @@ namespace SpaceJunkyard.Presentation.Yard
         private void Draw(MeshGenerationContext context)
         {
             _colors ??= OrbitColors.Read(_root.customStyle);
-            if (_colors == null || _opacity <= 0)
+            if (_colors == null || Seen <= 0)
             {
                 return;
             }
             var pen = context.painter2D;
-            LabelPointerInk.Draw(pen, _start, _mark, _colors, _colors.Target, opacity: _opacity);
+            var grown = UiMotion.Reduced ? 1 : _grown;
+            LabelPointerInk.Draw(pen, _centre, _mark, _colors, _colors.Target, LabelGrowth.Bead(grown), Seen, inkSize: LabelGrowth.Dot(grown));
         }
     }
 }

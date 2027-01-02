@@ -55,7 +55,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return OpenYard();
             LoadMochi();
             yield return Within(60, () => _yard.Settled);
-            yield return AssertClay(_root, "parts", "edit", "tools", "design", "messages", "news", "launch-panel", "ask-box", "name-edit", "tag", "name-tip", "tool-tip", "design-built-in");
+            yield return AssertClay(_root, "parts", "edit", "tools", "design", "messages", "news", "launch-panel", "ask-box", "name-edit", "tag", "name-tip", "design-built-in");
         }
 
         [UnityTest]
@@ -544,6 +544,8 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return Open("design");
                 yield return AssertGone(_root.Q<ScrollView>("details"), "figures", 1.5f);
                 yield return Shut("design");
+                // Its first use names the button for a moment, over the list.
+                yield return Within(5, () => _root.Q("name-tip").resolvedStyle.opacity <= 0);
                 yield return AssertGoneOnceOpen(_root.Q("details"), () => Press("design-toggle"), "figures");
                 Press("open");
                 // One ship does not make the list scroll, so its row is there four times.
