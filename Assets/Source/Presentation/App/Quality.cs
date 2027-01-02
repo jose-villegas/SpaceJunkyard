@@ -8,20 +8,19 @@ namespace SpaceJunkyard.Presentation.App
     internal static class Quality
     {
         private static readonly List<Dial> Table = new();
-        private static readonly bool[] Switch = { false, true };
 
-        // Every level still draws what phones and desktops drew before there were levels.
-        internal static readonly Dial<float> Scale = Line(new Dial<float>("quality.scale", "Render scale", Changes.Live,
+        internal static readonly Dial<float> Scale = Line(new Dial<float>("quality.scale", "Render scale",
             phone: 0.8f, desktop: 1f, new[] { 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1f, 1.5f }));
-        internal static readonly Dial<GlowSize> Glow = Line(new Dial<GlowSize>("quality.glow", "Glow", Changes.Live,
+        internal static readonly Dial<GlowSize> Glow = Line(new Dial<GlowSize>("quality.glow", "Glow",
             phone: GlowSize.Quarter, desktop: GlowSize.Half, new[] { GlowSize.Off, GlowSize.Quarter, GlowSize.Half }));
         // Pixels along a side of the shadow map, also in the launcher. In flight the Sun throws no shadows. A build without
         // them would silently draw none anywhere.
-        internal static readonly Dial<int> YardShadows = Line(new Dial<int>("quality.yard.shadows", "Yard shadows", Changes.Live,
+        internal static readonly Dial<int> YardShadows = Line(new Dial<int>("quality.yard.shadows", "Yard shadows",
             phone: 0, desktop: 2048, new[] { 0, 1024, 2048, 4096 }, size => size == 0 || PictureQuality.HasShadows,
             size => size == 0 ? "Off" : $"{size}"));
-        internal static readonly Dial<bool> YardEdges = Line(new Dial<bool>("quality.yard.edges", "Smooth yard edges",
-            Changes.NextScreen, phone: false, desktop: true, Switch));
+        internal static readonly Dial<EdgeSmoothing> SmoothEdges = Line(new Dial<EdgeSmoothing>("quality.edges", "Smooth edges",
+            phone: new(EdgeSmoothing.Off, EdgeSmoothing.FXAA, EdgeSmoothing.FXAA), desktop: EdgeSmoothing.SMAA,
+            new[] { EdgeSmoothing.Off, EdgeSmoothing.FXAA, EdgeSmoothing.SMAA }));
 
         // The last quality level of the project that was looked at, because asking for its name makes garbage.
         private static int _seen = -1;

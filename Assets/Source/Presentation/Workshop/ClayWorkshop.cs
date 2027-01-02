@@ -4,7 +4,6 @@ using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation.Workshop
@@ -53,10 +52,6 @@ namespace SpaceJunkyard.Presentation.Workshop
         {
             _hud = GetComponent<UIDocument>().rootVisualElement;
             _status = _hud.Q<Label>("status");
-            if (!Quality.YardEdges.Value)
-            {
-                _camera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.None;
-            }
             if (Quality.Phone && (Application.isMobilePlatform || Touchscreen.current != null))
             {
                 ShowTouchControls();

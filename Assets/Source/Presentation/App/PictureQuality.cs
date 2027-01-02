@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 
 namespace SpaceJunkyard.Presentation.App
 {
@@ -12,10 +13,19 @@ namespace SpaceJunkyard.Presentation.App
         Half
     }
 
+    internal enum EdgeSmoothing
+    {
+        Off,
+        FXAA,
+        SMAA
+    }
+
     // Brings the dials to the render pipeline. As long as they ask for what the project's own settings hold, nothing is
     // touched. After that a copy takes their place, because the editor would save changes to the asset itself.
     internal static class PictureQuality
     {
+        private const string ScreenCameraTag = "MainCamera";
+
         private static UniversalRenderPipelineAsset _original;
         private static UniversalRenderPipelineAsset _copy;
         private static VolumeProfile _look;
@@ -33,6 +43,13 @@ namespace SpaceJunkyard.Presentation.App
 
         internal static void Apply()
         {
+            if (Application.isPlaying)
+            {
+                for (var index = 0; index < SceneManager.sceneCount; index++)
+                {
+                    ApplyEdges(SceneManager.GetSceneAt(index));
+                }
+            }
             var current = Current;
             if (current == null || current != _copy && Fits(current))
             {
@@ -119,6 +136,43 @@ namespace SpaceJunkyard.Presentation.App
         internal static int GlowSteps(GlowSize glow)
         {
             return glow == GlowSize.Quarter ? 3 : 4;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void WatchScreens()
+        {
+            SceneManager.sceneLoaded -= ScreenLoaded;
+            SceneManager.sceneLoaded += ScreenLoaded;
+        }
+
+        private static void ScreenLoaded(Scene scene, LoadSceneMode mode)
+        {
+            ApplyEdges(scene);
+        }
+
+        private static void ApplyEdges(Scene scene)
+        {
+            if (!scene.isLoaded || scene.name is not (SceneNames.Launcher or SceneNames.Shipyard or
+                SceneNames.SampleScene or SceneNames.ClayWorkshop))
+            {
+                return;
+            }
+            var mode = Quality.SmoothEdges.Value switch
+            {
+                EdgeSmoothing.FXAA => AntialiasingMode.FastApproximateAntialiasing,
+                EdgeSmoothing.SMAA => AntialiasingMode.SubpixelMorphologicalAntiAliasing,
+                _ => AntialiasingMode.None
+            };
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                foreach (var camera in root.GetComponentsInChildren<Camera>(true))
+                {
+                    if (camera.CompareTag(ScreenCameraTag) && camera.TryGetComponent(out UniversalAdditionalCameraData data))
+                    {
+                        data.antialiasing = mode;
+                    }
+                }
+            }
         }
 
         private static bool Fits(UniversalRenderPipelineAsset pipeline)

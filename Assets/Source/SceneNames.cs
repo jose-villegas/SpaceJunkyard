@@ -6,5 +6,6 @@ namespace SpaceJunkyard
         internal const string Launcher = "Launcher";
         internal const string Shipyard = "Shipyard";
         internal const string SampleScene = "SampleScene";
+        internal const string ClayWorkshop = "ClayWorkshop";
     }
 }

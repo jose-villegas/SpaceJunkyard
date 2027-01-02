@@ -15,7 +15,6 @@ using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
@@ -140,10 +139,6 @@ namespace SpaceJunkyard.Presentation.Yard
             _mesh = new Mesh { name = "Yard clay", indexFormat = IndexFormat.UInt32 };
             _mesh.MarkDynamic();
             _shell.sharedMesh = _mesh;
-            if (!Quality.YardEdges.Value)
-            {
-                _camera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.None;
-            }
         }
 
         private void Start()
