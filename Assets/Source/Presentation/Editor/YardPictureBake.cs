@@ -45,6 +45,17 @@ namespace SpaceJunkyard.Presentation.Editor
         }
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct YardSavedPixel
+    {
+        internal float4 Light;
+        internal float Key, SquaredLight;
+        internal uint Seed;
+        internal float Lost, Transport;
+        internal float3 Emission, Paint, Face;
+        internal float Over;
+    }
+
     // One picture at a time. A small readback fences each tile before another can be submitted.
     internal sealed class YardPictureBake : IDisposable
     {
@@ -191,7 +202,7 @@ namespace SpaceJunkyard.Presentation.Editor
 
         internal IEnumerable<YardGpuWork> Render()
         {
-            foreach (var request in WarmUp().Concat(_preview ? Preview() : Bake()).Concat(PackPictures()))
+            foreach (var request in Spared(WarmUp().Concat(_preview ? Preview() : Bake()).Concat(PackPictures())))
             {
                 yield return request;
             }
@@ -200,9 +211,23 @@ namespace SpaceJunkyard.Presentation.Editor
                 yield break;
             }
             (RawColor, RawKey, RawOver) = (Color, Key, Over);
-            foreach (var request in Denoise().Concat(PackPictures()))
+            foreach (var request in Spared(Denoise().Concat(PackPictures())))
             {
                 yield return request;
+            }
+        }
+
+        // After a slow step the card is asked for nothing until it answers quickly. Only then the work goes on.
+        private IEnumerable<YardGpuWork> Spared(IEnumerable<YardGpuWork> work)
+        {
+            foreach (var request in work)
+            {
+                yield return request;
+                while (_pacer.Asks)
+                {
+                    _shader.SetInt(PixelCount, 0);
+                    yield return Dispatch(_trace, 1, _active, _active.stride, 0, YardGpuStage.Empty, 1);
+                }
             }
         }
 
@@ -433,59 +458,41 @@ namespace SpaceJunkyard.Presentation.Editor
         {
             _shader.SetInt(SampleStart, sample);
             _shader.SetInt(SampleCount, samples);
-            foreach (var request in TracePart(first, offset, count, 0, samples))
-            {
-                yield return request;
-            }
-            if (!_pacer.InDoubt)
-            {
-                yield break;
-            }
-            // One step was slow. First nothing at all, which shows whether the card is free, then the same pixels in small pieces.
-            _shader.SetInt(PixelCount, 0);
-            yield return Dispatch(_trace, 1, _active, _active.stride, 0, YardGpuStage.Empty, 1);
-            for (var lane = 0; lane < count;)
-            {
-                var piece = _pacer.Units(YardGpuStage.Trace, count - lane);
-                foreach (var request in TracePart(first, offset + lane, piece, lane, samples, true))
-                {
-                    yield return request;
-                }
-                lane += piece;
-            }
-            _pacer.Trust();
-        }
-
-        // Until all paths of these pixels are done, or until a step was slow: then its caller goes on with their rest. The paths
-        // lie from the given lane on.
-        private IEnumerable<YardGpuWork> TracePart(int first, int offset, int count, int lane, int samples, bool rest = false)
-        {
-            var groups = (count + Group - 1) / Group;
-            _shader.SetInt(PixelStart, first + offset);
-            _shader.SetInt(PixelCount, count);
-            _shader.SetInt(WorkStart, lane);
-            _shader.SetInt(ResumePaths, rest ? 1 : 0);
             var active = true;
-            while (active)
+            foreach (var (lane, piece, begun) in Pieces(_pacer, count, () => active))
             {
+                var groups = (piece + Group - 1) / Group;
+                _shader.SetInt(PixelStart, first + offset + lane);
+                _shader.SetInt(PixelCount, piece);
+                _shader.SetInt(WorkStart, lane);
+                _shader.SetInt(ResumePaths, begun ? 1 : 0);
                 yield return Dispatch(_trace, groups, _active, groups * sizeof(uint), 0,
-                    YardGpuStage.Trace, count, request =>
+                    YardGpuStage.Trace, piece, request =>
                     {
                         active = StillTracing(request);
                         if (!active)
                         {
-                            _pacer.CountPaths(count * samples);
+                            _pacer.CountPaths(piece * samples);
                         }
-                    }, offset);
-                if (_pacer.InDoubt && !rest)
+                    }, offset + lane);
+            }
+        }
+
+        // The steps until all paths of these pixels are done. The first one begins them all. Once a step was slow, the pixels
+        // that are left go on in smaller pieces, each from where its paths are.
+        internal static IEnumerable<(int Lane, int Count, bool Begun)> Pieces(YardGpuPacer pacer, int count, Func<bool> active)
+        {
+            var begun = false;
+            for (var lane = 0; lane < count;)
+            {
+                var piece = begun ? pacer.Units(YardGpuStage.Trace, count - lane) : count;
+                do
                 {
-                    if (!active)
-                    {
-                        _pacer.StopUntested();
-                    }
-                    yield break;
+                    yield return (lane, piece, begun);
+                    begun = true;
                 }
-                _shader.SetInt(ResumePaths, 1);
+                while (active() && piece <= pacer.Most);
+                lane += active() ? 0 : piece;
             }
         }
 
