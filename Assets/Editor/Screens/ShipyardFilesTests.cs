@@ -234,7 +234,7 @@ namespace SpaceJunkyard.Tests.Screens
                         Assert.IsFalse(Shown(_root.Q(compact ? "designs-cancel" : "designs-close")), $"{where}: one is enough");
                         if (compact)
                         {
-                            Assert.AreEqual("x", way.resolvedStyle.backgroundImage.texture?.name, where);
+                            Assert.AreEqual("chevron-left", way.Q(className: "sign").resolvedStyle.backgroundImage.texture?.name, where);
                             Assert.AreEqual("Cancel", way.tooltip, where);
                         }
                         var list = _root.Q<ScrollView>("choices");
@@ -248,7 +248,7 @@ namespace SpaceJunkyard.Tests.Screens
                             yield return null;
                             Assert.AreEqual(place, Box(way), where);
                             Assert.IsTrue(Inside(_root.panel.visualTree.worldBound, place), $"{where}: {place}");
-                            // The window is a little wider than its rows, for their shadows, and the way out may lie on that.
+                            // The way out never overlaps a row, wherever the list scrolls.
                             var (window, rows) = (list.contentViewport.worldBound, _root.Q("design-files").worldBound);
                             Assert.IsFalse(Rect.MinMaxRect(rows.xMin, window.yMin, rows.xMax, window.yMax).Overlaps(place), $"{where}: {place} on the rows");
                             foreach (var other in new[] { _root.Q("launch-panel"), _root.Q("messages"), _root.Q("parts"), _root.Q("design-toggle") })
@@ -351,6 +351,7 @@ namespace SpaceJunkyard.Tests.Screens
                             yield return null;
                             yield return null;
                             CheckRow(where);
+                            CheckOpenHeader(where);
                             var (window, bin) = (_root.Q<ScrollView>("choices").contentViewport, _root.Q("design-saved-delete"));
                             bin.Focus();
                             yield return null;
@@ -373,6 +374,24 @@ namespace SpaceJunkyard.Tests.Screens
                 text.Use(text.Source);
                 LeavePhone(saved);
             }
+        }
+
+        private void CheckOpenHeader(string where)
+        {
+            var panel = _root.Q("design");
+            var back = _root.Q("designs-close");
+            var title = _root.Q("designs-title");
+            var fold = Box(_root.Q("design-toggle"));
+            var face = back.Q(className: "cell-face");
+            var faceBox = Box(face);
+            var gap = faceBox.xMin - Box(panel).xMin;
+            Assert.AreEqual(fold.size, Box(back).size, where);
+            Assert.AreEqual(fold.center.y, Box(back).center.y, 0.1f, where);
+            Assert.AreEqual(gap, faceBox.yMin - Box(panel).yMin, 0.1f, where);
+            Assert.AreEqual(face.resolvedStyle.borderTopLeftRadius + gap, panel.resolvedStyle.borderTopLeftRadius, 0.1f, where);
+            Assert.Less(Box(back).xMax, Box(title).xMin, where);
+            Assert.Less(Box(title).xMax, fold.xMin, where);
+            CheckFit(_root.Q("designs-head"), where);
         }
 
         // Its words, its bin and the soft ends of the list.

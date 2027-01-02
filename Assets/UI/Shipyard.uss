@@ -128,7 +128,7 @@ Button {
     align-items: stretch;
     border-radius: var(--round-button);
 }
-.cells .cell-face {
+.cells .cell-face, #designs-close > .cell-face {
     flex-grow: 1;
     flex-direction: row;
     align-items: center;
@@ -703,9 +703,9 @@ Button.glyph {
     position: absolute;
     left: 0;
     right: 0;
-    top: 52px;
+    top: 0;
     bottom: 0;
-    padding: 0 9px 9px;
+    padding: 52px 9px 9px;
 }
 .choosing #designs {
     display: flex;
@@ -720,12 +720,20 @@ Button.glyph {
     flex-shrink: 1;
     margin: 0 -5px;
 }
-#designs-title {
+#designs-head {
     position: absolute;
-    left: 14px;
-    top: -52px;
+    left: 0;
+    right: 52px;
+    top: 0;
     height: 48px;
+}
+#designs-title {
+    flex-shrink: 1;
+    min-width: 0;
+    margin-left: 14px;
     font-size: 16px;
+    white-space: nowrap;
+    -unity-text-auto-size: best-fit 11px 16px;
     -unity-text-align: middle-left;
     color: var(--text-quiet);
 }
@@ -824,19 +832,16 @@ Button.glyph {
     -unity-text-auto-size: best-fit 11px 16px;
     white-space: nowrap;
 }
-/* A piece of the panel itself, which reaches in over its rim, but not as far as the list. */
 #designs-close {
     display: none;
-    position: absolute;
-    left: -48px;
-    width: 55px;
-    --kind: "panel";
-    --face: var(--panel);
-    background-position-x: left 11px;
-    top: 16px;
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-    background-image: url("Lucide/x.png");
+    padding: 2px;
+    align-items: stretch;
+}
+#designs-close > .cell-face {
+    border-radius: var(--round-button);
+}
+#designs-close .sign {
+    background-image: url("Lucide/chevron-left.png");
 }
 /* Thinner over the few lines a phone has room for, so that the reasons stay clear of it. */
 .compact #details .fade, .compact #choices .fade {
@@ -968,12 +973,18 @@ Button.glyph {
 .compact #launch .cell-word, .compact #cancel .cell-word {
     font-size: 16px;
 }
-/* A small panel has its way out at its side, which leaves the rows their room. */
+/* The back face has the button radius plus a two-point gap to the panel's corner. */
+.compact #design.choosing {
+    border-top-left-radius: 24px;
+}
 .compact #designs-cancel {
     display: none;
 }
 .compact #designs-close {
     display: flex;
+}
+.compact #designs-title {
+    margin-left: 8px;
 }
 .compact.narrow #modules #included {
     width: 80px;

@@ -26,7 +26,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly ScrollView _choices;
         private readonly VisualElement _rows;
         private readonly Label _mochi;
-        // In place of Cancel where the panel is small: beside the list, so it takes no room from the rows.
+        // In place of Cancel where the panel is small: in the title row.
         private readonly Button _close;
         // Gives the keys to the yard once the list is gone.
         private readonly VisualElement _yard;

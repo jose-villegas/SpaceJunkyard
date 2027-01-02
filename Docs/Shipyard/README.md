@@ -132,7 +132,7 @@ A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for n
 **Saving** snapshots one design for `Ships/draft.json` in the game's data folder. It may be unfinished or too expensive. The yard keeps taking input while a worker writes it. The list shows the pending design and opens it from its snapshot; a failed write restores the previous row and reports the error on the current screen, even after leaving the yard. The saving sign checks off once the write completes.
 
 1. The design goes to a second file, which reaches the disk before it takes the place of the first. If a crash leaves only the second file, the next save or look at the list puts it in place. Beside a first file it is ignored, as that save never counted.
-2. The list shows Mochi first, then the player's design. One that does not open says why: newer version, unknown part, damaged, or in use (`ShipFault`).
+2. The list shows Mochi first, then the player's design. One that does not open says why: newer version, unknown part, damaged, or in use (`ShipFault`). The compact panel has a Back arrow in the title row in place of Cancel below the list.
 3. **The player's design has a bin, even when it opens.** After confirmation its row disappears immediately and comes back if the disk refuses. Deletion waits for any earlier write and removes the recovery file too. The ship on the bench stays as it was and can be saved again. Built-in Mochi has no bin.
 4. **A file in use is left alone,** because its design may be fine. Save then opens the list instead, and only writes once the player has seen what is there.
 
