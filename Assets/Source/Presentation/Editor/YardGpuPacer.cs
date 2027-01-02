@@ -172,7 +172,11 @@ namespace SpaceJunkyard.Presentation.Editor
             {
                 _doubt = null;
             }
-            GrowBack();
+            // A short rest of a tile does not show whether the limit holds anything back.
+            if (stage != YardGpuStage.Trace || units >= _asked[(int)stage])
+            {
+                GrowBack();
+            }
             Rest(elapsed * _pause);
         }
 
@@ -195,7 +199,7 @@ namespace SpaceJunkyard.Presentation.Editor
             _slowest[at] = Math.Max(_slowest[at], elapsed);
             var rate = Math.Min(2, TargetMilliseconds / Math.Max(1, _slowest[at]));
             // The short rest of a tile says nothing against the size before it, unless it was slow.
-            _next[at] = rate >= 1 && units < _asked[at] ? _asked[at] : Math.Max(1, (int)Math.Floor(units * rate));
+            _next[at] = rate >= 1 && units < _asked[at] ? Math.Max(_next[at], _asked[at]) : Math.Max(1, (int)Math.Floor(units * rate));
             if (stage == YardGpuStage.Trace && _slowest[at] <= TargetMilliseconds)
             {
                 _good.RemoveAll(good => good.Units <= units);

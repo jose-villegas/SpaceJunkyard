@@ -109,10 +109,10 @@ The measured time includes the work of other programs on the card. So a step of 
 These end the bake. Completed tiles stay, and nothing more is sent:
 
 - The device is lost or a readback fails.
-- A small piece is slow while the card answers quickly right after it, and then again on the same pixels. That is heavy work of the baker's own. In the stages after tracing and in readbacks it is two slow steps in a row.
+- A small piece is slow while the card answers quickly right after it, and then again on the same pixels. That is heavy work of the baker's own. In the stages after tracing and in readbacks it is two slow steps in a row while the pieces are limited, so three from full size.
 - Three steps take a second or more before the pieces are back at full size. Windows resets the card after two seconds.
 
-The one dispatch already on the GPU cannot be taken back, so the message comes once it returns or Windows resets the card. At worst the desktop stands still for three steps of up to two seconds each, at least 5 seconds apart, or Windows resets the card once.
+The one dispatch already on the GPU cannot be taken back, so the message comes once it returns or Windows resets the card. At worst, until the pieces are back at full size, the desktop stands still for three steps of up to two seconds each, at least 5 seconds apart, or Windows resets the card once. After that the count starts again.
 
 The log has one line for each pause with its length, the reason, the step, and when as many pixels last went well in the tiles that are being traced together. It also names each step above 30 ms, and at the end the slowest step of each stage and all pauses together. Pauses count in the time of a trial. Nothing about slow steps is kept for a bake that is started again.
 

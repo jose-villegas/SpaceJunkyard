@@ -151,6 +151,40 @@ namespace SpaceJunkyard.Tests.Yard
         }
 
         [Test]
+        public void TheShortRestOfATileDoesNotLiftTheLimit()
+        {
+            var card = new Card();
+            card.Bake("tile 1");
+            card.Takes = Shared(0, card.Now + 1).Takes;
+            card.Work(Trace, 4096);
+            Assert.AreEqual(1024, card.Pacer.Most);
+            card.Work(Trace, card.Pacer.Units(Trace, 1124));
+            card.Now += 10 * Second;
+            card.Work(Trace, card.Pacer.Units(Trace, 100), 1024);
+            Assert.AreEqual(1024, card.Pacer.Most);
+            card.Work(YardGpuStage.Read, 1);
+            Assert.AreEqual(2048, card.Pacer.Most, "Nor does it for the next work.");
+            card.Takes = Shared(0, card.Now + 1).Takes;
+            card.Work(Trace, card.Pacer.Units(Trace, Tile));
+            CollectionAssert.AreEqual(new[] { 5 * Second, 10 * Second }, card.Pauses);
+        }
+
+        [Test]
+        public void StepsNearTheResetAreForgottenAfterACalmTime()
+        {
+            var card = new Card();
+            card.BakeUntil(2 * Second);
+            for (var i = 1; i <= 5; ++i)
+            {
+                card.Takes = Shared(card.Now + 6, card.Now + Second, 1900).Takes;
+                card.BakeUntil(card.Now + 100 * Second);
+                Assert.AreEqual(i, card.Slow.Count);
+                Assert.AreEqual(int.MaxValue, card.Pacer.Most);
+            }
+            Assert.AreEqual(5 * Second, card.Pauses.Max());
+        }
+
+        [Test]
         public void ShortBurstsNeverEndTheBake()
         {
             var card = new Card();
