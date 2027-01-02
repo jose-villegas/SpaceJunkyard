@@ -71,6 +71,8 @@ namespace SpaceJunkyard.Presentation.Yard
         internal GameObject Root { get; }
         internal bool GhostVisible => _ghost.activeSelf;
         internal bool MarkVisible => _mark.activeSelf;
+        // On the ship, in the middle of the mark.
+        internal Vector3 MarkPlace => _found.Contact;
 
         internal PanelGhost(Material clay, MeshFilter ship)
         {

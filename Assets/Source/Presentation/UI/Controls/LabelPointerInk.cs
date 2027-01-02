@@ -24,7 +24,7 @@ namespace SpaceJunkyard.Presentation.UI.Controls
         {
             var delta = mark - centre;
             var distance = delta.magnitude;
-            if (!(distance > 0 && scale > 0 && opacity > 0))
+            if (!(distance > 0 && scale >= 0 && opacity > 0 && inkSize > 0))
             {
                 return;
             }
@@ -34,7 +34,7 @@ namespace SpaceJunkyard.Presentation.UI.Controls
             var end = centre + direction * Mathf.Min(distance, reach);
             var tint = OrbitColors.Tint(opacity);
             // Painter2D has no blur. Widen the silhouette in three increasingly faint layers.
-            for (var layer = ShadeLayers; layer > 0; layer--)
+            for (var layer = scale > 0 ? ShadeLayers : 0; layer > 0; layer--)
             {
                 var shade = colors.BeadShadow;
                 shade.a *= opacity * (ShadeLayers + 1 - layer) / ShadeDivisor;
@@ -52,7 +52,10 @@ namespace SpaceJunkyard.Presentation.UI.Controls
                 Leader(pen, centre, mark - back, direction, rim * inkSize, (round + rim - ink) * inkSize, colors.Rim * tint);
                 Leader(pen, centre, mark, direction, ink * inkSize, round * inkSize, face * tint);
             }
-            Tip(pen, centre, direction, side, end, scale, colors.BeadTip * tint, 0);
+            if (scale > 0)
+            {
+                Tip(pen, centre, direction, side, end, scale, colors.BeadTip * tint, 0);
+            }
         }
 
         // The line and its round end are one outline. Drawn one over the other, they would show where they meet while the label fades.

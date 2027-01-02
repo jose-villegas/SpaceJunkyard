@@ -15,6 +15,7 @@ namespace SpaceJunkyard.Presentation.Yard
     // and says why; a file in use has no bin either.
     internal sealed class DesignList
     {
+        internal const string MochiRow = "design-mochi";
         internal const string Row = "design-saved";
         internal const string Bin = "design-saved-delete";
         // In place of a path. No file has it.
@@ -54,8 +55,6 @@ namespace SpaceJunkyard.Presentation.Yard
         private string _onBench;
         // The design that was asked about, its place in the list, or -1 for the built-in one, and whether its bin was pressed.
         private (string Path, int Index, bool Bin) _asked = (null, -1, false);
-        // The button the keys are being returned to.
-        private Button _returned;
         private bool _focusFirst;
         // On the way to the design on the bench, which waits for the layout.
         private bool _leading;
@@ -77,7 +76,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _head = root.Q("designs-head");
             _choices = root.Q<ScrollView>("choices");
             _rows = root.Q("design-files");
-            _example = root.Q<Button>("design-mochi");
+            _example = root.Q<Button>(MochiRow);
             _mochi = root.Q<Label>("design-mochi-name");
             _mochiNote = root.Q<Label>("design-built-in");
             _yard = yard;
@@ -158,8 +157,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         internal void Focus()
         {
-            _returned = Asked();
-            _returned.Focus();
+            Asked().Focus();
         }
 
         // One that does not open was tapped, so its file is looked at again.
@@ -172,14 +170,6 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             _focusFirst = _leading = false;
             _asked = (path, Index(path), bin);
-        }
-
-        // True once for a button that got the keys back. The player just used it, so it need not be named.
-        internal bool GotBack(Button button)
-        {
-            var back = _returned == button;
-            _returned = null;
-            return back;
         }
 
         private void FocusFirst()

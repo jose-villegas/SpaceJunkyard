@@ -147,6 +147,21 @@ namespace SpaceJunkyard.Tests.UI.Messages
         }
 
         [Test]
+        public void ANameComesUnaskedOnlyWithTheFirstUse()
+        {
+            Assert.IsTrue(_rules.Introduce(Reset));
+            Assert.IsFalse(_rules.Introduce(Reset));
+            _rules.MarkDone(Zoom);
+            Assert.IsFalse(_rules.Introduce(Zoom), "Asked for before");
+            Restart();
+            Assert.IsFalse(_rules.Introduce(Reset), "In the next game");
+            _rules.Choose(false);
+            Assert.IsFalse(_rules.Introduce(Saved), "Switched off");
+            _rules.Choose(true);
+            Assert.IsTrue(_rules.Introduce(Reset), "With all tips it begins anew");
+        }
+
+        [Test]
         public void SentAwayIsNotDone()
         {
             Come(Reset);

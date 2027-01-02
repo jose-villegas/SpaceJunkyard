@@ -828,10 +828,13 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Refresh(module, click);
         }
 
-        // That the ship in view has no energy, in its place and there to stay.
+        // That the ship in view has no energy, in its place and there to stay. An idle one keeps quiet about it.
         private IEnumerator ShowMessage(System.Action<PopUp> shown)
         {
             var ship = _tracker.TrackedEntity;
+            var order = Manager.GetComponentData<Collector>(ship);
+            order.Phase = CollectionPhase.WaitingForBurn;
+            Manager.SetComponentData(ship, order);
             var energy = Manager.GetComponentData<ShipEnergy>(ship);
             energy.ChargeRate = energy.DrainRate = 0;
             energy.Remaining = 0;

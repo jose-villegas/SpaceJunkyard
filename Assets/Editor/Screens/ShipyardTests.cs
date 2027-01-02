@@ -153,7 +153,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.Greater(Vector3.Distance(spot, goal), 0.5f);
             yield return null;
             yield return null;
-            Assert.AreEqual(DisplayStyle.Flex, _root.Q("tag").resolvedStyle.display);
+            Assert.IsTrue(Named());
             Press("offset");
             yield return null;
             yield return null;
@@ -456,7 +456,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.Greater(Vector3.Distance(home, goal), 0.3f);
             yield return null;
             yield return null;
-            Assert.AreEqual(DisplayStyle.Flex, _root.Q("tag").resolvedStyle.display);
+            Assert.IsTrue(Named());
             Press("remove");
             Assert.AreEqual(1, Count());
             Assert.AreEqual("hull.command", Part(0).Id);
@@ -842,31 +842,19 @@ namespace SpaceJunkyard.Tests.Screens
         {
             var tray = _root.Q("tray").worldBound;
             var screen = _root.panel.visualTree.worldBound;
-            var tip = _root.Q<Label>("card-name");
-            // The sign and the name together.
-            var label = tip.parent;
+            var tip = _root.Q<Label>("name-tip");
             foreach (var item in Cards())
             {
                 // The keys bring it into sight.
-                item.Focus();
+                KeysTo(item);
+                yield return null;
                 yield return null;
                 Check(misses, () => Assert.IsTrue(Inside(tray, item.worldBound),
                     $"{where}: {item.name} is cut off"));
-                Point(EventType.MouseMove, item.Q("thumb").worldBound.center);
-                yield return null;
-                // It cannot be seen until it has a place, and is laid out there a frame later.
-                var patience = new Patience(1);
-                while (label.style.opacity.value <= 0 && !patience.IsOver())
-                {
-                    yield return null;
-                }
-                yield return null;
                 Check(misses, () => Assert.AreEqual(item.tooltip, tip.text, $"{where}: {item.name}"));
-                Check(misses, () => Assert.Greater(label.resolvedStyle.opacity, 0, $"{where}: {tip.text} has no place"));
-                Check(misses, () => Assert.LessOrEqual(label.worldBound.xMax, screen.xMax, $"{where}: {tip.text}"));
-                Check(misses, () => Assert.GreaterOrEqual(label.worldBound.xMin, tray.xMax - 0.5f, $"{where}: {tip.text} covers the tray"));
+                Check(misses, () => Assert.IsTrue(Inside(screen, tip.worldBound), $"{where}: {tip.text}"));
+                Check(misses, () => Assert.GreaterOrEqual(tip.worldBound.xMin, tray.xMax - 0.5f, $"{where}: {tip.text} covers the tray"));
             }
-            Point(EventType.MouseMove, screen.center);
         }
 
         // Fails at once, or notes what is wrong and goes on. Written down right away, should the test end before its verdict.

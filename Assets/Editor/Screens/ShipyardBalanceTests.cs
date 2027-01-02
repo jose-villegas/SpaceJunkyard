@@ -422,17 +422,36 @@ namespace SpaceJunkyard.Tests.Screens
 
                 Press("balance");
                 Assert.AreEqual("Balance: off", button.tooltip);
+                Assert.AreEqual(button.tooltip, _root.Q<Label>("name-tip").text);
                 Choose(Part(1).Position);
                 yield return null;
                 Assert.IsFalse(marks.activeSelf, "Off even with a part selected");
                 Press("balance");
                 Assert.AreEqual("Balance: when using tools", button.tooltip);
+                Assert.AreEqual(button.tooltip, _root.Q<Label>("name-tip").text);
                 yield return null;
                 Assert.IsTrue(marks.activeSelf, "Tools mode sees the selection");
                 Press("offset");
                 yield return null;
                 Assert.IsTrue(Hidden<YardGizmo>("_gizmo").Visible);
                 Assert.IsTrue(marks.activeSelf, "The handles and marks are drawn together");
+
+                // Each state was named once.
+                var tip = _root.Q("name-tip");
+                yield return Within(5, () => !tip.ClassListContains("shown"));
+                for (var state = 0; state < 3; state++)
+                {
+                    Press("balance");
+                    Assert.IsFalse(tip.ClassListContains("shown"), button.tooltip);
+                }
+                // Whoever asked for the name and then presses never reads the state that is over.
+                for (var state = 0; state < 3; state++)
+                {
+                    KeysTo(button);
+                    Assert.IsTrue(tip.ClassListContains("shown"));
+                    Press("balance");
+                    Assert.IsTrue(!tip.ClassListContains("shown") || ((Label)tip).text == button.tooltip, $"{((Label)tip).text} beside {button.tooltip}");
+                }
             }
             finally
             {

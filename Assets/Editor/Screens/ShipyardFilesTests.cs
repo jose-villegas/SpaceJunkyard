@@ -163,7 +163,7 @@ namespace SpaceJunkyard.Tests.Screens
 
             _root.Q("design-mochi").Focus();
             yield return null;
-            _root.Q("design-saved-delete").Focus();
+            KeysTo(_root.Q("design-saved-delete"));
             yield return null;
             Assert.IsTrue(_root.Q("name-tip").ClassListContains("shown"), "Keys that get there on their own are told what it does");
 

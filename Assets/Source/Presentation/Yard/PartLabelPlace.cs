@@ -10,6 +10,15 @@ namespace SpaceJunkyard.Presentation.Yard
     // The part outline and the tools are the yard's obstacles. The name turns around its point, with y down.
     internal sealed class PartLabelPlace
     {
+        // Whether the name looks for the best place with each change, or stays where it stands beside its part as long as that
+        // is no worse than it was. In a moving hand it also looks for another one only now and then.
+        internal enum Hold
+        {
+            Free,
+            Kept,
+            Carried
+        }
+
         // What the name has to keep clear of. The arrows and rings have a size only while they show.
         internal struct Surroundings
         {
@@ -18,6 +27,9 @@ namespace SpaceJunkyard.Presentation.Yard
             internal IReadOnlyList<Rect> Others;
             internal Rect Bench;
             internal IReadOnlyList<YardGizmo.LabelStroke> Handles;
+            // The hand that carries the part, and the mark on blocked clay. Empty without one.
+            internal Rect Hand;
+            internal Rect Blocked;
         }
 
         private const float Farther = 0.125f;
@@ -29,6 +41,11 @@ namespace SpaceJunkyard.Presentation.Yard
         private const float KeepGoal = 0.2f;
         private const float PartOverlapCost = 8;
         private const float PixelSlack = 1.5f;
+        // How much worse a kept place may become, and the seconds between two searches in a moving hand.
+        private const float KeepSlack = 0.1f;
+        private const float SearchPause = 0.1f;
+        // A kept line may be this much longer than it has to be, so that it does not change with each turn of the part.
+        private const float SpareLine = 12;
         private readonly List<Rect> _others = new();
         private readonly List<YardGizmo.LabelStroke> _handles = new();
         private LabelCircle _circle;
@@ -36,7 +53,12 @@ namespace SpaceJunkyard.Presentation.Yard
         private int _part = -1;
         private (int Reach, int Angle, bool Left)? _goal;
         private (float Angle, float Distance, bool Left) _picked;
-        private (Vector2 Mark, Vector2 Size, float Head, Rect Part, Rect Bench, bool Reduced) _inputs;
+        private (Vector2 Mark, Vector2 Size, float Head, Rect Part, Rect Bench, Rect Hand, Rect Blocked, bool Reduced) _inputs;
+        // What the picked place cost, without the turn to it.
+        private float _ground;
+        private float _sinceSearch;
+        // It waits for its next search.
+        private bool _late;
         private Vector2 _position;
 
         internal Vector2 Bead { get; private set; }
@@ -64,6 +86,14 @@ namespace SpaceJunkyard.Presentation.Yard
             _circle = default;
             _fold = default;
             _goal = null;
+            _late = false;
+            _sinceSearch = SearchPause;
+        }
+
+        // The same part under another number.
+        internal void Renumber(int from, int to)
+        {
+            _part = _part == from ? to : _part;
         }
 
         // Rounding to pixels makes a name a little bigger or smaller from place to place.
@@ -74,7 +104,7 @@ namespace SpaceJunkyard.Presentation.Yard
         }
 
         internal bool Follow(int part, Vector2 mark, Vector2 size, float head, in Surroundings around, float seconds,
-            out Vector2 position)
+            out Vector2 position, Hold hold = Hold.Free)
         {
             if (_part != part)
             {
@@ -86,14 +116,16 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 Changed = false;
             }
-            var inputs = (mark, size, head, around.Part, around.Bench, UiMotion.Reduced);
-            Changed |= !_inputs.Equals(inputs) || ListsChanged(around);
+            _sinceSearch += LabelPresence.Frame(seconds);
+            var inputs = (mark, size, head, around.Part, around.Bench, around.Hand, around.Blocked, UiMotion.Reduced);
+            Changed |= _late || !_inputs.Equals(inputs) || ListsChanged(around);
             if (Changed)
             {
                 _inputs = inputs;
                 Remember(_others, around.Others);
                 Remember(_handles, around.Handles);
-                Search(around);
+                Mark = mark;
+                Look(around, hold);
             }
             if (_goal.HasValue && (Changed || Moving))
             {
@@ -137,10 +169,43 @@ namespace SpaceJunkyard.Presentation.Yard
         private V2 Half() => new(Mathf.Max(Mark.x - _inputs.Part.xMin, _inputs.Part.xMax - Mark.x),
             Mathf.Max(Mark.y - _inputs.Part.yMin, _inputs.Part.yMax - Mark.y));
 
-        private void Search(in Surroundings around)
+        private void Look(in Surroundings around, Hold hold)
+        {
+            _late = false;
+            if (hold != Hold.Free && StaysGood(around))
+            {
+                return;
+            }
+            _late = hold == Hold.Carried && _sinceSearch < SearchPause;
+            if (!_late)
+            {
+                Search(around, hold == Hold.Carried);
+            }
+        }
+
+        private bool StaysGood(in Surroundings around)
+        {
+            if (!_goal.HasValue)
+            {
+                return false;
+            }
+            var ray = LabelCircle.Ray(_picked.Angle);
+            var least = LeastDistance(ray, Half()) + _goal.Value.Reach * SearchStep;
+            _picked.Distance = Mathf.Clamp(_picked.Distance, least, least + SpareLine);
+            return Ground(around) <= _ground + KeepSlack;
+        }
+
+        private float Ground(in Surroundings around)
+        {
+            var ray = LabelCircle.Ray(_picked.Angle);
+            var at = Mark + new Vector2(ray.X, ray.Y) * _picked.Distance;
+            return Cost(Box(at, _inputs.Size, _inputs.Head, _picked.Left), around, 0, float.PositiveInfinity);
+        }
+
+        private void Search(in Surroundings around, bool carried)
         {
             Searches++;
-            Mark = _inputs.Mark;
+            _sinceSearch = 0;
             var wish = -Mathf.PI / 2;
             var half = Half();
             var best = float.PositiveInfinity;
@@ -168,7 +233,9 @@ namespace SpaceJunkyard.Presentation.Yard
                     }
                 }
             }
-            _goal = goal;
+            // Where a part in hand has no room for a name, the name goes along as it was.
+            _goal = goal ?? (carried ? _goal : null);
+            _ground = goal.HasValue ? Ground(around) : 0;
         }
 
         private float Bias(int reach, int angle, bool left) => _goal == (reach, angle, left) ? KeepGoal : 0;
@@ -194,7 +261,8 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 return float.PositiveInfinity;
             }
-            var cost = turn + (PartOverlapCost * SafeArea.Overlap(box, around.Part) +
+            var covered = SafeArea.Overlap(box, around.Part) + SafeArea.Overlap(box, around.Hand) + SafeArea.Overlap(box, around.Blocked);
+            var cost = turn + (PartOverlapCost * covered +
                 ForeignWeight * Foreign(box, around.Others)) / (box.width * box.height);
             return cost + HandleCost * Covered(box, around.Handles, (best - cost) / HandleCost);
         }
