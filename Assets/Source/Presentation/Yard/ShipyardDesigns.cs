@@ -17,9 +17,16 @@ namespace SpaceJunkyard.Presentation.Yard
         private const string DeleteAsk = "yard.deleteAsk";
         private const string DeleteReason = "yard.deleteNote";
         private const string DeleteNewer = "yard.deleteNewer";
+        private const string DeleteKeeps = "yard.deleteKeeps";
         private const string DeleteAnswer = "yard.delete";
         private const string ReplaceAsk = "yard.replaceAsk";
         private const string ReplaceReason = "yard.replaceNote";
+        private const string SaveButton = "save";
+        private const string LeaveAsk = "yard.leaveAsk";
+        private const string LeaveReason = "yard.leaveNote";
+        private const string LeaveSave = "yard.save";
+        private const string LeaveAnswer = "yard.dontSave";
+        private const string NameKeepsBoth = "yard.nameKeepBoth";
         private const string NameLong = "yard.nameLong";
         private const string NameBlank = "yard.nameBlank";
         private const string NameBuiltIn = "yard.nameBuiltIn";
@@ -33,8 +40,13 @@ namespace SpaceJunkyard.Presentation.Yard
         // Where the next new design goes.
         private string _newPath;
         private int _listing;
+        private int _choice;
         // A name is being looked up or written. Another tap has to wait for the answer.
         private bool _naming;
+        private Task _saving = Task.CompletedTask;
+        // What the player wants to open as soon as the bench is saved, and its file unless it is built in.
+        private Action _next;
+        private string _nextPath;
 
         // Of the design on the bench, or where it would go.
         internal string DraftPath
@@ -42,7 +54,15 @@ namespace SpaceJunkyard.Presentation.Yard
             get => _draft?.Home.Path ?? _newPath;
             set => _newPath = value;
         }
+        // As the list knows it: a file, the built-in one, or null for a ship that is neither.
+        private string OnBench => _draft.Home.Path ?? (_draft.Home.IsBuiltIn(_draft.Blueprint) ? DesignList.BuiltInPath : null);
         private DesignLibrary Library => new(Path.GetDirectoryName(_newPath), _catalog);
+
+        private void PressSave()
+        {
+            ForgetNext();
+            Save();
+        }
 
         private void Save()
         {
@@ -61,7 +81,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private void SaveDesign(ShipFile confirmed = null)
         {
-            _ = _draft.Home.Path != null ? SaveOpened(confirmed) : NameFirst();
+            _saving = _draft.Home.Path != null ? SaveOpened(confirmed) : NameFirst();
         }
 
         private async Task SaveOpened(ShipFile confirmed)
@@ -74,11 +94,17 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             if (result.Fault == DesignFault.None)
             {
-                Keep(home, path, result.Ship.Name);
+                ship.Name = result.Ship.Name;
+                Keep(home, path, ship);
+                GoOn();
             }
-            else if (!File.Exists(path))
+            else
             {
-                Forget(path);
+                ForgetNext();
+                if (!File.Exists(path))
+                {
+                    Forget(path);
+                }
             }
             RefreshDesigns();
         }
@@ -91,7 +117,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 name = DesignLibrary.Propose(files, name);
             }
             // The player may have gone on while many designs were read.
-            if (this != null && !Closed && _draft.Home == home && home.Path == null && !_hud.Naming && !_hud.ListingDesigns)
+            if (this != null && !Closed && _draft.Home == home && home.Path == null && !_hud.Naming && (_next != null || !_hud.ListingDesigns))
             {
                 _hud.EditName(NameView.First, name);
                 await KnowNames();
@@ -100,6 +126,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private async void EditName()
         {
+            ForgetNext();
             LetGo();
             _hud.EditName(_draft.Home.Path != null ? NameView.Saved : NameView.Draft, _draft.Blueprint.Name);
             await KnowNames();
@@ -121,8 +148,12 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 return NameUse.Free;
             }
-            return DesignLibrary.IsBuiltIn(name) ? NameUse.BuiltIn
-                : DesignLibrary.Find(files, name) is { } target && target.Path != _draft.Home.Path ? NameUse.Design : NameUse.Free;
+            if (DesignLibrary.IsBuiltIn(name))
+            {
+                return NameUse.Reserved;
+            }
+            var path = DesignLibrary.Find(files, name)?.Path;
+            return path == null || path == _draft.Home.Path ? NameUse.Free : path == _nextPath ? NameUse.Reserved : NameUse.Design;
         }
 
         private async void TakeName(NameAct act, string typed)
@@ -154,7 +185,8 @@ namespace SpaceJunkyard.Presentation.Yard
             _naming = true;
             try
             {
-                await work();
+                _saving = work();
+                await _saving;
             }
             finally
             {
@@ -205,7 +237,8 @@ namespace SpaceJunkyard.Presentation.Yard
                 {
                     return;
                 }
-                Keep(home, home.Path, name);
+                home.Rename(name);
+                ShowName(home);
             }
             _hud.CloseName();
         }
@@ -229,6 +262,10 @@ namespace SpaceJunkyard.Presentation.Yard
             else if (target.Path == _draft.Home.Path)
             {
                 _hud.ProposeName(DesignLibrary.Propose(files, name));
+            }
+            else if (target.Path == _nextPath)
+            {
+                _hud.RefuseName(NameKeepsBoth);
             }
             else
             {
@@ -265,23 +302,25 @@ namespace SpaceJunkyard.Presentation.Yard
                 return;
             }
             _newPath = library.NewPath();
-            var home = old.Path == null ? old : new DesignHome(name);
+            var home = old.Path == null ? old : new DesignHome(ship);
             if (_draft.Home == old)
             {
                 _draft.Settle(home);
             }
-            Keep(home, path, result.Ship.Name);
+            ship.Name = result.Ship.Name;
+            Keep(home, path, ship);
             _hud.CloseName();
+            GoOn();
         }
 
-        private void Keep(DesignHome home, string path, string name)
+        private void Keep(DesignHome home, string path, ShipBlueprint ship)
         {
             if (_homes.TryGetValue(path, out var other) && other != home)
             {
                 other.Forget();
             }
             _homes[path] = home;
-            home.Keep(path, name);
+            home.Keep(path, ship);
             ShowName(home);
         }
 
@@ -299,6 +338,32 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 _draft.AcceptSavedName(home.Name);
                 ShowDraft();
+            }
+        }
+
+        // What was changed while it was written is not saved yet, so the ship stays.
+        private void GoOn()
+        {
+            var next = _next;
+            ForgetNext();
+            if (next != null && !Placing && !_draft.Home.Differs(_draft.Blueprint))
+            {
+                next();
+            }
+        }
+
+        private void ForgetNext()
+        {
+            (_next, _nextPath) = (null, null);
+        }
+
+        // Back from a name that stood between the bench and the next design.
+        private void LeaveName()
+        {
+            if (_next != null)
+            {
+                ForgetNext();
+                ListDesigns();
             }
         }
 
@@ -329,53 +394,101 @@ namespace SpaceJunkyard.Presentation.Yard
             var pending = !listing.IsCompleted;
             if (pending && opening)
             {
-                _hud.ShowDesigns(name, Array.Empty<DesignEntry>());
+                _hud.ShowDesigns(name, Array.Empty<DesignEntry>(), OnBench);
             }
             var files = await listing;
             if (this != null && files != null && request == _listing && (!pending || _hud.ListingDesigns))
             {
-                _hud.ShowDesigns(name, files, opening);
+                _hud.ShowDesigns(name, files, OnBench, opening);
             }
         }
 
+        // Null opens the built-in design. The list stays until the other ship is on the bench.
         private async void Open(ShipFile file)
         {
+            ForgetNext();
             LetGo();
-            var request = ++_listing;
+            var request = ++_choice;
             var written = DesignWrites.Written;
             var pending = !written.IsCompleted;
             await written;
-            if (this == null || Closed || request != _listing)
+            await _saving;
+            if (this == null || Closed || request != _choice || !_hud.ListingDesigns)
             {
                 return;
             }
-            var result = Library.Load(file, latest: pending);
+            if (OnBench == (file?.Path ?? DesignList.BuiltInPath))
+            {
+                _hud.CloseDesigns();
+            }
+            else if (Placing || _draft.Home.Differs(_draft.Blueprint))
+            {
+                AskLeave(file, pending);
+            }
+            else
+            {
+                Load(file, pending);
+            }
+        }
+
+        private void AskLeave(ShipFile file, bool latest)
+        {
+            var name = file == null ? _example.Name : file.Name;
+            Ask(opener: null, text => new QuestionText
+            {
+                Level = MessageLevel.Warning,
+                Title = _ => text.Get(LeaveAsk),
+                Reason = text.Format(LeaveReason, DesignName, RoleText.Literal(name)),
+                Save = text.Get(LeaveSave),
+                Do = text.Get(LeaveAnswer),
+                // Undo brings the ship back.
+                Role = ButtonRole.TakeLight,
+                Sign = Question.Onward
+            }, () => Load(file, latest), keeping: () =>
+            {
+                (_next, _nextPath) = (() => Load(file, true), file?.Path);
+                Save();
+            });
+        }
+
+        private void Load(ShipFile file, bool latest)
+        {
+            if (file == null)
+            {
+                LoadExample(false);
+                _hud.CloseDesigns();
+                return;
+            }
+            var result = Library.Load(file, latest);
             if (result.Fault != DesignFault.None)
             {
                 // The design on the bench stays as it was.
                 Debug.LogWarning($"Could not open the draft: {result.Fault}", this);
                 _hud.Notify(OpenFailed, MessageLevel.Error);
+                RefreshDesigns();
                 return;
             }
-            var home = _homes.TryGetValue(file.Path, out var known) ? known : new DesignHome(result.Ship.Name);
+            var home = _homes.TryGetValue(file.Path, out var known) ? known : new DesignHome(result.Ship);
             Replace(result.Ship, home);
-            Keep(home, file.Path, result.Ship.Name);
+            Keep(home, file.Path, _draft.Blueprint);
+            _hud.CloseDesigns();
         }
 
         private void AskDelete(ShipFile file, string name)
         {
             // This version cannot open it, but the ship may be whole.
-            var hope = file.Fault is ShipFault.Newer or ShipFault.UnknownPart;
-            Ask(opener: "design-saved-delete", text => new QuestionText
+            var reason = file.Path == _draft.Home.Path ? DeleteKeeps
+                : file.Fault is ShipFault.Newer or ShipFault.UnknownPart ? DeleteNewer : DeleteReason;
+            Ask(opener: null, text => new QuestionText
             {
                 Level = MessageLevel.Warning,
                 Title = written => text.Format(DeleteAsk, DesignName, written),
-                Reason = text.Get(hope ? DeleteNewer : DeleteReason),
+                Reason = text.Get(reason),
                 Do = text.Get(DeleteAnswer),
                 Name = name,
                 Role = ButtonRole.Take,
                 Sign = Question.Bin
-            }, () => Delete(file), fromList: true);
+            }, () => Delete(file));
         }
 
         private async void Delete(ShipFile file)
@@ -388,13 +501,15 @@ namespace SpaceJunkyard.Presentation.Yard
             if (result.Fault == DesignFault.None)
             {
                 Forget(file.Path);
+                _hud.DropDesign(file.Path, RefreshDesigns);
+                return;
             }
             RefreshDesigns();
         }
 
         private void RefreshDesigns()
         {
-            if (_hud.ListingDesigns)
+            if (this != null && _hud.ListingDesigns)
             {
                 ListDesigns();
             }

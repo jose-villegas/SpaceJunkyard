@@ -183,9 +183,11 @@
                         <!-- Open: the designs to choose from, in place of the figures while it is open. Mochi first, built in. -->
                         <ui:VisualElement name="designs">
                             <ui:ScrollView name="choices" mode="Vertical" horizontal-scroller-visibility="Hidden">
-                                <ui:Button name="design-mochi" class="plain design-row">
-                                    <ui:Label name="design-mochi-name" class="design-name" picking-mode="Ignore" />
-                                    <ui:Label name="design-built-in" picking-mode="Ignore" />
+                                <ui:Button name="design-mochi" class="choice design-row">
+                                    <ui:VisualElement class="design-words" picking-mode="Ignore">
+                                        <ui:Label name="design-mochi-name" class="design-name" picking-mode="Ignore" />
+                                        <ui:Label name="design-built-in" class="design-note" picking-mode="Ignore" />
+                                    </ui:VisualElement>
                                 </ui:Button>
                                 <!-- The player's own, a row each. -->
                                 <ui:VisualElement name="design-files" />

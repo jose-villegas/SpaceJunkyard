@@ -166,6 +166,8 @@ namespace SpaceJunkyard.Presentation.Yard
         internal event Action<string, int, Vector2> DraggedOut;
         // Of a refit, whose name has no file.
         internal event Action<string> Renamed;
+        // By Back, with nothing done.
+        internal event Action NameLeft;
         internal event Action<NameAct, string> Named
         {
             add => _naming.Submitted += value;
@@ -520,23 +522,50 @@ namespace SpaceJunkyard.Presentation.Yard
             ButtonLock.Set(_root, !locked);
         }
 
-        internal void Ask(string opener, Func<ILocalizer, QuestionText> words, Action chosen, bool fromList = false)
+        // Without an opener it is about the design that was pressed in the list.
+        internal void Ask(string opener, Func<ILocalizer, QuestionText> words, Action chosen, Action keeping = null)
         {
             CloseChoices();
             HideNames();
-            var button = _root.Q(opener);
-            // Reset has nothing left to do then.
-            _question.Ask(button, () => words(_text), chosen, returnFocus: fromList ? _designs.Focus : () => (button.enabledInHierarchy ? button : Space).Focus());
+            var button = opener == null ? _designs.Asked() : _root.Q<Button>(opener);
+            _question.Ask(button, () => words(_text), chosen, () =>
+            {
+                _question.Close();
+                keeping();
+            }, returnFocus: () => ReturnKeys(opener == null ? null : button));
         }
 
-        internal void ShowDesigns(string mochi, IReadOnlyList<DesignEntry> files, bool opening = false)
+        private void ReturnKeys(Button opener)
+        {
+            if (ListingDesigns)
+            {
+                _designs.Focus();
+            }
+            else if (opener == null && _naming.IsOpen)
+            {
+                _naming.Focus();
+            }
+            else
+            {
+                // Reset has nothing left to do then.
+                (opener is { enabledInHierarchy: true } ? opener : Space).Focus();
+            }
+        }
+
+        internal void ShowDesigns(string mochi, IReadOnlyList<DesignEntry> files, string onBench, bool opening = false)
         {
             CloseChoices();
             HideNames();
             _naming.Close();
             SayTitle(OpenTitle);
-            _designs.Show(mochi, files, returnFocus: !opening && !_question.IsOpen);
+            _designs.Show(mochi, files, onBench, opening, takesKeys: !_question.IsOpen);
         }
+
+        internal void CloseDesigns() => _designs.Close();
+
+        internal void DesignTouched(VisualElement row) => _designs.Touched(row);
+
+        internal void DropDesign(string path, Action gone) => _designs.Drop(path, gone);
 
         internal void EditName(string mode, string name)
         {
@@ -763,7 +792,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private void LongPressed(ButtonPress press, int pointer)
         {
-            if (press.Down && press.Button.HasPointerCapture(pointer) && !Slid(pointer))
+            if (press.Down && press.Button.HasPointerCapture(pointer) && !Slid(pointer) && !string.IsNullOrEmpty(press.Button.tooltip))
             {
                 press.Named = true;
                 if (_tray.Contains(press.Button))
@@ -983,7 +1012,11 @@ namespace SpaceJunkyard.Presentation.Yard
                 // Back puts the keyboard away first.
                 if (button || !_naming.LeftField && !_naming.Blur())
                 {
-                    GameSound.Press(CloseName);
+                    GameSound.Press(() =>
+                    {
+                        CloseName();
+                        NameLeft?.Invoke();
+                    });
                 }
                 return true;
             }
@@ -1052,6 +1085,10 @@ namespace SpaceJunkyard.Presentation.Yard
         private void ShowGlyphName(Button button)
         {
             HideName();
+            if (string.IsNullOrEmpty(button.tooltip))
+            {
+                return;
+            }
             // Pressed clay is wider for a moment.
             var (box, middle) = (button.parent.LocalToWorld(button.layout), _yard.worldBound.center);
             var (left, above) = (box.center.x < middle.x, box.center.y > middle.y);
@@ -1160,7 +1197,6 @@ namespace SpaceJunkyard.Presentation.Yard
             _designs.Translate(text);
             _naming.Translate(text);
             SayTitle(_naming.IsOpen ? _naming.Title : OpenTitle);
-            _root.Q<Label>("design-built-in").text = text.Get("yard.builtIn");
             _root.Q("designs-close").tooltip = text.Get("menu.back");
             GameLanguage.ApplyFont(_root, text.Language);
             foreach (var name in new[] { LaunchButton, CancelButton })

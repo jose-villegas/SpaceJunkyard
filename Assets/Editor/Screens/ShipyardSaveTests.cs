@@ -193,6 +193,8 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return Within(4, () => _root.Q("design-saved") != null);
                 Press("design-saved");
                 Assert.AreEqual(edited, JsonUtility.ToJson(_yard.Draft.Blueprint));
+                OpenSaved();
+                Assert.AreEqual(edited, JsonUtility.ToJson(_yard.Draft.Blueprint), "As the file has it");
             }
             finally
             {
@@ -236,7 +238,7 @@ namespace SpaceJunkyard.Tests.Screens
                 var writing = DesignWrites.Save(library, library.NewPath(), other, true);
                 Press("design-saved-delete");
                 Assert.AreEqual("Delete Comet?", _root.Q<Label>("ask-question").text);
-                Assert.AreEqual("You cannot undo this.", _root.Q<Label>("ask-note").text);
+                Assert.AreEqual("The ship stays on the bench.", _root.Q<Label>("ask-note").text);
                 yield return Seconds(Question.SettleSeconds);
                 Press("ask-yes");
                 Assert.IsTrue(File.Exists(path), "Delete waits for the earlier write");
@@ -385,13 +387,15 @@ namespace SpaceJunkyard.Tests.Screens
         // Another program holds the file while the player opens it, and lets go right after.
         private void FailToOpen()
         {
+            Press("open");
             using (new FileStream(_yard.DraftPath, FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 LogAssert.Expect(LogType.Warning, new Regex("Could not open the draft"));
-                Press("open");
                 Press("design-saved");
             }
             Assert.AreEqual("Could not open the design", Toast());
+            Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), "The list stays, to choose another");
+            Press("designs-close");
         }
     }
 }

@@ -21,7 +21,8 @@ namespace SpaceJunkyard.Presentation.Yard
         Free,
         // Another design, which can be replaced.
         Design,
-        BuiltIn
+        // The built-in one, or the design that is about to be opened.
+        Reserved
     }
 
     // The name of the design in place of its figures: one line to write on, what is wrong with it, and what becomes of it.
@@ -121,10 +122,15 @@ namespace SpaceJunkyard.Presentation.Yard
             _field.SetValueWithoutNotify(name);
             ShowUse();
             Refuse(null);
-            _focus = true;
-            TakeKeys();
+            Focus();
             // Until the view is laid out, nothing in it takes the keys.
             _field.schedule.Execute(TakeKeys);
+        }
+
+        internal void Focus()
+        {
+            _focus = true;
+            TakeKeys();
         }
 
         internal void Know(Func<string, NameUse> uses)
@@ -146,7 +152,7 @@ namespace SpaceJunkyard.Presentation.Yard
             Give(_save, use switch
             {
                 NameUse.Design => ButtonRole.TakeLight,
-                NameUse.BuiltIn => ButtonRole.Refused,
+                NameUse.Reserved => ButtonRole.Refused,
                 _ => ButtonRole.GoLight
             });
             var word = _save.Q<Label>();

@@ -39,6 +39,13 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.Less(rows.childCount, 40);
             SpaceJunkyardTests.Submit(rows.Query<Button>("design-saved").Last());
             Assert.AreEqual("Tug 079", _yard.Draft.Blueprint.Name);
+
+            // The list opens where the design on the bench is.
+            Press("open");
+            yield return Within(4, () => _root.panel.focusController.focusedElement is Button { name: "design-saved" } row &&
+                row.Q<Label>("design-saved-name").text == "Tug 079" && Inside(choices.contentViewport.worldBound, row.worldBound));
+            Assert.AreEqual("On bench", rows.Q(className: "chosen").Q<Label>("design-saved-note").text);
+            Assert.Less(rows.childCount, 40);
         }
 
         [UnityTest]
@@ -83,7 +90,6 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsNotNull(_root.Q("design-saved-delete"), "A good save can also go");
         }
 
-        // One that is in use still looks like a button, so its words lie on another ground than those of a broken one.
         [UnityTest, UnityPlatform(RuntimePlatform.WindowsEditor)]
         public IEnumerator EveryRowIsEasyToReadAlsoOfAFileInUse()
         {
@@ -101,10 +107,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return null;
                 yield return null;
                 CheckWords();
-                var busy = _root.Q<Label>("design-saved-note");
-                Assert.AreEqual("Cannot be read right now", busy.text);
-                AssertColour(PaletteTests.Named("button"), PaletteTests.Face(busy.GetFirstAncestorOfType<Button>()), "A plain button");
-                AssertColour(PaletteTests.Named("button-ink-quiet"), busy.resolvedStyle.color, "Quiet, but for this ground");
+                Assert.AreEqual("Cannot be read right now", _root.Q<Label>("design-saved-note").text);
             }
 
             void CheckWords()
@@ -171,7 +174,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Within(4, () => !DesignWrites.Pending);
             CollectionAssert.IsEmpty(Directory.GetFiles(_folder));
             Assert.IsTrue(design.ClassListContains("choosing"), "Mochi is still there to open");
-            Assert.IsNull(_root.Q("design-saved"));
+            yield return Within(2, () => _root.Q("design-saved") == null);
             yield return Within(2, () => _root.panel.focusController.focusedElement == _root.Q("design-mochi"));
 
             // Nothing could open this one, so there is nothing to hope for. The list and its question follow the language.
@@ -303,7 +306,10 @@ namespace SpaceJunkyard.Tests.Screens
             using (new FileStream(_yard.DraftPath, FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 Press("open");
-                AssertInUse();
+                Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), "The list shows what is in the way");
+                Assert.AreEqual("Cannot be read right now", _root.Q<Label>("design-saved-note").text);
+                Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy);
+                Assert.IsNull(_root.Q("design-saved-delete"));
                 Press("designs-close");
                 LogAssert.Expect(LogType.Warning, new Regex("Could not save"));
                 SaveShip();
@@ -328,14 +334,6 @@ namespace SpaceJunkyard.Tests.Screens
             }
             Assert.AreEqual("Could not delete the design", Toast());
             Assert.IsTrue(File.Exists(_yard.DraftPath));
-
-            void AssertInUse()
-            {
-                Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), "The list shows what is in the way");
-                Assert.AreEqual("Cannot be read right now", _root.Q<Label>("design-saved-note").text);
-                Assert.IsTrue(_root.Q("design-saved").enabledInHierarchy, "It may open a moment later");
-                Assert.IsNull(_root.Q("design-saved-delete"));
-            }
         }
 
         [UnityTest]
