@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Flight;
+using SpaceJunkyard.Presentation.UI;
 using SpaceJunkyard.Presentation.Yard;
 using SpaceJunkyard.Tests.Ships;
 using SpaceJunkyard.World.Ships;
@@ -21,6 +22,49 @@ namespace SpaceJunkyard.Tests.Screens
     // The one saved design, when its file is not as the last save left it.
     public partial class ShipyardTests
     {
+        [UnityTest]
+        public IEnumerator TheSavingSignLetsPartsAndFilterTakeTaps()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            yield return Open("parts");
+            var size = Preferences.Store.GetInt(SizePreference, 0);
+            var overlay = UnityEngine.Object.FindAnyObjectByType<LoadingSign>().GetComponent<UIDocument>();
+            var previous = overlay.panelSettings.targetTexture;
+            var receipt = new TaskCompletionSource<bool>();
+            var saving = LoadingWork.Save(true, () => receipt.Task, answer => answer);
+            try
+            {
+                UiSize.Choose(100);
+                yield return UseScreen(1600, 900, 240);
+                overlay.panelSettings.targetTexture = _screen;
+                var sign = overlay.rootVisualElement;
+                var glow = sign.Q("sign-glow");
+                yield return Within(4, () => Shown(glow) && glow.resolvedStyle.opacity > 0.99f);
+                foreach (var name in new[] { "parts-toggle", "parts-filter" })
+                {
+                    var point = _root.Q<Button>(name).worldBound.center;
+                    Assert.IsTrue(glow.worldBound.Contains(point), $"{name} lies under the glow.");
+                    Assert.IsNull(sign.panel.Pick(point), $"{name} can be picked through the sign.");
+                }
+
+                TapButton("parts-toggle", 0);
+                yield return Within(4, () => !IsOpen("parts"));
+                TapButton("parts-toggle", 0);
+                yield return Open("parts");
+                TapButton("parts-filter", 0);
+                yield return Within(4, () => Shown(_root.Q("filter-options")));
+                Assert.IsTrue(LoadingWork.Saving.Pending > 0 && Shown(glow));
+            }
+            finally
+            {
+                receipt.TrySetResult(true);
+                overlay.panelSettings.targetTexture = previous;
+                LeavePhone(size == 0 ? null : size);
+            }
+            yield return Within(4, () => saving.IsCompletedSuccessfully);
+        }
+
         [UnityTest]
         public IEnumerator TheFlightReportsAFailedDesignOperationAfterTheYardCloses([Values] bool deleting)
         {
