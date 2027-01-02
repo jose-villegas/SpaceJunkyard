@@ -73,7 +73,7 @@ namespace SpaceJunkyard.World.Ships
             _balanced = burnSeconds > 0 ? burnSeconds : null;
             _start = JsonUtility.ToJson(start);
             Blueprint = start;
-            Home = new DesignHome(start.Name);
+            Home = new DesignHome(start);
             Derive();
         }
 

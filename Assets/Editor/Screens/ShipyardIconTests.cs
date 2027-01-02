@@ -435,6 +435,13 @@ namespace SpaceJunkyard.Tests.Screens
                     Press(way);
                 }
                 yield return null;
+                if (Shown(_root.Q("ask")))
+                {
+                    // Once, as the booster was never saved.
+                    Assert.AreEqual("design-mochi", way);
+                    yield return AnswerWith("ask-yes");
+                }
+                yield return null;
                 yield return null;
                 foreach (var name in new[] { "name-edit", "open", "save" })
                 {
@@ -799,10 +806,15 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return null;
             }
         }
-        // Opens Mochi from the list of designs.
+        // Opens Mochi from the list of designs, whatever is on the bench.
         private void LoadMochi()
         {
             Pick("design-mochi");
+            // To set a test up, nobody has to wait until the question takes an answer.
+            if (Field<Question>(Hidden<ShipyardHud>("_hud"), "_question").IsOpen)
+            {
+                ChooseAnswer();
+            }
         }
 
         // From the panel of the design, which may be shut and then stays so.
@@ -832,10 +844,22 @@ namespace SpaceJunkyard.Tests.Screens
             }
         }
 
-        // Opens the design saved last from the list of designs.
+        // Opens the first saved design from the list, as its file has it. The one on the bench would stay as it is.
         private void OpenSaved()
         {
+            if (_yard.Draft.Home.Path != null)
+            {
+                LoadMochi();
+            }
             Pick("design-saved");
+        }
+
+        // Answers a question once it takes an answer.
+        private IEnumerator AnswerWith(string button)
+        {
+            yield return Seconds(Question.SettleSeconds);
+            Press(button);
+            yield return Within(2, () => !Shown(_root.Q("ask")));
         }
 
         // Starts over, answering the question Reset asks. A bare hull has nothing to reset.

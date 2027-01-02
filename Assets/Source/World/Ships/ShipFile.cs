@@ -118,10 +118,10 @@ namespace SpaceJunkyard.World.Ships
             return stem.TrimEnd() + tail;
         }
 
-        internal DesignResult Load(ShipFile file, bool latest = false)
+        internal DesignResult Load(ShipFile file)
         {
             var current = Current(file.Path);
-            if (current == null || (!latest && file.Deletable && current.Deletable && !file.Matches(current)))
+            if (current == null || (file.Deletable && current.Deletable && !file.Matches(current)))
             {
                 return new DesignResult(DesignFault.Changed);
             }
