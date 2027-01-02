@@ -60,6 +60,21 @@ namespace SpaceJunkyard.Tests.Labels
         }
 
         [Test]
+        public void OneThatWasGoneBeginsAnewThoughItsLabelIsStillLeaving()
+        {
+            Play(1, 1);
+            _growth.Retire();
+            Play(LabelGrowth.Nothing, 0.05f);
+            for (var (time, last) = (Frame, _growth.Amount); time < LabelGrowth.Delay - Frame / 2; time += Frame, last = _growth.Amount)
+            {
+                _growth.Follow(1, Frame);
+                Assert.IsTrue(_growth.Shown != 1 && (_growth.Amount < last || last == 0), $"After {time} s");
+            }
+            Play(1, 0.5f);
+            Assert.AreEqual((1, 1f, false), (_growth.Shown, _growth.Amount, _growth.Moving));
+        }
+
+        [Test]
         public void QuickTapsInARowShowNothing()
         {
             for (var tap = 0; tap < 20; tap++)

@@ -1096,6 +1096,11 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private void CycleBalance()
         {
+            if (_told == _balanceButton)
+            {
+                // It names the state that ends now.
+                HideNames();
+            }
             BalanceVisibility = YardBalanceMode.Next(BalanceVisibility);
             BalanceModeChanged?.Invoke();
             YardBalanceMode.Store(BalanceVisibility);

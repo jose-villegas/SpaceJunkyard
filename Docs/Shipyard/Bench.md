@@ -70,6 +70,8 @@ Labels in flight keep their own way to appear: they swell from their bead.
 | A tap on an icon | Only the first one ever, or the first in each state for the balance. It does not count if the player asked before |
 | A tap on a card, a click, focus the game gives back | Never |
 
+A button that opens something is not named by the tap that opens it: the name is used up by it, and a resting finger shows it. A click on the balance with the mouse also names a state that is still new.
+
 What was named is remembered with the tips (`TipRules.Introduce`), by the IDs in `ShipyardHud.IconNames`. A new icon with `NameOnRequest` has to be in that list. Switching the tips off stops the unasked names, and switching them on again lets all begin anew.
 
 ## Copies

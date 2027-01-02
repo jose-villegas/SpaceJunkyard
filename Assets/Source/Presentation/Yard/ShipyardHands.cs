@@ -237,6 +237,8 @@ namespace SpaceJunkyard.Presentation.Yard
                 return;
             }
             (_selected, _fresh) = (_draft.Blueprint.Parts.Count - _count, true);
+            // One that was just thrown away had the same number.
+            _growth.Retire();
             PickUp(true);
             _holding = _moved = _carried = true;
             _inland = Push(position) == Vector2.zero;
@@ -914,6 +916,10 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             // Over the list it is a card again.
             var card = Carrying && !_afar && _hud.OverTray(_finger);
+            if (card)
+            {
+                _growth.Retire();
+            }
             var named = _selected >= 0 && !card ? _selected : LabelGrowth.Nothing;
             _growth.Follow(named, seconds);
             if (_growth.Shown == LabelGrowth.Nothing)

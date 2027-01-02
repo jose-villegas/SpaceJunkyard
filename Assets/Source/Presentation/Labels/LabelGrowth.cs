@@ -8,6 +8,8 @@ namespace SpaceJunkyard.Presentation.Labels
     internal struct LabelGrowth
     {
         internal const int Nothing = -1;
+        // A label that only leaves, whatever comes next.
+        private const int Past = -2;
         internal const float Delay = 0.25f;
         internal const float Duration = 0.3f;
         private const float Leaving = 0.15f;
@@ -63,6 +65,12 @@ namespace SpaceJunkyard.Presentation.Labels
                 // It is laid out in its first frame, and grows from the next one on.
                 Shown = _waited >= Delay ? _subject : Nothing;
             }
+        }
+
+        // What has a label is gone. Even if the same one comes back, it begins anew.
+        internal void Retire()
+        {
+            Shown = Shown == Nothing ? Nothing : Past;
         }
 
         // The same subject under another number.

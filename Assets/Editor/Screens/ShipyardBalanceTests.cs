@@ -444,6 +444,14 @@ namespace SpaceJunkyard.Tests.Screens
                     Press("balance");
                     Assert.IsFalse(tip.ClassListContains("shown"), button.tooltip);
                 }
+                // Whoever asked for the name and then presses never reads the state that is over.
+                for (var state = 0; state < 3; state++)
+                {
+                    KeysTo(button);
+                    Assert.IsTrue(tip.ClassListContains("shown"));
+                    Press("balance");
+                    Assert.IsTrue(!tip.ClassListContains("shown") || ((Label)tip).text == button.tooltip, $"{((Label)tip).text} beside {button.tooltip}");
+                }
             }
             finally
             {

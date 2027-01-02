@@ -364,6 +364,23 @@ namespace SpaceJunkyard.Tests.Screens
             yield return NameFrames(LabelGrowth.Delay - 0.05f, () => Assert.AreEqual(DisplayStyle.None, layer.style.display.value, "It waits again"));
             yield return NameFrames(LabelGrowth.Duration + 0.15f);
             AssertWhole(tag, place);
+
+            // So it does if it comes back before the label is gone. That one leaves where it was.
+            Touch(0, card, TouchPhase.Moved);
+            yield return NameFrames(0.05f);
+            var (old, seen) = (place.Mark, Hidden<LabelGrowth>("_growth").Amount);
+            Assert.That(seen, Is.InRange(0.1f, 0.95f));
+            Touch(0, spot + new Vector2(-40, -30), TouchPhase.Moved);
+            yield return NameFrames(LabelGrowth.Delay - 0.05f, () =>
+            {
+                var now = Hidden<LabelGrowth>("_growth").Amount;
+                Assert.IsTrue(now < seen || now == 0, $"From {seen} to {now}");
+                Assert.AreEqual(old, place.Mark, "It does not jump to the new place");
+                seen = now;
+            });
+            Assert.AreEqual(DisplayStyle.None, layer.style.display.value);
+            yield return NameFrames(LabelGrowth.Duration + 0.15f);
+            AssertWhole(tag, place);
             Touch(0, spot, TouchPhase.Ended);
         }
 
