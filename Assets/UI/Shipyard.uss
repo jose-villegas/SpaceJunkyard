@@ -1121,10 +1121,11 @@ Button.glyph {
     height: 82px;
     margin: 12px 0 0;
 }
+/* Words start 0.55 of the round corner in, clear of its curve. */
 .compact .design-row {
     height: 48px;
     margin-bottom: 6px;
-    padding-left: 10px;
+    padding-left: 12px;
 }
 .compact .design-name {
     font-size: 17px;
@@ -1143,7 +1144,7 @@ Button.glyph {
     height: auto;
     min-height: 48px;
     margin: 0;
-    padding: 3px 10px;
+    padding: 3px 8px 3px 12px;
 }
 .compact .design-line.faulty .design-row {
     padding-right: 4px;

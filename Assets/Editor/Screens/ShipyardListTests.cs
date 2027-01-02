@@ -6,6 +6,7 @@ using NUnit.Framework;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.Yard;
+using SpaceJunkyard.Tests.Ships;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -238,7 +239,10 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return OpenTapYard();
-            WriteDesign("Hauler");
+            // The bench has a file of its own.
+            var other = ShipBlueprintTests.Mochi();
+            other.Name = "Hauler";
+            File.WriteAllText(Path.Combine(_folder, "other.json"), JsonUtility.ToJson(other));
             var start = Count();
             Press("open");
             TapOnly("tank.standard");
@@ -256,17 +260,25 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            WriteDesign("Hauler");
-            Tap("tank.standard");
-            var edited = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            Press("open");
-            SpaceJunkyardTests.Submit(Row("Hauler"));
-            yield return null;
-            WriteDesign("Barge");
-            LogAssert.Expect(LogType.Warning, new Regex("Could not open the draft"));
-            yield return AnswerWith("ask-yes");
-            Assert.AreEqual(edited, JsonUtility.ToJson(_yard.Draft.Blueprint));
-            yield return Within(2, () => Row("Barge") != null);
+            var (target, kept) = (_yard.DraftPath, WriteDesign("Hauler"));
+            SaveShip("Tug");
+            yield return DesignStored();
+            foreach (var (answer, name) in new[] { ("ask-yes", "Barge"), ("ask-save", "Ferry") })
+            {
+                File.WriteAllText(target, kept);
+                Tap("tank.standard");
+                var edited = JsonUtility.ToJson(_yard.Draft.Blueprint);
+                Press("open");
+                yield return Within(2, () => Row("Hauler") != null);
+                SpaceJunkyardTests.Submit(Row("Hauler"));
+                yield return null;
+                File.WriteAllText(target, kept.Replace("Hauler", name));
+                LogAssert.Expect(LogType.Warning, new Regex("Could not open the draft"));
+                yield return AnswerWith(answer);
+                yield return Within(4, () => Row(name) != null);
+                Assert.AreEqual(edited, JsonUtility.ToJson(_yard.Draft.Blueprint), answer);
+                Press("designs-close");
+            }
         }
 
         [UnityTest]
@@ -284,6 +296,11 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return Open("design");
                 Press("open");
                 yield return LayoutSettles();
+                foreach (var row in new[] { _root.Q("design-mochi"), Row("Hauler"), Row("Tug") })
+                {
+                    var words = row.Q(className: "design-words").worldBound.xMin - row.worldBound.xMin;
+                    Assert.GreaterOrEqual(words, 0.55f * row.resolvedStyle.borderTopLeftRadius - 0.5f, "The words keep clear of the round corner");
+                }
                 var (open, next) = (Row("Hauler"), Row("Tug").parent);
                 var bin = open.parent.Q<Button>("design-saved-delete");
                 SpaceJunkyardTests.Submit(bin);
