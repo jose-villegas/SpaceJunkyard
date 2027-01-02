@@ -40,24 +40,28 @@ namespace SpaceJunkyard.Presentation.Editor
         internal void Consume() => _consume?.Invoke(Readback);
     }
 
-    // Measure submit-to-fence time, including queueing and readback. This is deliberately more
-    // conservative than an on-GPU timestamp and also detects a driver that stops responding.
+    // Measure submit-to-fence time, including queueing and readback. So work of other programs counts too. A slow step
+    // pauses the bake; only what looks like a danger of its own ends it.
     internal sealed class YardGpuPacer
     {
-        internal const double StopMilliseconds = 100;
-        // After a slow step that was forgiven, for the rest of the bake.
-        internal const double StrictMilliseconds = 50;
-        // A longer step is never forgiven.
-        internal const double ForgivenMilliseconds = 300;
+        internal const double SlowMilliseconds = 100;
+        // Windows resets the driver after two seconds.
+        internal const double NearResetMilliseconds = 1000;
         internal const double EmptyMilliseconds = 20;
         internal const double NotedMilliseconds = 30;
-        internal const double SlowPauseMilliseconds = 5000;
+        internal const double ShortestPauseMilliseconds = 5000;
+        internal const double LongestPauseMilliseconds = 60000;
+        // So long without a slow step, and the pieces may be twice as large.
+        internal const double CalmMilliseconds = 10000;
         internal const int Pieces = 4;
         internal const int LargestPiece = 2048;
         internal const double MillisecondsPerSecond = 1000;
         private const double TargetMilliseconds = 15;
+        private const int MostNearReset = 2;
         private const string Beginning = "the start";
         private const string NothingBefore = "nothing that large went well there before";
+        private const string FreeAgain = "the card answered quickly right after it";
+        private const string Saved = "No more work was submitted; completed tiles are saved.";
         private const int NormalPause = 1;
         private const int LowPause = 3;
         private readonly int[] _next = new int[(int)YardGpuStage.Read];
@@ -67,38 +71,36 @@ namespace SpaceJunkyard.Presentation.Editor
         private readonly string[] _worst = new string[(int)YardGpuStage.Read + 1];
         // Trace steps of this place whose whole chunk stayed within the target: the latest one of at least each size, largest first.
         private readonly List<(int Units, double Milliseconds, DateTime At)> _good = new();
+        private readonly Func<double> _clock;
         private readonly int _pause;
         private string _place = Beginning;
-        private long _nextSubmit;
-        private YardSlowStep _slowStep;
-        private double _limit = StopMilliseconds;
-        private int _most = int.MaxValue;
-        private int _mostAfter;
+        private double _nextSubmit, _calmSince, _paused;
+        private double _nextPause = ShortestPauseMilliseconds;
+        private int _nearReset;
+        private (YardGpuStage Stage, int First, int End, bool Small, string Note) _slow;
+        private bool _judged;
+        // A small piece that was slow although the card was free right after it. Once more on its pixels ends the bake.
+        private (YardGpuStage Stage, int First, int End)? _doubt;
         internal double Longest { get; private set; }
-        // The slowest dispatch of each stage, with its size and where it was.
-        internal string Report => string.Join("; ", _worst.Where(worst => worst != null));
+        // The slowest dispatch of each stage, with its size and where it was, and how long the bake was paused.
+        internal string Report => string.Join("; ", _worst.Where(worst => worst != null)
+            .Concat(Pauses == 0 ? Array.Empty<string>() : new[] { FormattableString.Invariant($"{Pauses} pauses, {_paused / MillisecondsPerSecond:F0} s in all") }));
         internal double Pause { get; private set; }
+        internal int Pauses { get; private set; }
         internal bool Rests => _pause > 0;
         internal long FinishedPaths { get; private set; }
-        internal bool CanSubmit => Stopwatch.GetTimestamp() >= _nextSubmit;
-        // A slow step was forgiven, and the pixels it worked on have not been finished in small pieces yet.
-        internal bool InDoubt { get; private set; }
+        internal bool CanSubmit => _clock() >= _nextSubmit;
+        // The next work has to be an empty one.
+        internal bool Asks { get; private set; }
+        // The largest trace step for now. Without a limit, unless one was slow not long ago.
+        internal int Most { get; private set; } = int.MaxValue;
 
-        internal YardGpuPacer(YardGpuShare share)
+        // The clock counts milliseconds.
+        internal YardGpuPacer(YardGpuShare share, Func<double> clock = null)
         {
+            _clock = clock ?? (() => Stopwatch.GetTimestamp() * MillisecondsPerSecond / Stopwatch.Frequency);
             _pause = share switch { YardGpuShare.Low => LowPause, YardGpuShare.Full => 0, _ => NormalPause };
             Array.Fill(_next, 1);
-        }
-
-        // Without this no slow step is forgiven. One that was forgiven before the bake was started again counts.
-        internal void Remember(YardSlowStep slowStep)
-        {
-            _slowStep = slowStep;
-            if (slowStep.Used)
-            {
-                _limit = StrictMilliseconds;
-                _most = AtMostAfter(slowStep.Units);
-            }
         }
 
         // For a loop that does not ask CanSubmit. None can send work during a pause.
@@ -110,19 +112,11 @@ namespace SpaceJunkyard.Presentation.Editor
             }
         }
 
-        // The pixels of the slow step are finished.
-        internal void Trust() => (InDoubt, _most) = (false, _mostAfter);
-
-        // The slow step was the last one of its paths, so nothing shows whether its pixels are heavy.
-        internal void StopUntested() =>
-            throw new TimeoutException($"Yard bake stopped in {YardGpuStage.Trace}: after a slow step none of its paths was left to test its pixels with. " +
-                "No more work was submitted; completed tiles are saved.");
-
         // Starts a chunk. Its slowest dispatch sizes the next one, not the last, in which few paths are left.
         internal int Units(YardGpuStage stage, int remaining)
         {
             _slowest[(int)stage] = 0;
-            _asked[(int)stage] = stage == YardGpuStage.Trace ? Math.Min(_most, _next[(int)stage]) : _next[(int)stage];
+            _asked[(int)stage] = stage == YardGpuStage.Trace ? Math.Min(Most, _next[(int)stage]) : _next[(int)stage];
             return Math.Min(remaining, _asked[(int)stage]);
         }
 
@@ -132,6 +126,7 @@ namespace SpaceJunkyard.Presentation.Editor
             _place = place;
             _good.Clear();
             _next[(int)YardGpuStage.Trace] = Math.Max(1, _next[(int)YardGpuStage.Trace] / 2);
+            _doubt = _doubt?.Stage == YardGpuStage.Trace ? null : _doubt;
         }
 
         internal void CountPaths(int count) => FinishedPaths += count;
@@ -144,8 +139,46 @@ namespace SpaceJunkyard.Presentation.Editor
 
         internal void Record(YardGpuStage stage, int units, double elapsed, bool failed, int first = 0)
         {
-            var paced = stage < YardGpuStage.Read;
-            if (paced)
+            Keep(stage, units, elapsed);
+            if (failed)
+            {
+                throw new InvalidOperationException($"Yard bake stopped in {stage}: GPU device lost or readback failed. {Saved}");
+            }
+            if (stage == YardGpuStage.Empty)
+            {
+                Answer(elapsed);
+                return;
+            }
+            // A warm-up has no pixels to work on. Its time is the shader compiler's.
+            if (stage == YardGpuStage.Warm)
+            {
+                Rest(elapsed * _pause);
+                return;
+            }
+            if (elapsed >= SlowMilliseconds)
+            {
+                Shrink(stage, units, elapsed, first);
+                return;
+            }
+            if (elapsed > NotedMilliseconds)
+            {
+                Debug.Log(Note(stage, units, elapsed, first));
+            }
+            if (stage < YardGpuStage.Read)
+            {
+                Size(stage, units, elapsed);
+            }
+            if (_doubt?.Stage == stage && !Doubted(stage, first, first + units))
+            {
+                _doubt = null;
+            }
+            GrowBack();
+            Rest(elapsed * _pause);
+        }
+
+        private void Keep(YardGpuStage stage, int units, double elapsed)
+        {
+            if (stage < YardGpuStage.Read)
             {
                 Longest = Math.Max(Longest, elapsed);
             }
@@ -154,77 +187,102 @@ namespace SpaceJunkyard.Presentation.Editor
                 _longest[(int)stage] = elapsed;
                 _worst[(int)stage] = FormattableString.Invariant($"{stage} {elapsed:F1} ms for {units} at {_place}");
             }
-            if (elapsed > NotedMilliseconds && stage != YardGpuStage.Warm)
+        }
+
+        private void Size(YardGpuStage stage, int units, double elapsed)
+        {
+            var at = (int)stage;
+            _slowest[at] = Math.Max(_slowest[at], elapsed);
+            var rate = Math.Min(2, TargetMilliseconds / Math.Max(1, _slowest[at]));
+            // The short rest of a tile says nothing against the size before it, unless it was slow.
+            _next[at] = rate >= 1 && units < _asked[at] ? _asked[at] : Math.Max(1, (int)Math.Floor(units * rate));
+            if (stage == YardGpuStage.Trace && _slowest[at] <= TargetMilliseconds)
             {
-                Debug.Log(Note(stage, units, elapsed, first));
+                _good.RemoveAll(good => good.Units <= units);
+                _good.Add((units, elapsed, DateTime.Now));
             }
-            if (failed)
-            {
-                throw new InvalidOperationException($"Yard bake stopped in {stage}: GPU device lost or readback failed. " +
-                    "No more work was submitted; completed tiles are saved.");
-            }
-            // A warm-up has no pixels to work on. Its time is the shader compiler's.
-            var limit = stage == YardGpuStage.Empty ? EmptyMilliseconds : _limit;
-            var slow = elapsed >= limit && stage != YardGpuStage.Warm;
-            if (slow && !Forgivable(stage, units, elapsed))
-            {
-                throw new TimeoutException($"Yard bake stopped in {stage}: the GPU took {elapsed:F1} ms, the limit is {limit:F0} ms. " +
-                    "No more work was submitted; completed tiles are saved.");
-            }
-            if (slow)
-            {
-                Forgive(units, Note(stage, units, elapsed, first));
-                return;
-            }
-            if (paced)
-            {
-                var at = (int)stage;
-                _slowest[at] = Math.Max(_slowest[at], elapsed);
-                var rate = Math.Min(2, TargetMilliseconds / Math.Max(1, _slowest[at]));
-                // The short rest of a tile says nothing against the size before it, unless it was slow.
-                _next[at] = rate >= 1 && units < _asked[at] ? _asked[at] : Math.Max(1, (int)Math.Floor(units * rate));
-                if (stage == YardGpuStage.Trace && _slowest[at] <= TargetMilliseconds)
-                {
-                    _good.RemoveAll(good => good.Units <= units);
-                    _good.Add((units, elapsed, DateTime.Now));
-                }
-            }
-            Rest(elapsed * _pause);
         }
 
         private void Rest(double milliseconds)
         {
             Pause = milliseconds;
-            _nextSubmit = Stopwatch.GetTimestamp() + (long)Math.Ceiling(Pause * Stopwatch.Frequency / MillisecondsPerSecond);
+            _nextSubmit = _clock() + Pause;
         }
 
-        // Once in a bake, and only if at least as many pixels of the same place went well before. Other pixels can be denser, so
-        // the same ones are finished in small pieces next, and any of those that is slow ends the bake.
-        private bool Forgivable(YardGpuStage stage, int units, double elapsed) =>
-            stage == YardGpuStage.Trace && _slowStep is { Used: false } && !InDoubt && elapsed <= ForgivenMilliseconds &&
-            units >= Pieces && GoodBefore(units).Units > 0;
-
-        private void Forgive(int units, string note)
+        // The work of a slow step is done and counts. The card is asked for nothing at once, which tells whose work was slow.
+        private void Shrink(YardGpuStage stage, int units, double elapsed, int first)
         {
-            // Written first. Without the record the bake does not go on.
-            _slowStep.Use(units, note);
-            InDoubt = true;
-            _limit = StrictMilliseconds;
-            _mostAfter = AtMostAfter(units);
-            _most = Math.Min(LargestPiece, units / Pieces);
-            _next[(int)YardGpuStage.Trace] = _most;
-            Rest(SlowPauseMilliseconds);
-            Debug.Log($"Yard bake: one slow step is forgiven. After {SlowPauseMilliseconds / MillisecondsPerSecond:F0} s its pixels go on in pieces of {_most}, " +
-                $"and from now on {StrictMilliseconds:F0} ms end the bake.");
+            var note = Note(stage, units, elapsed, first);
+            _nearReset += elapsed >= NearResetMilliseconds ? 1 : 0;
+            if (_nearReset > MostNearReset)
+            {
+                throw new TimeoutException($"Yard bake stopped in {stage}: {_nearReset} steps came near the time after which Windows resets the card. {note} {Saved}");
+            }
+            _slow = (stage, first, first + units, Most < int.MaxValue, note);
+            if (stage < YardGpuStage.Read)
+            {
+                _next[(int)stage] = Math.Max(1, units / Pieces);
+            }
+            Most = Math.Min(Math.Min(Most, LargestPiece), stage == YardGpuStage.Trace ? _next[(int)stage] : LargestPiece);
+            (Asks, _judged) = (true, false);
+            Rest(0);
         }
 
-        private static int AtMostAfter(int units) => units < Pieces ? LargestPiece : units / 2;
+        private void Answer(double elapsed)
+        {
+            var busy = elapsed >= EmptyMilliseconds;
+            if (!_judged && !busy && _slow.Small)
+            {
+                Doubt();
+            }
+            if (_judged && !busy)
+            {
+                Asks = false;
+                _calmSince = _clock();
+                Rest(elapsed * _pause);
+                return;
+            }
+            _judged = true;
+            var reason = busy ? FormattableString.Invariant($"the card is busy with other programs, {elapsed:F1} ms for no work") : FreeAgain;
+            Debug.Log(FormattableString.Invariant($"Yard bake pauses for {_nextPause / MillisecondsPerSecond:F0} s: {reason}. {_slow.Note}"));
+            ++Pauses;
+            _paused += _nextPause;
+            Rest(_nextPause);
+            _nextPause = Math.Min(LongestPauseMilliseconds, _nextPause * 2);
+        }
 
-        private (int Units, double Milliseconds, DateTime At) GoodBefore(int units) => _good.FindLast(good => good.Units >= units);
+        private void Doubt()
+        {
+            // Only trace steps come back to the same pixels. In the other stages the next step counts.
+            if (_doubt?.Stage == _slow.Stage && (_slow.Stage != YardGpuStage.Trace || Doubted(_slow.Stage, _slow.First, _slow.End)))
+            {
+                throw new TimeoutException($"Yard bake stopped in {_slow.Stage}: a small piece was slow twice while the card was free. {_slow.Note} {Saved}");
+            }
+            _doubt = (_slow.Stage, _slow.First, _slow.End);
+        }
+
+        private bool Doubted(YardGpuStage stage, int first, int end) =>
+            stage == YardGpuStage.Trace && _doubt is { } doubt && first < doubt.End && end > doubt.First;
+
+        private void GrowBack()
+        {
+            if (Most == int.MaxValue || _clock() - _calmSince < CalmMilliseconds)
+            {
+                return;
+            }
+            _calmSince = _clock();
+            if (Most < _next[(int)YardGpuStage.Trace])
+            {
+                Most *= 2;
+                return;
+            }
+            // The limit no longer holds anything back, so all is as before the first slow step.
+            (Most, _nextPause, _nearReset, _doubt) = (int.MaxValue, ShortestPauseMilliseconds, 0, null);
+        }
 
         private string Note(YardGpuStage stage, int units, double elapsed, int first)
         {
-            var good = stage == YardGpuStage.Trace ? GoodBefore(units) : default;
+            var good = stage == YardGpuStage.Trace ? _good.FindLast(each => each.Units >= units) : default;
             var before = good.Units == 0 ? NothingBefore :
                 FormattableString.Invariant($"{good.Units} went well there in {good.Milliseconds:F1} ms at {good.At:HH:mm:ss.fff}");
             return FormattableString.Invariant($"Yard step at {DateTime.Now:HH:mm:ss.fff}: {stage} {elapsed:F1} ms for {units}, number {first} to {first + units - 1}, at {_place}; {before}.");

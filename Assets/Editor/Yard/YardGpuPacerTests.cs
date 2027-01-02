@@ -1,7 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation.Editor;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace SpaceJunkyard.Tests.Yard
 {
@@ -9,117 +14,240 @@ namespace SpaceJunkyard.Tests.Yard
     public sealed class YardGpuPacerTests
     {
         private const YardGpuStage Trace = YardGpuStage.Trace;
-        private const double Slow = 244.8;
-        private string _folder;
+        private const YardGpuStage Empty = YardGpuStage.Empty;
+        private const int Tile = 8192;
+        private const double Second = 1000;
 
-        [SetUp]
-        public void MakeAFolder() => _folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-
-        [TearDown]
-        public void RemoveTheFolder()
+        // A card with a clock of its own. Each pixel needs three steps.
+        private sealed class Card
         {
-            if (Directory.Exists(_folder))
+            internal readonly YardGpuPacer Pacer;
+            // How long work takes: its stage, first pixel, size and the time it starts at.
+            internal Func<YardGpuStage, int, int, double, double> Takes = (_, _, _, _) => 4;
+            internal double Now;
+            internal readonly List<int> Slow = new();
+            internal readonly List<double> Pauses = new();
+            internal int Largest;
+
+            internal Card() => Pacer = new YardGpuPacer(YardGpuShare.Full, () => Now);
+
+            internal void Work(YardGpuStage stage, int units, int first = 0)
             {
-                Directory.Delete(_folder, true);
+                Assert.IsTrue(Pacer.CanSubmit);
+                var time = Takes(stage, first, units, Now);
+                Now += time;
+                if (stage != Empty && time >= 100)
+                {
+                    Slow.Add(units);
+                }
+                var paused = Pacer.Pauses;
+                Pacer.Record(stage, units, time, false, first);
+                if (Pacer.Pauses > paused)
+                {
+                    Pauses.Add(Pacer.Pause);
+                    Assert.IsFalse(Pacer.CanSubmit);
+                }
+                Now += Pacer.Pause;
+                if (stage != Empty)
+                {
+                    Calm();
+                }
+            }
+
+            private void Calm()
+            {
+                while (Pacer.Asks)
+                {
+                    Work(Empty, 1);
+                }
+            }
+
+            internal void Bake(string place, int pixels = Tile)
+            {
+                Pacer.Enter(place);
+                Largest = 0;
+                for (var offset = 0; offset < pixels;)
+                {
+                    var count = Pacer.Units(Trace, pixels - offset);
+                    Largest = Math.Max(Largest, count);
+                    Chunk(offset, count);
+                    offset += count;
+                }
+            }
+
+            private void Chunk(int offset, int count)
+            {
+                var left = Enumerable.Repeat(3, count).ToArray();
+                var (active, steps) = (true, 0);
+                foreach (var (lane, piece, begun) in YardPictureBake.Pieces(Pacer, count, () => active))
+                {
+                    Assert.AreEqual(steps++ > 0, begun);
+                    Assert.IsTrue(begun || piece == count, "The first step begins all paths.");
+                    for (var i = lane; i < lane + piece; ++i)
+                    {
+                        --left[i];
+                    }
+                    active = Array.Exists(left[lane..(lane + piece)], each => each > 0);
+                    Work(Trace, piece, offset + lane);
+                }
+                Assert.IsFalse(Array.Exists(left, each => each > 0), "No pixel is left out.");
+            }
+
+            internal void BakeUntil(double time)
+            {
+                while (Now < time)
+                {
+                    Bake("tile");
+                }
             }
         }
 
-        // A pacer that has just finished 8192 pixels of a tile well.
-        private YardGpuPacer Going(YardSlowStep record, double good = 12)
+        // Another program has the card between two times.
+        private static Card Shared(double from, double to, double slow = 778) => new()
         {
-            var pacer = new YardGpuPacer(YardGpuShare.Full);
-            if (record != null)
-            {
-                pacer.Remember(record);
-            }
-            pacer.Enter("tile 42");
-            pacer.Units(Trace, 8192);
-            pacer.Record(Trace, 8192, good, false);
-            return pacer;
-        }
-
-        private YardSlowStep Record() => new(_folder, "source");
+            Takes = (stage, _, _, now) => now >= from && now < to ? stage == Empty ? 300 : slow : stage == Empty ? 1 : 4
+        };
 
         [Test]
-        public void OneSlowStepIsForgivenAndItsPixelsGoOnInPieces()
+        public void ABusyCardPausesTheBakeUntilItIsCalm()
         {
-            var record = Record();
-            var pacer = Going(record);
-            pacer.Record(Trace, 8192, Slow, false, 100);
-            Assert.IsTrue(pacer.InDoubt);
-            Assert.AreEqual(5000, pacer.Pause);
-            Assert.IsFalse(pacer.CanSubmit);
-            Assert.IsTrue(record.Used, "Written down before anything goes on.");
-            Assert.AreEqual(8192, record.Units);
-            var note = File.ReadAllText(Directory.GetFiles(_folder, "*", SearchOption.AllDirectories)[0]);
-            StringAssert.Contains("Trace 244.8 ms for 8192, number 100 to 8291, at tile 42; 8192 went well there in 12.0 ms at ", note);
+            var card = Shared(2 * Second, 30 * Second);
+            card.BakeUntil(1.9 * Second);
+            Assert.AreEqual(Tile, card.Largest);
+            LogAssert.Expect(LogType.Log, new Regex(@"^Yard bake pauses for 5 s: the card is busy with other programs, 300\.0 ms for no work\. Yard step at .*: Trace 778\.0 ms for 8192, .*8192 went well there in 4\.0 ms at "));
+            card.BakeUntil(40 * Second);
+            CollectionAssert.AreEqual(new[] { Tile }, card.Slow, "No work is sent while the card is busy.");
+            CollectionAssert.AreEqual(new[] { 5 * Second, 10 * Second, 20 * Second }, card.Pauses);
+            StringAssert.EndsWith("; 3 pauses, 35 s in all", card.Pacer.Report);
 
-            pacer.Record(YardGpuStage.Empty, 1, 19.9, false);
-            for (var i = 0; i < 4; ++i)
-            {
-                Assert.AreEqual(2048, pacer.Units(Trace, 8192), "The pieces do not grow.");
-                pacer.Record(Trace, 2048, 1, false);
-            }
-            pacer.Record(Trace, 2048, 49.9, false);
-            pacer.Trust();
-            Assert.IsFalse(pacer.InDoubt);
-            for (var i = 0; i < 20; ++i)
-            {
-                pacer.Record(Trace, pacer.Units(Trace, 32768), 1, false);
-            }
-            Assert.AreEqual(4096, pacer.Units(Trace, 32768), "Never more than half of it again.");
-            Assert.Throws<TimeoutException>(() => pacer.Record(Trace, 4096, 50, false), "The limit stays at half.");
+            card.Bake("small");
+            Assert.AreEqual(2048, card.Largest);
+            card.BakeUntil(50 * Second);
+            card.Bake("half");
+            Assert.AreEqual(4096, card.Largest, "It grows back in steps.");
+            card.BakeUntil(90 * Second);
+            card.Bake("whole");
+            Assert.AreEqual(Tile, card.Largest);
+            Assert.AreEqual(int.MaxValue, card.Pacer.Most);
         }
 
         [Test]
-        public void ASlowPieceOrABusyCardEndsTheBake()
+        public void TenBusyMinutesDoNotEndTheBake()
         {
-            var pacer = Going(Record());
-            pacer.Record(Trace, 8192, Slow, false);
-            Assert.Throws<TimeoutException>(() => pacer.Record(YardGpuStage.Empty, 1, 20, false));
-            Assert.Throws<TimeoutException>(() => pacer.Record(Trace, 2048, 50, false));
+            var card = Shared(2 * Second, 602 * Second, 1900);
+            card.BakeUntil(700 * Second);
+            Assert.AreEqual(1, card.Slow.Count);
+            Assert.AreEqual(60 * Second, card.Pauses.Max());
+            Assert.AreEqual(5 + 10 + 20 + 40 + 60, card.Pauses.Take(5).Sum() / Second);
+            Assert.Less(card.Pauses.Count, 15);
+
+            card.Takes = Shared(900 * Second, 901 * Second).Takes;
+            card.BakeUntil(950 * Second);
+            Assert.AreEqual(5 * Second, card.Pauses[^1], "Pauses are short again after a calm time.");
         }
 
         [Test]
-        public void ABakeStartedAgainGetsNoOtherException()
+        public void ShortBurstsNeverEndTheBake()
         {
-            Going(Record()).Record(Trace, 8192, Slow, false);
-            var again = Going(Record());
-            Assert.Throws<TimeoutException>(() => again.Record(Trace, 8192, Slow, false));
-            Assert.Throws<TimeoutException>(() => again.Record(Trace, 4096, 50, false));
-            for (var i = 0; i < 20; ++i)
+            var card = new Card();
+            var steps = 0;
+            // The card is free again before it can be asked.
+            card.Takes = (stage, _, _, _) => stage == Empty ? 1 : ++steps % 50 == 0 ? 300 : 4;
+            for (var i = 0; i < 100; ++i)
             {
-                again.Record(Trace, again.Units(Trace, 32768), 1, false);
+                card.Bake("tile " + i);
             }
-            Assert.AreEqual(4096, again.Units(Trace, 32768));
-
-            var damaged = Directory.GetFiles(_folder, "*", SearchOption.AllDirectories)[0];
-            File.WriteAllBytes(damaged, Array.Empty<byte>());
-            Assert.Throws<TimeoutException>(() => Going(Record()).Record(Trace, 8192, Slow, false), "A damaged record counts.");
-
-            Assert.DoesNotThrow(() => Going(new YardSlowStep(_folder, "other source")).Record(Trace, 8192, Slow, false));
-            Record().Clear();
-            Assert.DoesNotThrow(() => Going(Record()).Record(Trace, 8192, Slow, false), "A finished bake clears it.");
+            Assert.Greater(card.Slow.Count, 10);
         }
 
         [Test]
-        public void OtherSlowStepsEndTheBake()
+        public void AHeavyPieceOfItsOwnEndsTheBake()
         {
-            Assert.Throws<TimeoutException>(() => Going(null).Record(Trace, 8192, Slow, false), "Nowhere to write it down.");
-            Assert.Throws<TimeoutException>(() => Going(Record()).Record(Trace, 8192, 300.1, false), "Too slow.");
-            Assert.Throws<TimeoutException>(() => Going(Record()).Record(Trace, 8193, Slow, false), "Larger than what went well.");
-            Assert.Throws<TimeoutException>(() => Going(Record(), 15.1).Record(Trace, 8192, Slow, false), "It did not go well before.");
-            Assert.Throws<TimeoutException>(() => Going(Record()).Record(Trace, 3, Slow, false), "Too small for pieces.");
-            Assert.Throws<TimeoutException>(() => Going(Record()).Record(YardGpuStage.Color, 1, Slow, false));
-            Assert.Throws<TimeoutException>(() => Going(Record()).Record(YardGpuStage.Read, 1, Slow, false));
-            Assert.Throws<InvalidOperationException>(() => Going(Record()).Record(Trace, 8192, Slow, true), "A lost card.");
-            var elsewhere = Going(Record());
-            elsewhere.Enter("tile 43");
-            Assert.Throws<TimeoutException>(() => elsewhere.Record(Trace, 8192, Slow, false), "Another tile.");
-            var tail = Going(Record(), 40);
-            tail.Record(Trace, 8192, 1, false);
-            Assert.Throws<TimeoutException>(() => tail.Record(Trace, 8192, Slow, false), "Only the last few paths went well.");
-            Assert.IsFalse(Record().Used);
+            var card = new Card();
+            card.Bake("tile 1", 4 * Tile);
+            card.Takes = (stage, first, units, _) => stage == Empty ? 1 : first <= 300 && first + units > 300 ? 150 : 4;
+            var end = Assert.Throws<TimeoutException>(() => card.Bake("tile 2"));
+            StringAssert.Contains("a small piece was slow twice while the card was free", end.Message);
+            Assert.AreEqual(3, card.Slow.Count);
+            Assert.Less(card.Slow[2], card.Slow[1]);
+            Assert.Less(card.Slow[1], card.Slow[0]);
+        }
+
+        [Test]
+        public void ADensePlaceOnlyMakesThePiecesSmaller()
+        {
+            var card = new Card();
+            card.Bake("tile 1", 8 * Tile);
+            card.Takes = (stage, _, units, _) => stage == Empty ? 1 : units * 0.05;
+            card.Bake("tile 2");
+            Assert.AreEqual(1, card.Slow.Count);
+            Assert.AreEqual(1, card.Pauses.Count);
+        }
+
+        [Test]
+        public void SmallStepsNearTheResetEndTheBake()
+        {
+            var card = new Card();
+            card.Bake("tile 1", 4 * Tile);
+            var asked = 0;
+            // Busy when it is asked at once, and free after the pause.
+            card.Takes = (stage, _, _, _) => stage == Empty ? ++asked % 2 == 1 ? 300 : 1 : 1000;
+            var end = Assert.Throws<TimeoutException>(() => card.Bake("tile 2"));
+            StringAssert.Contains("3 steps came near the time after which Windows resets the card", end.Message);
+            Assert.AreEqual(3, card.Slow.Count);
+        }
+
+        [Test]
+        public void OtherStagesPauseToo()
+        {
+            foreach (var stage in new[] { YardGpuStage.Noise, YardGpuStage.Color, YardGpuStage.Key, YardGpuStage.Read })
+            {
+                var card = new Card();
+                card.Takes = (asked, _, units, _) => asked == Empty ? 1 : units;
+                card.Work(stage, 100);
+                card.Work(stage, 100);
+                card.Work(stage, 1);
+                card.Work(stage, 100);
+                Assert.AreEqual(3, card.Pauses.Count);
+                Assert.Throws<TimeoutException>(() => card.Work(stage, 100), "Twice in a row, and the card was free.");
+            }
+        }
+
+        [Test]
+        public void ALostCardEndsTheBakeAtOnce()
+        {
+            foreach (YardGpuStage stage in Enum.GetValues(typeof(YardGpuStage)))
+            {
+                var end = Assert.Throws<InvalidOperationException>(() => new YardGpuPacer(YardGpuShare.Full).Record(stage, 1, 1, true));
+                StringAssert.Contains("GPU device lost", end.Message);
+            }
+        }
+
+        [Test]
+        public void TilesAreKeptWhenTheBakeEnds()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            try
+            {
+                var card = new Card();
+                YardTileCheckpoint Tiles() => new(folder, "source", "picture", 1);
+                card.Takes = (stage, _, _, _) => stage == Empty || card.Pacer.FinishedPaths < 3 ? 4 : 150;
+                Assert.Throws<TimeoutException>(() =>
+                {
+                    for (var i = 0; i < 5; ++i)
+                    {
+                        card.Bake("tile " + i);
+                        Tiles().Save(false, i, 40, new[] { new YardSavedPixel { Seed = (uint)i + 1 } });
+                        card.Pacer.CountPaths(1);
+                    }
+                });
+                CollectionAssert.AreEqual(new uint?[] { 1, 2, 3, null, null },
+                    Enumerable.Range(0, 5).Select(i => Tiles().Read(false, i, 40)?[0].Seed));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
         }
 
         [Test]
@@ -169,7 +297,7 @@ namespace SpaceJunkyard.Tests.Yard
         }
 
         [Test]
-        public void PausesAndStops()
+        public void RestsAsLongAsTheShareSays()
         {
             var pacer = new YardGpuPacer(YardGpuShare.Normal);
             pacer.Record(Trace, 1, 20, false);
@@ -181,10 +309,8 @@ namespace SpaceJunkyard.Tests.Yard
             full.Record(Trace, 1, 20, false);
             Assert.AreEqual(0, full.Pause);
             Assert.IsTrue(full.CanSubmit);
-            Assert.Throws<TimeoutException>(() => full.Record(Trace, 1, 100, false));
-            Assert.DoesNotThrow(() => pacer.Record(YardGpuStage.Warm, 1, 3000, false));
-            Assert.Throws<TimeoutException>(() => pacer.Record(Trace, 1, 100, false));
-            Assert.Throws<InvalidOperationException>(() => pacer.Record(YardGpuStage.Warm, 1, 1, true));
+            full.Record(YardGpuStage.Warm, 1, 3000, false);
+            Assert.IsFalse(full.Asks, "Compiling is no slow step.");
         }
 
         [Test]
