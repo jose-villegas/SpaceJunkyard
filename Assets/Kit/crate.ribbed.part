@@ -1,0 +1,16 @@
+{
+  "Version": 1,
+  "Id": "crate.ribbed",
+  "Color": "orange",
+  "Shapes": [
+    {"Shape": "box", "Size": [2.2, 1.1, 1.1], "Round": 0.1},
+    {"Shape": "box", "Size": [0.12, 1.2, 1.2], "Round": 0.05, "Repeat": 5, "Step": [0.44, 0, 0]}
+  ],
+  "Stamps": [
+    {"Mark": "band", "Size": [0.1], "Repeat": 2, "Step": [1.76, 0, 0], "Color": "vanilla"}
+  ],
+  "Out": [0, 1, 0],
+  "Front": [-1, 0, 0],
+  "Pivot": [0, -0.3, 0],
+  "Ends": [-0.8, 0.8]
+}

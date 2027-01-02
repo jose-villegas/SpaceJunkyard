@@ -1,0 +1,18 @@
+{
+  "Version": 1,
+  "Id": "antenna.dish",
+  "Color": "vanilla",
+  "Shapes": [
+    {"Shape": "ball", "Size": [1.8]},
+    {"Shape": "ball", "Does": "cut", "Place": [0, 0.3, 0], "Size": [1.96]},
+    {"Shape": "box", "Place": [0, -1, 0], "Size": [0.16, 0.7, 0.16], "Round": 0.04},
+    {"Shape": "box", "Place": [0, -0.3, 0], "Size": [0.1, 1, 0.1], "Round": 0.03},
+    {"Shape": "ball", "Place": [0, 0.25, 0], "Size": [0.2]}
+  ],
+  "Stamps": [
+    {"Mark": "cap", "Place": [0, 0.14, 0], "Along": "y", "Color": "orange"}
+  ],
+  "Out": [0, 1, 0],
+  "Front": [-1, 0, 0],
+  "Pivot": [0, -0.9, 0]
+}

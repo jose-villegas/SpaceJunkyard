@@ -180,6 +180,24 @@ namespace SpaceJunkyard.Tests.Clay
             }
         }
 
+        [Test]
+        public void AnIdThatIsThereTwiceStopsTheBuildInWhateverFolder()
+        {
+            const string folder = "Assets/PartTwiceTest";
+            AssetDatabase.CreateFolder("Assets", "PartTwiceTest");
+            try
+            {
+                AssetDatabase.CopyAsset("Assets/Kit/frame.panel.part", folder + "/frame.panel.part");
+                var message = Assert.Throws<BuildFailedException>(PartBuildCheck.Check).Message;
+                StringAssert.Contains("Assets/Kit/frame.panel.part", message);
+                StringAssert.Contains(folder + "/frame.panel.part", message);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
         // Only a hull may be larger than what travels through the yard, and only up to the space for ships.
         [Test]
         public void AHullMayBeLarger()

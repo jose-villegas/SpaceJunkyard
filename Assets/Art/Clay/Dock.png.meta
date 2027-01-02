@@ -53,7 +53,9 @@ TextureImporter:
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
   alphaIsTransparency: 0
+  spriteTessellationMethod: 0
   spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
   textureType: 0
   textureShape: 1
   singleChannelComponent: 0
@@ -97,7 +99,7 @@ TextureImporter:
     buildTarget: Android
     maxTextureSize: 4096
     resizeAlgorithm: 0
-    textureFormat: 51
+    textureFormat: 50
     textureCompression: 1
     compressionQuality: 50
     crunchedCompression: 0
@@ -123,7 +125,7 @@ TextureImporter:
     buildTarget: iOS
     maxTextureSize: 4096
     resizeAlgorithm: 0
-    textureFormat: 51
+    textureFormat: 50
     textureCompression: 1
     compressionQuality: 50
     crunchedCompression: 0
@@ -151,6 +153,6 @@ TextureImporter:
     nameFileIdTable: {}
   mipmapLimitGroupName: Dock
   pSDRemoveMatte: 0
-  userData: The yard dock and its platform with their own light, rendered once. Colour is the square root of light, alpha is cover.
+  userData: yard-bake:0880b9df06a3893237ed608b19e38d67cdc25327367da7e50f74e5efacefb215:064818b9b13f5120967a96a63ffd325db1b39ef1f13c756b881085bc10b013a4
   assetBundleName: 
   assetBundleVariant: 

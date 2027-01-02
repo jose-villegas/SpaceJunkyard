@@ -1,0 +1,177 @@
+#pragma kernel Path
+#pragma kernel Noise
+#pragma kernel Color
+#pragma kernel Key
+#pragma only_renderers dx12
+#pragma use_dxc dx12
+#pragma require inlineraytracing
+
+#include "YardTrace.hlsl"
+#include "YardFinish.hlsl"
+
+struct PathWork
+{
+    PathState path;
+    uint sample, active;
+    // The surface behind the air, while the path in the air is traced: its light, already dimmed by that air.
+    float3 light, emission;
+    float key[2], cover, near, far;
+};
+
+// A step that goes on with a part of an earlier one finds its paths from workStart on.
+RWStructuredBuffer<PathWork> unfinished;
+RWStructuredBuffer<uint> activePaths;
+// The tiles that are still to be traced. pixelStart counts along them, so one dispatch can take pixels of several.
+StructuredBuffer<uint> openTiles;
+
+static const uint RaySeed = 0, LensSeed = 2, LampSeed = 4; // one more for the paths after the pilot
+
+// Another number for each pixel and use, up to 32768 x 16384 pixels, and never 0: each step can be undone, so no two can meet.
+// It mixes as MurmurHash3 ends. Neighbours have nothing in common.
+uint seedOf(uint2 xy, uint use)
+{
+    uint seed = (use << 29 | xy.y << 15 | xy.x) ^ 0xd1b54a35u;
+    seed = (seed ^ seed >> 16) * 0x85ebca6bu;
+    seed = (seed ^ seed >> 13) * 0xc2b2ae35u;
+    return seed ^ seed >> 16;
+}
+
+float3 cameraStart(uint2 xy, uint sequence, float2 rotation)
+{
+    float2 offset = frac(rotation + sequence * float2(.754877666, .569840296)) - .5;
+    float2 at = float2(xy) + .5 - float2(width, height) * .5;
+    float2 window = camera.xy + at * camera.zw * float2(1, -1) + offset * camera.zw;
+    return float3(window.x, middleHeight, 0) + up * window.y - forward * (farDistance / 2);
+}
+
+// The picture stands behind the ship, so the camera only sees the air behind the middle of the dock. Light and the paths
+// after the first place go through all of it.
+bool cameraSpan(float3 from, float near, float far, out Span span)
+{
+    span = spanOf(from, forward, near, far);
+    if (!inAir(span)) return false;
+    span.mass = 1 - exp(-airDensity() * airWay(span, span.far));
+    return span.mass > 0;
+}
+
+// Both parts of one sample are traced: what the air lets through, and what it scatters. Neither is left to chance.
+bool beginSample(float3 from, out PathWork work)
+{
+    work = (PathWork)0;
+    float way;
+    bool found = hit(from, forward, farDistance, way);
+    Span span;
+    bool dusty = cameraSpan(from, farDistance / 2, found ? way : farDistance, span);
+    work.near = span.near;
+    work.far = dusty ? span.far : span.near;
+    work.cover = found ? 1 : dusty ? span.mass : 0;
+    if (found) work.path = startPath(pointAt(from + forward * way), -forward);
+    work.active = found ? 1 : 0;
+    return found || dusty;
+}
+
+// After the surface comes the air before it. False if there is none, or if nothing scatters on.
+bool beginAir(float3 from, inout PathWork work, inout uint seed)
+{
+    Span span;
+    if (work.far <= work.near || !cameraSpan(from, work.near, work.far, span)) return false;
+    float left = 1 - span.mass;
+    work.light = work.path.light * left;
+    work.emission = work.path.emission * left;
+    work.key[0] = dot(Luminance, work.path.key[0]) * left;
+    work.key[1] = dot(Luminance, work.path.key[1]) * left;
+    work.path = (PathState)0;
+    work.path.view = -forward;
+    work.path.throughput = 1;
+    work.path.depth = work.path.air = 1;
+    work.far = work.near;
+    Flight flight = throughAir(span, seed);
+    work.path.light = flight.light;
+    work.path.throughput = span.mass * airScattering / airDensity();
+    work.path.p.at = from + forward * flight.t;
+    return true;
+}
+
+void addSample(inout Pixel pixel, PathWork work, bool pilot)
+{
+    float3 light = work.light + work.path.light;
+    float luminance = dot(Luminance, light);
+    float calm = min(1, BrightDot / max(.001, luminance));
+    pixel.lost += max(0, luminance - BrightDot) * sampleWeight;
+    pixel.transport += luminance * sampleWeight;
+    float3 emission = work.emission + work.path.emission, rgb = light * calm + emission;
+    pixel.emission += emission * sampleWeight;
+    pixel.light += float4(rgb, work.cover) * sampleWeight;
+    pixel.key += (work.key[0] + dot(Luminance, work.path.key[0])) * calm * sampleWeight;
+    pixel.over += (work.key[1] + dot(Luminance, work.path.key[1])) * calm * sampleWeight;
+    if (pilot)
+    {
+        float value = dot(Luminance, rgb);
+        pixel.squaredLight += value * value * sampleWeight;
+    }
+}
+
+bool advancePaths(uint lane)
+{
+    uint tileArea = tileWide * tileHigh, place = pixelStart + lane, tile = openTiles[place / tileArea];
+    uint index = tile * tileArea + place % tileArea;
+    uint2 xy = tilePixel(tile, place % tileArea);
+    bool pilot = sampleStart < pilotSamples, followUp = !pilot && pilotSamples != 0;
+    uint first = followUp ? sampleStart - pilotSamples : sampleStart;
+    PathWork work = (PathWork)0;
+    if (resumePaths) work = unfinished[workStart + lane];
+    if (work.sample == sampleCount) return false;
+    Pixel pixel = (Pixel)0;
+    if (resumePaths || sampleStart != 0) pixel = picture[index];
+    if (!resumePaths && first == 0) pixel.seed = seedOf(xy, RaySeed + followUp);
+
+    uint lensSeed = seedOf(xy, LensSeed + followUp), lampSeed = seedOf(xy, LampSeed + followUp);
+    float2 rotation = float2(roll(lensSeed), roll(lensSeed));
+    float pickRotation = roll(lampSeed);
+    float4 areaRotation = float4(roll(lampSeed), roll(lampSeed), roll(lampSeed), roll(lampSeed));
+    float2 overRotation = float2(roll(lampSeed), roll(lampSeed));
+
+    // Bound the work in this dispatch, not the physical path. A path can continue in the next dispatch.
+    for (uint step = 0; step < 4 && work.sample < sampleCount; ++step)
+    {
+        uint sequence = first + work.sample;
+        float3 from = cameraStart(xy, sequence, rotation);
+        if (!work.active)
+        {
+            uint sample = work.sample;
+            bool seen = beginSample(from, work);
+            work.sample = sample;
+            if (work.active)
+            {
+                Point p = work.path.p;
+                pixel.paint += (p.glass < 0 ? saturate(p.paint) : 1) * sampleWeight;
+                pixel.face += p.normal * sampleWeight;
+            }
+            if (!seen) ++work.sample;
+            else if (!work.active) work.active = beginAir(from, work, pixel.seed) ? 1 : 0;
+            continue;
+        }
+        float pick = frac(pickRotation + (reversebits(sequence) >> 8) * (1.0 / 16777216.0));
+        float4 area = frac(areaRotation + sequence * float4(.85667488, .73389186, .62870672, .53859726));
+        float2 overArea = frac(overRotation + sequence * float2(.46140459, .39527401));
+        work.active = bounce(work.path, pixel.seed, pick, area, overArea);
+        if (!work.active) work.active = beginAir(from, work, pixel.seed);
+        if (!work.active)
+        {
+            addSample(pixel, work, pilot);
+            ++work.sample;
+        }
+    }
+    unfinished[workStart + lane] = work;
+    picture[index] = pixel;
+    return work.sample < sampleCount;
+}
+
+[numthreads(64, 1, 1)]
+void Path(uint3 lane : SV_DispatchThreadID, uint local : SV_GroupIndex, uint3 group : SV_GroupID)
+{
+    bool stillTracing = false;
+    if (lane.x < pixelCount) stillTracing = advancePaths(lane.x);
+    float2 total = sumTile(local, float2(stillTracing ? 1 : 0, 0));
+    if (local == 0) activePaths[group.x] = (uint)total.x;
+}

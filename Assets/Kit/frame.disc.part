@@ -1,0 +1,17 @@
+{
+  "Version": 1,
+  "Id": "frame.disc",
+  "Color": "vanilla",
+  "Shapes": [
+    {"Shape": "cylinder", "Place": [0.18, 0, 0], "Size": [0.14, 2.6], "Round": 0.055},
+    {"Shape": "cylinder", "Place": [-0.025, 0, 0], "Size": [0.34, 2.47], "Round": 0.04},
+    {"Shape": "cylinder", "Place": [-0.25, 0, 0], "Size": [0.2, 2.2], "Round": 0.08},
+    {"Shape": "cylinder", "Place": [-0.4, 0, 0], "Size": [0.3, 1], "Round": 0.06}
+  ],
+  "Stamps": [
+    {"Mark": "cap", "Place": [-0.3, 0, 0], "Along": "-x", "Color": "orange"}
+  ],
+  "Out": [1, 0, 0],
+  "Front": [0, 1, 0],
+  "Pivot": [-0.2, 0, 0]
+}

@@ -53,7 +53,9 @@ TextureImporter:
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
   alphaIsTransparency: 0
+  spriteTessellationMethod: 0
   spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
   textureType: 0
   textureShape: 1
   singleChannelComponent: 0
@@ -151,6 +153,6 @@ TextureImporter:
     nameFileIdTable: {}
   mipmapLimitGroupName: Dock
   pSDRemoveMatte: 0
-  userData: How much of the light in Dock comes from the big lamp, so that the ship can take it away as its shadow.
+  userData: yard-bake:0880b9df06a3893237ed608b19e38d67cdc25327367da7e50f74e5efacefb215:4de8160d03235940ea046b6632e7d86a9f86f0bca0da3de19646de41facb67ea
   assetBundleName: 
   assetBundleVariant: 

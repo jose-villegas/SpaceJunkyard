@@ -81,6 +81,7 @@ A change that needs one of these orders has to declare it.
 | The yard, designs, launch checks, refits | [Shipyard](Shipyard/) |
 | Parts: numbers, shapes, where they may stand | [Parts](Shipyard/Parts.md) |
 | Hands and view in the yard, the dock | [The bench](Shipyard/Bench.md) |
+| The hall around the ship, built from parts | [The yard from parts](Shipyard/Yard.md) |
 | Clay meshes and the look of clay | [Clay workshop](Clay/) |
 | Sound and vibration | [Sound](Sound/) |
 | What is built now, and what comes later | [Roadmap](Design/Roadmap.md) |
