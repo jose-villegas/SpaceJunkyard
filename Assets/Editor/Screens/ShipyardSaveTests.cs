@@ -86,7 +86,7 @@ namespace SpaceJunkyard.Tests.Screens
                 }
                 else
                 {
-                    Press("save");
+                    SaveShip();
                 }
                 Assert.IsTrue(DesignWrites.Pending);
                 var scene = SceneManager.LoadSceneAsync(SceneNames.SampleScene);
@@ -185,7 +185,7 @@ namespace SpaceJunkyard.Tests.Screens
             var release = HoldDesignWrites();
             try
             {
-                Press("save");
+                SaveShip();
                 Press("open");
                 yield return null;
                 Assert.IsNull(_root.Q("design-saved"), "The old ship must not be offered while Save is writing");
@@ -254,8 +254,8 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 ResumeDesignWrites(release);
             }
-            Press("designs-cancel");
-            Press("save");
+            Press("designs-close");
+            SaveShip();
             yield return DesignStored();
         }
 
@@ -323,7 +323,7 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 Press("open");
                 Assert.IsNull(_root.Q("design-saved"));
-                Press("designs-cancel");
+                Press("designs-close");
             }
             CollectionAssert.AreEqual(old, File.ReadAllBytes(draft));
             Press("open");
@@ -341,13 +341,13 @@ namespace SpaceJunkyard.Tests.Screens
             var old = File.ReadAllBytes(path);
             FailToOpen();
             Tap("tank.standard");
-            Press("save");
+            SaveShip();
             yield return DesignStored();
             CollectionAssert.AreEqual(old, File.ReadAllBytes(path));
             Assert.AreNotEqual(path, _yard.DraftPath);
             OpenSaved();
             Assert.AreEqual(path, _yard.DraftPath);
-            Press("save");
+            SaveShip();
             yield return DesignStored();
         }
 

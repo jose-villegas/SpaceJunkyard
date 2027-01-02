@@ -49,6 +49,7 @@ namespace SpaceJunkyard.World.Ships
         private const string Pattern = "*" + Extension;
         private static readonly object Installing = new();
         private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
+        private static readonly Regex Number = new("\\s+[0-9]+$");
         private readonly string _folder;
         private readonly ShipCatalog _catalog;
 
@@ -74,6 +75,12 @@ namespace SpaceJunkyard.World.Ships
 
         internal string Propose(string name) => Propose(Entries(), name);
 
+        internal static bool IsBuiltIn(string name) => Names.Equals(name, BuiltIn);
+
+        internal static DesignEntry Find(List<DesignEntry> files, string name) => files.Find(file => Names.Equals(file.Name, name));
+
+        internal static bool IsTaken(List<DesignEntry> files, string name) => IsBuiltIn(name) || Find(files, name) != null;
+
         private List<DesignEntry> Entries()
         {
             if (!Directory.Exists(_folder))
@@ -85,23 +92,30 @@ namespace SpaceJunkyard.World.Ships
                 .Select(path => new DesignEntry(path, _catalog)).ToList();
         }
 
-        private static string Propose(List<DesignEntry> files, string name)
+        // The next free number after the name, without the number that it may have already.
+        internal static string Propose(List<DesignEntry> files, string name)
         {
             var used = new HashSet<string>(files.Select(file => file.Name), Names);
-            var stem = Normalize(name, out var clean) == DesignFault.None ? clean : BuiltIn;
+            var stem = Normalize(name, out var clean) == DesignFault.None ? Number.Replace(clean, string.Empty) : BuiltIn;
             for (var number = 2; ; number++)
             {
-                var candidate = $"{stem} {number}";
-                if (Normalize(candidate, out _) != DesignFault.None)
-                {
-                    stem = BuiltIn;
-                    number = 1;
-                }
-                else if (!used.Contains(candidate))
+                var candidate = Numbered(stem, number);
+                if (!used.Contains(candidate))
                 {
                     return candidate;
                 }
             }
+        }
+
+        private static string Numbered(string stem, int number)
+        {
+            var tail = $" {number}";
+            while (Encoding.UTF8.GetByteCount(stem) + tail.Length > FixedString64Bytes.UTF8MaxLengthInBytes)
+            {
+                // Never half a character.
+                stem = stem[..^(char.IsLowSurrogate(stem[^1]) ? 2 : 1)];
+            }
+            return stem.TrimEnd() + tail;
         }
 
         internal DesignResult Load(ShipFile file, bool latest = false)

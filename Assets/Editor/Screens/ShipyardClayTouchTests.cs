@@ -144,7 +144,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Pass(0.1f);
             Assert.IsEmpty(motor.Pulses, "A quick slide is not felt");
 
-            Press("designs-cancel");
+            Press("designs-close");
             Press("open");
             yield return LayoutSettles();
             var open = _root.Q("design-saved").worldBound.center;

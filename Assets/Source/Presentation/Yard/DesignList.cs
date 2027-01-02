@@ -27,8 +27,6 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly VisualElement _rows;
         private readonly Button _example;
         private readonly Label _mochi;
-        // In place of Cancel where the panel is small: in the title row.
-        private readonly Button _close;
         // Gives the keys to the yard once the list is gone.
         private readonly VisualElement _yard;
         // Names an icon for whoever asks, and presses it otherwise.
@@ -62,16 +60,12 @@ namespace SpaceJunkyard.Presentation.Yard
             _choices.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => FollowScroll());
             _example.RegisterCallback<GeometryChangedEvent>(_ => FollowScroll());
             _choices.verticalScroller.valueChanged += _ => FollowScroll();
-            root.Q<Button>("designs-cancel").clicked += () => GameSound.Press(Close);
-            _close = root.Q<Button>("designs-close");
-            connect(_close, Close);
             _example.clicked += Close;
         }
 
         internal void Translate(ILocalizer text)
         {
             _text = text;
-            _close.tooltip = text.Get("menu.cancel");
             if (IsOpen)
             {
                 Fill();

@@ -229,7 +229,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual((place, turn), (Part(tank).Position, Part(tank).Rotation), "Only touched");
             yield return Settle();
             AssertStray();
-            Press("save");
+            SaveShip();
             yield return StartOver();
             OpenSaved();
             AssertNear(place, Part(tank).Position);

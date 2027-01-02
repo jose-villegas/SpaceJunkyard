@@ -68,7 +68,7 @@ namespace SpaceJunkyard.Tests.Screens
             CollectionAssert.AreEqual(new[] { "ask-yes" }, _root.Query(className: ButtonRole.Take).ToList().Select(button => button.name));
             Assert.IsTrue(_root.Q("ask-cancel").ClassListContains(ButtonRole.Plain), "Cancel changes nothing");
             Press("ask-cancel");
-            Press("designs-cancel");
+            Press("designs-close");
             yield return null;
 
             // Undo brings it back.
@@ -264,7 +264,8 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("open");
                 yield return LayoutSettles();
                 // One that is all face.
-                var button = _root.Q<Button>("designs-cancel");
+                var button = _root.Q<Button>("design-mochi");
+                button.Clear();
                 ButtonRole.Give(button, ButtonRole.Go);
                 yield return Seconds(0.3f);
                 Assert.Greater(DrawnPixels(button, "go"), 0.9f, "Open");

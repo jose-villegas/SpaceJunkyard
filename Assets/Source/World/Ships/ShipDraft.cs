@@ -12,8 +12,8 @@ namespace SpaceJunkyard.World.Ships
         internal const int MaxSteps = 64;
 
         private readonly ShipCatalog _catalog;
-        // Each step as the ship was before it, whether another design took its place, and whether it was on trial.
-        private readonly List<(string Ship, bool Replaced, bool Trial)> _history = new();
+        // Each step as the ship was before it, whether another design took its place, whether it was on trial, and which design it was.
+        private readonly List<(string Ship, bool Replaced, bool Trial, DesignHome Home)> _history = new();
         // Where Reset goes back to: a bare hull, or the ship as it arrived.
         private readonly string _start;
         // A new build was named on the bench, so Reset leaves that alone.
@@ -35,6 +35,7 @@ namespace SpaceJunkyard.World.Ships
         private float? _balanced;
 
         internal ShipBlueprint Blueprint { get; private set; }
+        internal DesignHome Home { get; private set; }
         // With the last balance. A design that never had one counts every engine at full.
         internal ShipSpecs Specs { get; private set; }
         internal bool Balanced => _balanced != null;
@@ -72,6 +73,7 @@ namespace SpaceJunkyard.World.Ships
             _balanced = burnSeconds > 0 ? burnSeconds : null;
             _start = JsonUtility.ToJson(start);
             Blueprint = start;
+            Home = new DesignHome(start.Name);
             Derive();
         }
 
@@ -112,7 +114,7 @@ namespace SpaceJunkyard.World.Ships
         {
             if (_recorded)
             {
-                var (ship, _, trial) = _history[^1];
+                var (ship, _, trial, _) = _history[^1];
                 _history.RemoveAt(_history.Count - 1);
                 Blueprint = JsonUtility.FromJson<ShipBlueprint>(ship);
                 Trial = trial;
@@ -348,6 +350,18 @@ namespace SpaceJunkyard.World.Ships
             _compared = -1;
         }
 
+        // From now on the bench is this design, with all steps since it became the one before.
+        internal void Settle(DesignHome home)
+        {
+            for (var i = _history.Count - 1; i >= 0 && _history[i].Home == Home; i--)
+            {
+                var step = _history[i];
+                step.Home = home;
+                _history[i] = step;
+            }
+            Home = home;
+        }
+
         // Keep the previous name when the field does not fit the save.
         internal void Rename(string name)
         {
@@ -370,12 +384,13 @@ namespace SpaceJunkyard.World.Ships
             Load(start);
         }
 
-        internal void Load(ShipBlueprint blueprint)
+        internal void Load(ShipBlueprint blueprint, DesignHome home = null)
         {
             Begin();
             Record();
-            _history[^1] = (_history[^1].Ship, true, Trial);
+            _history[^1] = (_history[^1].Ship, true, Trial, Home);
             Blueprint = blueprint;
+            Home = home ?? Home;
             Trial = false;
             _balanced = null;
             Derive();
@@ -390,9 +405,14 @@ namespace SpaceJunkyard.World.Ships
             {
                 return false;
             }
-            var (ship, replaced, trial) = _history[^1];
-            Trial = trial;
+            var (ship, replaced, trial, home) = _history[^1];
+            (Trial, Home) = (trial, home);
             Blueprint = JsonUtility.FromJson<ShipBlueprint>(ship);
+            if (Home.Path != null)
+            {
+                // The name belongs to the file.
+                Blueprint.Name = Home.Name;
+            }
             _history.RemoveAt(_history.Count - 1);
             Revision++;
             _balanced = replaced ? null : _balanced;
@@ -467,7 +487,7 @@ namespace SpaceJunkyard.World.Ships
             {
                 return;
             }
-            _history.Add((JsonUtility.ToJson(Blueprint), false, Trial));
+            _history.Add((JsonUtility.ToJson(Blueprint), false, Trial, Home));
             _recorded = _editing;
             if (!_editing)
             {

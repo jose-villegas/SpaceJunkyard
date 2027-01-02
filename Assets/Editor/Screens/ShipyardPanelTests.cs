@@ -378,7 +378,7 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
-            _root.Q<TextField>("ship-name").value = "Dumpling";
+            NameShip("Dumpling");
             yield return null;
             Assert.IsFalse(_root.Q("reset").enabledSelf, "A new ship keeps its name");
             Tap("tank.standard");
