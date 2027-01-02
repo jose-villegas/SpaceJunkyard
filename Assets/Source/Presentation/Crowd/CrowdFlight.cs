@@ -96,7 +96,7 @@ namespace SpaceJunkyard.Presentation.Crowd
         {
             if (scene.name == SceneNames.Shipyard && UnityEngine.Object.FindFirstObjectByType<Shipyard>() is { } yard)
             {
-                yard.DraftPath = Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N"), "draft.json");
+                yard.DraftPath = Path.Combine(Application.temporaryCachePath, $"{Guid.NewGuid():N}", Path.GetFileName(yard.DraftPath));
             }
             if (!_requested)
             {

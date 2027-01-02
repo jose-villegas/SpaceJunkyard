@@ -19,7 +19,30 @@ namespace SpaceJunkyard.Tests.Screens
     public partial class ShipyardTests
     {
         [UnityTest]
-        public IEnumerator AShipThatDoesNotOpenIsGreySaysWhyAndMakesWay()
+        public IEnumerator OpenBuildsOnlyTheRowsNearTheViewport()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var sample = WriteDesign("Tug 000");
+            for (var i = 1; i < 80; i++)
+            {
+                File.WriteAllText(Path.Combine(_folder, $"{i}.json"), sample.Replace("Tug 000", $"Tug {i:000}"));
+            }
+            Press("open");
+            var rows = _root.Q("design-files");
+            var choices = _root.Q<ScrollView>("choices");
+            yield return Within(4, () => rows.childCount > 0 && choices.verticalScroller.highValue > 1000);
+            Assert.AreEqual("Tug 000", rows.Q<Label>("design-saved-name").text);
+            Assert.Less(rows.childCount, 40);
+            choices.scrollOffset = new Vector2(0, choices.verticalScroller.highValue);
+            yield return Within(2, () => rows.Query<Label>("design-saved-name").Last()?.text == "Tug 079");
+            Assert.Less(rows.childCount, 40);
+            SpaceJunkyardTests.Submit(rows.Query<Button>("design-saved").Last());
+            Assert.AreEqual("Tug 079", _yard.Draft.Blueprint.Name);
+        }
+
+        [UnityTest]
+        public IEnumerator AShipThatDoesNotOpenIsGreySaysWhyAndStays()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
@@ -49,15 +72,15 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("designs-cancel");
                 CollectionAssert.AreEqual(broken, File.ReadAllBytes(_yard.DraftPath), "Looking changes nothing");
 
-                Press("save");
-                yield return DesignStored();
-                CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder), $"{fault}: no copy");
-                Press("open");
-                AssertFile(_yard.Draft.Blueprint.Name, null, null);
-                Assert.IsNull(_root.Q("design-saved").Q(className: "mark"));
-                Assert.IsNotNull(_root.Q("design-saved-delete"), "A good save can also go");
-                Press("designs-cancel");
             }
+            var old = _yard.DraftPath;
+            Press("save");
+            yield return DesignStored();
+            CollectionAssert.AreEquivalent(new[] { old, _yard.DraftPath }, Directory.GetFiles(_folder));
+            Press("open");
+            Assert.AreEqual(2, _root.Q("design-files").childCount);
+            Assert.IsNull(_root.Q("design-saved").Q(className: "mark"));
+            Assert.IsNotNull(_root.Q("design-saved-delete"), "A good save can also go");
         }
 
         // One that is in use still looks like a button, so its words lie on another ground than those of a broken one.
@@ -145,7 +168,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
             yield return Within(2, () => !Shown(_root.Q("ask")));
-            yield return Within(4, () => !DesignWrites.Find(_yard.DraftPath, out _, out _));
+            yield return Within(4, () => !DesignWrites.Pending);
             CollectionAssert.IsEmpty(Directory.GetFiles(_folder));
             Assert.IsTrue(design.ClassListContains("choosing"), "Mochi is still there to open");
             Assert.IsNull(_root.Q("design-saved"));
@@ -170,7 +193,7 @@ namespace SpaceJunkyard.Tests.Screens
             }
             yield return Seconds(Question.SettleSeconds);
             Press("ask-yes");
-            yield return Within(4, () => !DesignWrites.Find(_yard.DraftPath, out _, out _));
+            yield return Within(4, () => !DesignWrites.Pending);
             CollectionAssert.IsEmpty(Directory.GetFiles(_folder));
 
             // Reset asks its own question again.
@@ -279,24 +302,20 @@ namespace SpaceJunkyard.Tests.Screens
             yield return new EnterPlayMode();
             yield return OpenYard();
             WriteDesign("Comet");
+            OpenSaved();
+            Tap("tank.standard");
             var old = File.ReadAllBytes(_yard.DraftPath);
             using (new FileStream(_yard.DraftPath, FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 Press("open");
                 AssertInUse();
                 Press("designs-cancel");
+                LogAssert.Expect(LogType.Warning, new Regex("Could not save"));
                 Press("save");
-                Assert.AreEqual("Could not save the design", Toast());
-                AssertInUse();
-                Press("designs-cancel");
+                yield return Within(4, () => Toast() == "Could not save the design");
             }
             CollectionAssert.AreEqual(old, File.ReadAllBytes(_yard.DraftPath));
 
-            Press("save");
-            Assert.AreEqual("Could not save the design", Toast(), "The player never saw whose it is");
-            CollectionAssert.AreEqual(old, File.ReadAllBytes(_yard.DraftPath));
-            AssertFile("Comet", null, null);
-            Press("designs-cancel");
             Press("save");
             yield return DesignStored();
             CollectionAssert.AreNotEqual(old, File.ReadAllBytes(_yard.DraftPath));

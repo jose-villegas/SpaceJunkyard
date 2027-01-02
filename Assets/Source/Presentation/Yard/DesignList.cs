@@ -11,7 +11,7 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation.Yard
 {
-    // Open lists built-in Mochi first, then the player's own design with its bin. A broken design is grey and says why;
+    // Open lists built-in Mochi first, then the player's designs. A broken design is grey and says why;
     // a file in use keeps its open button and has no bin.
     internal sealed class DesignList
     {
@@ -25,6 +25,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly VisualElement _list;
         private readonly ScrollView _choices;
         private readonly VisualElement _rows;
+        private readonly Button _example;
         private readonly Label _mochi;
         // In place of Cancel where the panel is small: in the title row.
         private readonly Button _close;
@@ -33,8 +34,8 @@ namespace SpaceJunkyard.Presentation.Yard
         // Names an icon for whoever asks, and presses it otherwise.
         private readonly Action<Button, Action> _connect;
         private ILocalizer _text;
-        // Null if the player has saved none.
-        private ShipFile _file;
+        private IReadOnlyList<DesignEntry> _files;
+        private int _first;
         // The bin the keys are being returned to.
         private Button _returned;
         private bool _focusFirst;
@@ -52,15 +53,19 @@ namespace SpaceJunkyard.Presentation.Yard
             _list = root.Q("designs");
             _choices = root.Q<ScrollView>("choices");
             _rows = root.Q("design-files");
+            _example = root.Q<Button>("design-mochi");
             _mochi = root.Q<Label>("design-mochi-name");
             _yard = yard;
             _connect = connect;
             EdgeFades.Watch(_choices);
             _choices.RegisterCallback<GeometryChangedEvent>(_ => FocusFirst());
+            _choices.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => FollowScroll());
+            _example.RegisterCallback<GeometryChangedEvent>(_ => FollowScroll());
+            _choices.verticalScroller.valueChanged += _ => FollowScroll();
             root.Q<Button>("designs-cancel").clicked += () => GameSound.Press(Close);
             _close = root.Q<Button>("designs-close");
             connect(_close, Close);
-            root.Q<Button>("design-mochi").clicked += Close;
+            _example.clicked += Close;
         }
 
         internal void Translate(ILocalizer text)
@@ -74,10 +79,14 @@ namespace SpaceJunkyard.Presentation.Yard
         }
 
         // Shown again while it is open, after the file is gone, it stays where it is.
-        internal void Show(string mochi, ShipFile file, bool returnFocus)
+        internal void Show(string mochi, IReadOnlyList<DesignEntry> files, bool returnFocus)
         {
             _mochi.text = mochi;
-            _file = file;
+            _files = files;
+            if (!IsOpen)
+            {
+                _choices.scrollOffset = Vector2.zero;
+            }
             Fill();
             if (IsOpen)
             {
@@ -89,7 +98,6 @@ namespace SpaceJunkyard.Presentation.Yard
                 return;
             }
             _design.AddToClassList("choosing");
-            _choices.scrollOffset = Vector2.zero;
             // Until the new visibility is resolved, Unity won't focus anything in the list.
             _focusFirst = true;
             FocusFirst();
@@ -113,7 +121,7 @@ namespace SpaceJunkyard.Presentation.Yard
         // The keys go back to the design that was asked about, or to Mochi if it is gone.
         internal void Focus()
         {
-            var row = _rows.childCount > 0 ? _rows[0] : _choices.Q("design-mochi");
+            var row = _rows.childCount > 0 ? _rows[0] : _example;
             _returned = row.Query<Button>().Last();
             (_returned ?? row).Focus();
         }
@@ -133,19 +141,69 @@ namespace SpaceJunkyard.Presentation.Yard
                 return;
             }
             _focusFirst = false;
-            _choices.Q("design-mochi").Focus();
+            _example.Focus();
         }
 
         private void Fill()
         {
             _rows.Clear();
-            if (_file != null)
+            _first = 0;
+            ShowWindow();
+        }
+
+        private void FollowScroll()
+        {
+            if (IsOpen && _files.Count > 2)
             {
-                AddRow(_file);
+                ShowWindow();
             }
         }
 
-        private void AddRow(ShipFile file)
+        // Reserve space for unseen rows using Mochi's height and gap. Keep a neighbour for keyboard navigation.
+        private void ShowWindow()
+        {
+            const int ExtraRows = 4;
+            var builtIn = _example.resolvedStyle;
+            var pitch = builtIn.height + builtIn.marginBottom;
+            var height = _choices.contentViewport.layout.height;
+            var ready = pitch > 0 && height > 0;
+            var start = ready ? Mathf.FloorToInt(_choices.scrollOffset.y / pitch) - 2 : 0;
+            var count = ready ? Mathf.CeilToInt(height / pitch) + ExtraRows : 2;
+            var first = Mathf.Clamp(start, 0, Mathf.Max(0, _files.Count - count));
+            var end = Mathf.Min(_files.Count, first + count);
+            _rows.style.paddingTop = first == 0 ? 0 : first * pitch;
+            _rows.style.paddingBottom = ready ? (_files.Count - end) * pitch : 0;
+            Trim(first, end);
+            while (_first > first)
+            {
+                InsertRow(_files[--_first].Inspect(), 0);
+            }
+            while (_first + _rows.childCount < end)
+            {
+                AddRow(_files[_first + _rows.childCount].Inspect());
+            }
+        }
+
+        private void Trim(int first, int end)
+        {
+            while (_rows.childCount > 0 && _first < first)
+            {
+                _rows.RemoveAt(0);
+                _first++;
+            }
+            while (_rows.childCount > 0 && _first + _rows.childCount > end)
+            {
+                _rows.RemoveAt(_rows.childCount - 1);
+            }
+            if (_rows.childCount == 0)
+            {
+                _first = first;
+            }
+        }
+
+        private void AddRow(ShipFile file) => InsertRow(file, _rows.childCount);
+
+        private void InsertRow(ShipFile file, int index)
         {
             var row = new VisualElement();
             row.AddToClassList("design-line");
@@ -174,7 +232,7 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 AddBin(row, file);
             }
-            _rows.Add(row);
+            _rows.Insert(index, row);
             ClayFaces.Dress(row);
         }
 

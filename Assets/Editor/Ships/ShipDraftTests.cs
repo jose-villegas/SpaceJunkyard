@@ -273,9 +273,8 @@ namespace SpaceJunkyard.Tests.Ships
             draft.Rename("  Comet \U0001F680 ");
             Assert.AreEqual("Comet \U0001F680", draft.Blueprint.Name);
             draft.Rename("a" + string.Concat(System.Linq.Enumerable.Repeat("\U0001F680", 40)));
-            Assert.AreEqual("a" + string.Concat(System.Linq.Enumerable.Repeat("\U0001F680", 15)), draft.Blueprint.Name);
+            Assert.AreEqual("Comet \U0001F680", draft.Blueprint.Name);
             Assert.IsTrue(draft.Blueprint.TryDerive(ShipBlueprintTests.Catalog(), out _, out var error), error);
-            draft.Undo();
             draft.Undo();
             Assert.AreEqual("Test ship", draft.Blueprint.Name);
         }

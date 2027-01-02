@@ -238,7 +238,7 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return Listed(CheckTurns("ship-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Line, PanelSize.Icon));
                 yield return Listed(CheckTurns("fleet-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
                 HoldBattery(Ship(World));
-                yield return SetCharge(Ship(World), 0);
+                yield return SetCharge(Ship(World), 0, working: true);
                 yield return Within(5, () => Shown(MessageIcon));
                 yield return Listed(CheckTurns("message-toggle", PanelSize.Icon, PanelSize.Open, PanelSize.Icon));
                 // The money is a document of its own.
@@ -595,7 +595,7 @@ namespace SpaceJunkyard.Tests.Screens
             line.Leave(MessageEnd.SentAway);
             yield return AssertCutWhileItMoves(list, line, null, "Out alone");
             SetSale(ship, 2);
-            yield return SetCharge(ship, 0);
+            yield return SetCharge(ship, 0, working: true);
             yield return Within(5, () => Lines().Count == 2);
             yield return Arrive();
             var other = Lines()[1];
