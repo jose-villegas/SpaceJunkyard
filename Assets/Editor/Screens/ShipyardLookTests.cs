@@ -59,6 +59,10 @@ namespace SpaceJunkyard.Tests.Screens
             try
             {
                 QualitySettings.SetQualityLevel(Array.IndexOf(QualitySettings.names, platform), false);
+                Quality.Use(null);
+                var expected = platform == "PC" ? EdgeSmoothing.SMAA : EdgeSmoothing.FXAA;
+                Assert.AreEqual(expected, Quality.SmoothEdges.Value,
+                    $"Default for {QualitySettings.names[QualitySettings.GetQualityLevel()]}");
                 yield return OpenYard();
                 var camera = _camera.GetComponent<UniversalAdditionalCameraData>();
                 Assert.AreEqual(platform == "PC" ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
