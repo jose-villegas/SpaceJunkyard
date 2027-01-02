@@ -93,7 +93,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(ClayJoin.Hard, Part(5).Join);
             Assert.AreEqual(ClayJoin.Hard, _yard.Draft.Blueprint.Join);
 
-            Press("save");
+            SaveShip();
             SelectPart("hold.standard");
             Press("blend");
             yield return StartOver();

@@ -114,6 +114,8 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return Hear("a design that does not read", "Refuse");
             }
             Press("save");
+            yield return Hear("the name of a first save", "Tap");
+            Press("name-save");
             yield return Hear("a save over what does not read", "Tap");
 
             Press("reset");

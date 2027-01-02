@@ -7,7 +7,7 @@ const ui = path.resolve(__dirname, '../..')
 const output = process.argv[2] ? path.resolve(process.argv[2]) : ui
 const lucide = path.join(path.dirname(require.resolve('lucide-static/package.json')), 'icons')
 const copies = ('arrow-right battery-full boxes chevron-left clipboard-list coins eclipse eraser folder-open fuel info layout-grid magnet ' +
-  'minus octagon-x package plus puzzle rocket save sun timer trash-2 triangle-alert undo-2 wallet wrench').split(' ')
+  'minus octagon-x package pencil plus puzzle rocket save save-plus sun timer trash-2 triangle-alert undo-2 wallet wrench').split(' ')
 
 function rasterize(folder, name, filename, size, stroke = '2') {
   const svg = fs.readFileSync(filename, 'utf8')

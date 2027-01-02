@@ -68,7 +68,7 @@ namespace SpaceJunkyard.Tests.Screens
             CollectionAssert.AreEqual(new[] { "ask-yes" }, _root.Query(className: ButtonRole.Take).ToList().Select(button => button.name));
             Assert.IsTrue(_root.Q("ask-cancel").ClassListContains(ButtonRole.Plain), "Cancel changes nothing");
             Press("ask-cancel");
-            Press("designs-cancel");
+            Press("designs-close");
             yield return null;
 
             // Undo brings it back.
@@ -264,7 +264,8 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("open");
                 yield return LayoutSettles();
                 // One that is all face.
-                var button = _root.Q<Button>("designs-cancel");
+                var button = _root.Q<Button>("design-mochi");
+                button.Clear();
                 ButtonRole.Give(button, ButtonRole.Go);
                 yield return Seconds(0.3f);
                 Assert.Greater(DrawnPixels(button, "go"), 0.9f, "Open");
@@ -460,9 +461,15 @@ namespace SpaceJunkyard.Tests.Screens
                 var name = Look(button);
                 var face = FaceOf(button);
                 var sign = face == button ? face : face.Q(className: "sign");
-                AssertColour(PaletteTests.Named(name), PaletteTests.Face(face), $"{where}: the face of {button.name}");
+                // The name looks like the field that it opens.
+                var clay = button.name == "name-edit" ? "field" : name;
+                AssertColour(PaletteTests.Named(clay), PaletteTests.Face(face), $"{where}: the face of {button.name}");
                 AssertColour(PaletteTests.Named(name + "-ink"), face.resolvedStyle.color, $"{where}: the words of {button.name}");
-                Assert.Greater(Mathf.Min(button.resolvedStyle.opacity, face.resolvedStyle.opacity), 0.99f, $"{where}: {button.name} fades");
+                // One that gave way to a list fades unseen.
+                if (button.resolvedStyle.visibility == Visibility.Visible)
+                {
+                    Assert.Greater(Mathf.Min(button.resolvedStyle.opacity, face.resolvedStyle.opacity), 0.99f, $"{where}: {button.name} fades");
+                }
                 if (name == "locked" && sign != null)
                 {
                     AssertColour(PaletteTests.Named("locked-ink"), sign.resolvedStyle.unityBackgroundImageTintColor, $"{where}: the sign of {button.name}");

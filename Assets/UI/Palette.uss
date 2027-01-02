@@ -22,6 +22,8 @@
     --hollow: rgb(32, 38, 90);
     --field-focus: rgb(111, 240, 220);
     --cursor: rgb(255, 184, 44);
+    /* Over written words, which stay readable. */
+    --selection: rgba(111, 240, 220, 0.3);
     --bar: rgb(20, 25, 68);
     --line: rgb(61, 71, 136);
     /* A station that takes no order now. */

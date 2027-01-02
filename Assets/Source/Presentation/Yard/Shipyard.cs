@@ -33,11 +33,6 @@ namespace SpaceJunkyard.Presentation.Yard
         private const string ResetAsk = "yard.resetAsk";
         private const string ResetReason = "yard.resetNote";
         private const string ResetAnswer = "yard.reset";
-        private const string DeleteAsk = "yard.deleteAsk";
-        private const string DeleteReason = "yard.deleteNote";
-        private const string DeleteNewer = "yard.deleteNewer";
-        private const string DeleteAnswer = "yard.delete";
-        private const string DesignName = "name";
 
         // The ship turns around this point.
         internal static readonly Vector3 Middle = ShipPicture.Middle;
@@ -106,9 +101,6 @@ namespace SpaceJunkyard.Presentation.Yard
         private bool _departing;
         // The design as a key press left it. While it stays so, another press may follow as the key repeats.
         private int _nudged = -1;
-        private bool _personal;
-        private int _saveNumber;
-        private int _listing;
         private bool _launched;
         private bool _leaving;
 
@@ -123,8 +115,6 @@ namespace SpaceJunkyard.Presentation.Yard
         internal bool Settled => !Placing && !_check.Running && !_dirty && !Looking && (_surface.Light || _launched);
         // Where the player's own design is kept, unless a test run says otherwise.
         internal static string Folder { private get; set; }
-        internal string DraftPath { get; set; }
-        private DesignLibrary Library => new(Path.GetDirectoryName(DraftPath), _catalog);
 #if UNITY_EDITOR
         internal bool FrameAtOnce { get; set; }
 #endif
@@ -170,7 +160,9 @@ namespace SpaceJunkyard.Presentation.Yard
             _hud.DraggedOut += TakeFromTray;
             _hud.Counted += Count;
             _hud.Unlinked += Unlink;
-            _hud.Renamed += Rename;
+            _hud.Renamed += RenameRefit;
+            _hud.Named += TakeName;
+            _hud.On(ShipyardHud.NameButton, EditName);
             _hud.On("remove", RemoveSelected);
             _hud.On("blend", ToggleJoin);
             _hud.On("undo", Undo);
@@ -455,6 +447,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private void ShowDraft()
         {
+            FollowName();
             _hud.Show(_draft, _inspection, _selected, Counted, _holding, Placing);
         }
 
@@ -521,7 +514,7 @@ namespace SpaceJunkyard.Presentation.Yard
         }
 
         // Another finger may still hold a part. Every edit finishes that drag first, as its own undo step.
-        private void Rename(string name)
+        private void RenameRefit(string name)
         {
             LetGo();
             _draft.Rename(name);
@@ -637,19 +630,16 @@ namespace SpaceJunkyard.Presentation.Yard
                 var example = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_example));
                 // It has no opinion on parts that are still to come.
                 example.Join = _draft.Blueprint.Join;
-                if (!trial && _personal)
-                {
-                    ForgetDesign();
-                }
-                Replace(example);
+                Replace(example, trial ? null : new DesignHome(example.Name));
             }
         }
 
-        private void Replace(ShipBlueprint blueprint)
+        // Without a home it is still the same design, with another ship.
+        private void Replace(ShipBlueprint blueprint, DesignHome home = null)
         {
             LetGo();
             DropTaps();
-            _draft.Load(blueprint);
+            _draft.Load(blueprint, home);
             _hud.ForgetVerdict();
             _selected = -1;
             Refresh();
@@ -746,169 +736,11 @@ namespace SpaceJunkyard.Presentation.Yard
                 ShipPicture.PartsInView(_draft.Blueprint, _usual, true));
         }
 
-        private void Save()
-        {
-            LetGo();
-            if (WaitsForTaps(Save))
-            {
-                return;
-            }
-            var ask = false;
-            AskBeforeSaving(ref ask);
-            if (!ask)
-            {
-                SaveDesign();
-            }
-        }
-
-        private async void SaveDesign(ShipFile confirmed = null)
-        {
-            if (!_draft.Blueprint.TryDerive(_catalog, out _, out var error))
-            {
-                SaveFailed(error);
-                return;
-            }
-            var library = Library;
-            var creating = !_personal;
-            if (creating && File.Exists(DraftPath))
-            {
-                DraftPath = library.NewPath();
-            }
-            _personal = true;
-            var path = DraftPath;
-            var number = ++_saveNumber;
-            var revision = _draft.Revision;
-            var name = _draft.Blueprint.Name;
-            var result = await DesignWrites.Save(library, path, _draft.Blueprint, creating, propose: true, confirmed: confirmed);
-            if (this == null)
-            {
-                return;
-            }
-            if (path == DraftPath && number == _saveNumber)
-            {
-                if (result.Fault == DesignFault.None && _draft.Revision == revision && result.Ship.Name != name)
-                {
-                    _draft.AcceptSavedName(result.Ship.Name);
-                    Redraw();
-                }
-                else if (result.Fault != DesignFault.None && !File.Exists(path))
-                {
-                    ForgetDesign();
-                }
-            }
-            RefreshDesigns();
-        }
-
-        private void SaveFailed(string error)
-        {
-            Debug.LogWarning($"Could not save the draft: {error}", this);
-            _hud.Notify("yard.saveFailed", MessageLevel.Error);
-        }
-
-        private void ForgetDesign()
-        {
-            _personal = false;
-            _saveNumber++;
-            DraftPath = Library.NewPath();
-        }
-
-        private async void ListDesigns()
-        {
-            LetGo();
-            var request = ++_listing;
-            try
-            {
-                var name = _example?.Name ?? DesignLibrary.BuiltIn;
-                var listing = DesignWrites.List(Library);
-                var opening = !_hud.ListingDesigns;
-                var pending = !listing.IsCompleted;
-                if (pending && opening)
-                {
-                    _hud.ShowDesigns(name, Array.Empty<DesignEntry>());
-                }
-                var files = await listing;
-                if (this != null && request == _listing && (!pending || _hud.ListingDesigns))
-                {
-                    _hud.ShowDesigns(name, files, opening);
-                }
-            }
-            catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
-            {
-                if (this != null && request == _listing)
-                {
-                    _hud.Notify("yard.openFailed", MessageLevel.Error);
-                }
-            }
-        }
-
-        private async void Open(ShipFile file)
-        {
-            LetGo();
-            var request = ++_listing;
-            var written = DesignWrites.Written;
-            var pending = !written.IsCompleted;
-            await written;
-            if (this == null || Closed || request != _listing)
-            {
-                return;
-            }
-            var result = Library.Load(file, latest: pending);
-            if (result.Fault == DesignFault.None)
-            {
-                _saveNumber++;
-                _personal = true;
-                DraftPath = file.Path;
-                Replace(result.Ship);
-                return;
-            }
-            // The design on the bench stays as it was.
-            Debug.LogWarning($"Could not open the draft: {result.Fault}", this);
-            _hud.Notify("yard.openFailed", MessageLevel.Error);
-        }
-
-        private void AskDelete(ShipFile file, string name)
-        {
-            // This version cannot open it, but the ship may be whole.
-            var hope = file.Fault is ShipFault.Newer or ShipFault.UnknownPart;
-            Ask(opener: "design-saved-delete", text => new QuestionText
-            {
-                Level = MessageLevel.Warning,
-                Title = written => text.Format(DeleteAsk, DesignName, written),
-                Reason = text.Get(hope ? DeleteNewer : DeleteReason),
-                Do = text.Get(DeleteAnswer),
-                Name = name,
-                Role = ButtonRole.Take,
-                Sign = Question.Bin
-            }, () => Delete(file), fromList: true);
-        }
-
         private void Ask(string opener, Func<ILocalizer, QuestionText> words, Action chosen, bool fromList = false)
         {
             LetGo();
             _afterTaps = null;
             _hud.Ask(opener, words, chosen, fromList);
-        }
-
-        private async void Delete(ShipFile file)
-        {
-            var result = await DesignWrites.Delete(Library, file);
-            if (this == null)
-            {
-                return;
-            }
-            if (result.Fault == DesignFault.None && DraftPath == file.Path)
-            {
-                ForgetDesign();
-            }
-            RefreshDesigns();
-        }
-
-        private void RefreshDesigns()
-        {
-            if (_hud.ListingDesigns)
-            {
-                ListDesigns();
-            }
         }
     }
 }

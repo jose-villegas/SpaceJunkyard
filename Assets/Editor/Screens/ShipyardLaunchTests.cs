@@ -424,7 +424,7 @@ namespace SpaceJunkyard.Tests.Screens
                 var loose = ShipBlueprintTests.LooseTank();
                 OpenDesign(loose);
                 Press("launch");
-                Press("save");
+                SaveShip();
                 AssertShown("checking", "", "");
                 yield return DesignStored();
                 Gate.Set();

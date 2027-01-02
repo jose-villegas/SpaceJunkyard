@@ -152,7 +152,7 @@ namespace SpaceJunkyard.Tests.Screens
             var start = Count();
             TapOnly("tank.standard");
             TapOnly("hold.standard");
-            Press("save");
+            SaveShip();
             yield return Within(5, () => !_yard.Placing);
             yield return DesignStored();
             Hands("ResetDraft");

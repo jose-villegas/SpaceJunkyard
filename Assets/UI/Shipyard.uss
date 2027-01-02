@@ -173,6 +173,10 @@ Button {
 .open > .fold-icon #tool-now {
     -unity-background-image-tint-color: var(--chosen-ink);
 }
+/* The back face has the button radius plus a two-point gap to the panel's corner. */
+#design {
+    border-top-left-radius: var(--round-panel-inset);
+}
 #design .fold-value {
     color: var(--money);
 }
@@ -420,15 +424,52 @@ Button.glyph {
     top: 52px;
     bottom: 51px;
 }
-#details #unity-content-container, #choices #unity-content-container {
+#details #unity-content-container, #choices #unity-content-container, #name-view #unity-content-container {
     padding: 0 5px;
 }
 /* In the row of the icon, 2 from the edge. */
-#ship-name {
+#name-edit, .refit #ship-name {
     position: absolute;
     left: 2px;
     right: 50px;
     top: 2px;
+}
+#name-edit {
+    flex-direction: row;
+    align-items: center;
+    height: 44px;
+    padding: 0 10px 0 14px;
+    border-radius: var(--round-field);
+    --kind: "field";
+    --face: var(--field);
+}
+.with-mouse #name-edit:hover {
+    --face: var(--field);
+}
+.name-now {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    -unity-text-align: middle-left;
+    font-size: 17px;
+    color: var(--text);
+}
+#name-edit > .sign {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin-left: 4px;
+    background-image: url("Lucide/pencil.png");
+    -unity-background-image-tint-color: var(--text-quiet);
+}
+.refit #name-edit {
+    display: none;
+}
+#ship-name {
+    flex-shrink: 0;
     height: 44px;
     margin: 0;
     border-radius: var(--round-field);
@@ -449,6 +490,7 @@ Button.glyph {
     color: var(--text);
     font-size: 17px;
     --unity-cursor-color: var(--cursor);
+    --unity-selection-color: var(--selection);
 }
 #ship-name:focus .unity-base-text-field__input {
     border-color: var(--field-focus);
@@ -697,10 +739,18 @@ Button.glyph {
 #launch-state.waits > .badge-sign {
     display: none;
 }
-/* Open: the designs to choose from over the figures, below a title in the row of the icon. */
-#designs {
+/* Open: the designs to choose from over the figures, below a title in the row of the icon. What is shown in place of something
+   else fades in, and takes the tap from the start. */
+#name-edit, #details, #design-actions, #designs, #name-view, #designs-head {
+    transition-property: opacity;
+    transition-duration: 0.18s;
+}
+#designs, #name-view, #designs-head {
     /* The Back face keeps its size while hidden, so its clay is ready when Open is pressed. */
     visibility: hidden;
+    opacity: 0.3;
+}
+#designs {
     position: absolute;
     left: 0;
     right: 0;
@@ -708,20 +758,22 @@ Button.glyph {
     bottom: 0;
     padding: 0 9px 9px;
 }
-.choosing #designs {
+.choosing #designs, .choosing #designs-head, .naming #name-view, .naming #designs-head {
     visibility: visible;
+    opacity: 1;
 }
-#choices, #designs-title, #designs-cancel {
+#choices, #name-view {
     display: none;
 }
-.choosing #choices, .choosing #designs-title, .choosing #designs-cancel {
+.choosing #choices, .naming #name-view {
     display: flex;
 }
 /* Covered by the list, so no key reaches them. They keep their place and scroll for when it closes. */
-.choosing #ship-name, .choosing #details, .choosing #design-actions {
+.choosing #name-edit, .choosing #details, .choosing #design-actions, .naming #name-edit, .naming #details, .naming #design-actions {
     visibility: hidden;
+    opacity: 0.3;
 }
-/* Slides where the panel is shorter than the list. Cancel stays below it. */
+/* Slides where the panel is shorter than the list. */
 #choices {
     flex-grow: 1;
     flex-shrink: 1;
@@ -731,19 +783,21 @@ Button.glyph {
     position: absolute;
     left: 0;
     right: 52px;
-    top: -52px;
+    top: 0;
     height: 52px;
     align-items: flex-start;
     /* The list fades into the panel below the Back button's shadow. */
     overflow: hidden;
 }
 #designs-title {
+    flex-grow: 1;
     flex-shrink: 1;
+    flex-basis: 0;
     min-width: 0;
-    margin-left: 14px;
+    margin-left: 6px;
     height: 48px;
     font-size: 16px;
-    white-space: nowrap;
+    white-space: normal;
     -unity-text-auto-size: best-fit 11px 16px;
     -unity-text-align: middle-left;
     color: var(--text-quiet);
@@ -835,16 +889,108 @@ Button.glyph {
     color: var(--sign);
     font-size: 13px;
 }
-#designs-cancel {
+/* The name, in place of the figures. What becomes of it is next to it, also on the smallest panel. */
+#name-view {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    top: 54px;
+    bottom: 4px;
+}
+#name-problem {
+    display: none;
+    margin: 4px 4px 0;
+}
+#name-problem.shown {
+    display: flex;
+}
+#name-problem > .sign {
     flex-shrink: 0;
-    height: 52px;
-    margin-top: 8px;
-    font-size: 16px;
-    -unity-text-auto-size: best-fit 11px 16px;
-    white-space: nowrap;
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+    background-image: url("Lucide/octagon-x.png");
+    -unity-background-image-tint-color: var(--error-text);
+}
+#name-reason {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    font-size: 13px;
+    white-space: normal;
+}
+#name-actions {
+    position: relative;
+    left: 0;
+    right: 0;
+    margin: 2px -1.5px 0;
+    height: auto;
+    flex-direction: column;
+}
+/* One below the other, so that sign and word have room in every language. The sign stands at the left, as in a question. */
+#name-actions > .cell {
+    flex-grow: 0;
+    flex-shrink: 0;
+    flex-basis: auto;
+}
+#name-actions .cell-face {
+    padding: 0 10px;
+}
+#name-actions .cell-word {
+    flex-grow: 1;
+    flex-basis: 0;
+    align-self: stretch;
+    margin: 0 0 0 6px;
+    white-space: normal;
+    font-size: 14px;
+    -unity-text-auto-size: best-fit 11px 14px;
+}
+/* Field and buttons show without sliding. */
+.compact.narrow #name-view {
+    top: 52px;
+    bottom: 1px;
+}
+.compact.narrow #name-actions {
+    margin-top: 0;
+}
+.compact.narrow #name-actions > .cell {
+    height: 46px;
+}
+#name-rename .sign {
+    background-image: url("Lucide/pencil.png");
+}
+#name-keep .sign {
+    background-image: url("Lucide/check.png");
+}
+#name-save .sign {
+    background-image: url("Lucide/save.png");
+}
+.names-saved #name-save .sign {
+    background-image: url("Lucide/save-plus.png");
+}
+#design #name-save.sign-take .sign {
+    background-image: url("Lucide/triangle-alert.png");
+}
+/* Why not, as in the line above it. */
+#design #name-actions .refused .sign {
+    background-image: url("Lucide/octagon-x.png");
+}
+/* Another sign and word on the same button fade in. */
+#name-actions .sign, #name-actions .cell-word {
+    transition-property: opacity, color, -unity-background-image-tint-color;
+    transition-duration: 0.18s;
+}
+#name-save .fresh > .sign, #name-save .fresh > .cell-word {
+    opacity: 0.3;
+    transition-duration: 0s;
+}
+#name-rename, .names-saved #name-keep, .names-first #name-keep, .names-draft #name-save {
+    display: none;
+}
+.names-saved #name-rename {
+    display: flex;
 }
 #designs-close {
-    display: none;
     padding: 2px;
     align-items: stretch;
 }
@@ -870,7 +1016,7 @@ Button.glyph {
 }
 .compact #side-right {
     right: 8px;
-    width: 216px;
+    width: 206px;
 }
 /* The smallest phones have a list of one row, and nothing of the next peeks out. So the rows lie further apart, and the last one
    ends with the list. */
@@ -983,19 +1129,6 @@ Button.glyph {
 }
 .compact #launch .cell-word, .compact #cancel .cell-word {
     font-size: 16px;
-}
-/* The back face has the button radius plus a two-point gap to the panel's corner. */
-.compact #design {
-    border-top-left-radius: var(--round-panel-inset);
-}
-.compact .choosing #designs-cancel {
-    display: none;
-}
-.compact #designs-close {
-    display: flex;
-}
-.compact #designs-title {
-    margin-left: 8px;
 }
 .compact.narrow #modules #included {
     width: 80px;

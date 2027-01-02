@@ -71,7 +71,8 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 var revision = _draft.Revision;
                 var path = DraftPath;
-                var target = _personal ? ShipFile.Find(path, _catalog) : null;
+                var personal = _draft.Home.Path != null;
+                var target = personal ? ShipFile.Find(path, _catalog) : null;
                 Ask(opener: "save", _ => new QuestionText
                 {
                     Level = MessageLevel.Warning, Title = _ => ReplaceTrial, Reason = TrialReason,
@@ -80,7 +81,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 {
                     if (!Closed && _draft.Revision == revision && DraftPath == path)
                     {
-                        if (_personal && target == null)
+                        if (personal && target == null)
                         {
                             _hud.Notify("yard.saveFailed", MessageLevel.Error);
                             return;

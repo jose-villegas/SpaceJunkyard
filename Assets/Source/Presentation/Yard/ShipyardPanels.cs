@@ -131,6 +131,7 @@ namespace SpaceJunkyard.Presentation.Yard
             if (!_design.IsOpen)
             {
                 _designs.Close();
+                CloseName();
             }
         }
 
