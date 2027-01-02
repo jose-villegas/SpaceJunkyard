@@ -58,10 +58,8 @@ namespace SpaceJunkyard.Tests.Screens
             var previous = QualitySettings.GetQualityLevel();
             try
             {
-                QualitySettings.SetQualityLevel(Array.IndexOf(QualitySettings.names, platform));
-                yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Shipyard.unity",
-                    new LoadSceneParameters(LoadSceneMode.Single));
-                yield return EnterYard();
+                QualitySettings.SetQualityLevel(Array.IndexOf(QualitySettings.names, platform), false);
+                yield return OpenYard();
                 var camera = _camera.GetComponent<UniversalAdditionalCameraData>();
                 Assert.AreEqual(platform == "PC" ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
                     AntialiasingMode.FastApproximateAntialiasing, camera.antialiasing);
