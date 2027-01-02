@@ -121,9 +121,10 @@ namespace SpaceJunkyard.Tests.Look
         }
 
         // Dithering takes the picture to sRGB and back. The pipeline's fast way there makes 1 of a dark 5, and 5 of a 10.
-        [TestCase("PC")]
-        [TestCase("Mobile")]
-        public void DitheringKeepsTheDarks(string quality)
+        [TestCase("PC", AntialiasingMode.None)]
+        [TestCase("Mobile", AntialiasingMode.None)]
+        [TestCase("Mobile", AntialiasingMode.FastApproximateAntialiasing)]
+        public void DitheringKeepsTheDarks(string quality, AntialiasingMode antialiasing)
         {
             var level = QualitySettings.GetQualityLevel();
             var eye = new GameObject("Eye", typeof(Camera), typeof(UniversalAdditionalCameraData));
@@ -131,12 +132,19 @@ namespace SpaceJunkyard.Tests.Look
             try
             {
                 QualitySettings.SetQualityLevel(System.Array.IndexOf(QualitySettings.names, quality), false);
+                if (antialiasing == AntialiasingMode.FastApproximateAntialiasing)
+                {
+                    var pipeline = (UniversalRenderPipelineAsset)QualitySettings.renderPipeline;
+                    Assert.AreEqual(0.8f, pipeline.renderScale);
+                    Assert.AreEqual(UpscalingFilterSelection.Linear, pipeline.upscalingFilter);
+                }
                 var camera = eye.GetComponent<Camera>();
                 camera.clearFlags = CameraClearFlags.SolidColor;
                 camera.cullingMask = 0;
                 camera.targetTexture = target;
                 var data = eye.GetComponent<UniversalAdditionalCameraData>();
                 data.renderPostProcessing = true;
+                data.antialiasing = antialiasing;
                 foreach (var shade in new[] { 10, 20, 40 })
                 {
                     camera.backgroundColor = new Color32((byte)shade, (byte)shade, (byte)shade, 255);

@@ -12,13 +12,6 @@ namespace SpaceJunkyard.Presentation.App
         Ultra
     }
 
-    // When a new value shows.
-    internal enum Changes
-    {
-        Live,
-        NextScreen
-    }
-
     // One value for each level. A single value stands for all of them.
     internal readonly struct Levels<T>
     {
@@ -55,7 +48,6 @@ namespace SpaceJunkyard.Presentation.App
     {
         internal string Key { get; }
         internal string Name { get; }
-        internal Changes When { get; }
         // What can be chosen here, the cheapest first.
         internal abstract string[] Steps { get; }
         // The step in use, or -1 if the table names a value that is no step.
@@ -63,9 +55,9 @@ namespace SpaceJunkyard.Presentation.App
         // What Steps calls the choice made by hand, or null while the level decides.
         internal abstract string Picked { get; }
 
-        protected Dial(string key, string name, Changes when)
+        protected Dial(string key, string name)
         {
-            (Key, Name, When) = (key, name, when);
+            (Key, Name) = (key, name);
         }
 
         // Does nothing if there is no such step here. A list made earlier may hold one that is gone by now.
@@ -100,8 +92,8 @@ namespace SpaceJunkyard.Presentation.App
         internal override string Picked => _chosen && Holds(_choice) ? _text(_choice) : null;
 
         // Held tells whether the build has what a value needs. The cheapest step needs nothing.
-        internal Dial(string key, string name, Changes when, Levels<T> phone, Levels<T> desktop, T[] steps,
-            Func<T, bool> held = null, Func<T, string> text = null) : base(key, name, when)
+        internal Dial(string key, string name, Levels<T> phone, Levels<T> desktop, T[] steps,
+            Func<T, bool> held = null, Func<T, string> text = null) : base(key, name)
         {
             (_phone, _desktop, _steps, _held, _text) = (phone, desktop, steps, held, text ?? Text);
         }

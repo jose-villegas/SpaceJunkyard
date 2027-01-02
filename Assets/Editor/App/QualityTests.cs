@@ -55,7 +55,6 @@ namespace SpaceJunkyard.Tests.App
         {
             Stand("Mobile");
             CollectionAssert.AreEqual(new[] { "Off", "FXAA", "SMAA" }, Quality.SmoothEdges.Steps);
-            Assert.AreEqual(Changes.Live, Quality.SmoothEdges.When);
             Quality.Use(PictureLevel.Low);
             Assert.AreEqual(EdgeSmoothing.Off, Quality.SmoothEdges.Value);
             Quality.Use(PictureLevel.Medium);
@@ -158,7 +157,7 @@ namespace SpaceJunkyard.Tests.App
         public void ADialFollowsItsLevelUntilAStepIsChosen()
         {
             Stand("PC");
-            var dial = new Dial<int>("test", "Test", Changes.Live, phone: new(1, 2, 3), desktop: new(4, 5, 6, 7),
+            var dial = new Dial<int>("test", "Test", phone: new(1, 2, 3), desktop: new(4, 5, 6, 7),
                 Enumerable.Range(1, 7).ToArray());
             CollectionAssert.AreEqual(new[] { 4, 5, 6, 7 }, AtEachLevel(dial));
             dial.Choose(2);
@@ -201,7 +200,7 @@ namespace SpaceJunkyard.Tests.App
         public void OnlyALineKnowsWhatItsZeroMeans()
         {
             Stand("PC");
-            var halvings = new Dial<int>("test", "Test", Changes.Live, phone: 1, desktop: 0, new[] { 1, 0 });
+            var halvings = new Dial<int>("test", "Test", phone: 1, desktop: 0, new[] { 1, 0 });
             CollectionAssert.AreEqual(new[] { "1", "0" }, halvings.Steps);
             Assert.AreEqual("Off", Quality.YardShadows.Steps[0]);
         }
@@ -360,16 +359,16 @@ namespace SpaceJunkyard.Tests.App
             [Values("Assets/Scenes/SampleScene.unity", "Assets/Scenes/Launcher.unity")] string path)
         {
             yield return new EnterPlayMode();
-            Quality.SmoothEdges.Choose(EdgeSmoothing.Off);
+            Quality.SmoothEdges.Choose(EdgeSmoothing.FXAA);
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
             var camera = Camera.main.GetComponent<UniversalAdditionalCameraData>();
             Assert.IsTrue(camera.renderPostProcessing);
-            Assert.AreEqual(AntialiasingMode.None, camera.antialiasing);
+            Assert.AreEqual(AntialiasingMode.FastApproximateAntialiasing, camera.antialiasing);
 
             var picture = new GameObject("Picture camera", typeof(Camera), typeof(UniversalAdditionalCameraData));
             picture.SetActive(false);
-            Quality.SmoothEdges.Choose(EdgeSmoothing.FXAA);
-            Assert.AreEqual(AntialiasingMode.FastApproximateAntialiasing, camera.antialiasing);
+            Quality.SmoothEdges.Choose(EdgeSmoothing.Off);
+            Assert.AreEqual(AntialiasingMode.None, camera.antialiasing);
             Quality.SmoothEdges.Choose(EdgeSmoothing.SMAA);
             Assert.AreEqual(AntialiasingMode.SubpixelMorphologicalAntiAliasing, camera.antialiasing);
             Assert.AreEqual(AntialiasingMode.None, picture.GetComponent<UniversalAdditionalCameraData>().antialiasing);
