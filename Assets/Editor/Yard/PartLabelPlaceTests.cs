@@ -110,6 +110,48 @@ namespace SpaceJunkyard.Tests.Yard
             Assert.Greater(Vector2.Distance(first, tag.Bead), 40, "The obstacle made the bead turn");
         }
 
+        // In a moving hand it looks for a place once, and again only where the one it has gets worse.
+        [Test]
+        public void InAMovingHandTheNameStaysOnItsSideAndHardlySearches()
+        {
+            var tag = new PartLabelPlace();
+            var bench = new Rect(0, 0, 560, 440);
+            var aside = Vector2.zero;
+            for (var i = 0; i < 180; i++)
+            {
+                var mark = new Vector2(280 + 60 * Mathf.Sin(i * 0.1f), 240 + 40 * Mathf.Cos(i * 0.1f));
+                var around = InHand(mark, bench);
+                Assert.IsTrue(tag.Follow(0, mark, Size, 21, around, Frame, out var at, PartLabelPlace.Hold.Carried));
+                Assert.IsFalse(new Rect(at, Size).Overlaps(around.Hand));
+                Assert.IsTrue(i == 0 || Vector2.Distance(aside, tag.Bead - mark) < 0.01f, $"Frame {i}");
+                aside = tag.Bead - mark;
+            }
+            Assert.AreEqual(1, tag.Searches);
+            // Put down there, among the others.
+            var rest = tag.Mark;
+            var down = InHand(rest, bench);
+            (down.Hand, down.Others) = (default, new[] { new Rect(rest + new Vector2(60, 0), Vector2.one * 50) });
+            Assert.IsTrue(tag.Follow(0, rest, Size, 21, down, Frame, out _, PartLabelPlace.Hold.Kept));
+            Assert.AreEqual(1, tag.Searches);
+
+            // Up to the edge and along it, back and forth.
+            var last = aside;
+            for (var i = 0; i < 180; i++)
+            {
+                var mark = new Vector2(280 + 60 * Mathf.Sin(i * 0.1f), Mathf.Max(30, 240 - 10 * i) + 5 * Mathf.Sin(i));
+                Assert.IsTrue(tag.Follow(0, mark, Size, 21, InHand(mark, bench), Frame, out _, PartLabelPlace.Hold.Carried));
+                Assert.Less(Vector2.Distance(last, tag.Bead - mark), 8.01f, $"Frame {i}");
+                last = tag.Bead - mark;
+            }
+            Assert.Less(tag.Searches, 12, "Not with every frame at the edge either");
+        }
+
+        private static PartLabelPlace.Surroundings InHand(Vector2 mark, Rect bench) => new()
+        {
+            Part = new Rect(mark - new Vector2(25, 15), new Vector2(50, 30)), Bench = bench,
+            Hand = new Rect(mark - Vector2.one * 24, new Vector2(48, 84))
+        };
+
         // As YardGizmo does it, the handles shrink and stay inside.
         private static PartLabelPlace.Surroundings Around(string tool, Vector2 part, Vector2 spot)
         {

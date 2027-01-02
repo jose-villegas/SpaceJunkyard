@@ -77,7 +77,7 @@ namespace SpaceJunkyard.Tests.Screens
                     Assert.IsTrue(frame >= 9 || !ShipLaunchTests.Inspect(_yard.Draft.Blueprint).WingsBlocked);
                     play.Advance(frame % 5 == 0);
                     Assert.IsFalse(Shows("Blocked clay"), $"Frame {frame}");
-                    Assert.IsFalse(Named(), $"No label on a part in hand, frame {frame}");
+                    Assert.IsTrue(Named(), $"Frame {frame}");
                 }
             });
         }
@@ -526,10 +526,9 @@ namespace SpaceJunkyard.Tests.Screens
                     Gripped += _gapless ? 0 : 1;
                     _gapless = true;
                 }
-                var carried = Get<bool>(_yard, "_holding") && Get<bool>(_yard, "_carried");
-                if (Get<int>(_yard, "_selected") >= 0 && Get<LabelGrowth>(_yard, "_growth").Coming == (after > 0 || carried))
+                if (Get<int>(_yard, "_selected") >= 0 && !Get<LabelGrowth>(_yard, "_growth").Coming)
                 {
-                    Fault("label does not go with the stripes and the hand");
+                    Fault("label goes away in the hand or beside the stripes");
                 }
             }
 

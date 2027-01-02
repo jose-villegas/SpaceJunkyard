@@ -13,6 +13,8 @@ namespace SpaceJunkyard.Presentation.Yard
     {
         private const float FarEnd = 100;
         private const float Middle = 50;
+        // In points. Less than this is no change of its shape.
+        private const float Rigid = 0.05f;
         private readonly VisualElement _root;
         private readonly VisualElement _layer;
         private readonly Label _bead = new() { pickingMode = PickingMode.Ignore };
@@ -23,6 +25,8 @@ namespace SpaceJunkyard.Presentation.Yard
         private Vector2 _mark;
         // Where the bead is on its way out of the mark.
         private Vector2 _centre;
+        // How far it has gone along since it was drawn.
+        private Vector2 _shift;
         private float _opacity;
         private float _fold;
         private float _grown;
@@ -44,7 +48,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _root = root;
             var index = text.parent == root ? root.IndexOf(text) : root.childCount;
             text.RemoveFromHierarchy();
-            _layer = new VisualElement { pickingMode = PickingMode.Ignore };
+            _layer = new VisualElement { pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicTransform };
             _layer.StretchToParentSize();
             root.Insert(index, _layer);
             _layer.Add(Body = new VisualElement { pickingMode = PickingMode.Ignore });
@@ -114,6 +118,14 @@ namespace SpaceJunkyard.Presentation.Yard
 
         internal void Place(Vector2 bead, Vector2 mark, bool left, float opacity, float fold)
         {
+            var (start, point) = (InRoot(bead), InRoot(mark));
+            if (Placed && (_left, _opacity, _fold) == (left, opacity, fold) && Vector2.Distance(start - point, _start - _mark) < Rigid)
+            {
+                // It only goes along with its part, so it is moved as it is and not drawn anew.
+                Shift(point - _mark);
+                return;
+            }
+            Shift(Vector2.zero);
             if (_left != left)
             {
                 _left = left;
@@ -127,8 +139,19 @@ namespace SpaceJunkyard.Presentation.Yard
                 }
             }
             Placed = true;
-            (_start, _mark, _opacity, _fold) = (_layer.WorldToLocal(bead), _layer.WorldToLocal(mark), opacity, fold);
+            (_start, _mark, _opacity, _fold) = (start, point, opacity, fold);
             Arrange();
+        }
+
+        private Vector2 InRoot(Vector2 point) => _layer.parent.WorldToLocal(point) - _layer.layout.position;
+
+        private void Shift(Vector2 by)
+        {
+            if (_shift != by)
+            {
+                _shift = by;
+                _layer.style.translate = new Translate(by.x, by.y);
+            }
         }
 
         private void BeadMeasured(GeometryChangedEvent evt)

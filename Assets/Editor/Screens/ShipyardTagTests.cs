@@ -310,33 +310,68 @@ namespace SpaceJunkyard.Tests.Screens
             }
         }
 
+        // Its moment begins as it comes off the list, not as it is put down.
         [UnityTest]
-        public IEnumerator APartInHandHasNoName()
+        public IEnumerator ANameGrowsInTheHandAndStaysAsThePartIsPutDown()
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
             OpenDesign(Bare());
             yield return RoomMade();
-            var spot = At(new Vector3(0, 0, -2));
-            Touch(0, _root.Q("tank.standard").worldBound.center, TouchPhase.Began);
+            _yard.enabled = false;
+            var (place, tag) = (Hidden<PartLabelPlace>("_tag"), _root.Q<Label>("tag"));
+            var layer = tag.parent.parent;
+            var (card, spot) = (_root.Q("tank.standard").worldBound.center, At(new Vector3(0, 0, -2)));
+            Touch(0, card, TouchPhase.Began);
             Touch(0, spot, TouchPhase.Moved);
-            yield return null;
             Assert.AreEqual(2, Count());
-            Assert.IsFalse(Named(), "From the tray");
-            Touch(0, spot, TouchPhase.Ended);
-            yield return null;
-            Assert.IsTrue(Named(), "Dropped");
+            yield return NameFrames(LabelGrowth.Delay - 0.05f, () => Assert.AreEqual(DisplayStyle.None, layer.style.display.value, "It waits"));
+            yield return NameFrames(LabelGrowth.Duration + 0.15f);
+            AssertWhole(tag, place);
+
+            // It goes along, always as far from the part.
+            var (aside, step) = (place.Bead - place.Mark, 0);
+            yield return NameFrames(0.5f, () =>
+            {
+                AssertCalm(tag, place, ref aside);
+                step++;
+                Touch(0, spot + 20 * new Vector2(Mathf.Sin(step * 0.2f), Mathf.Cos(step * 0.2f) - 1), TouchPhase.Moved);
+            });
+            Assert.IsFalse(tag.worldBound.Contains(Hidden<Vector2>("_finger")), "Not under the finger");
+
+            var mark = place.Mark;
+            Touch(0, Hidden<Vector2>("_finger"), TouchPhase.Ended);
+            Assert.IsFalse(Hidden<bool>("_holding"));
+            yield return NameFrames(0.5f, () =>
+            {
+                AssertCalm(tag, place, ref aside);
+                Assert.Less(Vector2.Distance(mark, place.Mark), 8, "Its point does not jump");
+                mark = place.Mark;
+            });
+
+            // A part of the ship keeps its name as it is taken up.
             spot = At(Part(1).Position);
             Touch(0, spot, TouchPhase.Began);
-            Touch(0, spot + Vector2.right * 2, TouchPhase.Moved);
-            yield return null;
-            Assert.IsTrue(Named(), "Only tapped");
             Touch(0, spot + Vector2.right * 30, TouchPhase.Moved);
-            yield return null;
-            Assert.IsFalse(Named(), "Carried");
-            Touch(0, spot + Vector2.right * 30, TouchPhase.Ended);
-            yield return null;
-            Assert.IsTrue(Named(), "Let go");
+            Assert.IsTrue(Hidden<bool>("_carried"));
+            yield return NameFrames(0.2f, () => AssertCalm(tag, place, ref aside));
+
+            // Over the list it is a card, and its moment begins again as it comes back.
+            Touch(0, card, TouchPhase.Moved);
+            yield return NameFrames(0.2f);
+            Assert.AreEqual(DisplayStyle.None, layer.style.display.value, "Back on the list");
+            Touch(0, spot, TouchPhase.Moved);
+            yield return NameFrames(LabelGrowth.Delay - 0.05f, () => Assert.AreEqual(DisplayStyle.None, layer.style.display.value, "It waits again"));
+            yield return NameFrames(LabelGrowth.Duration + 0.15f);
+            AssertWhole(tag, place);
+            Touch(0, spot, TouchPhase.Ended);
+        }
+
+        private void AssertCalm(Label tag, PartLabelPlace place, ref Vector2 aside)
+        {
+            Assert.AreEqual((1f, 1f), (Hidden<LabelGrowth>("_growth").Amount, tag.parent.style.opacity.value));
+            Assert.Less(Vector2.Distance(aside, place.Bead - place.Mark), 8.1f, "It never jumps");
+            aside = place.Bead - place.Mark;
         }
 
         // How much of a name may lie on the outline of its part: as good as nothing, and more where the

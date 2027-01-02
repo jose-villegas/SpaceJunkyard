@@ -504,8 +504,15 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             if (_tagged != (id, count))
             {
+                var same = _tagged.Id == id;
                 _tagged = (id, count);
                 _tag.text = count > 1 ? $"{ModuleName(id)} \u00d7{count}" : ModuleName(id);
+                if (same)
+                {
+                    // Another number on a name that is there. It stays in sight.
+                    size = _partLabel.Size;
+                    return _partLabel.Measured;
+                }
                 foreach (var (module, card) in _cards)
                 {
                     if (module.Id == id)

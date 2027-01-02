@@ -81,7 +81,8 @@ namespace SpaceJunkyard.Tests.Screens
             // Only parts in the scene get a label that points at them. A short tap adds the part and names nothing.
             Assert.AreEqual(1, _root.Query(className: "part-pointing-label").ToList().Count);
             Touch(0, hold, TouchPhase.Began);
-            yield return null;
+            // Not with a frame in between, which could last as long as a long press.
+            Hands("ShowTag", 0f);
             Assert.IsFalse(Named());
             Touch(0, hold, TouchPhase.Ended);
             _yard.FinishTaps();

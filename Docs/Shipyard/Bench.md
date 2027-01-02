@@ -55,7 +55,11 @@ Every panel shrinks to its icon, and the icon never moves. It uses the parts of 
 
 ## Names
 
-**Only a part in the scene has a label that points at it.** The chosen part gets it, and never while it is carried or still a card. The label waits 0.25 s, then grows out of its point in 0.3 s: the dot, the line, the bead with the icon, the name. It goes back the same way in half that time, also from halfway, and the label of another part starts only once the last one is gone. Turning, zooming and moving the part do not start it anew. With less motion it only fades. `LabelGrowth` holds the time and the order, `PartLabelPlace` the place and `PartNameLabel` draws it. Labels in flight keep their own way to appear: they swell from their bead.
+**Only a part in the scene has a label that points at it.** The chosen part gets it, also in the hand. The label waits 0.25 s from the moment the part comes off the list or is chosen, then grows out of its point in 0.3 s: the dot, the line, the bead with the icon, the name. It goes back the same way in half that time, also from halfway, and the label of another part starts only once the last one is gone. Turning, zooming and moving the part do not start it anew. With less motion it only fades. `LabelGrowth` holds the time and the order, `PartLabelPlace` the place and `PartNameLabel` draws it. A card has none, so the label goes when a part is dragged back over the list.
+
+**In the hand the label goes along with the part.** Its point is fixed on the part, and it stays on its side, clear of the part and the finger. It looks for another place only where that one gets worse, at most ten times a second, and then glides around the part. So a drag costs no search for a visible spot of the part with every frame: that waits until the part is put down. Putting it down changes nothing about the label, and its point glides if the part is hidden there. The label also stays clear of the mark on clay that blocks the solar panels. `ShipyardHands.PointInHand` and `PointAtRest` are the two ways.
+
+Labels in flight keep their own way to appear: they swell from their bead.
 
 **Cards and icons have a plain name instead** (`#name-tip`). It stands beside the panel for cards and tools, and above or below all other icons.
 

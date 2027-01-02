@@ -568,7 +568,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 _hud.Notify("yard.full", MessageLevel.Warning);
                 return;
             }
-            _growth.Renumber(last, _selected);
+            RenumberTag(last);
             GameSound.Act(GameSound.Book.Place);
             Refresh();
         }

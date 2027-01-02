@@ -43,6 +43,12 @@ namespace SpaceJunkyard.Presentation.Yard
         private const float Beside = 2.5f;
         // How far one step of the wheel lifts a part in hand.
         private const float Lift = 0.05f;
+        // What a finger covers around its tip and the hand below it, in points, and the clay around the middle of a mark.
+        private const float FingerRoom = 24;
+        private const float HandRoom = 60;
+        private const float MarkRoom = 0.6f;
+        private const float PointResponse = 12;
+        private const float PointRest = 0.25f;
 
         private readonly Dictionary<int, Vector2> _fingers = new();
         // The mouse pointer that pans with the right or middle button, or -1.
@@ -107,10 +113,21 @@ namespace SpaceJunkyard.Presentation.Yard
         private Vector2 _tagPoint;
         private Rect _tagOutline;
         private int _tagSpot = -1;
+        private int _tagPart = LabelGrowth.Nothing;
+        // From the middle of the part to the point of its name: now, and where it belongs.
+        private Vector2 _tagAside;
+        private Vector2 _tagAim;
+        private bool _tagCarried;
+        private PartLabelPlace.Hold _tagHold;
+        // The outline of the part in hand, seen from its middle.
+        private (string Id, Quaternion Turn, Quaternion Eye, float PerPoint) _tagShapeKey;
+        private Rect _tagShape;
         private (int Part, int Revision) _tagCopiesKey = (-1, -1);
         private int _tagCopies;
 
         private YardHand First => _hands[0];
+        // The part itself goes with a finger, not by an arrow or a ring.
+        private bool Carrying => _holding && _carried && _handle < 0;
 
         private void ListenForHands()
         {
@@ -497,7 +514,9 @@ namespace SpaceJunkyard.Presentation.Yard
                 if (_selected >= 0 && _hands.Exists(hand => hand.Merged))
                 {
                     EndLook();
-                    _selected = _draft.Unite(_selected);
+                    var last = _selected;
+                    _selected = _draft.Unite(last);
+                    RenumberTag(last);
                 }
                 changed = _draft.End();
             }
@@ -893,13 +912,15 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private void ShowTag(float seconds)
         {
-            // The name would cover the mark on blocked clay, and where a part in hand goes.
-            var named = _selected >= 0 && !_ghost.MarkVisible && !(_holding && _carried && _handle < 0) ? _selected : LabelGrowth.Nothing;
+            // Over the list it is a card again.
+            var card = Carrying && !_afar && _hud.OverTray(_finger);
+            var named = _selected >= 0 && !card ? _selected : LabelGrowth.Nothing;
             _growth.Follow(named, seconds);
             if (_growth.Shown == LabelGrowth.Nothing)
             {
                 _hud.HideTag();
                 _tag.Leave();
+                _tagPart = LabelGrowth.Nothing;
                 return;
             }
             // On its way out it stays where it was, as its part may be gone.
@@ -910,42 +931,111 @@ namespace SpaceJunkyard.Presentation.Yard
             _hud.GrowTag(_growth.Amount);
         }
 
+        // The chosen part has another number now, and keeps its name.
+        private void RenumberTag(int last)
+        {
+            _growth.Renumber(last, _selected);
+            _tag.Renumber(last, _selected);
+            _tagPart = _tagPart == last ? _selected : _tagPart;
+        }
+
         private void PointTag(float seconds)
         {
             var part = _draft.Blueprint.Parts[_selected];
+            if (!_hud.ShowTag(part.Id, CopiesNamed(), out var size))
+            {
+                return;
+            }
+            if (_tagPart != _selected)
+            {
+                _tagPart = _selected;
+                _tagSpot = -1;
+                _tagAside = _tagAim = default;
+                _tagCarried = false;
+                _tagPointKey = default;
+            }
+            var around = new PartLabelPlace.Surroundings { Others = _neighbours, Bench = _hud.Bench, Handles = _gizmo.LabelStrokes() };
+            if (Carrying)
+            {
+                PointInHand(part);
+                around.Hand = Rect.MinMaxRect(_finger.x - FingerRoom, _finger.y - FingerRoom, _finger.x + FingerRoom, _finger.y + HandRoom);
+            }
+            else
+            {
+                PointAtRest(part, seconds);
+            }
+            around.Part = _tagOutline;
+            if (_ghost.MarkVisible)
+            {
+                var room = Vector2.one * (MarkRoom / PerPoint());
+                around.Blocked = new Rect(SpotOf(_ghost.MarkPlace) - room, 2 * room);
+            }
+            var placed = _tag.Follow(_selected, _tagPoint, size, _hud.TagHead, around, seconds, out _, _tagHold);
+            if (_tag.Changed || !_hud.TagPlaced)
+            {
+                _hud.PlaceTag(_tag.Bead, _tagPoint, _tag.Left, placed ? _tag.Opacity : 0, _tag.Fold);
+            }
+        }
+
+        private int CopiesNamed()
+        {
+            if (Carrying)
+            {
+                // In the middle all of them are one.
+                return _inHand > 1 && _hands[1].Merged ? 1 : _inHand;
+            }
             var copiesKey = (_selected, _draft.Revision);
             if (_tagCopiesKey != copiesKey)
             {
                 _tagCopies = _draft.Blueprint.Copies(_selected).Count;
                 _tagCopiesKey = copiesKey;
             }
-            if (!_hud.ShowTag(part.Id, _tagCopies, out var size))
+            return _tagCopies;
+        }
+
+        // The point stays fixed on the part, without looking for one in sight. That and all that is near wait until it rests.
+        private void PointInHand(ShipPart part)
+        {
+            if (!_tagCarried)
             {
-                return;
+                _tagCarried = true;
+                _tagHold = PartLabelPlace.Hold.Carried;
+                _neighbours.Clear();
             }
+            var spot = SpotOf(part.Position);
+            var shape = (part.Id, part.Rotation, _eye.rotation, PerPoint());
+            if (!_tagShapeKey.Equals(shape))
+            {
+                _tagShapeKey = shape;
+                _tagShape = OutlineOf(part);
+                _tagShape.position -= spot;
+            }
+            _tagOutline = new Rect(_tagShape.position + spot, _tagShape.size);
+            _tagPoint = spot + _tagAside;
+        }
+
+        private void PointAtRest(ShipPart part, float seconds)
+        {
             var key = (_selected, _draft.Revision, _camera.worldToCameraMatrix, _camera.projectionMatrix,
                 _ship.localToWorldMatrix, PanelSize());
-            if (!_tagPointKey.Equals(key))
+            var changed = !_tagPointKey.Equals(key) || _tagCarried;
+            if (changed)
             {
-                if (_tagPointKey.Part != _selected)
-                {
-                    _tagSpot = -1;
-                }
+                // Put down, the name stays as it is, and its point goes softly to where the part is in sight.
+                var glides = _tagCarried || _tagAside != _tagAim;
+                _tagHold = _tagCarried ? PartLabelPlace.Hold.Kept : PartLabelPlace.Hold.Free;
+                _tagCarried = false;
                 _tagOutline = OutlineOf(part);
-                _tagPoint = PartLabelPoint(part, _tagOutline);
+                _tagAim = PartLabelPoint(part, _tagOutline) - SpotOf(part.Position);
+                _tagAside = glides && !UiMotion.Reduced ? _tagAside : _tagAim;
                 FindNeighbours();
                 _tagPointKey = key;
             }
-            var around = new PartLabelPlace.Surroundings
+            if (changed || _tagAside != _tagAim)
             {
-                Part = _tagOutline, Others = _neighbours, Bench = _hud.Bench,
-                Handles = _gizmo.LabelStrokes()
-            };
-            var mark = _tagPoint;
-            var placed = _tag.Follow(_selected, mark, size, _hud.TagHead, around, seconds, out _);
-            if (_tag.Changed || !_hud.TagPlaced)
-            {
-                _hud.PlaceTag(_tag.Bead, mark, _tag.Left, placed ? _tag.Opacity : 0, _tag.Fold);
+                var next = Vector2.Lerp(_tagAim, _tagAside, Mathf.Exp(-PointResponse * seconds));
+                _tagAside = Vector2.Distance(next, _tagAim) < PointRest ? _tagAim : next;
+                _tagPoint = SpotOf(part.Position) + _tagAside;
             }
         }
     }

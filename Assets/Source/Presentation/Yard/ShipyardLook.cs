@@ -51,7 +51,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private void ShowHands(float seconds)
         {
-            _dots.Show(_holding && _carried && _handle < 0 ? _steps : default, _ship.InverseTransformDirection(_eye.forward), PerPoint());
+            _dots.Show(Carrying ? _steps : default, _ship.InverseTransformDirection(_eye.forward), PerPoint());
             _hands.ForEach(hand => hand.Clay.Update());
             if (!_holding && _draft.Revision != _lookedIn)
             {
