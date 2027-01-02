@@ -250,7 +250,8 @@ namespace SpaceJunkyard.Presentation.Flight
             _reader.ArrivalChanged();
         }
 
-        internal void Show(Orbiter ship, OrbitTransfer flight, TripPrediction trip, OrbitExposure exposure, bool sunlit)
+        internal void Show(Orbiter ship, OrbitTransfer flight, TripPrediction trip, OrbitExposure exposure, bool sunlit,
+            ShipFlight? live = null)
         {
             if (ship.Radius <= 0)
             {
@@ -280,7 +281,7 @@ namespace SpaceJunkyard.Presentation.Flight
             _phase = trip.Phase;
             _light = exposure.TripRevision;
             _radius = reach;
-            _burning = flight.Burning;
+            _burning = (live ?? ShipFlight.Of(flight, default)).Burning;
             if (changed)
             {
                 UpdateRadii(shape, exposure.Ends);

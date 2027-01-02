@@ -200,8 +200,8 @@ namespace SpaceJunkyard.Presentation.Flight
             _high.Grow(beat.Scale(LabelSign.Ap));
             _corners.Grow(beat.Scale(_bridge.Trip.TargetSign));
             var atShip = beat.AtShip(_bridge.Trip.ToCutoff);
-            _labels[Burn].BurnMark(_bridge.Trip.Phase == TripPhase.Burn ? atShip : 1);
-            _labels[Clock].BurnMark(_bridge.Trip.Phase == TripPhase.SecondBurn ? atShip : 1);
+            _labels[Burn].BurnMark(_bridge.Trip.Burn == FlightStage.Departure ? atShip : 1);
+            _labels[Clock].BurnMark(_bridge.Trip.Burn == FlightStage.Arrival ? atShip : 1);
             _beat = beat;
             _space.MarkDirtyRepaint();
         }
@@ -261,11 +261,10 @@ namespace SpaceJunkyard.Presentation.Flight
             // Of the ship itself. The trip can be one that is only looked at.
             var flight = _bridge.Flight;
             var soon = flight.Stage != FlightStage.Orbit && flight.UntilPreparing <= MeetingRing.OpenLead * _bridge.Speed;
-            var burning = flight.Stage is FlightStage.Departure or FlightStage.Arrival;
             var goal = new MeetingRing.Goal
             {
                 Ship = _bridge.Selected, Changed = trip.Changed, Push = (float)flight.Push, Passed = Passed(FlightStage.Departure),
-                Left = burning ? 0 : (float)flight.Seconds / _bridge.Speed, Open = soon, Place = trip.Departure
+                Left = (float)flight.Countdown / _bridge.Speed, Open = soon, Place = trip.Departure
             };
             goal.Shown = trip.Approaching && !goal.Passed;
             var turn = Quaternion.Inverse(_camera.transform.rotation);
@@ -411,9 +410,9 @@ namespace SpaceJunkyard.Presentation.Flight
             }
             Add(view, Target, trip.TargetSign, trip.Target.Local, _radius);
             _gliding = false;
-            var first = trip.Phase == TripPhase.Burn;
+            var first = trip.Burn == FlightStage.Departure;
             AddBurn(view, Burn, LabelSign.Flame, _first, trip.Departure, trip.UntilBurn > 0, first, trip.BurnSeconds, seconds);
-            var second = trip.Phase == TripPhase.SecondBurn;
+            var second = trip.Burn == FlightStage.Arrival;
             var clock = !second && !_second.Opening && _burns[Clock].Aboard == 0;
             // On one orbit it has to share the first ring, but not with the arrow in it.
             var waits = trip.MeetingSeconds > 0 && !(trip.OneOrbit && _first.Opening);
@@ -423,13 +422,13 @@ namespace SpaceJunkyard.Presentation.Flight
             }
             AddBurn(view, Clock, clock ? LabelSign.Timer : LabelSign.Flame, _second, trip.Meeting.Local, waits, second,
                 second ? trip.BurnSeconds : trip.MeetingSeconds, seconds);
-            Apsides(view, trip);
+            Apsides(view, trip.Burn != FlightStage.Orbit);
             for (var key = 0; key < Capacity; key++)
             {
                 var place = Local(_spots[key]);
                 _points[key] = new Vector3(place.X, -place.Y, place.Z);
             }
-            _pair = trip.Approaching && trip.Phase != TripPhase.Waiting && !_second.Opening &&
+            _pair = trip.Approaching && trip.UntilBurn <= 0 && !_second.Opening &&
                 Direction(view, trip.ShipMark, trip.ShipHeading, out _here, out _shipWay, out _hereCovered) &&
                 Direction(view, trip.TargetMark, trip.TargetHeading, out _there, out _targetWay, out _thereCovered) &&
                 Vector2.Distance(_here, _there) > ChevronsApart;
@@ -527,7 +526,7 @@ namespace SpaceJunkyard.Presentation.Flight
                 Mathf.SmoothStep(0, 1, burn.Aboard));
         }
 
-        private void Apsides(LabelView view, TripPrediction trip)
+        private void Apsides(LabelView view, bool burning)
         {
             var shape = _bridge.Exposure.Path;
             var ends = _bridge.Exposure.Ends;
@@ -536,7 +535,6 @@ namespace SpaceJunkyard.Presentation.Flight
                 return;
             }
             var (pe, ap) = MapApsis.Ends(shape);
-            var burning = trip.Phase == TripPhase.Burn || trip.Phase == TripPhase.SecondBurn;
             if (ends.MarkLow)
             {
                 Add(view, Low, LabelSign.Pe, new float3(pe.x, 0, -pe.y), LabelSeat.DotEdge, burning ? ends.Low : null);

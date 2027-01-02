@@ -65,8 +65,9 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         private bool _ignited;
 
         public bool Circularizing => _duration > 0 && _elapsed >= _duration - _halfBurn;
-        public double Remaining => _duration + _halfBurn - _elapsed;
+        readonly public double Remaining => _duration + _halfBurn - _elapsed;
         public bool Coasting => _elapsed < -_halfBurn;
+        internal bool InDeparturePlace => Remaining <= 0 || Coasting;
         // Not the same as Coasting: a trip planned without preparation is at its first burn from the start.
         internal bool AwaitsIgnition => _duration > 0 && !_ignited;
         internal bool Committed => Remaining > 0 && !AwaitsIgnition;
@@ -78,11 +79,11 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         // Of the burn under way, whenever it began.
         internal double Impulse => Burning ? Push : 0;
         // Of the burn that is next or under way.
-        internal double Push => _elapsed < _halfBurn ? _impulses.x : _impulses.y;
+        readonly internal double Push => _elapsed < _halfBurn ? _impulses.x : _impulses.y;
         public double TotalDeltaV => math.csum(math.abs(_impulses));
         public double Heading { get; private set; }
         internal double Attitude => Heading + _trim;
-        internal double Trim => _trim;
+        readonly internal double Trim => _trim;
         // Where the ship leaves its first orbit, had that burn taken no time. Arrival is the same for the second one.
         internal Orbiter Departure => new(_axis * (1 - _eccentricity), _departure);
         public Orbiter Arrival => _arrival;
@@ -143,6 +144,9 @@ namespace SpaceJunkyard.World.Dynamics.Orbiting
         {
             return new OrbitTransfer { Heading = Heading, _trim = _trim };
         }
+
+        // After ignition the energy for the remaining burn has already been set aside.
+        internal bool StoppedByBattery(bool powered) => !powered && InDeparturePlace;
 
         internal readonly OrbitTransfer MissIgnition(double ignition)
         {

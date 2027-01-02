@@ -27,13 +27,13 @@ namespace SpaceJunkyard.Presentation.Models
         internal bool Visible => Lit && _cut < CutSeconds;
 
         // A loaded ship already in a burn has a fully grown flame.
-        internal void Relight(OrbitTransfer flight)
+        internal void Relight(in ShipFlight flight)
         {
             Lit = flight.Burning;
             _age = Lit ? ReachSeconds : 0;
             _cut = 0;
             Remaining = Lit ? Duration : 0;
-            Retrograde = flight.Impulse < 0;
+            Retrograde = Lit && flight.Push < 0;
         }
 
         internal void Advance(float seconds, double impulse, bool burning, bool stowing)
@@ -66,10 +66,10 @@ namespace SpaceJunkyard.Presentation.Models
             }
         }
 
-        internal void EndTail(in OrbitTransfer flight, bool working)
+        internal void EndTail(bool burning, double trim, bool working)
         {
             // A long step can already have turned away, even if it also contained ignition.
-            if (!flight.Burning && (working || flight.Trim != ShipTurn.ForImpulse(Retrograde ? -1 : 1)))
+            if (!burning && (working || trim != ShipTurn.ForImpulse(Retrograde ? -1 : 1)))
             {
                 Lit = false;
             }
@@ -128,9 +128,10 @@ namespace SpaceJunkyard.Presentation.Models
             {
                 var powered = Batteries.TryGetComponent(entity, out var battery);
                 var stowing = powered && (battery.OpenSeconds > 0 || battery.Interval.StowOnArrival);
-                engine.Advance(Seconds, flight.BurnDeltaV, flight.Burning, stowing);
-                var working = flight.Remaining <= 0 && battery.Interval.StowOnArrival && battery.Interval.WorkSeconds > 0;
-                engine.EndTail(flight, working);
+                var stage = ShipFlight.Of(flight, battery);
+                engine.Advance(Seconds, flight.BurnDeltaV, stage.Burning, stowing);
+                var working = stage.Stage == FlightStage.Orbit && battery.Interval.StowOnArrival && battery.Interval.WorkSeconds > 0;
+                engine.EndTail(stage.Burning, flight.Trim, working);
             }
         }
     }

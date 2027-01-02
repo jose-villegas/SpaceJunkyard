@@ -21,7 +21,7 @@ namespace SpaceJunkyard.World.Garbage
                 places.Add(new OccupiedPlace { _anchor = order.Target, _pocket = !order.ToBerth });
             }
             // One that waits for its burn is still in the way.
-            if (flight.Remaining <= 0 || flight.Coasting)
+            if (flight.InDeparturePlace)
             {
                 places.Add(At(orbit, reach));
             }
