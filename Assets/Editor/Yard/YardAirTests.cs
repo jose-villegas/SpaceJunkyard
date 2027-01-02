@@ -146,8 +146,8 @@ namespace SpaceJunkyard.Tests.Yard
             using var yard = Box();
             var pixels = Trace(yard, new YardMedia(-Wide, Wide, 0, scattering, 0, forward));
             var cover = pixels.Average(pixel => (double)pixel.Light.w);
-            Assert.Greater(cover, 0.9);
-            Assert.AreEqual(0.4, pixels.Average(pixel => (double)pixel.Light.x) / cover, 0.004);
+            Assert.AreEqual(1, cover, 1e-6, "A ray saw no wall.");
+            Assert.AreEqual(0.4, pixels.Average(pixel => (double)pixel.Light.x), 0.004);
             Assert.AreEqual(0, pixels.Average(pixel => (double)pixel.Lost), 0.0001);
         }
 
@@ -406,8 +406,9 @@ namespace SpaceJunkyard.Tests.Yard
             shader.SetInt("lamps", yard.Lamps);
             shader.SetVector("forward", new Vector4(0, -down, away, 0));
             shader.SetVector("up", new Vector4(0, away, down, 0));
-            shader.SetFloat("middleHeight", 0.5f);
-            shader.SetFloat("farDistance", 2.2f);
+            // Every ray starts inside the closed box and meets its floor.
+            shader.SetFloat("middleHeight", 0.3f);
+            shader.SetFloat("farDistance", 2);
             shader.SetInt("width", YardPictureBake.TileWidth);
             shader.SetInt("height", YardPictureBake.TileHeight);
             shader.SetInt("tileWide", YardPictureBake.TileWidth);
