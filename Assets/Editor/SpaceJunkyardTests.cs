@@ -1033,7 +1033,7 @@ namespace SpaceJunkyard.Tests
         internal static void UseDraftFolder(Shipyard yard, ref string folder)
         {
             folder ??= Path.Combine(Path.GetTempPath(), "sj-yard-" + System.Guid.NewGuid().ToString("N"));
-            yard.DraftPath = Path.Combine(folder, "draft.json");
+            yard.DraftPath = Path.Combine(folder, Path.GetFileName(yard.DraftPath));
         }
 
         internal static void RemoveDraftFolder(ref string folder)

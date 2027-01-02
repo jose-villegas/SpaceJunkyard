@@ -30,7 +30,7 @@ flowchart TB
 | **Judging it** | `ShipCheck` with `ShipAttachment`, `WingClearance` and `ShipBalance`; `FirstTrip`; `ShipInspection` |
 | **The scene** | `Shipyard`, one class in several files: hands, handles, refit, look, cheats |
 | **Panels** | `ShipyardHud`, `YardPanel`, `YardVerdict`, `MessageBox`, `PartsFilter`, `PartsCount`, `DesignList` |
-| **Files** | `ShipBlueprintFile` writes and reads, `ShipFile` lists |
+| **Files** | `DesignWrites` queues changes, `DesignLibrary` in `ShipFile.cs` checks them, `ShipBlueprintFile` reads and writes |
 
 ## Figures of a design
 
@@ -129,14 +129,14 @@ A `ShipBlueprint` has a version, a name, how far soft clay flows, the join for n
 - Copies are such an exception: a `Group` of 0 is a part that stands alone, as all did before. Numbers that make no sense count as a full ring.
 - Designs with the old pair of wings, `solar.wings`, no longer open, whatever their version.
 
-**Saving** snapshots one design for `Ships/draft.json` in the game's data folder. It may be unfinished or too expensive. The yard keeps taking input while a worker writes it. The list shows the pending design and opens it from its snapshot; a failed write restores the previous row and reports the error on the current screen, even after leaving the yard. The saving sign checks off once the write completes.
+**Saving** keeps personal designs in `Ships/Designs/<id>.json` across games. Each file holds one blueprint, including its display name. The number of designs is unlimited. `Ships/draft.json` and its temporary file are ignored. Mochi is built in and has no bin.
 
-1. The design goes to a second file, which reaches the disk before it takes the place of the first. If a crash leaves only the second file, the next save or look at the list puts it in place. Beside a first file it is ignored, as that save never counted.
-2. The list shows Mochi first, then the player's design. One that does not open says why: newer version, unknown part, damaged, or in use (`ShipFault`). The compact panel has a Back arrow in the title row in place of Cancel below the list.
-3. **The player's design has a bin, even when it opens.** After confirmation its row disappears immediately and comes back if the disk refuses. Deletion waits for any earlier write and removes the recovery file too. The ship on the bench stays as it was and can be saved again. Built-in Mochi has no bin.
-4. **A file in use is left alone,** because its design may be fine. Save then opens the list instead, and only writes once the player has seen what is there.
+1. Names are trimmed, normalized to NFC and compared ordinally without case. Blank names, control characters, line breaks and names over 61 UTF-8 bytes are refused. Mochi is reserved. On a conflict, a new design gets a free numbered name, starting with Mochi 2 for the example. An existing design keeps its saved name.
+2. Save snapshots the bench, even if unfinished or too expensive. It updates the opened ID or creates one for an unsaved ship. A single worker orders name checks with writes. A busy file can hide a name, so new names wait until it can be read. Rename keeps the saved parts. Replace and delete check the selected file again against its displayed revision.
+3. The worker flushes a sibling temporary file before renaming it into place. Deletion renames the file out of the list first. Temporary files left after interruption are discarded. The saving sign follows completion; an error can reach the next screen.
+4. Listing and opening wait for earlier writes. Open lists committed files after Mochi. The scan reads names from the first 512 bytes, looking farther only if needed. Larger lists are scanned on a worker. `DesignList` builds rows near the viewport and checks those files for newer versions, missing parts, damage or busy files. A busy file has no bin. Deleting the current design leaves the bench unsaved.
 
-Saved games keep designs of their own, apart from this file: see [Saved games](../Salvage/Saves.md#what-is-stored). `ShipBlueprintTests` and `ShipFileTests` hold all of this.
+Saved games keep their own copies: see [Saved games](../Salvage/Saves.md#what-is-stored).
 
 **Size in flight.** A ship whose clay reaches more than 1.5 flight units from its centre waits that much farther ahead of a station (`StationBerth.Dock`). The feet of its wings count, masts and panels do not. Mochi keeps the usual berth, and so does every design that fits the old area of 2.8 by 2.75, give or take 0.13 for parts in its corners.
 

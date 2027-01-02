@@ -241,14 +241,9 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual("Heavy Mochi", name.value);
 
             yield return StartOver();
-            File.WriteAllText(_yard.DraftPath, "{\"Version\":2");
-            Press("open");
-            Assert.IsFalse(_root.Q("design-saved").enabledInHierarchy, "Nothing in it to open");
-            Press("designs-cancel");
             Press("save");
             yield return DesignStored();
-            CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder), "No copy of the broken one");
-            File.Delete(_yard.DraftPath);
+            CollectionAssert.AreEqual(new[] { _yard.DraftPath }, Directory.GetFiles(_folder));
             Directory.CreateDirectory(_yard.DraftPath + ".tmp");
             LogAssert.Expect(LogType.Warning, new Regex("Could not save the draft"));
             Press("save");
