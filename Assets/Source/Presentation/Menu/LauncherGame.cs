@@ -118,7 +118,7 @@ namespace SpaceJunkyard.Presentation.Menu
             _screen = new CancellationTokenSource();
             _opening = LoadingWork.StartLoading();
             _backdrop = new BackdropReveal(_menu.parent.Q("launcher-backdrop"), _camera.backgroundColor);
-            _storageNotice = new ScreenToast(_menu, _home, _sheet, _popup);
+            _storageNotice = new ScreenToast(_menu, _home, _settingsScreen.Sheet, _settingsScreen.Popup);
             _wanted = Way.None;
             _mayHold = GameStore.MayHoldGame;
             FindGame();

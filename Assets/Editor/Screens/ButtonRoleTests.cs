@@ -25,6 +25,7 @@ namespace SpaceJunkyard.Tests.Screens
         [TestCase("CommandBar")]
         [TestCase("Launcher")]
         [TestCase("ResourcesPanel")]
+        [TestCase("Settings")]
         [TestCase("Shipyard")]
         public void EachButtonOfALayoutHasOneRole(string screen)
         {
