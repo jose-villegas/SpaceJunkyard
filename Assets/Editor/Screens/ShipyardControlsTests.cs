@@ -43,14 +43,18 @@ namespace SpaceJunkyard.Tests.Screens
                 AssertMode(mode);
             }
             yield return Within(5, () => !tip.ClassListContains("shown"));
-            // Once is enough, for a finger and for a mouse that was never over it.
+            // Once is enough.
             foreach (var mode in Modes)
             {
                 Tap(mode);
                 Assert.IsFalse(tip.ClassListContains("shown"), $"{mode} again");
-                Click(_root.Q(mode).worldBound.center);
-                Assert.IsFalse(tip.ClassListContains("shown"), $"{mode} with the mouse");
             }
+            // A mouse that gets there asks. Its clicks do not.
+            Click(_root.Q("turn").worldBound.center);
+            Assert.IsTrue(tip.ClassListContains("shown"), "The mouse is over it");
+            yield return Within(5, () => !tip.ClassListContains("shown"));
+            Click(_root.Q("turn").worldBound.center);
+            Assert.IsFalse(tip.ClassListContains("shown"), "Clicked where the mouse already was");
             // A new part keeps the mode, also when it is carried across the bench.
             Tap("drive.booster");
             AssertMode("turn");
