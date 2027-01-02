@@ -143,7 +143,7 @@ namespace SpaceJunkyard.Tests.Screens
                 var kumo = JsonUtility.ToJson(_yard.Draft.Blueprint);
                 Assert.AreNotEqual(mochi, kumo);
                 Press("save");
-                yield return null;
+                yield return DesignStored();
                 Press("open");
                 yield return null;
                 yield return null;
@@ -728,8 +728,7 @@ namespace SpaceJunkyard.Tests.Screens
             }
         }
 
-        // Mochi stays the game's own whatever is saved under its name: an edited Mochi and another design renamed Mochi each
-        // open as the saved design, one of an earlier version does not open, and Mochi opens as built.
+        // Mochi stays the game's own. The personal copy gets a free name.
         [UnityTest]
         public IEnumerator MochiStaysBuiltInWhateverIsSavedUnderItsName()
         {
@@ -740,21 +739,20 @@ namespace SpaceJunkyard.Tests.Screens
 
             LoadMochi();
             Tap("tank.standard");
-            var edited = JsonUtility.ToJson(_yard.Draft.Blueprint);
             Press("save");
-            yield return CheckMochiAndSaved(mochi, edited, "an edited Mochi");
+            yield return DesignStored();
+            yield return CheckMochiAndSaved(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), "an edited Mochi");
 
             yield return StartOver();
             Tap("drive.booster");
             name.value = "Comet";
             Assert.AreEqual("Comet", _yard.Draft.Blueprint.Name);
             Press("save");
-            name.value = "Mochi";
-            var renamed = JsonUtility.ToJson(_yard.Draft.Blueprint);
-            Press("save");
-            yield return CheckMochiAndSaved(mochi, renamed, "another design renamed Mochi");
-
             yield return DesignStored();
+            name.value = "Mochi";
+            Press("save");
+            yield return DesignStored();
+            yield return CheckMochiAndSaved(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), "another design renamed Mochi");
             var old = ShipBlueprintTests.Mochi();
             old.Parts.RemoveAt(old.Parts.Count - 1);
             Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, old, ShipBlueprintTests.Catalog(), out var error), error);
@@ -773,7 +771,7 @@ namespace SpaceJunkyard.Tests.Screens
             Press("open");
             yield return null;
             Assert.AreEqual("Mochi", _root.Q<Label>("design-mochi-name").text, what);
-            Assert.AreEqual("Mochi", _root.Q<Label>("design-saved-name").text, what);
+            Assert.AreEqual("Mochi 2", _root.Q<Label>("design-saved-name").text, what);
             Press("design-mochi");
             Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), $"{what} left Mochi as built");
             OpenSaved();

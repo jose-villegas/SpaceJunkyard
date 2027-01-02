@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -516,16 +514,9 @@ namespace SpaceJunkyard.World.Ships
             return math.clamp(position, -ShipBlueprint.Reach, ShipBlueprint.Reach);
         }
 
-        // The save counts UTF-8 bytes. Cut between characters, never through one.
         private static string Fit(string name)
         {
-            name = (name ?? "").Trim();
-            while (Encoding.UTF8.GetByteCount(name) > FixedString64Bytes.UTF8MaxLengthInBytes)
-            {
-                var last = name.Length - 1;
-                name = name.Remove(last > 0 && char.IsLowSurrogate(name[last]) ? last - 1 : last);
-            }
-            return name.TrimEnd();
+            return DesignLibrary.Normalize(name, out var clean) == DesignFault.None ? clean : string.Empty;
         }
 
         private static ShipBlueprint Bare(string hull, string name)

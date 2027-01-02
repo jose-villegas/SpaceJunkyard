@@ -457,16 +457,16 @@ namespace SpaceJunkyard.Tests.Ships
             CollectionAssert.AreEqual(old, File.ReadAllBytes(path));
         }
 
-        // The state after a crash between writing the new file and moving it in. A damaged one shows in the list like any other.
+        // Even a whole temporary file was never committed.
         [TestCase(false)]
         [TestCase(true)]
-        public void InterruptedSaveIsFinished(bool whole)
+        public void InterruptedFirstSaveIsDiscarded(bool whole)
         {
             var old = Encoding.UTF8.GetBytes(whole ? JsonUtility.ToJson(Mochi("hold.large")) : "{\"Version\":2");
             var path = WriteSave(old, ".tmp");
-            Assert.IsTrue(ShipBlueprintFile.TryRecover(path, out var error), error);
-            CollectionAssert.AreEqual(old, File.ReadAllBytes(path));
-            CollectionAssert.AreEqual(new[] { path }, Directory.GetFileSystemEntries(_folder));
+            Assert.IsEmpty(new DesignLibrary(_folder, Catalog()).List());
+            Assert.IsFalse(File.Exists(path));
+            Assert.IsEmpty(Directory.GetFileSystemEntries(_folder));
         }
 
         [TestCase(false)]
@@ -476,11 +476,11 @@ namespace SpaceJunkyard.Tests.Ships
             var draft = Encoding.UTF8.GetBytes(whole ? JsonUtility.ToJson(Mochi("hold.large")) : "{\"Version\":2");
             WriteSave(draft, ".tmp");
             var path = WriteSave(Encoding.UTF8.GetBytes(JsonUtility.ToJson(Mochi())));
-            Assert.IsTrue(ShipBlueprintFile.TryRecover(path, out var error), error);
+            Assert.AreEqual(1, new DesignLibrary(_folder, Catalog()).List().Count);
             AssertSaved(path, Mochi());
-            CollectionAssert.AreEqual(draft, File.ReadAllBytes(path + ".tmp"));
+            Assert.IsFalse(File.Exists(path + ".tmp"));
 
-            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), Catalog(), out error), error);
+            Assert.IsTrue(ShipBlueprintFile.TrySave(path, Mochi("hold.large"), Catalog(), out var error), error);
             AssertSaved(path, Mochi("hold.large"));
             CollectionAssert.AreEqual(new[] { path }, Directory.GetFileSystemEntries(_folder));
         }
@@ -488,7 +488,7 @@ namespace SpaceJunkyard.Tests.Ships
         [Test]
         public void NothingSavedIsNothingToRecover()
         {
-            Assert.IsTrue(ShipBlueprintFile.TryRecover(Path.Combine(_folder, "ship.json"), out var error), error);
+            Assert.IsEmpty(new DesignLibrary(_folder, Catalog()).List());
             Assert.IsFalse(Directory.Exists(_folder));
         }
 

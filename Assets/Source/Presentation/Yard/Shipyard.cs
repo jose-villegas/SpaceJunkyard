@@ -29,8 +29,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private const float Away = 20;
         private const float FramingSpeed = 4;
         private const string DesignsFolder = "Ships";
-        private const string DraftFile = "draft.json";
-        private const string DefaultExample = "Mochi";
+        private const string LibraryFolder = "Designs";
         private const string ResetAsk = "yard.resetAsk";
         private const string ResetReason = "yard.resetNote";
         private const string ResetAnswer = "yard.reset";
@@ -104,8 +103,8 @@ namespace SpaceJunkyard.Presentation.Yard
         private bool _departing;
         // The design as a key press left it. While it stays so, another press may follow as the key repeats.
         private int _nudged = -1;
-        // The saved design could not be read. The player has not seen the ship that the next save would replace.
-        private bool _unseen;
+        private bool _personal;
+        private int _saveNumber;
         private bool _launched;
         private bool _leaving;
 
@@ -121,13 +120,15 @@ namespace SpaceJunkyard.Presentation.Yard
         // Where the player's own design is kept, unless a test run says otherwise.
         internal static string Folder { private get; set; }
         internal string DraftPath { get; set; }
+        private DesignLibrary Library => new(Path.GetDirectoryName(DraftPath), _catalog);
 #if UNITY_EDITOR
         internal bool FrameAtOnce { get; set; }
 #endif
 
         private void Awake()
         {
-            DraftPath = Path.Combine(Folder ?? Path.Combine(GameStore.DataFolder, DesignsFolder), DraftFile);
+            var folder = Folder ?? Path.Combine(GameStore.DataFolder, DesignsFolder, LibraryFolder);
+            DraftPath = new DesignLibrary(folder, _catalog).NewPath();
             GameStore.Catalog = _catalog;
             _camera = GetComponent<Camera>();
             _size = _view = _camera.orthographicSize;
@@ -620,7 +621,9 @@ namespace SpaceJunkyard.Presentation.Yard
             Refresh();
         }
 
-        private void LoadExample()
+        private void LoadExample() => LoadExample(false);
+
+        private void LoadExample(bool trial)
         {
             if (_example != null)
             {
@@ -628,6 +631,10 @@ namespace SpaceJunkyard.Presentation.Yard
                 var example = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_example));
                 // It has no opinion on parts that are still to come.
                 example.Join = _draft.Blueprint.Join;
+                if (!trial)
+                {
+                    ForgetDesign();
+                }
                 Replace(example);
             }
         }
@@ -750,26 +757,39 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private async void SaveDesign()
         {
-            if (!MayReplace())
-            {
-                _hud.Notify("yard.saveFailed", MessageLevel.Error);
-                // Shows what is in the way.
-                ListDesigns();
-                return;
-            }
             if (!_draft.Blueprint.TryDerive(_catalog, out _, out var error))
             {
                 SaveFailed(error);
                 return;
             }
-            var write = DesignWrites.Save(DraftPath, _draft.Blueprint);
-            _unseen = false;
-            RefreshDesigns();
-            await write;
-            if (this != null)
+            var library = Library;
+            var creating = !_personal;
+            if (creating && File.Exists(DraftPath))
             {
-                RefreshDesigns();
+                DraftPath = library.NewPath();
             }
+            _personal = true;
+            var path = DraftPath;
+            var number = ++_saveNumber;
+            var name = _draft.Blueprint.Name;
+            var result = await DesignWrites.Save(library, path, _draft.Blueprint, creating, propose: true);
+            if (this == null)
+            {
+                return;
+            }
+            if (path == DraftPath && number == _saveNumber)
+            {
+                if (result.Fault == DesignFault.None && _draft.Blueprint.Name == name && result.Ship.Name != name)
+                {
+                    _draft.Blueprint.Name = result.Ship.Name;
+                    Refresh();
+                }
+                else if (result.Fault != DesignFault.None && !File.Exists(path))
+                {
+                    ForgetDesign();
+                }
+            }
+            RefreshDesigns();
         }
 
         private void SaveFailed(string error)
@@ -778,50 +798,39 @@ namespace SpaceJunkyard.Presentation.Yard
             _hud.Notify("yard.saveFailed", MessageLevel.Error);
         }
 
-        // A design that never opens makes way like any other. One that could not be read for a moment may be fine, so it stays
-        // until the player has seen it.
-        private bool MayReplace()
+        private void ForgetDesign()
         {
-            if (DesignWrites.Find(DraftPath, out _, out _))
-            {
-                return true;
-            }
-            if (!FinishSave())
-            {
-                return false;
-            }
-            var fault = ShipFile.Find(DraftPath, _catalog)?.Fault;
-            return fault != ShipFault.Busy && (fault != ShipFault.None || !_unseen);
+            _personal = false;
+            _saveNumber++;
         }
 
-        // Mochi first, built in from the game and never written over, then the design the player saved last.
         private void ListDesigns()
         {
             LetGo();
-            if (!DesignWrites.Find(DraftPath, out var file, out _))
+            try
             {
-                var finished = FinishSave();
-                file = ShipFile.Find(DraftPath, _catalog);
-                _unseen = !finished || file?.Fault == ShipFault.Busy;
+                _hud.ShowDesigns(_example?.Name ?? DesignLibrary.BuiltIn, Library.List());
             }
-            _hud.ShowDesigns(_example?.Name ?? DefaultExample, file);
+            catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+            {
+                _hud.Notify("yard.openFailed", MessageLevel.Error);
+            }
         }
 
         private void Open(ShipFile file)
         {
             LetGo();
-            var opened = DesignWrites.Find(file.Path, out _, out var snapshot) && snapshot != null
-                ? ShipBlueprintFile.TryParse(snapshot, _catalog, out var blueprint, out var error)
-                : ShipBlueprintFile.TryLoad(file.Path, _catalog, out blueprint, out error);
-            if (opened)
+            var result = Library.Load(file);
+            if (result.Fault == DesignFault.None)
             {
-                _unseen = false;
-                Replace(blueprint);
+                _saveNumber++;
+                _personal = true;
+                DraftPath = file.Path;
+                Replace(result.Ship);
                 return;
             }
             // The design on the bench stays as it was.
-            _unseen = true;
-            Debug.LogWarning($"Could not open the draft: {error}", this);
+            Debug.LogWarning($"Could not open the draft: {result.Fault}", this);
             _hud.Notify("yard.openFailed", MessageLevel.Error);
         }
 
@@ -850,12 +859,15 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private async void Delete(ShipFile file)
         {
-            var deleting = DesignWrites.Delete(file, _catalog);
-            ListDesigns();
-            await deleting;
+            var result = await DesignWrites.Delete(Library, file);
             if (this == null)
             {
                 return;
+            }
+            if (result.Fault == DesignFault.None && DraftPath == file.Path)
+            {
+                ForgetDesign();
+                DraftPath = Library.NewPath();
             }
             RefreshDesigns();
         }
@@ -868,15 +880,5 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
-        // The player finds the last ship even if the game stopped while saving it.
-        private bool FinishSave()
-        {
-            if (DesignWrites.Writing(DraftPath) || ShipBlueprintFile.TryRecover(DraftPath, out var error))
-            {
-                return true;
-            }
-            Debug.LogWarning($"Could not finish the last save: {error}", this);
-            return false;
-        }
     }
 }

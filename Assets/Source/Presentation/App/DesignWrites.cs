@@ -6,14 +6,16 @@ using UnityEngine;
 
 namespace SpaceJunkyard.Presentation.App
 {
-    // The disk sees operations in tap order. The UI sees the last change while its receipt is pending.
+    // All IDs share the names and slots. Queue the checks too, and let receipts finish independently.
     internal static class DesignWrites
     {
         private const string SaveFailed = "yard.saveFailed";
         private const string DeleteFailed = "yard.deleteFailed";
         private static Session _session = new();
-        internal static Func<Func<string>, Task<string>> Worker { private get; set; } = Work;
+        internal static Func<Func<DesignResult>, Task<DesignResult>> Worker { private get; set; } = Work;
         internal static string NextFailure => _session.Failures.TryPeek(out var key) ? key : null;
+        internal static bool Pending => _session.Pending > 0;
+        internal static bool Writing => !_session.Disk.IsCompleted;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
@@ -23,68 +25,65 @@ namespace SpaceJunkyard.Presentation.App
             Worker = Work;
         }
 
-        internal static bool Find(string path, out ShipFile file, out string snapshot)
+        internal static Task<DesignResult> Save(DesignLibrary library, string path, ShipBlueprint blueprint, bool creating,
+            bool propose = false)
         {
-            var found = _session.Pending.TryGetValue(path, out var change);
-            file = change?.File;
-            snapshot = file?.Snapshot;
-            return found;
-        }
-
-        internal static Task<string> Save(string path, ShipBlueprint blueprint)
-        {
-            var file = new ShipFile(path, blueprint.Name, DateTime.Now, JsonUtility.ToJson(blueprint, true));
-            return Apply(path, new Change(file), LoadingStep.Design, () =>
-                ShipBlueprintFile.TryWrite(path, file.Snapshot, out var error) ? null : error);
-        }
-
-        internal static Task<string> Delete(ShipFile file, ShipCatalog catalog)
-        {
-            return Apply(file.Path, new Change(null), LoadingStep.Delete, () =>
-                file.TryDelete(catalog, out var error) ? null : error);
-        }
-
-        internal static bool Writing(string path) => _session.Disk.TryGetValue(path, out var write) && !write.IsCompleted;
-
-        internal static void Flush()
-        {
-            foreach (var write in _session.Disk.Values)
+            var copy = ShipBlueprintFile.Read(JsonUtility.ToJson(blueprint));
+            return Apply(LoadingStep.Design, () =>
             {
-                write.GetAwaiter().GetResult();
-            }
+                var result = creating ? library.SaveNew(path, copy) : library.Save(path, copy);
+                if (propose && result.Fault == DesignFault.Used)
+                {
+                    copy.Name = library.Propose(copy.Name);
+                    return creating ? library.SaveNew(path, copy) : library.Save(path, copy);
+                }
+                return result;
+            });
         }
+
+        internal static Task<DesignResult> Replace(DesignLibrary library, ShipFile target, ShipBlueprint blueprint)
+        {
+            var copy = ShipBlueprintFile.Read(JsonUtility.ToJson(blueprint));
+            return Apply(LoadingStep.Design, () => library.Replace(target, copy));
+        }
+
+        internal static Task<DesignResult> Rename(DesignLibrary library, ShipFile file, string name)
+        {
+            return Apply(LoadingStep.Design, () => library.Rename(file, name));
+        }
+
+        internal static Task<DesignResult> Delete(DesignLibrary library, ShipFile file)
+        {
+            return Apply(LoadingStep.Delete, () => library.Delete(file));
+        }
+
+        internal static void Flush() => _session.Disk.GetAwaiter().GetResult();
 
         internal static void AcceptFailure() => _session.Failures.Dequeue();
 
-        private static async Task<string> Apply(string path, Change change, LoadingStep step, Func<string> write)
+        private static async Task<DesignResult> Apply(LoadingStep step, Func<DesignResult> write)
         {
             var session = _session;
             var exit = Application.exitCancellationToken;
-            session.Pending.TryGetValue(path, out var previous);
-            change.Before = previous;
-            session.Pending[path] = change;
-            string error = null;
+            session.Pending++;
+            var refused = new DesignResult(DesignFault.WriteFailed, error: LoadingSteps.RefusedWrite);
             try
             {
-                error = await LoadingWork.Save(step == LoadingStep.Design,
-                    () => LoadingSteps.Write(step, () => Queue(session, path, write), LoadingSteps.RefusedWrite), error => error == null);
-                if (error != null && session == _session)
+                var result = await LoadingWork.Save(step == LoadingStep.Design,
+                    () => LoadingSteps.Write(step, () => Queue(session, write), refused), answer => answer.Fault == DesignFault.None);
+                if (result.Fault != DesignFault.None && session == _session)
                 {
-                    ReportFailure(session, step, error);
+                    ReportFailure(session, step, result.Error ?? result.Fault.ToString());
                 }
-                return error;
+                return result;
             }
             catch (OperationCanceledException) when (exit.IsCancellationRequested || session != _session)
             {
-                return null;
+                return refused;
             }
             finally
             {
-                change.Done = true;
-                if (session.Pending.GetValueOrDefault(path) == change)
-                {
-                    Restore(session.Pending, path, error == null ? null : change.Before);
-                }
+                session.Pending--;
             }
         }
 
@@ -99,72 +98,33 @@ namespace SpaceJunkyard.Presentation.App
             }
         }
 
-        private static async Task<string> Queue(Session session, string path, Func<string> write)
+        private static Task<DesignResult> Queue(Session session, Func<DesignResult> write)
         {
-            var disk = session.Disk;
             var worker = Worker;
-            disk.TryGetValue(path, out var previous);
+            var previous = session.Disk;
             var next = Task.Run(async () =>
             {
-                if (previous != null)
-                {
-                    await previous.ConfigureAwait(false);
-                }
+                await previous.ConfigureAwait(false);
                 try
                 {
                     return await worker(write).ConfigureAwait(false);
                 }
                 catch (Exception problem)
                 {
-                    return problem.Message;
+                    return new DesignResult(DesignFault.WriteFailed, error: problem.Message);
                 }
             });
-            disk[path] = next;
-            try
-            {
-                return await next;
-            }
-            finally
-            {
-                if (disk.GetValueOrDefault(path) == next)
-                {
-                    disk.Remove(path);
-                }
-            }
+            session.Disk = next;
+            return next;
         }
 
-        private static Task<string> Work(Func<string> write) => Task.FromResult(write());
-
-        private static void Restore(Dictionary<string, Change> pending, string path, Change previous)
-        {
-            while (previous is { Done: true })
-            {
-                previous = previous.Before;
-            }
-            if (previous != null)
-            {
-                pending[path] = previous;
-            }
-            else
-            {
-                pending.Remove(path);
-            }
-        }
+        private static Task<DesignResult> Work(Func<DesignResult> write) => Task.FromResult(write());
 
         private sealed class Session
         {
-            internal readonly Dictionary<string, Change> Pending = new();
-            internal readonly Dictionary<string, Task<string>> Disk = new();
             internal readonly Queue<string> Failures = new();
-        }
-
-        private sealed class Change
-        {
-            internal ShipFile File { get; }
-            internal Change Before { get; set; }
-            internal bool Done { get; set; }
-
-            internal Change(ShipFile file) => File = file;
+            internal Task Disk = Task.CompletedTask;
+            internal int Pending;
         }
     }
 }

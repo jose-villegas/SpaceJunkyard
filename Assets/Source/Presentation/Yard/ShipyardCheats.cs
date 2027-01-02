@@ -147,7 +147,7 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             if (index == 0)
             {
-                LoadExample();
+                LoadExample(true);
             }
             else
             {

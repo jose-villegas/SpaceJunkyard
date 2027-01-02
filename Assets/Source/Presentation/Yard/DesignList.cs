@@ -11,7 +11,7 @@ using UnityEngine.UIElements;
 
 namespace SpaceJunkyard.Presentation.Yard
 {
-    // Open lists built-in Mochi first, then the player's own design with its bin. A broken design is grey and says why;
+    // Open lists built-in Mochi first, then the player's designs. A broken design is grey and says why;
     // a file in use keeps its open button and has no bin.
     internal sealed class DesignList
     {
@@ -33,8 +33,7 @@ namespace SpaceJunkyard.Presentation.Yard
         // Names an icon for whoever asks, and presses it otherwise.
         private readonly Action<Button, Action> _connect;
         private ILocalizer _text;
-        // Null if the player has saved none.
-        private ShipFile _file;
+        private IReadOnlyList<ShipFile> _files;
         // The bin the keys are being returned to.
         private Button _returned;
         private bool _focusFirst;
@@ -74,10 +73,10 @@ namespace SpaceJunkyard.Presentation.Yard
         }
 
         // Shown again while it is open, after the file is gone, it stays where it is.
-        internal void Show(string mochi, ShipFile file, bool returnFocus)
+        internal void Show(string mochi, IReadOnlyList<ShipFile> files, bool returnFocus)
         {
             _mochi.text = mochi;
-            _file = file;
+            _files = files;
             Fill();
             if (IsOpen)
             {
@@ -139,9 +138,9 @@ namespace SpaceJunkyard.Presentation.Yard
         private void Fill()
         {
             _rows.Clear();
-            if (_file != null)
+            foreach (var file in _files)
             {
-                AddRow(_file);
+                AddRow(file);
             }
         }
 
