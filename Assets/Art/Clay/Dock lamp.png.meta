@@ -53,7 +53,9 @@ TextureImporter:
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
   alphaIsTransparency: 0
+  spriteTessellationMethod: 0
   spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
   textureType: 0
   textureShape: 1
   singleChannelComponent: 0
@@ -151,6 +153,6 @@ TextureImporter:
     nameFileIdTable: {}
   mipmapLimitGroupName: Dock
   pSDRemoveMatte: 0
-  userData: yard-bake:a174f28d4aeebe00d22cae1de602929edd37c1f6befe885ddc664be0ddcb7ec8:286c60d839226eeec4e4b8f735bd3f9de49318d7945e9467c13bfd9ef85fbdb5
+  userData: yard-bake:0880b9df06a3893237ed608b19e38d67cdc25327367da7e50f74e5efacefb215:4de8160d03235940ea046b6632e7d86a9f86f0bca0da3de19646de41facb67ea
   assetBundleName: 
   assetBundleVariant: 

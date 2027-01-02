@@ -19,7 +19,7 @@ Material:
   m_CustomRenderQueue: -1
   stringTagMap: {}
   disabledShaderPasses: []
-  m_LockedProperties:
+  m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
@@ -35,9 +35,19 @@ Material:
         m_Texture: {fileID: 2800000, guid: 194c6b05f17f40b090b7fb23e8238d37, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _OverheadShare:
+        m_Texture: {fileID: 2800000, guid: 55641bca405849a4880171f311259d87, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Shadow:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats: []
     m_Colors:
     - _AroundBounds: {r: 0, g: 1.925, b: 116, a: 50}
+    - _OverheadLight: {r: 3.7268126, g: 3.3541312, b: 2.8323774, a: 0}
+    - _OverheadWay: {r: -0.13759471, g: 0.99038434, b: 0.014372751, a: 0.25226012}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
