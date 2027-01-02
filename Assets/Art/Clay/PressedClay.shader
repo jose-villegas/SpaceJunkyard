@@ -97,6 +97,16 @@ Shader "SpaceJunkyard/Pressed Clay"
                 {
                     return LOAD_TEXTURE2D_LOD(_ClayBrushes, int2((int)round(piece * 127), 2), 0).x;
                 }
+
+                // The hull is the one large block, with wide flat faces above and below. Full relief reads as a net there, so
+                // it calms down as the clay turns to face straight up or down the ship. The normal says so without a seam:
+                // how fast it turns is one value for a whole triangle, and no vertex is left in the middle of a flat face.
+                static const half HullCalm = .4h;
+
+                half HullRelief(float3 normal, float weight)
+                {
+                    return 1 - HullCalm * smoothstep(.5, .95, normal.y * normal.y) * (1 - PartShare(weight));
+                }
             #endif
 
             struct ClayInput
@@ -163,13 +173,15 @@ Shader "SpaceJunkyard/Pressed Clay"
                     half4 pigment = half4(WorkshopPaint(input.positionOS, input.data, input.shape), 1);
                     half2 finish = half2(.64h, 0);
                     float3 normal = normalize(input.normalOS);
+                    half relief = HullRelief(normal, input.data.w);
                     pigment.a = PressGroove(input.data, input.shape, input.axis, fwidth(input.data.x), normal);
                     input.normalOS = normal;
                 #else
                     half4 pigment = input.pigment;
                     half2 finish = input.data.xy;
+                    const half relief = 1;
                 #endif
-                half4 shade = ShadeClay(input.positionOS, input.normalOS, input.positionWS, input.positionCS.xy, pigment, finish, input.solar);
+                half4 shade = ShadeClay(input.positionOS, input.normalOS, input.positionWS, input.positionCS.xy, pigment, finish, input.solar, relief);
                 return half4(shade.rgb, shade.a * _Cover);
             }
             ENDHLSL

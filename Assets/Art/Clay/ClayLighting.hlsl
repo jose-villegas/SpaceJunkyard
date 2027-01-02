@@ -43,12 +43,13 @@ float Glint(float3 n, float3 v, float3 l, float roughness)
     return nl * a * a * fresnel * visibility / max(0.00001, PI * d * d);
 }
 
+// Relief is how much of the hollows and prints shows, 1 for all of it.
 half4 ShadeClay(float3 positionOS, half3 normalOS, float3 positionWS, float2 pixel,
-    half4 pigment, half2 finish, half4 solar)
+    half4 pigment, half2 finish, half4 solar, half relief)
 {
     half clay = smoothstep(0.25h, 0.54h, finish.x);
     half height;
-    half3 n = PressedNormal(positionOS * _Scale, normalize(normalOS), _Grain * clay, height);
+    half3 n = PressedNormal(positionOS * _Scale, normalize(normalOS), _Grain * clay * relief, height);
     float3 v = GetWorldSpaceNormalizeViewDir(positionWS);
     Light sun = GetMainLight();
     // A negative exposure keeps the workshop's studio lighting.
@@ -65,7 +66,7 @@ half4 ShadeClay(float3 positionOS, half3 normalOS, float3 positionWS, float2 pix
     half nl = dot(n, sun.direction);
     half nv = saturate(dot(n, v));
     half roughness = lerp(0.32h, _Roughness, clay);
-    half3 albedo = pigment.rgb * (1 + height * clay * 0.52h);
+    half3 albedo = pigment.rgb * (1 + height * clay * relief * 0.52h);
     half ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(pixel)).indirectAmbientOcclusion;
     ao *= ao * lerp(0.14h, 1, pigment.a);
     half3 key = sun.color * sun.distanceAttenuation * lerp(0.24h, 1, sun.shadowAttenuation);
