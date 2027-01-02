@@ -1,0 +1,11 @@
+{
+  "Version": 1,
+  "Id": "frame.panel",
+  "Color": "vanilla",
+  "Shapes": [
+    {"Shape": "box", "Size": [1.9, 0.24, 2.1], "Round": 0.04},
+    {"Shape": "box", "Place": [0, 0.12, 0], "Size": [0.84, 0.16, 1.86], "Round": 0.07, "Repeat": 2, "Step": [0.92, 0, 0]}
+  ],
+  "Out": [0, 1, 0],
+  "Front": [-1, 0, 0]
+}

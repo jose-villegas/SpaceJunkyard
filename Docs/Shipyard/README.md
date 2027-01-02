@@ -20,6 +20,7 @@ flowchart TB
 | What a design is worth, and what stops a launch | [Figures](#figures-of-a-design), [Launch](#what-stops-a-launch) |
 | Refits and files | [Refit](#refit), [Blueprints](#blueprints-and-files) |
 | Hands, keys, panels, the view, the dock | [The bench](Bench.md) |
+| The hall around the ship, its parts and its bake | [The yard from parts](Yard.md) |
 | How clay is made | [Clay workshop](../Clay/) |
 
 ## Where it lives

@@ -1,0 +1,13 @@
+{
+  "Version": 1,
+  "Id": "frame.block",
+  "Color": "vanilla",
+  "Shapes": [
+    {"Shape": "box", "Size": [2, 1, 1], "Round": 0.14},
+    {"Shape": "box", "Place": [-0.86, 0, 0], "Size": [0.16, 1.12, 1.12], "Round": 0.05}
+  ],
+  "Out": [0, 1, 0],
+  "Front": [-1, 0, 0],
+  "Pivot": [0, -0.3, 0],
+  "Ends": [-0.7, 0.7]
+}

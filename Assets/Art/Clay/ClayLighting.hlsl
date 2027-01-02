@@ -6,6 +6,10 @@
 TEXTURE2D(_Impressions);
 SAMPLER(sampler_Impressions);
 
+// A soft light from high above, only while the camera of the yard draws (YardShipLight), and the way to it. Otherwise 0.
+half4 _ClayAbove;
+half4 _ClayAboveWay;
+
 // In object space, where slopes stay on the dough as modules move, without UV seams. Not normalized.
 half3 PressedSlope(float3 p, half3 n, half amount, out half height)
 {
@@ -80,6 +84,13 @@ half4 ShadeClay(float3 positionOS, half3 normalOS, float3 positionWS, float2 pix
         rimDir = sun.direction;
         rim *= solar.w;
         reflection *= .1h + .9h * day;
+    }
+    else
+    {
+        // It goes into the clay as the key's does, with the same warm edge where it fades.
+        half above = dot(n, _ClayAboveWay.xyz);
+        fill += _ClayAbove.rgb * (INV_PI * (saturate((above + wrap) / (1 + wrap)) +
+            half3(1, .32, .12) * (clay * saturate(1 - abs(above) * 2) * wrap)));
     }
     half edge = (1 - nv) * saturate(dot(n, rimDir));
     half3 color = albedo * (fill + (diffuse + scatter) * key * INV_PI);

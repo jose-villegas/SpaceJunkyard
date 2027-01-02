@@ -1,0 +1,13 @@
+{
+  "Version": 1,
+  "Id": "lamp.ring",
+  "Color": "navy",
+  "Shapes": [
+    {"Shape": "ring", "Size": [2.71, 0.05]},
+    {"Shape": "ring", "Size": [2.87, 0.05]},
+    {"Shape": "ring", "Place": [0.012, 0, 0], "Size": [2.79, 0.05]}
+  ],
+  "Out": [1, 0, 0],
+  "Front": [0, 1, 0],
+  "Pivot": [0.007, -1.37, 0]
+}
