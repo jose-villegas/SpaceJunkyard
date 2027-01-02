@@ -110,8 +110,10 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 Press("open");
                 yield return Hear("the list of designs", "Tap");
-                Press("design-saved");
+                Tap("design-saved");
                 yield return Hear("a design that does not read", "Refuse");
+                Press("designs-close");
+                yield return Hear("the way out", "Tap");
             }
             Press("save");
             yield return Hear("the name of a first save", "Tap");

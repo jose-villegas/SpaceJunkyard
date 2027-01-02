@@ -39,8 +39,8 @@ namespace SpaceJunkyard.Tests.Screens
             PressesTakeNoTime();
             HoldBattery(Ship(World));
             SetSale(Ship(World));
-            // Something to say all the time.
-            yield return SetCharge(Ship(World), 0);
+            // Something to say all the time. An idle ship keeps quiet about its battery.
+            yield return SetCharge(Ship(World), 0, working: true);
             SetCash(2480);
             _root = _flight;
             var commands = GameObject.Find("Commands").GetComponent<UIDocument>();

@@ -162,17 +162,18 @@ namespace SpaceJunkyard.Presentation.Yard
             _hud.Unlinked += Unlink;
             _hud.Renamed += RenameRefit;
             _hud.Named += TakeName;
+            _hud.NameLeft += LeaveName;
             _hud.On(ShipyardHud.NameButton, EditName);
             _hud.On("remove", RemoveSelected);
             _hud.On("blend", ToggleJoin);
             _hud.On("undo", Undo);
             // Reset asks first, with nothing left in hand.
             _hud.On("reset", AskReset);
-            _hud.On("save", Save);
+            _hud.On(SaveButton, PressSave);
             _hud.On("open", ListDesigns);
-            _hud.On("design-mochi", LoadExample);
             _hud.Opened += Open;
             _hud.Deleting += AskDelete;
+            _hud.DesignsLeft += LeaveDesigns;
             _hud.On("launch", Launch);
             _hud.BalanceAsked += RevealBalance;
             _hud.BalanceModeChanged += ClearBalanceOverride;
@@ -198,7 +199,7 @@ namespace SpaceJunkyard.Presentation.Yard
             ListenForHands();
             Refresh();
             _touch = new ClayTouch(GetComponent<UIDocument>().rootVisualElement, gameObject.scene);
-            _touch.Locked += (control, _) => _hud.ExplainLocked(control);
+            _touch.Locked += (control, _) => ExplainLocked(control);
             GameSound.StartAmbience();
             EnterCheats();
         }
@@ -448,6 +449,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private void ShowDraft()
         {
             FollowName();
+            MarkOnBench();
             _hud.Show(_draft, _inspection, _selected, Counted, _holding, Placing);
         }
 
@@ -519,6 +521,19 @@ namespace SpaceJunkyard.Presentation.Yard
             LetGo();
             _draft.Rename(name);
             Refresh();
+        }
+
+        // A design that does not open says why in its row. That may have changed since.
+        private void ExplainLocked(VisualElement control)
+        {
+            if (control.name == DesignList.Row)
+            {
+                GameSound.Act(GameSound.Book?.Refuse);
+                _hud.DesignTouched(control);
+                RefreshDesigns();
+                return;
+            }
+            _hud.ExplainLocked(control);
         }
 
         private void RemoveSelected()
@@ -622,8 +637,6 @@ namespace SpaceJunkyard.Presentation.Yard
             Refresh();
         }
 
-        private void LoadExample() => LoadExample(false);
-
         private void LoadExample(bool trial)
         {
             if (_example != null)
@@ -632,7 +645,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 var example = JsonUtility.FromJson<ShipBlueprint>(JsonUtility.ToJson(_example));
                 // It has no opinion on parts that are still to come.
                 example.Join = _draft.Blueprint.Join;
-                Replace(example, trial ? null : new DesignHome(example.Name));
+                Replace(example, trial ? null : new DesignHome(example, builtIn: true));
             }
         }
 
@@ -738,11 +751,11 @@ namespace SpaceJunkyard.Presentation.Yard
                 ShipPicture.PartsInView(_draft.Blueprint, _usual, true));
         }
 
-        private void Ask(string opener, Func<ILocalizer, QuestionText> words, Action chosen, bool fromList = false)
+        private void Ask(string opener, Func<ILocalizer, QuestionText> words, Action chosen, Action keeping = null)
         {
             LetGo();
             _afterTaps = null;
-            _hud.Ask(opener, words, chosen, fromList);
+            _hud.Ask(opener, words, chosen, keeping);
         }
     }
 }

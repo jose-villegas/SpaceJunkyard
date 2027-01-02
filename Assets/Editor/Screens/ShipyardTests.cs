@@ -236,7 +236,8 @@ namespace SpaceJunkyard.Tests.Screens
             yield return StartOver();
             Press("open");
             Assert.AreEqual("Heavy Mochi", _root.Q<Label>("design-saved-name").text);
-            Press("design-saved");
+            Press("designs-close");
+            OpenSaved();
             Assert.AreEqual(saved, JsonUtility.ToJson(_yard.Draft.Blueprint));
             AssertSpecs("$1050", "-$50", "64", "2");
             Assert.AreEqual("Heavy Mochi", ShownName());
@@ -1038,8 +1039,11 @@ namespace SpaceJunkyard.Tests.Screens
 
         private void OpenDesign(ShipBlueprint design)
         {
-            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, ShipBlueprintTests.Catalog(), out var error), error);
-            OpenSaved();
+            var catalog = ShipBlueprintTests.Catalog();
+            Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, design, catalog, out var error), error);
+            // Past the list, which would leave the design on the bench alone and ask about changes.
+            typeof(Shipyard).GetMethod("LoadDesign", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(_yard, new object[] { ShipFile.Find(_yard.DraftPath, catalog) });
             _specs = _yard.Draft.Specs;
         }
 

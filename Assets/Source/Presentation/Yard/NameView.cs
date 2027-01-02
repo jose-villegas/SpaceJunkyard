@@ -21,6 +21,8 @@ namespace SpaceJunkyard.Presentation.Yard
         Free,
         // Another design, which can be replaced.
         Design,
+        // The one that is about to be opened.
+        Next,
         BuiltIn,
         // That of the built-in one, which this ship still has. It can keep it, but not be saved under it.
         Kept,
@@ -144,10 +146,15 @@ namespace SpaceJunkyard.Presentation.Yard
             _field.SetValueWithoutNotify(name);
             ShowUse();
             Refuse(null);
-            _focus = true;
-            TakeKeys();
+            Focus();
             // Until the view is laid out, nothing in it takes the keys.
             _field.schedule.Execute(TakeKeys);
+        }
+
+        internal void Focus()
+        {
+            _focus = true;
+            TakeKeys();
         }
 
         internal void Know(Func<string, NameUse> uses)

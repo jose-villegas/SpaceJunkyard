@@ -397,7 +397,9 @@ namespace SpaceJunkyard.Tests.Screens
             // The list only offers what it could read.
             File.WriteAllText(_yard.DraftPath, "broken");
             Press("design-saved");
+            yield return AnswerWith("ask-yes");
             Assert.AreEqual(17, Count(), "The ship on the bench stays");
+            Press("designs-close");
             SaveShip();
             Assert.AreEqual("broken", File.ReadAllText(_yard.DraftPath));
             var folder = _yard.DraftPath;
