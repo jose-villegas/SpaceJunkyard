@@ -237,10 +237,10 @@ namespace SpaceJunkyard.Tests.Screens
         public IEnumerator AShipThatCannotFlyShowsNeedsRefitInItsBerth()
         {
             yield return new EnterPlayMode();
-            yield return EnterYard();
-            yield return MoorMochi();
+            yield return LaunchMochi();
             _root = _flight;
             var ship = Ship(World);
+            yield return Sell(ship, 20);
             var status = _flight.Q<Label>("status");
             yield return Within(5, () => status.text == "Docked");
             HoldBattery(ship);
@@ -261,7 +261,7 @@ namespace SpaceJunkyard.Tests.Screens
                 RenderTexture.active = _screen;
                 picture = new Texture2D(_screen.width, _screen.height, TextureFormat.RGB24, false);
                 picture.ReadPixels(new Rect(0, 0, _screen.width, _screen.height), 0, 0);
-                File.WriteAllBytes(Path.Combine("Temp", "ship-state-needs-refit.png"), picture.EncodeToPNG());
+                File.WriteAllBytes(Path.Combine("Library", "ship-state-needs-refit.png"), picture.EncodeToPNG());
             }
             finally
             {

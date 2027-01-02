@@ -549,7 +549,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.AreEqual(PanelSize.Icon, SizeOf(ship), "Closed by the player it stays closed");
 
                 // A receipt that comes over an open list waits until the player is done with it.
-                yield return SetCharge(entity, 0.9);
+                yield return SetCharge(entity, 0.9, working: false);
                 yield return SetCells(entity, 5);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
                 yield return Within(5, () => _root.Q("sell").enabledSelf);
