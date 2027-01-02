@@ -25,9 +25,11 @@ namespace SpaceJunkyard.Presentation.Yard
         private const string CancelButton = "cancel";
         private const string MoneyLeft = "left-row";
         private const string Texts = "yard.";
+        private const string IconName = "name.";
         // Of the size of a name, to its far end.
         private const float Whole = -100;
-        // Holding a part this long only names it.
+        private const float Half = -50;
+        // Holding a part this long only names it, and so does a mouse that rests on its card.
         private const long LongPress = 450;
         private const int Keys = -1;
         // How long after an edit Launch and the messages keep the last verdict while the next is worked out. Most checks end
@@ -59,6 +61,11 @@ namespace SpaceJunkyard.Presentation.Yard
             ["energy-row"] = "hud.energy", ["charge-row"] = "hud.sunlight", ["burn-row"] = "yard.burn", ["weight-row"] = "yard.weight",
             ["collect-row"] = "hud.collect"
         };
+        private static readonly string[] MoreIcons = { "parts-filter", "parts-count", "designs-close", "design-saved-delete" };
+        // A tap names each of these once ever, and the one for the balance once in each state. Whoever owns the switch for tips
+        // has to know them too, so that they begin anew with all others.
+        internal static readonly TipEntry[] IconNames = Tools.Concat(Glyphs.Keys).Concat(Toggles.Keys).Concat(MoreIcons).Concat(BalancePictures)
+            .Select(name => new TipEntry(IconName + name, MessageLevel.Info, true)).ToArray();
 
         private readonly VisualElement _root;
         private readonly VisualElement _yard;
@@ -87,13 +94,10 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly ChoiceRow _tools;
         private readonly Label _tag;
         private readonly PartNameLabel _partLabel;
-        private readonly PartNameLabel _cardLabel;
-        private readonly PartLabelPlace _cardPlace = new();
-        private readonly IVisualElementScheduledItem _cardTurn;
-        private readonly Label _tip;
-        private readonly IVisualElementScheduledItem _tipEnd;
+        private readonly TipRules _iconNames = new(IconNames, Preferences.Store);
         private readonly Label _nameTip;
         private readonly IVisualElementScheduledItem _nameEnd;
+        private readonly IVisualElementScheduledItem _rest;
         private readonly PartThumbnails _thumbnails;
         private readonly NumberDrum _cost;
         private readonly NumberDrum _left;
@@ -123,7 +127,9 @@ namespace SpaceJunkyard.Presentation.Yard
         private ShipSpecs? _aboard;
         // How many messages there are.
         private int _count;
-        private VisualElement _namedCard;
+        // What the name that shows belongs to, and where the mouse rests on a card: on all of it or on its figure.
+        private VisualElement _told;
+        private (Button Card, VisualElement Item) _resting;
         private (string Id, int Count) _tagged;
         // How big the name was last laid out, or zero before the first time.
         private Vector2 _tagSize;
@@ -210,24 +216,14 @@ namespace SpaceJunkyard.Presentation.Yard
             _keepEnd.Pause();
             _tag = root.Q<Label>("tag");
             _partLabel = new PartNameLabel(root, _tag);
-            _cardLabel = new PartNameLabel(root, new Label { name = "card-name", pickingMode = PickingMode.Ignore });
-            _cardTurn = root.schedule.Execute(PlaceCardName).Every(0);
-            _cardTurn.Pause();
             _tag.RegisterCallback<GeometryChangedEvent>(MeasureTag);
-            _tip = root.Q<Label>("tool-tip");
-            _tipEnd = _tip.schedule.Execute(() => _tip.RemoveFromClassList("shown"));
-            _tipEnd.Pause();
-            foreach (var name in Tools)
-            {
-                var tool = root.Q(name);
-                tool.RegisterCallback<PointerEnterEvent>(_ => ShowTip(tool));
-                tool.RegisterCallback<FocusEvent>(_ => ShowTip(tool));
-            }
             _tools = new ChoiceRow(root.Q("modes"), Tools.Select(name => root.Q<Button>(name)));
             _nameTip = root.Q<Label>("name-tip");
-            _nameEnd = _nameTip.schedule.Execute(HideName);
+            _nameEnd = _nameTip.schedule.Execute(HideNames);
             _nameEnd.Pause();
-            foreach (var name in Glyphs.Keys)
+            _rest = root.schedule.Execute(NameResting);
+            _rest.Pause();
+            foreach (var name in Tools.Concat(Glyphs.Keys))
             {
                 NameOnRequest(root.Q<Button>(name));
             }
@@ -237,8 +233,9 @@ namespace SpaceJunkyard.Presentation.Yard
             _balanceSign = new StateSign(_balanceButton, still: "balance-picture", pictures: BalancePictures);
             BalanceVisibility = YardBalanceMode.Read();
             _balanceSign.Show((int)BalanceVisibility);
-            NameOnRequest(_balanceButton);
+            // In this order, so that a tap names what it is set to now.
             Connect(_balanceButton, CycleBalance);
+            NameOnRequest(_balanceButton);
             root.Q<Button>(RemoveButton).clickable.clickedWithEventInfo += evt =>
             {
                 // Not if it was only named.
@@ -261,8 +258,6 @@ namespace SpaceJunkyard.Presentation.Yard
             _keys.RegisterCallback<KeyDownEvent>(CloseOnEscape);
             // Before anything else hears it.
             root.RegisterCallback<PointerDownEvent>(StopRepeat, TrickleDown.TrickleDown);
-            root.RegisterCallback<PointerOverEvent>(evt => Name(evt.target as VisualElement));
-            root.RegisterCallback<FocusInEvent>(evt => Name(evt.target as VisualElement));
             _cost = new NumberDrum(root.Q<Label>("cost"));
             _left = new NumberDrum(root.Q<Label>("left"));
             _cargo = new NumberDrum(root.Q<Label>("cargo"));
@@ -315,14 +310,13 @@ namespace SpaceJunkyard.Presentation.Yard
         public void Dispose()
         {
             GameStore.OldGameChanged -= OldGameChanged;
-            HideName();
+            HideNames();
             _toast.Dispose();
             foreach (var panel in _panels)
             {
                 panel.Dispose();
             }
             _partLabel.Dispose();
-            _cardLabel.Dispose();
             _language.Dispose();
             _question.Dispose();
             _tools.Dispose();
@@ -621,7 +615,15 @@ namespace SpaceJunkyard.Presentation.Yard
             card.Add(new Label(MoneyText.Dollars(module.Price)) { name = "price", pickingMode = PickingMode.Ignore });
             HearPresses(card, true);
             card.RegisterCallback<PointerMoveEvent>(evt => PullOut(card, module.Id, evt));
-            card.RegisterCallback<FocusEvent>(_ => Reveal(card));
+            card.RegisterCallback<FocusEvent>(evt =>
+            {
+                Reveal(card);
+                if (ByKeys(evt))
+                {
+                    NameCard(card, card);
+                }
+            });
+            NameAtRest(card, effect);
             _root.Q("modules").Add(card);
             _cards.Add((module, card));
         }
@@ -678,6 +680,7 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private void Press(Button button, int pointer, bool rests)
         {
+            _rest.Pause();
             if (_presses.TryGetValue(pointer, out var earlier))
             {
                 earlier.Timer?.Pause();
@@ -702,11 +705,11 @@ namespace SpaceJunkyard.Presentation.Yard
                 press.Named = true;
                 if (_tray.Contains(press.Button))
                 {
-                    ShowName(press.Button);
+                    NameCard(press.Button, press.Button);
                 }
                 else
                 {
-                    ShowGlyphName(press.Button);
+                    NameGlyph(press.Button);
                 }
                 // Named for as long as the finger rests.
                 _nameEnd.Pause();
@@ -807,7 +810,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 }
                 // Losing the pointer also cancels the button's tap.
                 card.ReleasePointer(evt.pointerId);
-                HideName();
+                HideNames();
                 DraggedOut?.Invoke(id, evt.pointerId, evt.position);
             }
         }
@@ -922,12 +925,12 @@ namespace SpaceJunkyard.Presentation.Yard
 
         private void HideNames()
         {
-            _tip.RemoveFromClassList("shown");
-            HideName();
+            _nameTip.RemoveFromClassList("shown");
+            _told = null;
         }
 
-        // An icon with no words is named while the mouse is over it, while it has the keys, and after a finger rests on it.
-        // A finger that rested only asked for the name, so letting go does not press it.
+        // An icon with no words is named as the mouse or the keys get to it, and after a finger rests on it. A finger that rested
+        // only asked for the name, so letting go does not press it. Without being asked it is named once, with its first use.
         private void NameOnRequest(Button button)
         {
             button.RegisterCallback<PointerEnterEvent>(evt =>
@@ -937,20 +940,66 @@ namespace SpaceJunkyard.Presentation.Yard
                     NameGlyph(button);
                 }
             });
-            button.RegisterCallback<FocusEvent>(_ =>
+            button.RegisterCallback<FocusEvent>(evt =>
             {
-                if (!_designs.GotBack(button) && !_kinds.GotBack(button) && !_counts.GotBack(button))
+                if (ByKeys(evt))
                 {
                     NameGlyph(button);
                 }
             });
+            button.clicked += () =>
+            {
+                if (!OnlyNamed(button) && _iconNames.Introduce(NameId(button)))
+                {
+                    NameGlyph(button);
+                }
+            };
             HearPresses(button, false);
+        }
+
+        // Only keys and controllers go a way. A tap, and whoever gives the focus back, has none.
+        private static bool ByKeys(FocusEvent evt) => evt.direction > FocusChangeDirection.none;
+
+        private string NameId(Button button)
+        {
+            return IconName + (button == _balanceButton ? BalancePictures[(int)BalanceVisibility] : button.name);
         }
 
         private void NameGlyph(Button button)
         {
-            ShowGlyphName(button);
-            _nameEnd.ExecuteLater(NameShown);
+            _iconNames.MarkDone(NameId(button));
+            ShowName(button, button.tooltip);
+        }
+
+        private void NameCard(Button card, VisualElement item)
+        {
+            ShowName(card, item.tooltip);
+        }
+
+        // Only a mouse that stays names a card, or its figure. One that presses or carries something does not ask.
+        private void NameAtRest(Button card, VisualElement figure)
+        {
+            card.RegisterCallback<PointerEnterEvent>(evt => Rest(evt, card));
+            figure.RegisterCallback<PointerEnterEvent>(evt => Rest(evt, figure));
+            figure.RegisterCallback<PointerLeaveEvent>(evt => Rest(evt, card));
+            card.RegisterCallback<PointerLeaveEvent>(_ => _rest.Pause());
+
+            void Rest(IPointerEvent evt, VisualElement item)
+            {
+                if (evt.pointerType == UnityEngine.UIElements.PointerType.mouse && evt.pressedButtons == 0)
+                {
+                    _resting = (card, item);
+                    _rest.ExecuteLater(LongPress);
+                }
+            }
+        }
+
+        private void NameResting()
+        {
+            if (!_kinds.IsOpen && !_counts.IsOpen)
+            {
+                NameCard(_resting.Card, _resting.Item);
+            }
         }
 
         private void CycleBalance()
@@ -960,7 +1009,6 @@ namespace SpaceJunkyard.Presentation.Yard
             YardBalanceMode.Store(BalanceVisibility);
             _balanceSign.Show((int)BalanceVisibility);
             NameBalance();
-            NameGlyph(_balanceButton);
         }
 
         private void NameBalance()
@@ -973,81 +1021,28 @@ namespace SpaceJunkyard.Presentation.Yard
             });
         }
 
-        // Below a button in the upper half of the screen and above one in the lower half, from its outer edge towards the middle.
-        private void ShowGlyphName(Button button)
+        // For a moment. Below a button in the upper half of the screen and above one in the lower half, from its outer edge towards
+        // the middle. That would cover other cards or tools, so the names of those stand beside their panel.
+        private void ShowName(Button button, string words)
         {
-            HideName();
+            HideNames();
             // Pressed clay is wider for a moment.
             var (box, middle) = (button.parent.LocalToWorld(button.layout), _yard.worldBound.center);
             var (left, above) = (box.center.x < middle.x, box.center.y > middle.y);
-            var at = _nameTip.parent.WorldToLocal(new Vector2(left ? box.xMin : box.xMax, above ? box.yMin - NameGap : box.yMax + NameGap));
-            _nameTip.text = button.tooltip;
+            var at = new Vector2(left ? box.xMin : box.xMax, above ? box.yMin - NameGap : box.yMax + NameGap);
+            var (across, along) = (left ? 0 : Whole, above ? Whole : 0);
+            if (_tray.Contains(button) || Array.IndexOf(Tools, button.name) >= 0)
+            {
+                at = new Vector2(_leftSide.worldBound.xMax + BesideGap, box.center.y);
+                (across, along) = (0, Half);
+            }
+            at = _nameTip.parent.WorldToLocal(at);
+            _nameTip.text = words;
             (_nameTip.style.left, _nameTip.style.top) = (at.x, at.y);
-            _nameTip.style.translate = new Translate(Length.Percent(left ? 0 : Whole), Length.Percent(above ? Whole : 0));
+            _nameTip.style.translate = new Translate(Length.Percent(across), Length.Percent(along));
             _nameTip.AddToClassList("shown");
-        }
-
-        // Names a part, or what its icon stands for, for a moment when a finger, the mouse or the focus gets there.
-        // The design panel writes its own names.
-        private void Name(VisualElement target)
-        {
-            for (var item = target; item != null && item != _root; item = item.parent)
-            {
-                if (!_kinds.IsOpen && !_counts.IsOpen && !string.IsNullOrEmpty(item.tooltip) && _shelf.Contains(item))
-                {
-                    ShowName(item);
-                    _nameEnd.ExecuteLater(NameShown);
-                    return;
-                }
-            }
-        }
-
-        private void HideName()
-        {
-            _nameTip.RemoveFromClassList("shown");
-            _cardLabel.Hide();
-            _cardPlace.Leave();
-            _cardTurn.Pause();
-            _namedCard = null;
-        }
-
-        // The card is a flat mark. Its name uses the same label as the selected part does.
-        private void ShowName(VisualElement item)
-        {
-            foreach (var (module, card) in _cards)
-            {
-                if (card != item && !card.Contains(item))
-                {
-                    continue;
-                }
-                if (_namedCard != item)
-                {
-                    HideName();
-                    _namedCard = item;
-                    _cardLabel.Text.text = item.tooltip;
-                    _cardLabel.Show(Effect(module).Icon);
-                    _cardTurn.Resume();
-                }
-                return;
-            }
-        }
-
-        private void PlaceCardName()
-        {
-            if (_namedCard?.panel == null || !_parts.IsOpen || !Shown(_namedCard))
-            {
-                HideName();
-                return;
-            }
-            if (!_cardLabel.Measured)
-            {
-                return;
-            }
-            var size = _cardLabel.Size;
-            var anchor = _namedCard.worldBound;
-            var around = new PartLabelPlace.Surroundings { Part = anchor, Bench = Bench };
-            var marked = _cardPlace.Follow(0, anchor.center, size, _cardLabel.Head, around, Time.unscaledDeltaTime, out _);
-            _cardLabel.Place(_cardPlace.Bead, _cardPlace.End(anchor), _cardPlace.Left, marked ? _cardPlace.Opacity : 0, _cardPlace.Fold);
+            _told = button;
+            _nameEnd.ExecuteLater(NameShown);
         }
 
         // Written beside the icon of a figure, and its name for whoever asks for it.
@@ -1101,8 +1096,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _root.Q<Label>("designs-title").text = text.Get("yard.open");
             _root.Q<Label>("design-built-in").text = text.Get("yard.builtIn");
             _root.Q<Button>("designs-cancel").text = text.Get("menu.cancel");
-            _tip.RemoveFromClassList("shown");
-            _nameTip.RemoveFromClassList("shown");
+            HideNames();
             _root.Q<Label>("included").text = text.Get("yard.included");
             Caption("cost-row", text.Get(_aboard == null ? "yard.cost" : "yard.refitCost"));
             foreach (var (figure, key) in Figures)
@@ -1125,14 +1119,6 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             HideTag();
             ShowDetails();
-        }
-
-        // Names an icon for a moment when a finger, the mouse or the focus gets there.
-        private void ShowTip(VisualElement tool)
-        {
-            _tip.text = tool.tooltip;
-            _tip.AddToClassList("shown");
-            _tipEnd.ExecuteLater(1600);
         }
 
         private void ShowDetails()

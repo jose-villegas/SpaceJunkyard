@@ -74,23 +74,25 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return OpenTray();
-            var tip = _root.Q<Label>("card-name");
+            var tip = _root.Q<Label>("name-tip");
             var tray = _root.Q("tray").worldBound;
             var hold = _root.Q("hold.standard").worldBound.center;
 
-            // A finger on a part names it, and a short tap still adds it.
+            // Only parts in the scene get a label that points at them. A short tap adds the part and names nothing.
+            Assert.AreEqual(1, _root.Query(className: "part-pointing-label").ToList().Count);
             Touch(0, hold, TouchPhase.Began);
-            AssertNamed("Hold");
-            yield return Within(3, () => tip.worldBound.xMin > tray.xMax);
-            Assert.Greater(tip.worldBound.xMin, tray.xMax, "Beside the tray, not under the finger");
+            yield return null;
+            Assert.IsFalse(Named());
             Touch(0, hold, TouchPhase.Ended);
             _yard.FinishTaps();
             Assert.AreEqual(2, Count());
+            Assert.IsFalse(tip.ClassListContains("shown"), "A tap did not ask");
 
             // A long press only names it, and it stays named while the finger rests.
             Touch(0, hold, TouchPhase.Began);
             yield return Wait(0.8f);
             AssertNamed("Hold");
+            Assert.Greater(tip.worldBound.xMin, tray.xMax, "Beside the tray, not under the finger");
             Touch(0, hold, TouchPhase.Ended);
             Assert.AreEqual(2, Count(), "A long press adds nothing");
             yield return AssertNameGoes(tip);
@@ -108,12 +110,31 @@ namespace SpaceJunkyard.Tests.Screens
             // The figures of the design panel say their names already.
             Point(EventType.MouseMove, _root.Q("cargo-row").worldBound.center);
             Assert.IsFalse(tip.ClassListContains("shown"), "Cargo is written beside its icon");
-            Point(EventType.MouseMove, _root.Q("tank.standard").worldBound.center);
+            // A mouse on its way over the cards asks for nothing. One that rests does.
+            Point(EventType.MouseMove, _root.Q("tank.standard").Q("thumb").worldBound.center);
+            yield return null;
+            Point(EventType.MouseMove, At(Vector3.zero));
+            yield return Wait(0.6f);
+            Assert.IsFalse(tip.ClassListContains("shown"), "Only passed");
+            Point(EventType.MouseMove, _root.Q("tank.standard").Q("thumb").worldBound.center);
+            Assert.IsFalse(tip.ClassListContains("shown"), "Not at once");
+            yield return Within(3, () => tip.ClassListContains("shown"));
             AssertNamed("Fuel tank");
+            Point(EventType.MouseMove, At(Vector3.zero));
+            yield return Within(5, () => !tip.ClassListContains("shown"));
 
-            // So does the focus, for keys and controllers.
+            // Keys and controllers ask by getting there. The game giving the focus back does not.
             _root.Q("collector.scoop").Focus();
-            AssertNamed("Collector");
+            Assert.IsFalse(tip.ClassListContains("shown"));
+            using (var move = NavigationMoveEvent.GetPooled(NavigationMoveEvent.Direction.Previous))
+            {
+                move.target = _root.Q("collector.scoop");
+                _root.Q("collector.scoop").SendEvent(move);
+            }
+            yield return null;
+            var focused = (VisualElement)_root.panel.focusController.focusedElement;
+            Assert.AreNotEqual("collector.scoop", focused.name);
+            AssertNamed(focused.tooltip);
         }
 
         [UnityTest]
@@ -182,7 +203,7 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return OpenTray();
-            var tip = _root.Q<Label>("card-name");
+            var tip = _root.Q<Label>("name-tip");
             var hold = _root.Q("hold.standard").worldBound.center;
             var scoop = _root.Q("collector.scoop").worldBound.center;
             var start = Parts();
@@ -397,7 +418,7 @@ namespace SpaceJunkyard.Tests.Screens
 
         private void AssertNamed(string name)
         {
-            var tip = _root.Q<Label>("card-name");
+            var tip = _root.Q<Label>("name-tip");
             Assert.AreEqual(name, tip.text);
             Assert.IsTrue(tip.ClassListContains("shown"), name);
         }

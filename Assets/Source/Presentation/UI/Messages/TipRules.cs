@@ -145,6 +145,15 @@ namespace SpaceJunkyard.Presentation.UI.Messages
             Drop(tip, MessageEnd.Done);
         }
 
+        // The name of an icon comes unasked only with its first use, and is known from then on. True for that one time. Whoever asked
+        // for it earlier marks it done.
+        internal bool Introduce(string id)
+        {
+            var news = On && !_tips[id].Done;
+            MarkDone(id);
+            return news;
+        }
+
         // The reason for an error is gone. Other tips leave by themselves.
         internal void Solve(string id)
         {

@@ -614,7 +614,8 @@ namespace SpaceJunkyard.Tests.Screens
             var away = Bench().min + new Vector2(16, 16);
             Touch(0, reset, TouchPhase.Began);
             Touch(0, reset, TouchPhase.Canceled);
-            // Touching it gave it the keys, which names it for a moment only: longer than a finger must rest to be heard.
+            yield return Linger(0.5f);
+            Assert.AreNotEqual(_root.Q("reset").tooltip, tip.text, "It was not used, and nobody rested on it");
             yield return Within(5, () => !tip.ClassListContains("shown"));
             Assert.IsFalse(Shown(ask));
 
@@ -856,7 +857,7 @@ namespace SpaceJunkyard.Tests.Screens
         // Two frames of a busy PC can take longer than a name stays, so meanwhile its clock stands still.
         private IEnumerator NameWithTheKeys(string name, string where)
         {
-            _root.Q(name).Focus();
+            KeysTo(_root.Q(name));
             var end = Field<IVisualElementScheduledItem>(Hidden<ShipyardHud>("_hud"), "_nameEnd");
             end.Pause();
             yield return null;

@@ -42,8 +42,6 @@ namespace SpaceJunkyard.Presentation.Yard
         private int _rolls;
         // The choices have the keys. Whatever takes them away closes them.
         private bool _focused;
-        // The button gets the keys back.
-        private bool _returned;
 
         internal bool IsOpen { get; private set; }
         internal Button Handle => _handle;
@@ -160,17 +158,8 @@ namespace SpaceJunkyard.Presentation.Yard
             _closed();
             if (returnFocus && _handle.focusController.focusedElement != _handle)
             {
-                _returned = true;
                 _handle.Focus();
             }
-        }
-
-        // True once after the button got the keys back. The player just used it, so it need not be named.
-        internal bool GotBack(Button button)
-        {
-            var back = _returned && button == _handle;
-            _returned = false;
-            return back;
         }
 
         private void Toggle()

@@ -26,13 +26,13 @@ namespace SpaceJunkyard.Tests.Screens
             yield return new EnterPlayMode();
             yield return OpenYard();
             AssertMode("place");
+            var tip = _root.Q<Label>("name-tip");
             foreach (var mode in Modes)
             {
                 Assert.AreEqual("", _root.Q<Button>(mode).text);
                 Assert.AreEqual("tool-" + (mode == "offset" ? "move" : mode), _root.Q(mode).resolvedStyle.backgroundImage.texture.name);
                 Tap(mode);
                 AssertMode(mode);
-                var tip = _root.Q<Label>("tool-tip");
                 Assert.IsTrue(tip.ClassListContains("shown"), mode);
                 Assert.AreEqual(_root.Q(mode).tooltip, tip.text);
                 Press("place");
@@ -42,7 +42,15 @@ namespace SpaceJunkyard.Tests.Screens
                 Press(mode);
                 AssertMode(mode);
             }
-            yield return Within(5, () => !_root.Q("tool-tip").ClassListContains("shown"));
+            yield return Within(5, () => !tip.ClassListContains("shown"));
+            // Once is enough, for a finger and for a mouse that was never over it.
+            foreach (var mode in Modes)
+            {
+                Tap(mode);
+                Assert.IsFalse(tip.ClassListContains("shown"), $"{mode} again");
+                Click(_root.Q(mode).worldBound.center);
+                Assert.IsFalse(tip.ClassListContains("shown"), $"{mode} with the mouse");
+            }
             // A new part keeps the mode, also when it is carried across the bench.
             Tap("drive.booster");
             AssertMode("turn");
@@ -50,6 +58,42 @@ namespace SpaceJunkyard.Tests.Screens
             Drag(_root.Q("tank.standard").worldBound.center, At(spot));
             AssertMode("turn");
             AssertUnder(At(spot), 2, "Carried across the bench");
+        }
+
+        // Once ever, also after the panel was shut and after another start of the game. Whoever asks still gets the name.
+        [UnityTest]
+        public IEnumerator ATapNamesAnIconOnlyTheFirstTime()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            foreach (var start in new[] { "the first start", "the next start" })
+            {
+                var tip = _root.Q<Label>("name-tip");
+                // Shut, and open again.
+                for (var tap = 0; tap < 2; tap++)
+                {
+                    Tap("tools-toggle");
+                    yield return null;
+                    Assert.AreEqual(start == "the first start" && tap == 0, tip.ClassListContains("shown") && tip.text == _root.Q("tools-toggle").tooltip,
+                        $"{start}, tap {tap}");
+                    yield return Within(5, () => !tip.ClassListContains("shown"));
+                }
+                yield return Rested();
+                Tap("turn");
+                Assert.AreEqual(start == "the first start", tip.ClassListContains("shown"), $"{start}: a tool");
+                yield return Within(5, () => !tip.ClassListContains("shown"));
+                _root.Q("tools-toggle").Focus();
+                yield return null;
+                Assert.IsFalse(tip.ClassListContains("shown"), "The focus came back");
+                // A finger that rests asks.
+                Touch(0, _root.Q("turn").worldBound.center, TouchPhase.Began);
+                yield return Within(3, () => tip.ClassListContains("shown") && tip.text == _root.Q("turn").tooltip);
+                Touch(0, _root.Q("turn").worldBound.center, TouchPhase.Ended);
+                if (start == "the first start")
+                {
+                    yield return OpenYard();
+                }
+            }
         }
 
         [UnityTest]
@@ -508,10 +552,10 @@ namespace SpaceJunkyard.Tests.Screens
                         Assert.Less(_root.Q("modes").worldBound.xMax, _root.Q("launch").worldBound.xMin, "Set apart");
                         foreach (var each in Modes)
                         {
-                            Tap(each);
+                            KeysTo(_root.Q(each));
                             yield return null;
                             yield return null;
-                            var tip = _root.Q<Label>("tool-tip");
+                            var tip = _root.Q<Label>("name-tip");
                             Assert.AreEqual(text.Get("yard." + each), tip.text, where);
                             // On the bench beside the modes, clear of the tray above them.
                             Assert.GreaterOrEqual(tip.worldBound.xMin, _root.Q("tools").worldBound.xMax, where);
@@ -749,6 +793,14 @@ namespace SpaceJunkyard.Tests.Screens
             using var key = KeyDownEvent.GetPooled('\0', code, modifiers);
             key.target = focused;
             focused.SendEvent(key);
+        }
+
+        // As the keys or a controller get there. Focus() alone is how the game gives the focus back.
+        private static void KeysTo(VisualElement item)
+        {
+            item.Focus();
+            using var focus = FocusEvent.GetPooled(item, null, VisualElementFocusChangeDirection.right, item.focusController);
+            item.SendEvent(focus);
         }
 
         private void Point(EventType type, Vector2 position)

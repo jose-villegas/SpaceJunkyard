@@ -8,7 +8,7 @@ How hands, keys and the view work in the [yard](README.md), and the dock behind 
 |---|---|
 | Drag a card from the parts | The part stands where the finger points |
 | Tap a card | It gets the [first good place](Parts.md#a-tapped-part) |
-| Long press on a card | Only names it. The card itself shows the one thing the part adds, and its price |
+| Long press on a card, or a mouse that rests on it | Only [names](#names) it. The card itself shows the one thing the part adds, and its price |
 | The filter above the cards | Shows one kind of part. The same kind again shows all |
 | The count beside the filter | How many of a part the list gives at once: 1, 2, 3, 4 or 6. See [Copies](#copies) |
 | Drag a part, or slide anywhere while one is chosen | Moves it over the clay, by the way the finger goes, so nothing has to cover it. Only in **Place** |
@@ -52,6 +52,21 @@ Every panel shrinks to its icon, and the icon never moves. It uses the parts of 
 **Place** follows [the rules of the clay](Parts.md#how-a-part-stands). **Offset** has three arrows, **Turn** three rings around the same axes. Arrows rest lightly at every quarter unit and rings at every 15°, and everything in between is possible. Only the near half of a ring can be taken, as the far one lies behind the ship. A ring turns the part about [the middle of its clay](Parts.md#how-a-part-stands), where the handles stand. Both stop where less than a third of the part would stay in sight.
 
 **Soft joins** melts the chosen part into its neighbours or keeps it crisp. A seam is soft only if both sides are, so a hard part needs real contact to hold. New parts start with the last choice, also after a reset.
+
+## Names
+
+**Only a part in the scene has a label that points at it.** The chosen part gets it, and never while it is carried or still a card. The label waits 0.25 s, then grows out of its point in 0.3 s: the dot, the line, the bead with the icon, the name. It goes back the same way in half that time, also from halfway, and the label of another part starts only once the last one is gone. Turning, zooming and moving the part do not start it anew. With less motion it only fades. `LabelGrowth` holds the time and the order, `PartLabelPlace` the place and `PartNameLabel` draws it. Labels in flight keep their own way to appear: they swell from their bead.
+
+**Cards and icons have a plain name instead** (`#name-tip`). It stands beside the panel for cards and tools, and above or below all other icons.
+
+| Input | Names |
+|---|---|
+| A finger that rests, or keys and controllers that get there | Always |
+| A mouse | An icon at once, a card after it rests for 0.45 s |
+| A tap on an icon | Only the first one ever, or the first in each state for the balance. It does not count if the player asked before |
+| A tap on a card, a click, focus the game gives back | Never |
+
+What was named is remembered with the tips (`TipRules.Introduce`), by the IDs in `ShipyardHud.IconNames`. A new icon with `NameOnRequest` has to be in that list. Switching the tips off stops the unasked names, and switching them on again lets all begin anew.
 
 ## Copies
 

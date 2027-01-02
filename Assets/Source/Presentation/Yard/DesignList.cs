@@ -36,8 +36,6 @@ namespace SpaceJunkyard.Presentation.Yard
         private ILocalizer _text;
         private IReadOnlyList<DesignEntry> _files;
         private int _first;
-        // The bin the keys are being returned to.
-        private Button _returned;
         private bool _focusFirst;
 
         internal bool IsOpen => _design.ClassListContains("choosing");
@@ -122,16 +120,7 @@ namespace SpaceJunkyard.Presentation.Yard
         internal void Focus()
         {
             var row = _rows.childCount > 0 ? _rows[0] : _example;
-            _returned = row.Query<Button>().Last();
-            (_returned ?? row).Focus();
-        }
-
-        // True once for a button that got the keys back. The player just used it, so it need not be named.
-        internal bool GotBack(Button button)
-        {
-            var back = _returned == button;
-            _returned = null;
-            return back;
+            (row.Query<Button>().Last() ?? row).Focus();
         }
 
         private void FocusFirst()

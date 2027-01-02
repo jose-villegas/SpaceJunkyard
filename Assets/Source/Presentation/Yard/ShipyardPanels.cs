@@ -29,6 +29,8 @@ namespace SpaceJunkyard.Presentation.Yard
         private const int Most = 4;
         // Between a button and its name.
         private const float NameGap = 8;
+        // Between a panel and the name of something on it.
+        private const float BesideGap = 10;
         // Why a button is grey.
         private static readonly Dictionary<string, string> Reasons = new()
         {
@@ -123,6 +125,10 @@ namespace SpaceJunkyard.Presentation.Yard
             if (!_parts.IsOpen)
             {
                 CloseChoices();
+                if (_told != null && _tray.Contains(_told))
+                {
+                    HideNames();
+                }
             }
         }
 
