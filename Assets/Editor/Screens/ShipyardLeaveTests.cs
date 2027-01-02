@@ -253,7 +253,8 @@ namespace SpaceJunkyard.Tests.Screens
             SetBattery(ship, 0, 0);
             yield return Within(5, () => !_flight.Q("refit").enabledSelf);
             Assert.IsFalse(_flight.Q("collect").enabledSelf);
-            Assert.AreEqual(("No energy", "", "1"), (_flight.Q<Label>("status").text, Said(), MessageCount), "Said once");
+            Assert.AreEqual("", Said(), "An idle ship leaves just its badge");
+            Assert.IsFalse(Shown(_flight.Q("message-panel")));
             SetBattery(ship, 180, 2);
             yield return Within(5, () => _flight.Q("refit").enabledSelf);
             Assert.IsTrue(_flight.Q("collect").enabledSelf);

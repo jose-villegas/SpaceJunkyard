@@ -173,10 +173,11 @@ namespace SpaceJunkyard.Tests.Screens
                             var badge = FleetShip.State(phase, RunningLow.Energy(phase, flying, percent, low, false), thirsty, flying, empty);
                             var state = SalvageHud.Activity(true, empty, low, flying, false, phase);
                             // A battery or a tank that only runs low has its badge, and the line goes on telling what the ship does.
-                            var expected = badge.Doing == BadgeSign.Empty || badge.Doing == BadgeSign.Energy && (empty || low) ? SalvageHud.OutOfEnergy : null;
+                            var expected = phase != CollectionPhase.Idle &&
+                                (badge.Doing == BadgeSign.Empty || badge.Doing == BadgeSign.Energy && (empty || low)) ? SalvageHud.OutOfEnergy : null;
                             var where = $"{phase} at {percent}%, stranded {low}, flying {flying}, coasting {coasting}: {state} beside {badge}";
                             Assert.AreEqual(expected, SalvageHud.Trouble(state), where);
-                            Assert.IsFalse((empty || low) && expected == null, where);
+                            Assert.IsFalse(phase != CollectionPhase.Idle && (empty || low) && expected == null, where);
                         }
                     }
                 }
@@ -195,7 +196,7 @@ namespace SpaceJunkyard.Tests.Screens
             var badge = _flight.Q("ship-state");
             foreach (var (phase, charge, words, colour, trouble) in new[]
                 {
-                    (CollectionPhase.Idle, 0.9, "In orbit", "sign", false), (CollectionPhase.Idle, 0, "No energy", "energy", true),
+                    (CollectionPhase.Idle, 0.9, "In orbit", "sign", false), (CollectionPhase.Idle, 0, "In orbit", "energy", false),
                     (CollectionPhase.Collecting, 0.9, "Collecting", "sign", false)
                 })
             {

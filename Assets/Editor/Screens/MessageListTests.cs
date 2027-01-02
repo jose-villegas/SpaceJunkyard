@@ -46,7 +46,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Within(5, () => Said() == Sold);
             Assert.AreEqual("+$70", Amount());
             Assert.IsTrue(Says(badge, "info"));
-            yield return SetCharge(ship, 0);
+            yield return SetCharge(ship, 0, working: true);
             yield return Within(5, () => Said() == $"{Sold} | {Flat}");
             yield return Arrive();
             Assert.IsTrue(Says(badge, "warning"), "The worse of them");
@@ -93,7 +93,7 @@ namespace SpaceJunkyard.Tests.Screens
             // It stays closed in the next game, until it is opened.
             yield return LaunchMochi();
             HoldBattery(Ship(World));
-            yield return SetCharge(Ship(World), 0);
+            yield return SetCharge(Ship(World), 0, working: true);
             yield return Within(5, () => MessageCount == "1");
             Assert.AreEqual("", Said());
             SpaceJunkyardTests.Submit(MessageIcon);
@@ -109,7 +109,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return CloseShip();
             var ship = Ship(World);
             HoldBattery(ship);
-            yield return SetCharge(ship, 0);
+            yield return SetCharge(ship, 0, working: true);
             yield return Within(5, () => Lines().Count == 1);
             yield return Arrive();
             CheckSeen(Lines()[0], "one line");
@@ -152,7 +152,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.AreEqual(("1", PanelSize.Icon), (MessageCount, SizeOf(panel)), where);
             }
 
-            yield return SetCharge(ship, 0);
+            yield return SetCharge(ship, 0, working: true);
             yield return Quiet("Open");
             using var selection = World.CreateEntityQuery(typeof(ShipSelection));
             selection.SetSingleton(new ShipSelection { Ship = other });
@@ -203,8 +203,8 @@ namespace SpaceJunkyard.Tests.Screens
                 UiSize.Choose(130);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                yield return SetCharge(first, 0);
-                yield return SetCharge(second, 0);
+                yield return SetCharge(first, 0, working: true);
+                yield return SetCharge(second, 0, working: true);
                 yield return Within(5, () => MessageCount == "1");
                 SetSale(first);
                 yield return Within(5, () => Said() == Sold);
@@ -254,7 +254,7 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                yield return SetCharge(ship, 0);
+                yield return SetCharge(ship, 0, working: true);
                 SetSale(ship);
                 yield return Within(5, () => Said() == Sold);
                 SpaceJunkyardTests.Submit(MessageIcon);
@@ -300,7 +300,7 @@ namespace SpaceJunkyard.Tests.Screens
                 UiMotion.Reduced = still;
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
-                yield return SetCharge(other, 0);
+                yield return SetCharge(other, 0, working: true);
                 SetSale(ship);
                 yield return Within(5, () => Said() == Sold);
                 using var selection = World.CreateEntityQuery(typeof(ShipSelection));
@@ -351,7 +351,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return Seconds(0.4f);
         }
 
-        // Its second burn may take the last energy, and it arrives all the same. Badge, state line and message agree.
+        // Its second burn may take the last energy, and it arrives all the same.
         [UnityTest]
         public IEnumerator AnEmptyShipSaysSoOnlyOnceItStands()
         {
@@ -379,12 +379,14 @@ namespace SpaceJunkyard.Tests.Screens
 
             World.SetComponentData(ship, default(OrbitTransfer));
             yield return SetCharge(ship, 0);
-            yield return Within(5, () => Said() == Flat);
-            Assert.AreEqual((Flat, "1"), (status.text, MessageCount));
-            Assert.IsTrue(Says(badge, "warning", "empty"));
+            yield return Holds(() => !Shown(panel) && Said() == "" && status.text != Flat && Says(badge, "warning", "empty"),
+                "Only the ship icon tells of the empty battery at rest");
+            Assert.IsTrue(bridge.TryOrderBlock(OrderAction.Collect, out var block));
+            Assert.AreEqual(OrderBlock.NoEnergy, block);
 
             // A trip whose first burn is still ahead needs the energy that is not there.
             World.SetComponentData(ship, OrbitTransfer.Plan(orbit, ahead, mass, preparation: 1000));
+            yield return SetCharge(ship, 0, working: true);
             yield return Holds(() => status.text == Flat && MessageCount == "1" && Says(badge, "warning", "empty"), "It waits for its first burn");
         }
 
@@ -398,7 +400,7 @@ namespace SpaceJunkyard.Tests.Screens
             HoldBattery(ship);
             var other = AddShip(ship);
             HoldBattery(other);
-            yield return SetCharge(ship, 0);
+            yield return SetCharge(ship, 0, working: true);
             yield return Within(5, () => Said() == Flat);
             using var selection = World.CreateEntityQuery(typeof(ShipSelection));
             selection.SetSingleton(new ShipSelection { Ship = other });
@@ -513,7 +515,7 @@ namespace SpaceJunkyard.Tests.Screens
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             try
             {
-                yield return SetCharge(entity, 0);
+                yield return SetCharge(entity, 0, working: true);
                 UiSize.Choose(130);
                 yield return UsePanelScreen(commands.panelSettings, Camera.main, _root, Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
                 yield return Fold(resources, "ship-toggle", PanelSize.Open);
@@ -580,7 +582,7 @@ namespace SpaceJunkyard.Tests.Screens
             yield return CloseShip();
             var ship = Ship(World);
             HoldBattery(ship);
-            yield return SetCharge(ship, 0);
+            yield return SetCharge(ship, 0, working: true);
             yield return Within(5, () => Said() == Flat);
             yield return Arrive();
             var line = Lines()[0];

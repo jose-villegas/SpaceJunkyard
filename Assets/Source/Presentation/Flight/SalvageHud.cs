@@ -424,7 +424,7 @@ namespace SpaceJunkyard.Presentation.Flight
                 _frame.Head.ShowState(RoleText.Bare(_text.Get(message)), _bridge.StationName(_place), Trouble(message) == OutOfEnergy);
             }
             FollowStatusBeat();
-            _messages.Follow(empty);
+            _messages.Follow(empty && phase != CollectionPhase.Idle);
             ShowBadge();
             var open = _mapFrame.OrbitShown;
             _map.Destination = _bridge.StationName(_bridge.Trip.Anchor);
@@ -474,7 +474,7 @@ namespace SpaceJunkyard.Presentation.Flight
             {
                 return "hud.none";
             }
-            if (empty)
+            if (empty && phase != CollectionPhase.Idle)
             {
                 return "hud.noEnergy";
             }
