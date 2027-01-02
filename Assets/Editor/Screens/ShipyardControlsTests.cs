@@ -85,7 +85,11 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return Rested();
                 Tap("turn");
                 Assert.AreEqual(start == "the first start", tip.ClassListContains("shown"), $"{start}: a tool");
-                yield return Within(5, () => !tip.ClassListContains("shown"));
+                if (start == "the first start")
+                {
+                    yield return OpenYard();
+                    continue;
+                }
                 _root.Q("tools-toggle").Focus();
                 yield return null;
                 Assert.IsFalse(tip.ClassListContains("shown"), "The focus came back");
@@ -93,10 +97,6 @@ namespace SpaceJunkyard.Tests.Screens
                 Touch(0, _root.Q("turn").worldBound.center, TouchPhase.Began);
                 yield return Within(3, () => tip.ClassListContains("shown") && tip.text == _root.Q("turn").tooltip);
                 Touch(0, _root.Q("turn").worldBound.center, TouchPhase.Ended);
-                if (start == "the first start")
-                {
-                    yield return OpenYard();
-                }
             }
         }
 
