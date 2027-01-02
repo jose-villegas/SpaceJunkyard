@@ -15,6 +15,7 @@ using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.TestTools;
@@ -199,6 +200,7 @@ namespace SpaceJunkyard.Tests.Screens
                 var photo = TakePhoto();
                 var flying = SeeInFlight(shell, screen);
                 var with = See(screen);
+                Assert.AreEqual(Hidden<float>("_lightFromAboveOnShip") * look.GetVector(YardDock.OverheadLightId), SeenLight(screen), "The yard's share");
                 Assert.AreEqual(Vector4.zero, Shader.GetGlobalVector("_ClayAbove"), "Gone after each picture");
                 light.Dispose();
                 var without = See(screen);
@@ -224,6 +226,26 @@ namespace SpaceJunkyard.Tests.Screens
             {
                 RenderTexture.ReleaseTemporary(screen);
                 Resources.UnloadAsset(look);
+            }
+        }
+
+        // What the clay gets from above while the yard's camera draws.
+        private Vector4 SeenLight(RenderTexture screen)
+        {
+            var seen = Vector4.zero;
+            void Note(ScriptableRenderContext context, Camera camera)
+            {
+                seen = camera == _camera ? Shader.GetGlobalVector("_ClayAbove") : seen;
+            }
+            RenderPipelineManager.beginCameraRendering += Note;
+            try
+            {
+                See(screen);
+                return seen;
+            }
+            finally
+            {
+                RenderPipelineManager.beginCameraRendering -= Note;
             }
         }
 

@@ -6,7 +6,7 @@ namespace SpaceJunkyard.Presentation.Yard
 {
     // The light from high above the yard on the clay that its camera sees: the ship, and a part in hand. The bake wrote into the
     // dock's material how much arrives there and from where. Pictures of ships, the flight and everything else that is clay have
-    // other cameras and never see it.
+    // other cameras and never see it. The yard takes only a share of it, or white clay would lose its relief.
     internal sealed class YardShipLight : IDisposable
     {
         private static readonly int Light = Shader.PropertyToID("_ClayAbove");
@@ -16,10 +16,10 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly Vector4 _light;
         private readonly Vector4 _way;
 
-        internal YardShipLight(Camera camera, Material dock, Quaternion usual)
+        internal YardShipLight(Camera camera, Material dock, Quaternion usual, float share)
         {
             _camera = camera;
-            _light = dock.GetVector(YardDock.OverheadLightId);
+            _light = share * dock.GetVector(YardDock.OverheadLightId);
             _way = YardDock.ToYard(usual) * dock.GetVector(YardDock.OverheadWayId);
             RenderPipelineManager.beginCameraRendering += Begin;
             RenderPipelineManager.endCameraRendering += End;

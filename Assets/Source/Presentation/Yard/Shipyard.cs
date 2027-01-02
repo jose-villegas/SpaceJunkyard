@@ -51,6 +51,8 @@ namespace SpaceJunkyard.Presentation.Yard
         [SerializeField] private GameObject _wingPrefab;
         [SerializeField] private Material _handleClay;
         [SerializeField] private Economy _economy;
+        [Header("Light")]
+        [SerializeField, Range(0, 1), Tooltip("Share of the light from above. More hides the relief of white clay.")] private float _lightFromAboveOnShip = 1;
 
         private readonly List<Transform> _wings = new();
         private Camera _camera;
@@ -136,7 +138,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _opening = new Vector2(YardDock.Pitch, YardDock.Yaw);
             (_pitch, _yaw) = (_opening.x, _opening.y);
             _dock = new YardDock(_dockPicture, _usual);
-            _light = new YardShipLight(_camera, _dockPicture.sharedMaterial, _usual);
+            _light = new YardShipLight(_camera, _dockPicture.sharedMaterial, _usual, _lightFromAboveOnShip);
             _ship = _shell.transform.parent;
             if (!ShipBlueprintFile.TryParse(_reference.text, _catalog, out _example, out var error))
             {
