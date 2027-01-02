@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Shared.Localization;
-using SpaceJunkyard.Presentation.UI.Messages;
 using SpaceJunkyard.World.Ships;
 using UnityEngine;
 
@@ -15,6 +13,7 @@ namespace SpaceJunkyard.Presentation.App
         private const string DeleteFailed = "yard.deleteFailed";
         private static Session _session = new();
         internal static Func<Func<string>, Task<string>> Worker { private get; set; } = Work;
+        internal static string NextFailure => _session.Failures.TryPeek(out var key) ? key : null;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
@@ -55,15 +54,7 @@ namespace SpaceJunkyard.Presentation.App
             }
         }
 
-        internal static void Deliver(ScreenToast toast)
-        {
-            var queue = _session.Failures;
-            if (queue.TryPeek(out var key) && LocalizerHost.Current is { } text &&
-                toast.Say(MessageLevel.Error, text.Get(key)))
-            {
-                queue.Dequeue();
-            }
-        }
+        internal static void AcceptFailure() => _session.Failures.Dequeue();
 
         private static async Task<string> Apply(string path, Change change, LoadingStep step, Func<string> write)
         {
@@ -75,7 +66,7 @@ namespace SpaceJunkyard.Presentation.App
             string error = null;
             try
             {
-                error = await LoadingSign.Save(step == LoadingStep.Design,
+                error = await LoadingWork.Save(step == LoadingStep.Design,
                     () => LoadingSteps.Write(step, () => Queue(session, path, write), LoadingSteps.RefusedWrite), error => error == null);
                 if (error != null && session == _session)
                 {

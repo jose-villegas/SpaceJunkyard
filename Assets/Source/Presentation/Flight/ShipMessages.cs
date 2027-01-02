@@ -119,7 +119,7 @@ namespace SpaceJunkyard.Presentation.Flight
             }
             if (!_covered)
             {
-                DesignWrites.Deliver(Toast);
+                Toast.DeliverDesignFailure();
             }
             SayAloud();
         }

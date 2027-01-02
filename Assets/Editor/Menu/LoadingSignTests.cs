@@ -7,6 +7,7 @@ using Shared.Localization;
 using Shared.Persistence;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.Menu;
+using SpaceJunkyard.Presentation.UI;
 using SpaceJunkyard.Presentation.UI.Controls;
 using SpaceJunkyard.Presentation.UI.Messages;
 using SpaceJunkyard.Presentation.Yard;
@@ -46,7 +47,7 @@ namespace SpaceJunkyard.Tests.Menu
             Preferences.Store = new SessionPreferences();
             GameStore.UseFresh();
             var now = 0d;
-            LoadingSign.Clock = () => now;
+            LoadingWork.Clock = () => now;
             LoadingSteps.Choose(LoadingStep.PartTables, LoadingEffect.Never);
             LoadingSteps.Choose(step, effect);
             try
@@ -82,7 +83,7 @@ namespace SpaceJunkyard.Tests.Menu
             finally
             {
                 LoadingSteps.ChooseAll(LoadingEffect.None);
-                LoadingSign.Clock = () => Time.realtimeSinceStartupAsDouble;
+                LoadingWork.Clock = () => Time.realtimeSinceStartupAsDouble;
                 Preferences.Store = previous;
                 GameStore.EndFresh();
                 GameStore.Use(new MemoryBackend());
@@ -109,7 +110,7 @@ namespace SpaceJunkyard.Tests.Menu
             UiSize.Scale = 0;
             UiSize.Choose(130);
             var now = 0d;
-            LoadingSign.Clock = () => now;
+            LoadingWork.Clock = () => now;
             LoadingSteps.Choose(LoadingStep.SaveFile, LoadingEffect.Never);
             try
             {
@@ -135,7 +136,7 @@ namespace SpaceJunkyard.Tests.Menu
             finally
             {
                 LoadingSteps.ChooseAll(LoadingEffect.None);
-                LoadingSign.Clock = () => Time.realtimeSinceStartupAsDouble;
+                LoadingWork.Clock = () => Time.realtimeSinceStartupAsDouble;
                 UiSize.Dpi = beforeDpi;
                 UiSize.Scale = beforeScale;
                 Preferences.Store = previous;
@@ -199,7 +200,7 @@ namespace SpaceJunkyard.Tests.Menu
             GameStore.Use(new MemoryBackend());
             var now = 0d;
             var designFolder = Path.GetFullPath(Path.Combine("Library", $"StatusDesign-{Guid.NewGuid():N}"));
-            LoadingSign.Clock = () => now;
+            LoadingWork.Clock = () => now;
             LoadingSteps.Choose(LoadingStep.SaveFile, LoadingEffect.Never);
             try
             {
@@ -222,7 +223,7 @@ namespace SpaceJunkyard.Tests.Menu
                     .Q<Button>("continue").Q<WaitingDots>().Waiting);
 
                 var receipt = new System.Threading.Tasks.TaskCompletionSource<bool>();
-                var savingWork = LoadingSign.Save(true, () => receipt.Task, answer => answer);
+                var savingWork = LoadingWork.Save(true, () => receipt.Task, answer => answer);
                 yield return Until(() => saving.style.display.value == DisplayStyle.Flex);
                 now = 1.1;
                 yield return Capture("one-corner-for-both", overlay);
@@ -254,7 +255,7 @@ namespace SpaceJunkyard.Tests.Menu
                 draft.DraftPath = Path.Combine(designFolder, "draft.json");
                 LoadingSteps.Choose(LoadingStep.Design, LoadingEffect.Never);
                 SpaceJunkyardTests.Submit(yard.GetComponent<UIDocument>().rootVisualElement.Q<Button>("save"));
-                yield return Until(() => LoadingSign.SavingNow && saving.style.display.value == DisplayStyle.Flex);
+                yield return Until(() => LoadingWork.Saving.Pending > 0 && saving.style.display.value == DisplayStyle.Flex);
                 now = 4.8;
                 yield return Until(() => loading.style.display.value == DisplayStyle.None);
                 now = 5.1;
@@ -270,7 +271,7 @@ namespace SpaceJunkyard.Tests.Menu
             finally
             {
                 LoadingSteps.ChooseAll(LoadingEffect.None);
-                LoadingSign.Clock = () => Time.realtimeSinceStartupAsDouble;
+                LoadingWork.Clock = () => Time.realtimeSinceStartupAsDouble;
                 Preferences.Store = previous;
                 GameStore.Flush();
                 if (Directory.Exists(designFolder))

@@ -175,6 +175,10 @@ namespace SpaceJunkyard.Tests.Screens
                     // Where it is alone, it may have a second line that scrolls.
                     Assert.IsTrue(rows == 1 || Inside(Grown(_root.Q("news").worldBound, 1), last.worldBound), $"{width}: {last.worldBound} in {_root.Q("news").worldBound}");
                     Assert.AreEqual(_root.Q("messages").worldBound.yMax, _root.Q("messages-toggle").worldBound.yMax, 1, "Beside the lowest");
+                    status.scrollOffset = Vector2.zero;
+                    Judge(new ShipInspection { Missing = ShipNeeds.Balance, WingsBlocked = true, Over = 150 });
+                    yield return LayoutSettles();
+                    Assert.AreEqual(0, status.scrollOffset.y, $"{width}: the same again stays where the player has it");
                 }
                 Judge(new ShipInspection());
                 yield return null;

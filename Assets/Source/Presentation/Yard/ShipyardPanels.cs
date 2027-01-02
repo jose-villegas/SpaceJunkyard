@@ -17,10 +17,11 @@ namespace SpaceJunkyard.Presentation.Yard
         private const string DesignPanel = "design";
         private const string MessagesPanel = "messages";
         private const string LaunchPanel = "launch-panel";
-        private const string ChainButton = "copies-chain";
         private const string Toggle = "-toggle";
         private const string Remembered = "Yard.";
         private const string NoJoin = "yard.noJoin";
+        private const string NoCopies = "yard.noCopies";
+        private const string TapFirst = "yard.tapFirst";
         // A ship on the bench is about this many times as wide as it is high.
         private const float ShipShape = 1.6f;
         // One message has the height of an icon. With this much height there is room for two, and on a large screen for four.
@@ -32,7 +33,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private static readonly Dictionary<string, string> Reasons = new()
         {
             ["sculpt"] = "yard.sculptSoon", [ResetButton] = "yard.nothingToReset", [UndoButton] = "yard.nothingToUndo",
-            [RemoveButton] = "yard.chooseFirst", [JoinButton] = "yard.chooseFirst", [ChainButton] = "yard.chooseFirst"
+            [RemoveButton] = "yard.chooseFirst", [JoinButton] = "yard.chooseFirst", [PartsCount.Chain] = "yard.chooseFirst"
         };
 
         private readonly VisualElement _leftSide;
@@ -140,12 +141,13 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 return;
             }
-            // The chosen part has as many copies as the list gives.
-            if (_chosen && control.name == ChainButton)
+            Say(MessageLevel.Info, control.name switch
             {
-                return;
-            }
-            Say(MessageLevel.Info, _chosen && control.name == JoinButton ? NoJoin : reason);
+                JoinButton when _chosen => NoJoin,
+                PartsCount.Chain when _alone => NoCopies,
+                PartsCount.Chain when _chosen => TapFirst,
+                _ => reason
+            });
             GameSound.Act(GameSound.Book?.Refuse);
         }
 
@@ -159,7 +161,7 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
-        internal void DeliverStorageNotice() => DesignWrites.Deliver(_toast);
+        internal void DeliverStorageNotice() => _toast.DeliverDesignFailure();
 
         private void OldGameChanged()
         {

@@ -130,7 +130,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _draft.Begin();
             PickUp(false);
             _holding = true;
-            _hud.Show(_draft, _inspection, _selected, _holding, Placing);
+            ShowDraft();
             return true;
         }
 
@@ -227,20 +227,22 @@ namespace SpaceJunkyard.Presentation.Yard
             _gizmo.Hold(_handle, position);
         }
 
-        // A press that went nowhere chooses the part under it or none, unless it was meant for a handle.
+        // A press that went nowhere chooses the part under it or none, unless it was meant for a handle. A finger reaches those from the
+        // middle of the part, so one that was just placed is only kept from a tap right on a handle.
         private void ChooseAt(int part, Vector2 position, bool handle)
         {
-            if (handle && (part < 0 || part == _selected || _gizmo.Find(position, ExactReach) >= 0))
+            if (handle && (part < 0 || part == _selected && !_fresh || _gizmo.Find(position, ExactReach) >= 0))
             {
                 return;
             }
             // Wherever it lands, it lets the chosen part go. Zoomed in there may be no free space. Only another one in sight
-            // takes over.
-            if (part >= 0 && _selected >= 0 && (part == _selected || !InSight(RayAt(position), part)))
+            // takes over. One that was just placed stays, as this tap is the first that means it.
+            var meant = _fresh && part == _selected;
+            if (part >= 0 && _selected >= 0 && !meant && (part == _selected || !InSight(RayAt(position), part)))
             {
                 part = -1;
             }
-            _selected = part;
+            (_selected, _fresh) = (part, false);
             if (part >= 0)
             {
                 GameSound.Act(GameSound.Book.Pick);
