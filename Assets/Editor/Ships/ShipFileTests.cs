@@ -59,7 +59,7 @@ namespace SpaceJunkyard.Tests.Ships
             Assert.AreEqual((ShipFault)fault, file.Fault);
             Assert.AreEqual(name, file.Name);
             Assert.AreEqual(File.GetLastWriteTime(_path), file.Saved);
-            Assert.AreEqual((ShipFault)fault != ShipFault.None, file.Deletable, "A good save is not offered to the bin");
+            Assert.IsTrue(file.Deletable, "The player's design can be deleted");
             Assert.AreEqual((ShipFault)fault == ShipFault.None,
                 ShipBlueprintFile.TryLoad(_path, ShipBlueprintTests.Catalog(), out _, out _), "The list and Open agree");
         }
@@ -122,9 +122,11 @@ namespace SpaceJunkyard.Tests.Ships
             File.WriteAllText(_path, good);
             Assert.IsTrue(seen.TryDelete(ShipBlueprintTests.Catalog(), out error), error);
             Assert.AreEqual(good, File.ReadAllText(_path));
-            // Nor does the good one go when asked for itself.
+            // The good one goes when asked for itself, along with any interrupted save beside it.
+            File.WriteAllText(_path + ".tmp", good);
             Assert.IsTrue(Find().TryDelete(ShipBlueprintTests.Catalog(), out error), error);
-            Assert.AreEqual(good, File.ReadAllText(_path));
+            Assert.IsTrue(ShipBlueprintFile.TryRecover(_path, out error), error);
+            Assert.IsEmpty(Directory.GetFiles(_folder));
 
             // Another broken file in the place of the one that was seen.
             File.WriteAllText(_path, "damaged");

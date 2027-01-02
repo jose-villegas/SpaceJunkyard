@@ -55,7 +55,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("open");
                 AssertFile(_yard.Draft.Blueprint.Name, null, null);
                 Assert.IsNull(_root.Q("design-saved").Q(className: "mark"));
-                Assert.IsNull(_root.Q("design-saved-delete"), "A good save has no bin");
+                Assert.IsNotNull(_root.Q("design-saved-delete"), "A good save can also go");
                 Press("designs-cancel");
             }
         }
