@@ -125,11 +125,13 @@ namespace SpaceJunkyard.World.Ships
             return slots;
         }
 
-        internal bool HasGap(int index)
+        // How many places the ring of this part has, and whether one of them is free.
+        internal int Places(int index, out bool gap)
         {
             var copies = Copies(index);
             Slots(copies, out var ring);
-            return ring > copies.Count;
+            gap = ring > copies.Count;
+            return ring;
         }
 
         internal bool TryDerive(ShipCatalog catalog, out ShipSpecs specs, out string error)

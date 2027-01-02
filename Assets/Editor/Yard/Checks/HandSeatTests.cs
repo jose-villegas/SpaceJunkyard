@@ -885,10 +885,10 @@ namespace SpaceJunkyard.Tests.Yard.Checks
             PartLibrary.TryFindStand(ShipClay.Booster, out var stand);
             var place = new Footing().At(new float3(0, -0.14f, 2), Quaternion.identity, stand);
             ship.Parts.Add(ShipLaunchTests.Part(ShipClay.Booster, place.position, place.rotation));
-            Assert.IsTrue(HandSeat.TryCopies(ship, 1, count, out var copies));
+            Assert.IsTrue(HandSeat.TryCopies(ship, 1, new Pose?[count], out var copies));
             Assert.AreEqual(count - 1, copies.Length);
             ship.Parts.Add(ShipLaunchTests.Part("hold.large", copies[0].position, copies[0].rotation));
-            Assert.IsFalse(HandSeat.TryCopies(ship, 1, count, out _));
+            Assert.IsFalse(HandSeat.TryCopies(ship, 1, new Pose?[count], out _));
         }
 
         // In an old design the chosen one may be too deep in the cabin. The sixth would be in it, but in nothing else.
@@ -898,7 +898,7 @@ namespace SpaceJunkyard.Tests.Yard.Checks
             var ship = Bare();
             ship.Parts.Add(ShipLaunchTests.Part("hold.large", new Vector3(-0.6f, 1.2f, 0.35f)));
             Assert.IsFalse(Take(ship, 1).Stand(new Pose(ship.Parts[1].Position, ship.Parts[1].Rotation)).Check.TooDeep.IsEmpty);
-            Assert.IsFalse(HandSeat.TryCopies(ship, 1, 6, out _));
+            Assert.IsFalse(HandSeat.TryCopies(ship, 1, new Pose?[6], out _));
         }
 
         // The leave that a turn gave is for the part that is there. In a ring each new one finds a place of its own, but a mirror
@@ -908,7 +908,7 @@ namespace SpaceJunkyard.Tests.Yard.Checks
         {
             var (ship, _, turned) = Turned("hold.standard");
             (ship.Parts[1].Position, ship.Parts[1].Rotation) = (turned.Pose.position, turned.Pose.rotation);
-            Assert.AreEqual(count > 2, HandSeat.TryCopies(ship, 1, count, out var copies));
+            Assert.AreEqual(count > 2, HandSeat.TryCopies(ship, 1, new Pose?[count], out var copies));
             if (count == 2)
             {
                 return;

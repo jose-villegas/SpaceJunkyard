@@ -79,9 +79,6 @@
 .filter-icon.copies-6 {
     background-image: url("Icons/copies-6.png");
 }
-.filter-icon.chain {
-    background-image: url("Icons/chain.png");
-}
 .filter-icon.chain-open {
     background-image: url("Icons/chain-open.png");
 }

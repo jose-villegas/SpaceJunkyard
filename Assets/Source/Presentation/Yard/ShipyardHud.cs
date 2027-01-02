@@ -132,6 +132,8 @@ namespace SpaceJunkyard.Presentation.Yard
         private bool _compact;
         // A part is chosen that something can be done with.
         private bool _chosen;
+        // It has no copies.
+        private bool _alone;
         // Where a kind or Remove was pressed, and until when a repeat of that goes nowhere, as what was there is gone.
         private Vector2 _spentAt;
         private float _spent;
@@ -152,7 +154,7 @@ namespace SpaceJunkyard.Presentation.Yard
         internal event Action<string> Tapped;
         // How many of a part the list gives from now on, and that the chosen part shall have as many.
         internal event Action<int> Counted;
-        internal event Action Linked;
+        internal event Action Unlinked;
         internal event Action BalanceAsked;
         internal event Action BalanceModeChanged;
         internal event Action<string, int, Vector2> DraggedOut;
@@ -301,7 +303,7 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 Counted?.Invoke(count);
                 ShowPrices();
-            }, () => Linked?.Invoke());
+            }, () => Unlinked?.Invoke());
             _question = new Question(root);
             _language = GameLanguage.Watch(Translate);
             if (GameStore.OldGameFailed)
@@ -388,7 +390,7 @@ namespace SpaceJunkyard.Presentation.Yard
         }
 
         // A held part gets its check only once it is dropped, so the last verdict stays for as long.
-        internal void Show(ShipDraft draft, in ShipInspection inspection, int selected, bool held, bool waits)
+        internal void Show(ShipDraft draft, in ShipInspection inspection, int selected, bool counted, bool held, bool waits)
         {
             var last = _specs;
             _specs = draft.Specs;
@@ -409,7 +411,11 @@ namespace SpaceJunkyard.Presentation.Yard
                 _root.Q(name).EnableInClassList("over", _budget.Over(_specs.Price) > 0);
             }
             ShowPrices();
-            _copies.Show(selected < 0 ? 0 : draft.Blueprint.Copies(selected).Count, selected >= 0 && draft.Blueprint.HasGap(selected));
+            var gap = false;
+            _partLabel.Body.EnableInClassList("counted", counted);
+            var places = selected < 0 ? 0 : draft.Blueprint.Places(selected, out gap);
+            _alone = places == 1;
+            _copies.Show(counted ? places : 0, counted && gap);
             _name.SetValueWithoutNotify(draft.Blueprint.Name);
             Allow(UndoButton, draft.CanUndo || waits);
             Allow(ResetButton, draft.CanReset || waits);
