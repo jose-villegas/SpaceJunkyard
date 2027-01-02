@@ -92,20 +92,17 @@ Shader "SpaceJunkyard/Pressed Clay"
                     return BrushSpace(float3(1, 0, 0), float4(-rotation.xyz, rotation.w));
                 }
 
-                // Which part the piece is, for the rest of its paint.
-                float BrushShape(float piece)
-                {
-                    return LOAD_TEXTURE2D_LOD(_ClayBrushes, int2((int)round(piece * 127), 2), 0).x;
-                }
+                // Full relief reads as a net on a large flat face, so it loses this much there.
+                static const half FlatCalm = .65h;
+                // The large faces of the hull, as ClayBrushes.LargeFaces finds them. Those of the pieces come with their paint.
+                static const float3 HullFaces = float3(0, 1, 0);
 
-                // The hull is the one large block, with wide flat faces above and below. Full relief reads as a net there, so
-                // it calms down as the clay turns to face straight up or down the ship. The normal says so without a seam:
-                // how fast it turns is one value for a whole triangle, and no vertex is left in the middle of a flat face.
-                static const half HullCalm = .4h;
-
-                half HullRelief(float3 normal, float weight)
+                // How far the clay faces straight out of a large flat face. The normal says so without a seam: how fast it turns
+                // is one value for a whole triangle, and hardly a vertex is left in the middle of a flat face.
+                float Flatness(float3 normal, float3 faces)
                 {
-                    return 1 - HullCalm * smoothstep(.5, .95, normal.y * normal.y) * (1 - PartShare(weight));
+                    float3 facing = faces * smoothstep(.5, .95, normal * normal);
+                    return max(facing.x, max(facing.y, facing.z));
                 }
             #endif
 
@@ -137,6 +134,8 @@ Shader "SpaceJunkyard/Pressed Clay"
                     nointerpolation float shape : TEXCOORD5;
                     // Which way that part's length lies.
                     nointerpolation half3 axis : TEXCOORD6;
+                    // How flat the clay is as part of its piece.
+                    half flatness : TEXCOORD7;
                 #endif
             };
 
@@ -152,7 +151,11 @@ Shader "SpaceJunkyard/Pressed Clay"
                 o.normalOS = input.normalOS.xyz;
                 #if defined(_CLAY_FIELD)
                     o.data = BrushData(input.positionOS, input.normalOS.w);
-                    o.shape = BrushShape(input.normalOS.w);
+                    // Which part the piece is, for the rest of its paint, and its large faces.
+                    int column = (int)round(input.normalOS.w * 127);
+                    float4 look = LOAD_TEXTURE2D_LOD(_ClayBrushes, int2(column, 2), 0);
+                    o.shape = look.x;
+                    o.flatness = Flatness(BrushSpace(normalize(input.normalOS.xyz), LOAD_TEXTURE2D_LOD(_ClayBrushes, int2(column, 1), 0)), look.yzw);
                     o.axis = BrushAxis(input.normalOS.w);
                 #else
                     o.pigment = half4(PositivePow(input.pigment.rgb, 2.2), input.pigment.a);
@@ -173,7 +176,7 @@ Shader "SpaceJunkyard/Pressed Clay"
                     half4 pigment = half4(WorkshopPaint(input.positionOS, input.data, input.shape), 1);
                     half2 finish = half2(.64h, 0);
                     float3 normal = normalize(input.normalOS);
-                    half relief = HullRelief(normal, input.data.w);
+                    half relief = 1 - FlatCalm * lerp(Flatness(normal, HullFaces), input.flatness, PartShare(input.data.w));
                     pigment.a = PressGroove(input.data, input.shape, input.axis, fwidth(input.data.x), normal);
                     input.normalOS = normal;
                 #else

@@ -62,6 +62,8 @@ In [ClayStudy](../../Assets/Scenes/ClayStudy.unity), use **Space** to separate t
 
 Keep the silhouette readable from 30° off vertical. Use broad blocks of color, rounded seams and soft highlights. Save the gloss for glass. [Dough](../../Assets/Art/Clay/Dough.mat) controls surface relief, impression scale, diffuse wrap and roughness.
 
+**Large flat faces are calmer.** There the hollows would read as a regular net, so [PressedClay](../../Assets/Art/Clay/PressedClay.shader) shows only about a third of the relief, and all of it again where the clay bends away. It goes by the direction of the smooth normal, so no border shows. A face counts from 1.2 square units without its rounded edges (`ClayBrushes.LargeFaces`): the top and bottom of the hull and every side of the large hold. This holds for ships from the yard. Models such as the starter ship in flight, stations and debris keep the full relief.
+
 ### What the shader of a planet has to write
 
 The pass that draws the colour of a planet, or of its clouds, sets **the first stencil bit** (`Ref 1`, `WriteMask 1`, `Pass Replace`). Everything solid that can stand in front of a planet clears that bit (`Ref 0` with the same write mask). The second bit belongs to the orbit lines and marks. A see-through layer that is drawn after them must not wipe it, hence the mask.
