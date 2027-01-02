@@ -926,6 +926,8 @@ Button.glyph {
     margin: 2px -1.5px 0;
 }
 #name-actions .cell-word {
+    /* As wide as its text it would wrap by a rounding. */
+    width: 94%;
     white-space: normal;
     font-size: 14px;
     -unity-text-auto-size: best-fit 11px 14px;
