@@ -24,6 +24,8 @@ namespace SpaceJunkyard.Presentation.Yard
         private const string BuiltIn = "yard.builtIn";
         private const string Chosen = "chosen";
         private const string Leaving = "leaving";
+        private const string Faulty = "faulty";
+        private const string WordsStyle = "design-words";
         private const string Dated = "design-date";
         private const string NameLabel = "design-saved-name";
         private const string Date = "yyyy-MM-dd";
@@ -157,7 +159,10 @@ namespace SpaceJunkyard.Presentation.Yard
 
         internal void Focus()
         {
-            Asked().Focus();
+            var asked = Asked();
+            // One that does not open takes no keys, but its bin does.
+            var target = asked.enabledInHierarchy ? asked : asked.parent.Q<Button>(Bin);
+            (target ?? _example).Focus();
         }
 
         // One that does not open was tapped, so its file is looked at again.
@@ -256,6 +261,15 @@ namespace SpaceJunkyard.Presentation.Yard
             return null;
         }
 
+        // The keys may still be on a row that closes.
+        private static void Press(VisualElement row, Action act)
+        {
+            if (!row.ClassListContains(Leaving))
+            {
+                act();
+            }
+        }
+
         private void Ask(ShipFile file)
         {
             SetAsked(file?.Path, false);
@@ -266,11 +280,43 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             _rows.Clear();
             _first = 0;
+            MarkExample();
+            ShowWindow();
+        }
+
+        // Another ship came to the bench, or this one was changed. The rows stay where they are.
+        internal void MarkOnBench(string path)
+        {
+            if (path == _onBench)
+            {
+                return;
+            }
+            _onBench = path;
+            MarkExample();
+            foreach (var row in _rows.Children())
+            {
+                if (!row.ClassListContains(Faulty))
+                {
+                    var words = row.Q(className: WordsStyle);
+                    var chosen = (string)row.userData == path;
+                    ButtonRole.Mark(row.Q<Button>(Row), Chosen, chosen);
+                    words.Q(Note)?.RemoveFromHierarchy();
+                    if (chosen)
+                    {
+                        words.Add(OnBenchNote());
+                    }
+                }
+            }
+        }
+
+        private void MarkExample()
+        {
             var chosen = _onBench == BuiltInPath;
             _mochiNote.text = _text.Get(chosen ? OnBench : BuiltIn);
             ButtonRole.Mark(_example, Chosen, chosen);
-            ShowWindow();
         }
+
+        private Label OnBenchNote() => Line(Note, "design-note", _text.Get(OnBench));
 
         private void FollowScroll()
         {
@@ -332,7 +378,7 @@ namespace SpaceJunkyard.Presentation.Yard
             open.AddToClassList("design-row");
             open.AddToClassList(ButtonRole.Choice);
             ButtonRole.Mark(open, Chosen, chosen);
-            _connect(open, () => Ask(file));
+            _connect(open, () => Press(row, () => Ask(file)));
             if (file.Fault != ShipFault.None)
             {
                 var mark = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -343,7 +389,7 @@ namespace SpaceJunkyard.Presentation.Yard
             row.Add(open);
             if (file.Fault != ShipFault.None)
             {
-                row.AddToClassList("faulty");
+                row.AddToClassList(Faulty);
                 open.SetEnabled(false);
             }
             if (file.Deletable)
@@ -366,7 +412,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private VisualElement Words(ShipFile file, bool chosen)
         {
             var words = new VisualElement { pickingMode = PickingMode.Ignore };
-            words.AddToClassList("design-words");
+            words.AddToClassList(WordsStyle);
             var name = Line(NameLabel, "design-name", file.Name ?? Written(file, Date));
             name.EnableInClassList(Dated, file.Name == null);
             words.Add(name);
@@ -380,7 +426,7 @@ namespace SpaceJunkyard.Presentation.Yard
             }
             else if (chosen)
             {
-                words.Add(Line(Note, "design-note", _text.Get(OnBench)));
+                words.Add(OnBenchNote());
             }
             return words;
         }
@@ -405,11 +451,11 @@ namespace SpaceJunkyard.Presentation.Yard
             bin.AddToClassList("glyph");
             bin.AddToClassList(ButtonRole.TakeLight);
             bin.AddToClassList("bin");
-            _connect(bin, () =>
+            _connect(bin, () => Press(row, () =>
             {
                 SetAsked(file.Path, true);
                 Deleting?.Invoke(file, file.Name ?? Written(file, DateAndTime));
-            });
+            }));
             row.Add(bin);
         }
     }

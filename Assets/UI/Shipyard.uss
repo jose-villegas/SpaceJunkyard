@@ -1136,6 +1136,9 @@ Button.glyph {
 .compact .design-line {
     margin-bottom: 6px;
 }
+.compact .design-line.leaving {
+    margin-bottom: 0;
+}
 .compact .design-line .design-row {
     height: auto;
     min-height: 48px;

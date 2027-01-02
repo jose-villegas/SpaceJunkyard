@@ -40,6 +40,10 @@ namespace SpaceJunkyard.Presentation.Yard
         // Where the next new design goes.
         private string _newPath;
         private int _listing;
+        // The list was opened, and has yet to show what is in it.
+        private bool _unfilled;
+        // The ship that the list was last marked for.
+        private (int Revision, DesignHome Home, string Path) _marked;
         private int _choice;
         // A name is being looked up or written. Another tap has to wait for the answer.
         private bool _naming;
@@ -138,7 +142,10 @@ namespace SpaceJunkyard.Presentation.Yard
         {
             _named = _draft.Home;
             _nameView++;
+            // It takes the place of the list, which is no way back to the bench.
+            var next = (_next, _nextPath);
             _hud.EditName(mode, name);
+            (_next, _nextPath) = next;
             _hud.KnowNames(typed => UseOf(null, typed));
             var files = await Files();
             if (this != null && files != null && _hud.Naming)
@@ -399,11 +406,39 @@ namespace SpaceJunkyard.Presentation.Yard
         // What was changed while it was written is not saved yet, so the ship stays.
         private void GoOn()
         {
-            var next = _next;
-            ForgetNext();
-            if (next != null && !Placing && !_draft.Home.Differs(_draft.Blueprint))
+            if (_next != null && !Placing && !_draft.Home.Differs(_draft.Blueprint))
             {
-                next();
+                Switch();
+            }
+            ForgetNext();
+        }
+
+        // Parts that still look for a place come first, so that Undo brings them back too.
+        private void Switch()
+        {
+            if (!WaitsForTaps(Switch))
+            {
+                var next = _next;
+                ForgetNext();
+                next?.Invoke();
+            }
+        }
+
+        // Whoever goes back to the bench stays with its ship. What is being saved still is.
+        private void LeaveDesigns()
+        {
+            ForgetNext();
+            _choice++;
+        }
+
+        // The ship may change while the list is open. Not with every move of a part in hand.
+        private void MarkOnBench()
+        {
+            var now = (_draft.Revision, _draft.Home, _draft.Home.Path);
+            if (_hud.ListingDesigns && !_holding && now != _marked)
+            {
+                _marked = now;
+                _hud.MarkDesign(OnBench);
             }
         }
 
@@ -445,16 +480,17 @@ namespace SpaceJunkyard.Presentation.Yard
             var request = ++_listing;
             var name = _example?.Name ?? DesignLibrary.BuiltIn;
             var listing = Files();
-            var opening = !_hud.ListingDesigns;
             var pending = !listing.IsCompleted;
-            if (pending && opening)
+            _unfilled |= !_hud.ListingDesigns;
+            if (pending && !_hud.ListingDesigns)
             {
                 _hud.ShowDesigns(name, Array.Empty<DesignEntry>(), OnBench);
             }
             var files = await listing;
             if (this != null && files != null && request == _listing && (!pending || _hud.ListingDesigns))
             {
-                _hud.ShowDesigns(name, files, OnBench, opening);
+                _hud.ShowDesigns(name, files, OnBench, _unfilled);
+                _unfilled = false;
             }
         }
 
@@ -472,21 +508,26 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 return;
             }
+            if (pending && file != null)
+            {
+                // As it is now, and so the question and the answer are about the same one.
+                file = ShipFile.Find(file.Path, _catalog) ?? file;
+            }
             if (OnBench == (file?.Path ?? DesignList.BuiltInPath))
             {
                 _hud.CloseDesigns();
             }
             else if (Placing || _draft.Home.Differs(_draft.Blueprint))
             {
-                AskLeave(file, pending);
+                AskLeave(file);
             }
             else
             {
-                LoadDesign(file, pending);
+                LoadDesign(file);
             }
         }
 
-        private void AskLeave(ShipFile file, bool latest)
+        private void AskLeave(ShipFile file)
         {
             var name = file == null ? _example.Name : file.Name;
             Ask(opener: null, text => new QuestionText
@@ -499,14 +540,16 @@ namespace SpaceJunkyard.Presentation.Yard
                 // Undo brings the ship back.
                 Role = ButtonRole.TakeLight,
                 Sign = Question.Onward
-            }, () => LoadDesign(file, latest), keeping: () =>
+            }, () => Go(Switch), keeping: () => Go(Save));
+
+            void Go(Action first)
             {
-                (_next, _nextPath) = (() => LoadDesign(file, true), file?.Path);
-                Save();
-            });
+                (_next, _nextPath) = (() => LoadDesign(file), file?.Path);
+                first();
+            }
         }
 
-        private void LoadDesign(ShipFile file, bool latest)
+        private void LoadDesign(ShipFile file)
         {
             if (file == null)
             {
@@ -514,7 +557,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 _hud.CloseDesigns();
                 return;
             }
-            var result = Library.Load(file, latest);
+            var result = Library.Load(file);
             if (result.Fault != DesignFault.None)
             {
                 // The design on the bench stays as it was.

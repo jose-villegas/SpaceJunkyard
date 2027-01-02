@@ -1,9 +1,11 @@
 using System.Collections;
 using System.IO;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using SpaceJunkyard.Presentation.App;
 using SpaceJunkyard.Presentation.UI.Controls;
+using SpaceJunkyard.Presentation.Yard;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -167,6 +169,149 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsTrue(_root.Q("design-saved").enabledInHierarchy);
             Press("design-saved");
             Assert.AreEqual("Hauler", ShownName());
+        }
+
+        [UnityTest]
+        public IEnumerator TheMarkFollowsTheShipWhileTheListIsOpen()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            WriteDesign("Hauler");
+            SaveShip("Tug");
+            yield return DesignStored();
+            Press("open");
+            SpaceJunkyardTests.Submit(Row("Hauler"));
+            Press("open");
+            var (hauler, tug) = (Row("Hauler"), Row("Tug"));
+            Assert.AreSame(hauler, OnBenchRow());
+            Press("undo");
+            Assert.AreSame(tug, OnBenchRow(), "The rows stay and only the mark moves");
+            Assert.AreSame(hauler, Row("Hauler"));
+            Assert.AreEqual("On bench", tug.Q<Label>("design-saved-note").text);
+            Assert.IsNull(hauler.Q("design-saved-note"));
+
+            SpaceJunkyardTests.Submit(_root.Q<Button>("design-mochi"));
+            Press("open");
+            Assert.AreEqual("On bench", _root.Q<Label>("design-built-in").text);
+            Tap("tank.standard");
+            Assert.AreEqual("Built in", _root.Q<Label>("design-built-in").text, "An edited one is another ship");
+            Assert.IsFalse(_root.Q("design-mochi").ClassListContains("chosen"));
+            Press("undo");
+            Assert.AreEqual("On bench", _root.Q<Label>("design-built-in").text);
+        }
+
+        [UnityTest]
+        public IEnumerator BackFromTheListWhileItSavesKeepsTheShip()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            WriteDesign("Hauler");
+            SaveShip("Tug");
+            yield return DesignStored();
+            var own = _yard.DraftPath;
+            Tap("tank.standard");
+            var edited = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            var release = HoldDesignWrites();
+            try
+            {
+                Press("open");
+                SpaceJunkyardTests.Submit(Row("Hauler"));
+                yield return AnswerWith("ask-save");
+                Assert.IsTrue(DesignWrites.Pending);
+                Press("designs-close");
+                // Even if the list is open again by then.
+                Press("open");
+            }
+            finally
+            {
+                ResumeDesignWrites(release);
+            }
+            yield return Within(4, () => !DesignWrites.Pending);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(("Tug", Count()), Stored(own), "The save went on");
+            Assert.AreEqual(edited, JsonUtility.ToJson(_yard.Draft.Blueprint));
+        }
+
+        [UnityTest]
+        public IEnumerator UndoBringsBackThePartThatWasStillLookingForItsPlace()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenTapYard();
+            WriteDesign("Hauler");
+            var start = Count();
+            Press("open");
+            TapOnly("tank.standard");
+            SpaceJunkyardTests.Submit(Row("Hauler"));
+            Assert.IsTrue(_yard.Placing, "The answer comes before the part has its place");
+            ChooseAnswer();
+            yield return Within(5, () => ShownName() == "Hauler");
+            Press("undo");
+            Assert.AreEqual(start + 1, Count());
+        }
+
+        // Another program may do that. The game itself waits for its own writes before it asks.
+        [UnityTest]
+        public IEnumerator ADesignThatChangedBehindTheQuestionIsNotOpened()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            WriteDesign("Hauler");
+            Tap("tank.standard");
+            var edited = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            Press("open");
+            SpaceJunkyardTests.Submit(Row("Hauler"));
+            yield return null;
+            WriteDesign("Barge");
+            LogAssert.Expect(LogType.Warning, new Regex("Could not open the draft"));
+            yield return AnswerWith("ask-yes");
+            Assert.AreEqual(edited, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            yield return Within(2, () => Row("Barge") != null);
+        }
+
+        [UnityTest]
+        public IEnumerator ADeletedRowClosesSmoothlyAndTakesNothingMeanwhile()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
+            try
+            {
+                yield return UseScreen(Phones[0].Width, Phones[0].Height, Phones[0].Dpi);
+                WriteDesign("Hauler");
+                SaveShip("Tug");
+                yield return DesignStored();
+                yield return Open("design");
+                Press("open");
+                yield return LayoutSettles();
+                var (open, next) = (Row("Hauler"), Row("Tug").parent);
+                var bin = open.parent.Q<Button>("design-saved-delete");
+                SpaceJunkyardTests.Submit(bin);
+                yield return AnswerWith("ask-yes");
+                yield return Within(4, () => open.parent.ClassListContains("leaving"));
+                SpaceJunkyardTests.Submit(bin);
+                SpaceJunkyardTests.Submit(open);
+                Assert.IsFalse(Shown(_root.Q("ask")));
+                var (top, last) = (open.parent.layout.yMin, next.layout.yMin);
+                yield return Within(2, () =>
+                {
+                    last = next.panel != null ? next.layout.yMin : last;
+                    return Row("Hauler") == null;
+                });
+                Assert.AreEqual(top, last, 4, "The next row is there before the closed one is gone");
+                Assert.AreEqual("Tug", ShownName());
+            }
+            finally
+            {
+                LeavePhone(saved);
+            }
+        }
+
+        private void ChooseAnswer()
+        {
+            var question = Field<Question>(Hidden<ShipyardHud>("_hud"), "_question");
+            Assert.IsTrue(question.IsOpen);
+            typeof(Question).GetMethod("Choose", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(question, null);
         }
 
         private VisualElement OnBenchRow() => _root.Q("design-files").Q(className: "chosen");

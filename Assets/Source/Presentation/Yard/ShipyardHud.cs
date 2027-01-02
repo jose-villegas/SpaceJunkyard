@@ -174,6 +174,12 @@ namespace SpaceJunkyard.Presentation.Yard
         internal event Action<string> Renamed;
         // By Back, with nothing done.
         internal event Action NameLeft;
+        // For whatever reason the list closed.
+        internal event Action DesignsLeft
+        {
+            add => _designs.Closed += value;
+            remove => _designs.Closed -= value;
+        }
         internal event Action<NameAct, string> Named
         {
             add => _naming.Submitted += value;
@@ -556,6 +562,8 @@ namespace SpaceJunkyard.Presentation.Yard
         }
 
         internal void CloseDesigns() => _designs.Close();
+
+        internal void MarkDesign(string onBench) => _designs.MarkOnBench(onBench);
 
         internal void DesignTouched(VisualElement row) => _designs.Touched(row);
 

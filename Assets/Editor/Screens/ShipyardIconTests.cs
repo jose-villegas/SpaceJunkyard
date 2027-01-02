@@ -811,10 +811,9 @@ namespace SpaceJunkyard.Tests.Screens
         {
             Pick("design-mochi");
             // To set a test up, nobody has to wait until the question takes an answer.
-            var question = Field<Question>(Hidden<ShipyardHud>("_hud"), "_question");
-            if (question.IsOpen)
+            if (Field<Question>(Hidden<ShipyardHud>("_hud"), "_question").IsOpen)
             {
-                typeof(Question).GetMethod("Choose", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(question, null);
+                ChooseAnswer();
             }
         }
 

@@ -173,6 +173,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _hud.On("open", ListDesigns);
             _hud.Opened += Open;
             _hud.Deleting += AskDelete;
+            _hud.DesignsLeft += LeaveDesigns;
             _hud.On("launch", Launch);
             _hud.BalanceAsked += RevealBalance;
             _hud.BalanceModeChanged += ClearBalanceOverride;
@@ -448,6 +449,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private void ShowDraft()
         {
             FollowName();
+            MarkOnBench();
             _hud.Show(_draft, _inspection, _selected, Counted, _holding, Placing);
         }
 
