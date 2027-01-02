@@ -111,11 +111,12 @@ namespace SpaceJunkyard.Tests.Screens
                     yield return null;
                     yield return null;
                     var where = phone.Name;
-                    // A phone has a small tab beside the list in place of Cancel.
+                    // A phone has Back in the title row in place of Cancel.
                     var leave = where == "Desktop" ? "designs-cancel" : "designs-close";
                     Assert.IsTrue(Shown(list), where);
                     Assert.IsTrue(Inside(_root.Q("design").worldBound, list.worldBound), $"{where}: inside the design panel");
-                    Assert.AreEqual(new[] { "design-mochi", leave }, Choices(list), $"{where}: nothing saved yet");
+                    var choices = where == "Desktop" ? new[] { "design-mochi", leave } : new[] { leave, "design-mochi" };
+                    Assert.AreEqual(choices, Choices(list), $"{where}: nothing saved yet");
                     Assert.AreEqual("Mochi", _root.Q<Label>("design-mochi-name").text, where);
                     Assert.AreEqual(text.Get("yard.builtIn"), _root.Q<Label>("design-built-in").text, where);
                     Assert.AreEqual(text.Get("menu.cancel"), _root.Q<Button>("designs-cancel").text, where);
@@ -146,7 +147,7 @@ namespace SpaceJunkyard.Tests.Screens
                 Press("open");
                 yield return null;
                 yield return null;
-                Assert.AreEqual(new[] { "design-mochi", "design-saved", "designs-cancel" }, Choices(list), "Mochi first");
+                Assert.AreEqual(new[] { "design-mochi", "design-saved", "design-saved-delete", "designs-cancel" }, Choices(list), "Mochi first");
                 Assert.AreEqual("Mochi", _root.Q<Label>("design-mochi-name").text);
                 Assert.AreEqual("Kumo", _root.Q<Label>("design-saved-name").text);
                 Assert.Less(_root.Q("design-mochi").worldBound.yMax, _root.Q("design-saved").worldBound.yMin);
@@ -297,6 +298,7 @@ namespace SpaceJunkyard.Tests.Screens
             try
             {
                 LoadMochi();
+                _root.Q<TextField>("ship-name").value = "Mochi with a name too long for the row";
                 Tap("tank.standard");
                 var kept = JsonUtility.ToJson(_yard.Draft.Blueprint);
                 Press("save");
@@ -310,9 +312,12 @@ namespace SpaceJunkyard.Tests.Screens
                 yield return null;
                 Assert.Less(_root.Q("design").layout.height, 200, "The room the smallest phone has");
                 var list = _root.Q("designs");
-                Assert.AreEqual(new[] { "design-mochi", "design-saved", "designs-close" },
+                Assert.AreEqual(new[] { "designs-close", "design-mochi", "design-saved", "design-saved-delete" },
                     list.Query<Button>().Where(item => Displayed(item)).ToList().Select(item => item.name).ToArray());
-                foreach (var name in new[] { "design-mochi", "design-saved", "designs-close", "design-saved", "design-mochi" })
+                var nameBox = Box(_root.Q("design-saved-name"));
+                Assert.AreEqual(Box(_root.Q("design-mochi-name")).xMin, nameBox.xMin, 0.1f, "Names align");
+                Assert.Less(nameBox.xMax, Box(_root.Q("design-saved-delete")).xMin, "A long name ends before the bin");
+                foreach (var name in new[] { "designs-close", "design-mochi", "design-saved", "design-saved-delete" })
                 {
                     _root.Q(name).Focus();
                     yield return null;
@@ -320,8 +325,7 @@ namespace SpaceJunkyard.Tests.Screens
                     yield return null;
                     Assert.IsTrue(Shown(_root.Q(name)), name);
                     var row = _root.Q(name).worldBound;
-                    // The tab hangs on the side of the panel.
-                    var design = name == "designs-close" ? _root.panel.visualTree.worldBound : _root.Q("design").worldBound;
+                    var design = _root.Q("design").worldBound;
                     var window = _root.Q(name).GetFirstAncestorOfType<ScrollView>()?.contentViewport.worldBound ?? design;
                     Assert.IsTrue(Inside(design, row), $"{name} at {row} leaves the panel {design}");
                     Assert.IsTrue(Inside(window, row), $"{name} at {row} is not whole in sight of {window}");
@@ -337,8 +341,17 @@ namespace SpaceJunkyard.Tests.Screens
                 Assert.IsTrue(Inside(screen, bottom), $"Launch at {bottom} leaves {screen}");
                 Assert.LessOrEqual(_root.Q("design").worldBound.yMax, bottom.yMin + 0.5f, $"design {_root.Q("design").worldBound} over Launch {bottom}");
                 CheckFingers(list, "SE at 130 %");
+                Press("design-saved-delete");
+                yield return null;
+                Assert.IsTrue(Shown(_root.Q("ask")), "The bin asks without opening the design");
+                Assert.IsTrue(_root.Q("design").ClassListContains("choosing"));
+                Press("ask-cancel");
+                yield return Within(2, () => _root.panel.focusController.focusedElement == _root.Q("design-saved-delete"));
                 Press("design-saved");
                 yield return null;
+                Assert.IsFalse(Shown(_root.Q("ask")), "The row opens without asking to delete");
+                Assert.IsFalse(_root.Q("design").ClassListContains("choosing"));
+                Assert.IsTrue(File.Exists(_yard.DraftPath));
                 Assert.AreEqual(kept, JsonUtility.ToJson(_yard.Draft.Blueprint), "Every choice can be made");
             }
             finally
@@ -404,7 +417,7 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.IsTrue(_root.Q("design").ClassListContains("choosing"), "The list stayed open");
             Assert.IsEmpty(reached, "Keys reached what the list covers");
             CollectionAssert.AreEqual(saved, File.ReadAllBytes(_yard.DraftPath), "The saved design");
-            CollectionAssert.IsSubsetOf(new[] { "design-mochi", "design-saved", "designs-cancel", "launch" }, visited);
+            CollectionAssert.IsSubsetOf(new[] { "design-mochi", "design-saved", "design-saved-delete", "designs-cancel", "launch" }, visited);
 
             foreach (var way in new[] { "design-mochi", "design-saved", "designs-cancel", "Escape" })
             {

@@ -76,6 +76,13 @@ namespace SpaceJunkyard.World.Ships
             }
         }
 
+        internal static void Delete(string path)
+        {
+            // Remove the ignored draft first so it cannot take the deleted file's place on the next Open.
+            File.Delete(path + DraftSuffix);
+            File.Delete(path);
+        }
+
         internal static bool TryLoad(string path, ShipCatalog catalog, out ShipBlueprint blueprint, out string error)
         {
             blueprint = null;
