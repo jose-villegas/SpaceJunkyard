@@ -83,23 +83,22 @@ How they stand on the clay is told in [Parts](Parts.md#copies-on-the-clay).
 
 ## The dock
 
-The ship floats over a platform. The dock is one picture with the light of its lamps in it, so it fits only one way of looking: 29° from above and 31.8° around, as the yard opens. `YardDock` does the rest:
+The ship floats over a platform. The dock is a picture with the light of its lamps in it, so it fits only one way of looking: 29° from above and 31.8° around, as the yard opens. `YardDock` does the rest:
 
 - **Height:** the dock sinks as far as the lowest part needs at this tilt, however the ship is turned, and leaves 0.35 units free. Turning alone never moves it. While a part is held it stands still, then settles within 0.4 seconds.
 - **Shadow:** when the ship moves or changes, it is drawn once as the lamp sees it. A small picture of 256 by 256 pixels gets the soft shadow from that. The light from above throws a second one almost straight down, from a view of the ship from there. At rest nothing is drawn again.
-- **Cost:** only `DockQuality` sets it. The cheapest step draws a soft spot instead of each shadow and loads the picture at half its width and height.
+- **Cost:** only `DockQuality` sets it. The cheapest step draws a soft spot instead of each shadow and loads the pictures at half their width and height.
 
-**To swap the dock,** replace two pictures that share one view of 32 by 14.4 units, with the top of the platform at a height of -2.78:
+**To change the dock,** change [the yard's own file](Yard.md) and bake it. These pictures come out, with the top of the platform at a height of -2.78. All but the second share one view of 32 by 14.4 units:
 
 | Picture | Holds |
 |---|---|
-| [Dock.png](../../Assets/Art/Clay/Dock.png) | Half the square root of the light, already multiplied by how much the dock covers of the sky. That cover is the alpha. The light runs out towards the edges, as the view can show more than the picture |
+| [Dock.png](../../Assets/Art/Clay/Dock.png) | Half the square root of the light, already multiplied by how much the dock covers of the sky. That cover is the alpha |
+| [Dock around.png](<../../Assets/Art/Clay/Dock around.png>) | The same for the whole hall, 116 by 50 units, for all that lies beyond |
 | [Dock lamp.png](<../../Assets/Art/Clay/Dock lamp.png>) | How much of that light comes from the lamp that throws the shadow |
 | [Dock overhead.png](<../../Assets/Art/Clay/Dock overhead.png>) | How much of it comes from the [light from above](Yard.md#the-light-from-above). Optional |
 
 All are data, not colours, so they are imported without sRGB. Their sides are powers of two, or Unity leaves pictures with mip levels uncompressed on the desktop. The tests are in `ShipyardDockTests.cs`.
-
-The next pictures will be baked from [the yard's own file](Yard.md).
 
 Icons: [Lucide](https://lucide.dev/) 1.94.0 · [License](../../Assets/StreamingAssets/Lucide-LICENSE.txt). Place, Offset and Turn are our own, drawn by [signs.cjs](../../Assets/UI/Icons/Source~/signs.cjs).
 
