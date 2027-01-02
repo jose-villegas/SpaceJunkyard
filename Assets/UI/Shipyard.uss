@@ -794,10 +794,10 @@ Button.glyph {
     flex-shrink: 1;
     flex-basis: 0;
     min-width: 0;
-    margin-left: 8px;
+    margin-left: 6px;
     height: 48px;
     font-size: 16px;
-    white-space: nowrap;
+    white-space: normal;
     -unity-text-auto-size: best-fit 11px 16px;
     -unity-text-align: middle-left;
     color: var(--text-quiet);

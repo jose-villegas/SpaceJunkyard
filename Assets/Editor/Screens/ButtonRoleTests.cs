@@ -461,7 +461,9 @@ namespace SpaceJunkyard.Tests.Screens
                 var name = Look(button);
                 var face = FaceOf(button);
                 var sign = face == button ? face : face.Q(className: "sign");
-                AssertColour(PaletteTests.Named(name), PaletteTests.Face(face), $"{where}: the face of {button.name}");
+                // The name looks like the field that it opens.
+                var clay = button.name == "name-edit" ? "field" : name;
+                AssertColour(PaletteTests.Named(clay), PaletteTests.Face(face), $"{where}: the face of {button.name}");
                 AssertColour(PaletteTests.Named(name + "-ink"), face.resolvedStyle.color, $"{where}: the words of {button.name}");
                 Assert.Greater(Mathf.Min(button.resolvedStyle.opacity, face.resolvedStyle.opacity), 0.99f, $"{where}: {button.name} fades");
                 if (name == "locked" && sign != null)

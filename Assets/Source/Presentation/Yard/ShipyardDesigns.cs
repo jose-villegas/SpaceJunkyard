@@ -36,6 +36,7 @@ namespace SpaceJunkyard.Presentation.Yard
         private int _listing;
         // A name is being looked up or written. Another tap has to wait for the answer.
         private bool _naming;
+
         // Of the design on the bench, or where it would go.
         internal string DraftPath
         {

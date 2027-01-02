@@ -37,7 +37,7 @@ Every panel shrinks to its icon, and the icon never moves. It uses the parts of 
 | | **Messages:** what the design still needs. Gone while there is nothing | How many, and the worst |
 | | **Launch** | Whether the ship is ready or still checked |
 
-- **One width for each side:** 214 and 264 points on large screens, 206 and 216 on phones, 184 on both sides below 530. The first panel takes the height the others leave, and it does not grow when they are shut.
+- **One width for each side:** 214 and 264 points on large screens, 206 on both sides on phones, 184 below 530. The first panel takes the height the others leave, and it does not grow when they are shut.
 - **Design starts shut on the smallest phones only.** All else starts open.
 - **What acts at once lies on the panel itself,** in equal cells with the gap to the edge between them. A groove means choose one.
 - **The rocket never launches.** It only changes the size of its panel.
