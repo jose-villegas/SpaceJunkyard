@@ -199,9 +199,9 @@
                                 <ui:Label name="name-reason" picking-mode="Ignore" />
                             </ui:VisualElement>
                             <ui:VisualElement name="name-actions" class="cells" picking-mode="Ignore">
-                                <ui:Button name="name-rename" class="sign-go cell"><ui:VisualElement class="cell-face press-face sign-go" picking-mode="Ignore"><ui:Label class="cell-word" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
-                                <ui:Button name="name-save" class="sign-go cell"><ui:VisualElement class="cell-face press-face sign-go" picking-mode="Ignore"><ui:Label class="cell-word" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
-                                <ui:Button name="name-keep" class="sign-go cell"><ui:VisualElement class="cell-face press-face sign-go" picking-mode="Ignore"><ui:Label class="cell-word" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
+                                <ui:Button name="name-rename" class="sign-go cell"><ui:VisualElement class="cell-face press-face sign-go" picking-mode="Ignore"><ui:VisualElement class="sign" picking-mode="Ignore" /><ui:Label class="cell-word" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
+                                <ui:Button name="name-save" class="sign-go cell"><ui:VisualElement class="cell-face press-face sign-go" picking-mode="Ignore"><ui:VisualElement class="sign" picking-mode="Ignore" /><ui:Label class="cell-word" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
+                                <ui:Button name="name-keep" class="sign-go cell"><ui:VisualElement class="cell-face press-face sign-go" picking-mode="Ignore"><ui:VisualElement class="sign" picking-mode="Ignore" /><ui:Label class="cell-word" picking-mode="Ignore" /></ui:VisualElement></ui:Button>
                             </ui:VisualElement>
                         </ui:ScrollView>
                         <!-- Over both. -->

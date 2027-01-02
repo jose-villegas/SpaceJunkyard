@@ -550,6 +550,8 @@ namespace SpaceJunkyard.Presentation.Yard
 
         internal void ProposeName(string name) => _naming.Propose(name);
 
+        internal void KnowNames(Func<string, NameUse> uses) => _naming.Know(uses);
+
         internal void RefuseName(string key)
         {
             _naming.Refuse(key);

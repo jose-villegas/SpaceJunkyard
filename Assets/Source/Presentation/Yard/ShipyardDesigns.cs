@@ -20,7 +20,6 @@ namespace SpaceJunkyard.Presentation.Yard
         private const string DeleteAnswer = "yard.delete";
         private const string ReplaceAsk = "yard.replaceAsk";
         private const string ReplaceReason = "yard.replaceNote";
-        private const string ReplaceDesign = "yard.replace";
         private const string NameLong = "yard.nameLong";
         private const string NameBlank = "yard.nameBlank";
         private const string NameBuiltIn = "yard.nameBuiltIn";
@@ -95,13 +94,35 @@ namespace SpaceJunkyard.Presentation.Yard
             if (this != null && !Closed && _draft.Home == home && home.Path == null && !_hud.Naming && !_hud.ListingDesigns)
             {
                 _hud.EditName(NameView.First, name);
+                await KnowNames();
             }
         }
 
-        private void EditName()
+        private async void EditName()
         {
             LetGo();
             _hud.EditName(_draft.Home.Path != null ? NameView.Saved : NameView.Draft, _draft.Blueprint.Name);
+            await KnowNames();
+        }
+
+        // So that the buttons can show what the typed name allows. The tap reads the files again.
+        private async Task KnowNames()
+        {
+            var files = await Files();
+            if (this != null && files != null && _hud.Naming)
+            {
+                _hud.KnowNames(typed => UseOf(files, typed));
+            }
+        }
+
+        private NameUse UseOf(List<DesignEntry> files, string typed)
+        {
+            if (DesignLibrary.Normalize(typed, out var name) != DesignFault.None)
+            {
+                return NameUse.Free;
+            }
+            return DesignLibrary.IsBuiltIn(name) ? NameUse.BuiltIn
+                : DesignLibrary.Find(files, name) is { } target && target.Path != _draft.Home.Path ? NameUse.Design : NameUse.Free;
         }
 
         private async void TakeName(NameAct act, string typed)
@@ -223,7 +244,7 @@ namespace SpaceJunkyard.Presentation.Yard
                 Level = MessageLevel.Warning,
                 Title = written => text.Format(ReplaceAsk, DesignName, written),
                 Reason = text.Get(ReplaceReason),
-                Do = text.Get(ReplaceDesign),
+                Do = text.Get(NameView.ReplaceWord),
                 Name = target.Name,
                 Role = ButtonRole.Take,
                 Sign = Question.Disk

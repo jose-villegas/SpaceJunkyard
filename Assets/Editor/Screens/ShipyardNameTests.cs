@@ -75,6 +75,15 @@ namespace SpaceJunkyard.Tests.Screens
             var own = _yard.DraftPath;
             yield return RenameTo("hAULER");
             Assert.AreEqual("Name already used", _root.Q<Label>("name-reason").text);
+            Assert.AreEqual(("Replace", ButtonRole.TakeLight, ButtonRole.Refused), NameButtons(), "It says so before the tap");
+            Typed.value = "Free";
+            Assert.AreEqual(("Save as new", ButtonRole.GoLight, ButtonRole.GoLight), NameButtons());
+            Typed.value = "Tug";
+            Assert.AreEqual(("Save as new", ButtonRole.GoLight, ButtonRole.GoLight), NameButtons(), "Its own name");
+            Typed.value = "Mochi";
+            Assert.AreEqual(("Save as new", ButtonRole.Refused, ButtonRole.Refused), NameButtons());
+            Typed.value = "hAULER";
+            Assert.AreEqual(("Replace", ButtonRole.TakeLight, ButtonRole.Refused), NameButtons());
             Press("name-save");
             yield return null;
             Assert.AreEqual("Replace Hauler?", _root.Q<Label>("ask-question").text);
@@ -179,6 +188,7 @@ namespace SpaceJunkyard.Tests.Screens
         {
             yield return new EnterPlayMode();
             yield return OpenYard();
+            WriteDesign("Hauler");
             var saved = Preferences.Store.Has(SizePreference) ? Preferences.Store.GetInt(SizePreference, 0) : (int?)null;
             var text = (Localizer)LocalizerHost.Current;
             try
@@ -209,6 +219,14 @@ namespace SpaceJunkyard.Tests.Screens
                             CheckFingers(_root.Q("name-actions"), where);
                             CheckFit(_root.Q("name-actions"), where);
                             CheckFit(_root.Q("name-problem"), where);
+                            if (mode != "draft")
+                            {
+                                Typed.value = "Hauler";
+                                yield return Within(4, () => NameButtons().Word == text.Get("yard.replace"));
+                                yield return null;
+                                CheckFit(_root.Q("name-actions"), $"{where}, Replace");
+                                Typed.value = new string('x', 62);
+                            }
                         }
                         text.Use(text.Source);
                         Press("designs-close");
@@ -226,6 +244,14 @@ namespace SpaceJunkyard.Tests.Screens
 
         private bool Naming => _root.Q("design").ClassListContains("naming");
         private TextField Typed => _root.Q<TextField>("ship-name");
+
+        // What the second button says, and how both look.
+        private (string Word, string Save, string Rename) NameButtons()
+        {
+            return (_root.Q("name-save").Q<Label>().text, Role("name-save"), Role("name-rename"));
+
+            string Role(string button) => ButtonRole.All.Single(role => _root.Q(button).ClassListContains(role));
+        }
 
         private string ShownName() => _root.Q("name-edit").Q<Label>().text;
 

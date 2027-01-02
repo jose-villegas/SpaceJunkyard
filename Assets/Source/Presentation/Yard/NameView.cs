@@ -15,6 +15,15 @@ namespace SpaceJunkyard.Presentation.Yard
         Save
     }
 
+    // Who else has the typed name.
+    internal enum NameUse
+    {
+        Free,
+        // Another design, which can be replaced.
+        Design,
+        BuiltIn
+    }
+
     // The name of the design in place of its figures: one line to write on, what is wrong with it, and what becomes of it.
     // The system keyboard only writes. Nothing happens to the design before a button is pressed.
     internal sealed class NameView
@@ -27,9 +36,11 @@ namespace SpaceJunkyard.Presentation.Yard
         private const string NameTitle = "yard.nameTitle";
         private const string SaveCopy = "yard.saveNew";
         private const string SaveFirst = "yard.save";
+        internal const string ReplaceWord = "yard.replace";
         private const string NameDone = "yard.nameDone";
         private const string RenameWord = "yard.rename";
         private const string Open = "naming";
+        private const string Fresh = "fresh";
         internal const string KeepButton = "name-keep";
         internal const string RenameButton = "name-rename";
         internal const string SaveButton = "name-save";
@@ -38,8 +49,13 @@ namespace SpaceJunkyard.Presentation.Yard
         private readonly TextField _field;
         private readonly VisualElement _problem;
         private readonly Label _reason;
+        private readonly Button _save;
+        private readonly Button _rename;
         private string _mode = Draft;
         private string _wrong;
+        // Null until the designs were read.
+        private Func<string, NameUse> _uses;
+        private NameUse _use;
         private ILocalizer _text;
         private bool _focus;
         private int _left = -1;
@@ -48,7 +64,7 @@ namespace SpaceJunkyard.Presentation.Yard
         // The same press of Escape or Back arrives once more, and only closed the keyboard.
         internal bool LeftField => _left == Time.frameCount;
         internal string Title => _mode == First ? SaveTitle : NameTitle;
-        private string SaveKey => _mode == Saved ? SaveCopy : SaveFirst;
+        private string SaveKey => _use == NameUse.Design ? ReplaceWord : _mode == Saved ? SaveCopy : SaveFirst;
 
         internal event Action<NameAct, string> Submitted;
         internal event Action Closed;
@@ -59,6 +75,8 @@ namespace SpaceJunkyard.Presentation.Yard
             _field = root.Q<TextField>("ship-name");
             _problem = root.Q("name-problem");
             _reason = root.Q<Label>("name-reason");
+            _save = root.Q<Button>(SaveButton);
+            _rename = root.Q<Button>(RenameButton);
             foreach (var (name, act) in new[] { (KeepButton, NameAct.Keep), (RenameButton, NameAct.Rename), (SaveButton, NameAct.Save) })
             {
                 connect(root.Q<Button>(name), () =>
@@ -71,6 +89,7 @@ namespace SpaceJunkyard.Presentation.Yard
             _field.RegisterCallback<GeometryChangedEvent>(_ => TakeKeys());
             _field.RegisterCallback<KeyDownEvent>(LeaveField, TrickleDown.TrickleDown);
             _field.RegisterCallback<InputEvent>(_ => Refuse(null));
+            _field.RegisterValueChangedCallback(_ => ShowUse());
         }
 
         internal void Translate(ILocalizer text)
@@ -90,7 +109,8 @@ namespace SpaceJunkyard.Presentation.Yard
             {
                 _panel.EnableInClassList(each, each == mode);
             }
-            _wrong = null;
+            (_wrong, _uses) = (null, null);
+            ShowUse();
             Translate(_text);
             _panel.AddToClassList(Open);
             Propose(name);
@@ -99,11 +119,55 @@ namespace SpaceJunkyard.Presentation.Yard
         internal void Propose(string name)
         {
             _field.SetValueWithoutNotify(name);
+            ShowUse();
             Refuse(null);
             _focus = true;
             TakeKeys();
             // Until the view is laid out, nothing in it takes the keys.
             _field.schedule.Execute(TakeKeys);
+        }
+
+        internal void Know(Func<string, NameUse> uses)
+        {
+            _uses = uses;
+            ShowUse();
+        }
+
+        // The buttons say before the tap what the name allows. A flat one says why when it is tapped.
+        private void ShowUse()
+        {
+            var use = IsOpen && _uses != null ? _uses(_field.text) : NameUse.Free;
+            if (use == _use)
+            {
+                return;
+            }
+            _use = use;
+            Give(_rename, use == NameUse.Free ? ButtonRole.GoLight : ButtonRole.Refused);
+            Give(_save, use switch
+            {
+                NameUse.Design => ButtonRole.TakeLight,
+                NameUse.BuiltIn => ButtonRole.Refused,
+                _ => ButtonRole.GoLight
+            });
+            var word = _save.Q<Label>();
+            var text = _text.Get(SaveKey);
+            if (word.text == text)
+            {
+                return;
+            }
+            word.text = text;
+            if (IsOpen && !UiMotion.Reduced)
+            {
+                var face = word.parent;
+                face.AddToClassList(Fresh);
+                face.schedule.Execute(() => face.RemoveFromClassList(Fresh));
+            }
+        }
+
+        private static void Give(Button button, string role)
+        {
+            ButtonRole.Give(button, role);
+            ButtonRole.Give(button.Q(className: "cell-face"), role);
         }
 
         // Null takes the reason away again.

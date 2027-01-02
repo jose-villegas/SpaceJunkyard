@@ -924,13 +924,57 @@ Button.glyph {
     left: 0;
     right: 0;
     margin: 2px -1.5px 0;
+    height: auto;
+    flex-direction: column;
+}
+/* One below the other, so that sign and word have room in every language. The sign stands at the left, as in a question. */
+#name-actions > .cell {
+    flex-grow: 0;
+    flex-shrink: 0;
+    flex-basis: auto;
+}
+#name-actions .cell-face {
+    padding: 0 10px;
 }
 #name-actions .cell-word {
-    /* As wide as its text it would wrap by a rounding. */
-    width: 94%;
+    flex-grow: 1;
+    flex-basis: 0;
+    margin-left: 6px;
     white-space: normal;
-    font-size: 14px;
-    -unity-text-auto-size: best-fit 11px 14px;
+    font-size: 15px;
+    -unity-text-auto-size: best-fit 11px 15px;
+}
+/* Field and buttons show without sliding. */
+.compact.narrow #name-actions {
+    margin-top: 0;
+}
+.compact.narrow #name-actions > .cell {
+    height: 46px;
+}
+#name-rename .sign {
+    background-image: url("Lucide/pencil.png");
+}
+#name-keep .sign {
+    background-image: url("Lucide/check.png");
+}
+#name-save .sign {
+    background-image: url("Lucide/save.png");
+}
+.names-saved #name-save .sign {
+    background-image: url("Lucide/save-plus.png");
+}
+#design #name-save.sign-take .sign {
+    background-image: url("Lucide/triangle-alert.png");
+    -unity-background-image-tint-color: var(--warning);
+}
+/* Another sign and word on the same button fade in. */
+#name-actions .sign, #name-actions .cell-word {
+    transition-property: opacity, color, -unity-background-image-tint-color;
+    transition-duration: 0.18s;
+}
+#name-save .fresh > .sign, #name-save .fresh > .cell-word {
+    opacity: 0.3;
+    transition-duration: 0s;
 }
 #name-rename, .names-saved #name-keep, .names-first #name-keep, .names-draft #name-save {
     display: none;
