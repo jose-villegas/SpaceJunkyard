@@ -104,10 +104,10 @@ namespace SpaceJunkyard.World.Ships
             }
         }
 
-        internal DesignResult Load(ShipFile file)
+        internal DesignResult Load(ShipFile file, bool latest = false)
         {
             var current = Current(file.Path);
-            if (current == null || (file.Deletable && current.Deletable && !file.Matches(current)))
+            if (current == null || (!latest && file.Deletable && current.Deletable && !file.Matches(current)))
             {
                 return new DesignResult(DesignFault.Changed);
             }
@@ -281,7 +281,7 @@ namespace SpaceJunkyard.World.Ships
                 {
                     return new DesignResult(DesignFault.Used, taken?.Inspect());
                 }
-                name = Propose(files, name);
+                name = current?.Name is { } saved && !Names.Equals(saved, BuiltIn) ? saved : Propose(files, name);
             }
             // Until a busy file can be read, only an existing name is known to be safe.
             if (!Names.Equals(current?.Name, name) && files.Exists(file => file.Busy))

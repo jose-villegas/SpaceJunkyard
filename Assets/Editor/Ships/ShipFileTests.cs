@@ -74,6 +74,16 @@ namespace SpaceJunkyard.Tests.Ships
         }
 
         [Test]
+        public void SavingTheExampleTwiceKeepsItsFirstFreeName()
+        {
+            var ship = ShipBlueprintTests.Mochi();
+            var path = _library.NewPath();
+            Assert.AreEqual("Mochi 2", _library.SaveNew(path, ship, propose: true).File.Name);
+            ship.Parts.RemoveAt(1);
+            Assert.AreEqual("Mochi 2", _library.Save(path, ship, propose: true).File.Name);
+        }
+
+        [Test]
         public void HundredsOfDesignsAreListedAndAllTheirNamesAreReserved()
         {
             const int Count = 320;

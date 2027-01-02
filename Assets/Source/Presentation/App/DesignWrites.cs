@@ -16,6 +16,7 @@ namespace SpaceJunkyard.Presentation.App
         internal static string NextFailure => _session.Failures.TryPeek(out var key) ? key : null;
         internal static bool Pending => _session.Pending > 0;
         internal static bool Writing => !_session.Disk.IsCompleted;
+        internal static Task Written => _session.Disk;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
@@ -23,6 +24,12 @@ namespace SpaceJunkyard.Presentation.App
             Flush();
             _session = new Session();
             Worker = Work;
+        }
+
+        internal static async Task<List<DesignEntry>> List(DesignLibrary library)
+        {
+            await Written;
+            return await library.ListAsync();
         }
 
         internal static Task<DesignResult> Save(DesignLibrary library, string path, ShipBlueprint blueprint, bool creating,

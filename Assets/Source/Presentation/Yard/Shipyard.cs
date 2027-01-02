@@ -814,7 +814,7 @@ namespace SpaceJunkyard.Presentation.Yard
             try
             {
                 var name = _example?.Name ?? DesignLibrary.BuiltIn;
-                var listing = Library.ListAsync();
+                var listing = DesignWrites.List(Library);
                 var opening = !_hud.ListingDesigns;
                 var pending = !listing.IsCompleted;
                 if (pending && opening)
@@ -836,10 +836,18 @@ namespace SpaceJunkyard.Presentation.Yard
             }
         }
 
-        private void Open(ShipFile file)
+        private async void Open(ShipFile file)
         {
             LetGo();
-            var result = Library.Load(file);
+            var request = ++_listing;
+            var written = DesignWrites.Written;
+            var pending = !written.IsCompleted;
+            await written;
+            if (this == null || Closed || request != _listing)
+            {
+                return;
+            }
+            var result = Library.Load(file, latest: pending);
             if (result.Fault == DesignFault.None)
             {
                 _saveNumber++;

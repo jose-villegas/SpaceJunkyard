@@ -174,6 +174,50 @@ namespace SpaceJunkyard.Tests.Screens
         }
 
         [UnityTest]
+        public IEnumerator OpeningImmediatelyAfterSaveReadsTheEditedShip()
+        {
+            yield return new EnterPlayMode();
+            yield return OpenYard();
+            WriteDesign("Comet");
+            OpenSaved();
+            Tap("tank.standard");
+            var edited = JsonUtility.ToJson(_yard.Draft.Blueprint);
+            var release = HoldDesignWrites();
+            try
+            {
+                Press("save");
+                Press("open");
+                yield return null;
+                Assert.IsNull(_root.Q("design-saved"), "The old ship must not be offered while Save is writing");
+                release.SetResult(true);
+                yield return Within(4, () => _root.Q("design-saved") != null);
+                Press("design-saved");
+                Assert.AreEqual(edited, JsonUtility.ToJson(_yard.Draft.Blueprint));
+            }
+            finally
+            {
+                ResumeDesignWrites(release);
+            }
+        }
+
+        private static TaskCompletionSource<bool> HoldDesignWrites()
+        {
+            var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            DesignWrites.Worker = async work =>
+            {
+                await release.Task.ConfigureAwait(false);
+                return work();
+            };
+            return release;
+        }
+
+        private static void ResumeDesignWrites(TaskCompletionSource<bool> release)
+        {
+            release.TrySetResult(true);
+            DesignWrites.Worker = work => Task.FromResult(work());
+        }
+
+        [UnityTest]
         public IEnumerator DeletingAPendingSaveLeavesTheBenchAndLetsItBeSavedAgain()
         {
             yield return new EnterPlayMode();
@@ -182,19 +226,14 @@ namespace SpaceJunkyard.Tests.Screens
             OpenSaved();
             var bench = JsonUtility.ToJson(_yard.Draft.Blueprint);
             var path = _yard.DraftPath;
-            var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            DesignWrites.Worker = async work =>
-            {
-                await release.Task.ConfigureAwait(false);
-                return work();
-            };
+            Press("open");
+            var release = HoldDesignWrites();
             try
             {
                 var library = new DesignLibrary(_folder, ShipBlueprintTests.Catalog());
                 var other = ShipBlueprintTests.Mochi();
                 other.Name = "Other";
                 var writing = DesignWrites.Save(library, library.NewPath(), other, true);
-                Press("open");
                 Press("design-saved-delete");
                 Assert.AreEqual("Delete Comet?", _root.Q<Label>("ask-question").text);
                 Assert.AreEqual("You cannot undo this.", _root.Q<Label>("ask-note").text);
@@ -213,8 +252,7 @@ namespace SpaceJunkyard.Tests.Screens
             }
             finally
             {
-                release.TrySetResult(true);
-                DesignWrites.Worker = work => Task.FromResult(work());
+                ResumeDesignWrites(release);
             }
             Press("designs-cancel");
             Press("save");

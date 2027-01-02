@@ -741,7 +741,7 @@ namespace SpaceJunkyard.Tests.Screens
             Tap("tank.standard");
             Press("save");
             yield return DesignStored();
-            yield return CheckMochiAndSaved(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), "an edited Mochi");
+            yield return CheckMochiAndSaved(mochi, "Mochi 2", "an edited Mochi");
 
             yield return StartOver();
             Tap("drive.booster");
@@ -752,7 +752,7 @@ namespace SpaceJunkyard.Tests.Screens
             name.value = "Mochi";
             Press("save");
             yield return DesignStored();
-            yield return CheckMochiAndSaved(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), "another design renamed Mochi");
+            yield return CheckMochiAndSaved(mochi, "Comet", "another design renamed Mochi");
             var old = ShipBlueprintTests.Mochi();
             old.Parts.RemoveAt(old.Parts.Count - 1);
             Assert.IsTrue(ShipBlueprintFile.TrySave(_yard.DraftPath, old, ShipBlueprintTests.Catalog(), out var error), error);
@@ -766,12 +766,13 @@ namespace SpaceJunkyard.Tests.Screens
             Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), "an old save left Mochi as built");
         }
 
-        private IEnumerator CheckMochiAndSaved(string mochi, string saved, string what)
+        private IEnumerator CheckMochiAndSaved(string mochi, string name, string what)
         {
+            var saved = JsonUtility.ToJson(_yard.Draft.Blueprint);
             Press("open");
             yield return null;
             Assert.AreEqual("Mochi", _root.Q<Label>("design-mochi-name").text, what);
-            Assert.AreEqual("Mochi 2", _root.Q<Label>("design-saved-name").text, what);
+            Assert.AreEqual(name, _root.Q<Label>("design-saved-name").text, what);
             Press("design-mochi");
             Assert.AreEqual(mochi, JsonUtility.ToJson(_yard.Draft.Blueprint), $"{what} left Mochi as built");
             OpenSaved();
